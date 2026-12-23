@@ -1,0 +1,28 @@
+#!/bin/bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# First process of the VM. Mounts the host's files read-only with a layer in
+# memory on top, and hands over to the init script stored there.
+
+set -eu
+export PATH=/bin
+
+mount -t devtmpfs devtmpfs /dev
+mount -t proc proc /proc
+for module in /modules/*; do
+    insmod "$module"
+done
+
+mount -t 9p -o ro,trans=virtio,version=9p2000.L,cache=loose,msize=512000 host /host
+mount -t tmpfs tmpfs /memory
+mkdir /memory/upper /memory/work
+mount -t overlay -o lowerdir=/host,upperdir=/memory/upper,workdir=/memory/work overlay /newroot
+
+mkdir -p /newroot/run /newroot/dev /newroot/proc
+mount -t tmpfs tmpfs /newroot/run
+mapfile -d '' command </vm/command
+printf '%s\0' "${command[@]:1}" >/newroot/run/vm-command
+mount --move /dev /newroot/dev
+mount --move /proc /newroot/proc
+exec switch_root /newroot "${command[0]}"

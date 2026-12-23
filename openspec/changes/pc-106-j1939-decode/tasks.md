@@ -12,5 +12,5 @@
 
 ## 3. Client
 
-- [ ] 3.1 Add `j1939 monitor`; verify live `vcan` traffic and a recording give the same result.
+- [ ] 3.1 Add `j1939 monitor`; verify live traffic from a fake source and a recording give the same result.
 - [ ] 3.2 Write `docs/protocols/j1939.md` with table format and limits; verify its example loads.

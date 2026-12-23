@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Creates the simulated buses. Loads kernel modules, so it refuses to run
+# anywhere but in the test VM.
+
+set -euo pipefail
+[ "${INTERPRES_TEST_VM:-}" = 1 ] && [ "$$" -ne 1 ] && [ -e /run/vm-command ] || {
+    echo "simulate-buses: only for the test VM" >&2
+    exit 1
+}
+
+# CAN: vcan0 loops back; vxcan0 and vxcan1 are the two ends of a cable.
+modprobe -a vcan vxcan can-raw
+ip link add dev vcan0 type vcan
+ip link add dev vxcan0 type vxcan peer name vxcan1
+for interface in vcan0 vxcan0 vxcan1; do
+    ip link set "$interface" up
+done
+
+# I2C: a chip with 256 registers at 0x76 that answers SMBus commands.
+modprobe i2c-dev
+modprobe i2c-stub chip_addr=0x76
+
+# GPIO: one chip with 8 lines.
+modprobe gpio-sim
+chip=/sys/kernel/config/gpio-sim/interpres
+mkdir -p "$chip/bank"
+echo 8 >"$chip/bank/num_lines"
+echo 1 >"$chip/live"
+
+# USB: a host controller and a device controller joined inside the kernel.
+modprobe -a dummy_hcd libcomposite

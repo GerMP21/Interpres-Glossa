@@ -8,5 +8,5 @@
 
 ## 2. Integration
 
-- [ ] 2.1 Test CU-01 with a `dummy_hcd` ACM port in the VM; verify it appears and disappears.
+- [ ] 2.1 Test CU-01 with a fake bridge in Docker; verify it appears and disappears; the kernel check is in `pc-900`.
 - [ ] 2.2 Document the first steps in `docs/glossa.md`; verify the steps from an empty screen.

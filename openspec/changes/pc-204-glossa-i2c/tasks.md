@@ -8,5 +8,5 @@
 ## 2. I2C
 
 - [ ] 2.1 Create the map; verify complete, partial and failed scans.
-- [ ] 2.2 Connect reading, writing and profiles; verify with `i2c-stub` in the VM.
+- [ ] 2.2 Connect reading, writing and profiles; verify with the fake adapter; the kernel check is in `pc-900`.
 - [ ] 2.3 Add I2C to `docs/glossa.md`; verify CU-02 by following the guide without a terminal.

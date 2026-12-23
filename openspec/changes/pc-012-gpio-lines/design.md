@@ -2,7 +2,7 @@
 
 ## Context
 
-`gpio-sim` can test levels and edges. Edge support varies by driver and is checked when the line is opened.
+`gpio-sim` can test levels and edges from `pc-900`; until then a fake chip is used. Edge support varies by driver and is checked when the line is opened.
 
 ## Goals / Non-Goals
 

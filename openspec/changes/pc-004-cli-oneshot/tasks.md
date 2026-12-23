@@ -2,7 +2,7 @@
 
 ## 1. Commands
 
-- [ ] 1.1 Implement `status` and `capabilities`; verify in the VM with the daemon running and stopped.
+- [ ] 1.1 Implement `status` and `capabilities`; verify in Docker with the daemon running and stopped.
 - [ ] 1.2 Map errors to exit codes; verify each code with a test.
 
 ## 2. Formats

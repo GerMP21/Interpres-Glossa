@@ -1,6 +1,6 @@
 # PC MVP roadmap
 
-This is the implementation order for the CachyOS development PC: 59 atomic OpenSpec changes in six stages. Each has a full plan in `openspec/changes/<name>/`. Check live status with `openspec list`.
+This is the implementation order for the CachyOS development PC: 60 atomic OpenSpec changes in six stages. Each has a full plan in `openspec/changes/<name>/`. Check live status with `openspec list`.
 
 ## How names work
 
@@ -28,7 +28,7 @@ Numeric order always respects dependencies. Hardware changes can wait while soft
 | # | Change | Delivers | Depends on |
 |---|---|---|---|
 | 1 | [`pc-001-workspace-licensing`](../openspec/changes/pc-001-workspace-licensing/proposal.md) | Git, Rust workspace, SPDX and license checks, `just check` | none |
-| 2 | [`pc-002-sim-vm-harness`](../openspec/changes/pc-002-sim-vm-harness/proposal.md) | Disposable QEMU VM with simulated buses, plus CI definition | pc-001 |
+| 2 | [`pc-002-docker-test-harness`](../openspec/changes/pc-002-docker-test-harness/proposal.md) | Integration tests in Docker, plus CI definition | pc-001 |
 | 3 | [`pc-003-daemon-dbus-skeleton`](../openspec/changes/pc-003-daemon-dbus-skeleton/proposal.md) | Unprivileged daemon, D-Bus API, versions, capabilities, flags | pc-001, pc-002 |
 | 4 | [`pc-004-cli-oneshot`](../openspec/changes/pc-004-cli-oneshot/proposal.md) | One-shot CLI, `--json`, exit codes | pc-003 |
 | 5 | [`pc-005-udev-bridge-allowlist`](../openspec/changes/pc-005-udev-bridge-allowlist/proposal.md) | Access only to known USB bridges (PRU-23) | pc-003 |
@@ -106,11 +106,12 @@ Numeric order always respects dependencies. Hardware changes can wait while soft
 
 | # | Change | Delivers | Depends on |
 |---|---|---|---|
-| 55 | [`pc-901-arch-packages`](../openspec/changes/pc-901-arch-packages/proposal.md) | Arch packages and hardened service | pc-212, pc-304, pc-307, pc-309, pc-506 |
-| 56 | [`pc-902-aarch64-musl-build`](../openspec/changes/pc-902-aarch64-musl-build/proposal.md) | aarch64 musl build and phone handoff | pc-506, pc-309 |
-| 57 | [`pc-903-bench-measurements`](../openspec/changes/pc-903-bench-measurements/proposal.md) | Measured speeds, 1,000 transactions per bridge | pc-111, pc-304, pc-305, pc-306, pc-901 |
-| 58 | [`pc-904-user-docs`](../openspec/changes/pc-904-user-docs/proposal.md) | Manuals, references and machinery safety guide | pc-901, pc-903 |
-| 59 | [`pc-905-pc-release-candidate`](../openspec/changes/pc-905-pc-release-candidate/proposal.md) | Signed `0.1.0-rc.1` candidate for PC | pc-001 to pc-904, with pc-302 optional |
+| 55 | [`pc-900-vm-kernel-tests`](../openspec/changes/pc-900-vm-kernel-tests/proposal.md) | Kernel interface tests in a disposable VM, postponed from earlier changes | pc-002, pc-015, pc-107, pc-205, pc-501 |
+| 56 | [`pc-901-arch-packages`](../openspec/changes/pc-901-arch-packages/proposal.md) | Arch packages and hardened service | pc-900, pc-212, pc-304, pc-307, pc-309, pc-506 |
+| 57 | [`pc-902-aarch64-musl-build`](../openspec/changes/pc-902-aarch64-musl-build/proposal.md) | aarch64 musl build and phone handoff | pc-506, pc-309 |
+| 58 | [`pc-903-bench-measurements`](../openspec/changes/pc-903-bench-measurements/proposal.md) | Measured speeds, 1,000 transactions per bridge | pc-111, pc-304, pc-305, pc-306, pc-901 |
+| 59 | [`pc-904-user-docs`](../openspec/changes/pc-904-user-docs/proposal.md) | Manuals, references and machinery safety guide | pc-901, pc-903 |
+| 60 | [`pc-905-pc-release-candidate`](../openspec/changes/pc-905-pc-release-candidate/proposal.md) | Signed `0.1.0-rc.1` candidate for PC | pc-001 to pc-904, with pc-302 optional |
 
 ## Hardware needed
 
@@ -132,15 +133,16 @@ No USB bridge was connected to the PC on 2026-12-23.
 3. **PRU-21 closes in two parts:** CLI and D-Bus in `pc-111`, network in `pc-504`.
 4. **sigrok decoders are used only for logic captures** (`pc-307`). The specification and the research disagree on this.
 5. **J1939 is decoded from raw CAN frames**, without the kernel's J1939 socket, to keep a single receive-only path.
-6. **M5 software comes before the phone**, because this PC has the radios needed to develop it.
+6. **Kernel simulators come near the end** (`pc-900`). Until then, integration tests run in Docker with fake buses, because containers share the PC's kernel. Decided by Germán on 2026-12-23. The first load of the CH347 module (`pc-303`) also needs a VM, so it waits for his go-ahead.
+7. **M5 software comes before the phone**, because this PC has the radios needed to develop it.
 
 ## Open decisions
 
-The proposals use the default shown. None has been confirmed by Germán.
+The proposals use the default shown. Germán has not confirmed them, except where noted.
 
 | Decision | Default in the proposals | Needed before |
 |---|---|---|
-| CI host | GitHub, repository unpublished until the trademark search | `pc-002` |
+| CI host | GitHub; the repository is already there, private until the trademark search | `pc-002` |
 | D-Bus name | `eco.interpres`, provisional | `pc-901` |
 | CLI name | `interpres-cli`, provisional | `pc-901` |
 | Active Modbus reading | Allowed after listening for another master and explicit confirmation | `pc-109` |

@@ -3,7 +3,7 @@
 ## 1. Cross-build
 
 - [ ] 1.1 Configure the target and sysroot; verify with `file` that daemon and CLI are aarch64 musl.
-- [ ] 1.2 Run the CLI and unit tests under QEMU; verify they pass.
+- [ ] 1.2 Run the CLI and unit tests under QEMU user-mode emulation; verify they pass.
 
 ## 2. Alpine
 

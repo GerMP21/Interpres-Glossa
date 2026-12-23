@@ -26,7 +26,7 @@ Standard identifiers fit in full; extended ones have a cap, and exceeding it is 
 
 ### Own candump writer
 
-The format is small and tested against can-utils in the VM, so can-utils is not a runtime dependency.
+The format is small and tested against can-utils in Docker, so can-utils is not a runtime dependency.
 
 ## Risks / Trade-offs
 

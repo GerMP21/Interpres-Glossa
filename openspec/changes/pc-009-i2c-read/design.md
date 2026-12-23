@@ -2,7 +2,7 @@
 
 ## Context
 
-`i2c-stub` supports only SMBus. The MCP2221 allows one message or a write plus read; the CP2112 reads up to 512 bytes and writes up to 61.
+`i2c-stub`, used from `pc-900`, supports only SMBus. The MCP2221 allows one message or a write plus read; the CP2112 reads up to 512 bytes and writes up to 61.
 
 ## Goals / Non-Goals
 

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Base image and packages are pinned to the same day. To update, change both the
+# digest and the snapshot date.
+FROM archlinux:base@sha256:ff915a70e9b20e35d4bd0b596df4d5955ad252c3df03b9fcc8f71890ea5ae334 AS test
+
+RUN echo 'Server=https://archive.archlinux.org/repos/2026/12/22/$repo/os/$arch' \
+        > /etc/pacman.d/mirrorlist \
+    && pacman -Syu --noconfirm --needed dbus gcc pkgconf polkit rust socat \
+    && pacman -Scc --noconfirm
+
+# Named volumes copy these permissions, so any user can build in them.
+RUN mkdir -m 1777 /target /cargo
+ENV CARGO_HOME=/cargo CARGO_TARGET_DIR=/target HOME=/tmp INTERPRES_TEST_CONTAINER=1
+WORKDIR /src
+
+# Everything `just check` needs, Glossa included.
+FROM test AS check
+RUN pacman -S --noconfirm --needed cargo-audit cargo-deny git gtk4 just libadwaita reuse \
+    && pacman -Scc --noconfirm

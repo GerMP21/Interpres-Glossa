@@ -21,7 +21,9 @@ The first user is Germán, who will use it for paid diagnostic work. Results mus
 
 ## Current state
 
-- `pc-001-workspace-licensing` is implemented: workspace, licensing, `just check` and decision records. The programs are stubs that exit with an error.
+- `pc-001-workspace-licensing` is implemented: workspace, licensing, `just check` and decision records. Glossa and the CLI are stubs that exit with an error.
+- `pc-002-docker-test-harness` is implemented: `just docker-test` and the CI workflow. `tests/vm/` holds an unfinished draft for `pc-900`.
+- `pc-003-daemon-dbus-skeleton` is implemented: the daemon answers version and capabilities on D-Bus (`docs/api.md`), with no buses yet. New flags add a Cargo feature in `crates/interpres/src/flags.rs`.
 - Commands and paths marked *(planned)* do not exist until their change is implemented. Check before relying on them.
 - Use `openspec list` for live progress.
 
@@ -83,7 +85,8 @@ network ---+    (sole owner)
 | `crates/cli` | CLI | GPL-3.0-or-later |
 | `kernel/` | CH347 module and patches | GPL-2.0-only |
 | `packaging/` | systemd, udev, polkit, D-Bus, PKGBUILD | That of the target repository |
-| `tests/vm`, `tests/bench` *(planned)* | Simulated and hardware tests | GPL-3.0-or-later |
+| `tests/docker` | Isolated container tests | GPL-3.0-or-later |
+| `tests/vm` *(draft)*, `tests/bench` *(planned)* | Kernel interface and hardware tests | GPL-3.0-or-later |
 
 ### Main libraries
 
@@ -101,10 +104,11 @@ network ---+    (sole owner)
 
 CachyOS laptop, i5-8250U (4 cores), 15 GB RAM, Intel UHD 620, niri on Wayland. Facts checked on 2026-12-23:
 
-- Memory is usually tight. Limit cargo jobs, keep test VMs near 1 GB and do not build Glossa unless needed.
+- **Go easy on this machine.** On 2026-12-23 a heavy container build exhausted memory and the system killed Germán's editor. Run one heavy command at a time, never in parallel; keep one cargo job and the container limits; check `free -m` first and wait if less than 3 GB is available. Leave GTK builds from scratch and the CI image to GitHub.
 - Kernel 7.3.9 was built with clang and ThinLTO, so external modules need `LLVM=1`. LTS 6.18.68 is also installed, and modules must build for both.
 - The kernel has every MVP driver except CH347 SPI, I2C and GPIO.
-- KVM is available. Load test modules inside the VM, never on this system.
+- **Do not run VMs** (QEMU, `tests/vm/run`). Germán left them for near the end (`pc-900`); ask before the first run. Never load test modules on this system as a substitute.
+- Local integration tests run in unprivileged Docker containers, which share this kernel and cannot simulate buses with kernel modules.
 - No graphical polkit agent was seen running; use the CLI's text agent or start one.
 - No USB bridge was connected. Ask Germán before assuming that hardware exists.
 - Do not install packages, load kernel modules or change system configuration without asking.
@@ -115,7 +119,8 @@ CachyOS laptop, i5-8250U (4 cores), 15 GB RAM, Intel UHD 620, niri on Wayland. F
 just check                 # fmt, reuse, deny, audit, clippy, tests; includes Glossa
 cargo build                # daemon, CLI and libraries, without GTK
 cargo build -p glossa      # graphical app
-just vm-test               # (planned, pc-002) integration tests with simulated buses
+just docker-test           # daemon, CLI and library tests in an isolated container
+just vm-test               # (planned, pc-900) kernel interface tests; do not run yet
 ```
 
 The first `just check` compiles GTK and takes several minutes; later runs take seconds. Offline, use `AUDIT_FLAGS=--no-fetch just check`. Do not share `target/` with another copy of the repository: stale test binaries from one leak into the other.
@@ -134,9 +139,9 @@ openspec validate <change> --type change --strict
 3. Reread later proposals against what was learned. If reality differs, update the artifacts before the code.
 4. Tick a task only after running the verification it names. If it needs hardware that is missing, leave it unticked and say so.
 5. Changes marked `skip_specs: true` have no spec on purpose.
-6. Finish with `just check` and, if integration is affected, `just vm-test`. Archive only when every task is done.
+6. Finish with `just check` and, if integration is affected, `just docker-test`. Archive only when every task is done.
 
-A simulated test does not replace a bench acceptance (`pc-016`, `pc-111`, `pc-212`, `pc-903`).
+A fake bus does not prove that a kernel call is correct: those checks are listed in `pc-900`. A simulated test does not replace a bench acceptance (`pc-016`, `pc-111`, `pc-212`, `pc-903`).
 
 ## MVP changes, in order
 
@@ -145,7 +150,7 @@ A simulated test does not replace a bench acceptance (`pc-016`, `pc-111`, `pc-21
 **Stage 0: Foundation and bench bridges (PRD M0)**
 
 1. `pc-001-workspace-licensing`: Git, Rust workspace, SPDX and license checks, `just check`
-2. `pc-002-sim-vm-harness`: Disposable QEMU VM with simulated buses, plus CI definition
+2. `pc-002-docker-test-harness`: Integration tests in Docker, plus CI definition
 3. `pc-003-daemon-dbus-skeleton`: Unprivileged daemon, D-Bus API, versions, capabilities, flags
 4. `pc-004-cli-oneshot`: One-shot CLI, `--json`, exit codes
 5. `pc-005-udev-bridge-allowlist`: Access only to known USB bridges (PRU-23)
@@ -213,11 +218,12 @@ A simulated test does not replace a bench acceptance (`pc-016`, `pc-111`, `pc-21
 
 **Stage 9: PC release**
 
-55. `pc-901-arch-packages`: Arch packages and hardened service
-56. `pc-902-aarch64-musl-build`: aarch64 musl build and phone handoff
-57. `pc-903-bench-measurements`: Measured speeds, 1,000 transactions per bridge
-58. `pc-904-user-docs`: Manuals, references and machinery safety guide
-59. `pc-905-pc-release-candidate`: Signed `0.1.0-rc.1` candidate for PC
+55. `pc-900-vm-kernel-tests`: Kernel interface tests in a disposable VM, postponed from earlier changes
+56. `pc-901-arch-packages`: Arch packages and hardened service
+57. `pc-902-aarch64-musl-build`: aarch64 musl build and phone handoff
+58. `pc-903-bench-measurements`: Measured speeds, 1,000 transactions per bridge
+59. `pc-904-user-docs`: Manuals, references and machinery safety guide
+60. `pc-905-pc-release-candidate`: Signed `0.1.0-rc.1` candidate for PC
 
 ## Decisions
 

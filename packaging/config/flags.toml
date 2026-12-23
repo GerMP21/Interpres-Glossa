@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Interpres features. Remove the `#` to change a default, then restart the
+# service. A feature that is not in the program cannot be enabled here.
+
+#usb_bridges = true
+#logic_analyzer = true
+#ble = true
+#ch347 = false
+#net_api = false
+#can_listen = false
+#modbus_read = false

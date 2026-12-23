@@ -7,5 +7,5 @@
 
 ## 2. Execution
 
-- [ ] 2.1 Add execution to the CLI; verify stop, allowed failure and exit code in the VM.
+- [ ] 2.1 Add execution to the CLI; verify stop, allowed failure and exit code in Docker.
 - [ ] 2.2 Add saving, running and equivalent command to Glossa; verify that each copied command produces the same transaction.

@@ -13,5 +13,5 @@
 
 ## 3. Acceptance
 
-- [ ] 3.1 Run CU-11 between this PC and a VM or second computer; verify the same capture on both sides.
+- [ ] 3.1 Run CU-11 between this PC and a container or second computer; verify the same capture on both sides.
 - [ ] 3.2 Complete `docs/remote-access.md` with a guide for the technician; verify by having someone else follow it.

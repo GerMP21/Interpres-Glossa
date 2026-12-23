@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Prepares the VM, runs the requested command and reports its exit code. If this
+# script dies the kernel panics, the VM ends and the host reports a failure.
+
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+export HOME=/root LANG=C.UTF-8 INTERPRES_TEST_VM=1
+
+mount -t sysfs sysfs /sys
+mount -t configfs configfs /sys/kernel/config
+mount -t tmpfs tmpfs /tmp
+mkdir -p /dev/pts /dev/shm
+mount -t devpts devpts /dev/pts
+mount -t tmpfs tmpfs /dev/shm
+ip link set lo up
+
+mapfile -d '' command </run/vm-command
+cd "${command[0]}" || exit 1
+"${command[@]:1}" </dev/null
+echo "$?" >/dev/ttyS1
+
+sync
+echo o >/proc/sysrq-trigger
+sleep 60

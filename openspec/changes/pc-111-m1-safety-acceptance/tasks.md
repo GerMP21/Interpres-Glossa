@@ -3,7 +3,7 @@
 ## 1. Preparation
 
 - [ ] 1.1 Document wiring, termination and measurement points; verify resistance and supply before connecting.
-- [ ] 1.2 Prepare J1939 and Modbus traffic with known results; verify first in the VM.
+- [ ] 1.2 Prepare J1939 and Modbus traffic with known results; verify first in Docker with fake buses.
 
 ## 2. Safety
 

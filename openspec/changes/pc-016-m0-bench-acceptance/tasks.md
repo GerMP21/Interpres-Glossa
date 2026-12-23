@@ -14,4 +14,4 @@
 
 ## 3. Closure
 
-- [ ] 3.1 Run PRU-23, PRU-25, `just check` and `just vm-test`; verify all pass and save the M0 report.
+- [ ] 3.1 Run PRU-23, PRU-25, `just check` and `just docker-test`; verify all pass and save the M0 report.

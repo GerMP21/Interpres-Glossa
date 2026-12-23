@@ -7,5 +7,5 @@
 
 ## 2. Client
 
-- [ ] 2.1 Add `i2c profile`; verify values, bytes and the authorization request in `i2c-stub`.
+- [ ] 2.1 Add `i2c profile`; verify values, bytes and the authorization request with the fake adapter; the kernel check is in `pc-900`.
 - [ ] 2.2 Document how to add a profile; verify by following the guide with a fictional test chip.

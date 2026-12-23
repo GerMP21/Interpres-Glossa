@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build --target check --tag interpres-check tests/docker
+      - run: >
+          docker run --rm --env CARGO_BUILD_JOBS=4 --user "$(id -u):$(id -g)" --volume "$PWD:/src"
+          interpres-check just check
+
+  docker-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The same commands as `just docker-test`, which the runner cannot call
+      # because it has no `just`.
+      - run: tests/docker/run tests/docker/check-isolation
+      - run: tests/docker/run tests/docker/check-service
+      - run: tests/docker/run cargo test --locked --offline

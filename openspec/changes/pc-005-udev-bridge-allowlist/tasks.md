@@ -3,7 +3,7 @@
 ## 1. Rules
 
 - [ ] 1.1 Create the bridge table and generate the rules; verify with `udevadm verify` and a test comparing table and file.
-- [ ] 1.2 Load `i2c-dev`; verify in the VM that the node exists once the service starts.
+- [ ] 1.2 Load `i2c-dev`; verify the `modules-load.d` file is valid; the kernel check is in `pc-900`.
 
 ## 2. Validation
 
@@ -12,4 +12,4 @@
 
 ## 3. Safety
 
-- [ ] 3.1 Automate PRU-23 in the VM and add a read-only check for this PC that inspects permissions without transferring data on internal buses.
+- [ ] 3.1 Automate PRU-23 in Docker with sample device trees, leave the real udev check for `pc-900`, add a read-only check for this PC that inspects permissions without transferring data on internal buses.

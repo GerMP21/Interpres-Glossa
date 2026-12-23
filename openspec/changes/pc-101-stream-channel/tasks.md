@@ -7,5 +7,5 @@
 
 ## 2. Load
 
-- [ ] 2.1 Generate `vcan` traffic in the VM; verify that received plus lost equals sent for each client.
+- [ ] 2.1 Generate high-rate traffic from a fake CAN source in Docker; verify that received plus lost equals sent for each client. The `vcan` run is in `pc-900`.
 - [ ] 2.2 Document the format in `docs/stream.md`; verify by decoding a sample with an independent script.

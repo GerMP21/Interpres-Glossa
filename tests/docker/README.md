@@ -1,0 +1,33 @@
+<!--
+SPDX-FileCopyrightText: 2026 German Martinez
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# Docker tests
+
+Integration tests run in a container with no privileges, network, hardware or write access to the project.
+
+```bash
+just docker-test                            # isolation, service files and all tests except Glossa's
+tests/docker/run cargo test --locked --offline -p interpres-proto
+DOCKER_TIMEOUT=60 tests/docker/run COMMAND  # stop after 60 seconds; the default is 600
+```
+
+The container is limited to one processor and 1.5 GB so it does not disturb other programs; `DOCKER_CPUS` and `DOCKER_MEMORY` change that.
+
+The runner returns the command's exit code, 124 on timeout or 125 if Docker failed. The first run downloads and builds the image, which can take ten minutes or more. Later runs reuse it.
+
+## Limits
+
+Containers share the PC's kernel, so these tests cannot use simulated kernel buses such as `vcan`, `i2c-stub` or `gpio-sim`. **Never load those modules on the PC to make a test pass.**
+
+Buses are replaced by fakes inside the daemon. They test our logic, not our kernel calls. Checks against the kernel's real interfaces are listed in the `pc-900-vm-kernel-tests` change, and must not be reported as verified until it is done.
+
+## Images
+
+`Dockerfile` has two targets, both pinned to the same day:
+
+- `test`: Rust, D-Bus, polkit and socat, for `just docker-test`.
+- `check`: adds GTK and the license and audit tools, so CI can run `just check`.
+
+Build output and downloaded crates live in the Docker volumes `interpres-test-target` and `interpres-test-cargo`, separate from the project's own `target/`.

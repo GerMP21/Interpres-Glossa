@@ -26,7 +26,7 @@ Rules set `GROUP="interpres"` and `MODE="0660"` without `uaccess`, so clients ca
 
 ### Separate `sim` feature
 
-It enables `i2c-stub`, `gpio-sim`, `vcan` and pseudoterminals only in tests. Release checks assert that it is off.
+It enables fake buses, pseudoterminals and, from `pc-900`, `i2c-stub`, `gpio-sim` and `vcan`, only in tests. Release checks assert that it is off.
 
 ## Risks / Trade-offs
 

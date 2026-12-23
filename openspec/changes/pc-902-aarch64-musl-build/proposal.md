@@ -23,6 +23,6 @@ None.
 
 ## Impact
 
-- Extends CI and `packaging/`. Needs `cargo-zigbuild`, the Rust target and QEMU user emulation.
+- Extends CI and `packaging/`. Needs `cargo-zigbuild`, the Rust target and QEMU user-mode emulation, which runs single programs and is not a VM.
 - Depends on: pc-506, pc-309
 - PRD references: PLT-10, PLT-11, PLT-12, PRU-04

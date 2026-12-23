@@ -16,6 +16,7 @@ Requires stable Rust, `just`, `reuse`, `cargo-deny` and `cargo-audit`. Glossa al
 cargo build             # daemon, CLI and libraries, without GTK
 cargo build -p glossa   # graphical app
 just check              # every check; run it before committing
+just docker-test        # tests in an isolated container; needs Docker
 ```
 
 `cargo audit` downloads the advisory database. To check offline with the last downloaded copy, run `AUDIT_FLAGS=--no-fetch just check`.

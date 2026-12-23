@@ -2,7 +2,7 @@
 
 ## 1. Traffic
 
-- [ ] 1.1 Create the table, filters and details; verify with heavy `vcan` traffic.
+- [ ] 1.1 Create the table, filters and details; verify with heavy traffic from a fake source.
 - [ ] 1.2 Add indicator, reminder and mode loss; verify each state with a fake daemon.
 
 ## 2. Decoding

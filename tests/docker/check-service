@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Checks the systemd files and runs the commands documented in docs/api.md
+# against a daemon on a private bus. IDLE_SECONDS sets how long the daemon is
+# left alone before looking for network sockets (default: 1).
+
+set -euo pipefail
+
+[ "${INTERPRES_TEST_CONTAINER:-}" = 1 ] || {
+    echo "run it with: tests/docker/run tests/docker/check-service" >&2
+    exit 125
+}
+
+cargo build --locked --offline --quiet -p interpres
+program=$CARGO_TARGET_DIR/debug/interpres
+work=$(mktemp -d)
+
+echo "== systemd unit"
+sed "s|/usr/bin/interpres|$program|" packaging/systemd/interpres.service > "$work/interpres.service"
+systemd-analyze verify --man=no "$work/interpres.service"
+grep -x 'Restart=on-failure' "$work/interpres.service"
+
+echo "== system user"
+systemd-sysusers --dry-run packaging/sysusers/interpres.conf
+
+echo "== documented commands"
+{
+    read -r DBUS_SYSTEM_BUS_ADDRESS
+    export DBUS_SYSTEM_BUS_ADDRESS
+} < <(dbus-daemon --session --fork --print-address)
+"$program" --flags packaging/config/flags.toml 2> "$work/log" &
+daemon=$!
+for _ in {1..50}; do
+    grep -q ready "$work/log" && break
+    sleep 0.1
+done
+grep '^busctl ' docs/api.md | while read -r line; do
+    echo "\$ $line"
+    # shellcheck disable=SC2086 # The documented commands have no quoting.
+    $line --no-pager
+done
+
+echo "== idle for ${IDLE_SECONDS:-1} s"
+sleep "${IDLE_SECONDS:-1}"
+kill -0 "$daemon"
+for file in tcp tcp6 udp udp6 raw raw6; do
+    # Its network namespace is new and has no other programs.
+    [ "$(wc -l < "/proc/$daemon/net/$file")" -eq 1 ]
+done
+echo "no network sockets"
+
+kill "$daemon"
+wait "$daemon"
+echo "stopped cleanly"

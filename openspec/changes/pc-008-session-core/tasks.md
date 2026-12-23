@@ -13,4 +13,4 @@
 ## 3. Failures
 
 - [ ] 3.1 Kill the daemon while it writes; verify recovery over one hundred repetitions.
-- [ ] 3.2 Fill a tmpfs in the VM; verify no write reaches the simulated bus.
+- [ ] 3.2 Fill a tmpfs in Docker; verify no write reaches the simulated bus.

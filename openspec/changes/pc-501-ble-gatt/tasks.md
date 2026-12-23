@@ -3,7 +3,7 @@
 ## 1. Engine
 
 - [ ] 1.1 Implement scanning and radio states; verify present, off, blocked and missing.
-- [ ] 1.2 Implement GATT, reading and subscriptions; verify against the known virtual peripheral.
+- [ ] 1.2 Implement GATT, reading and subscriptions; verify against the fake BlueZ service; `btvirt` is in `pc-900`.
 - [ ] 1.3 Record operations; verify order and bytes in the session.
 
 ## 2. Client

@@ -8,7 +8,7 @@
 ## 2. Verification
 
 - [ ] 2.1 Build in a clean chroot twice; verify hashes or document the differences.
-- [ ] 2.2 Run `just vm-test` and the complete bench with the built packages; verify zero failures.
+- [ ] 2.2 Run `just docker-test`, `just vm-test` and the complete bench with the built packages; verify zero failures.
 - [ ] 2.3 Run PRU-20 to PRU-25; verify all pass and save the evidence.
 - [ ] 2.4 Go through CU-01 to CU-12 on this PC; verify each one or record exactly what depends on the phone or field.
 

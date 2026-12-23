@@ -2,7 +2,7 @@
 
 ## 1. Detection
 
-- [ ] 1.1 Implement listening and enumeration; verify in the VM with a `dummy_hcd` ACM port connected and disconnected twenty times.
+- [ ] 1.1 Implement listening and enumeration; verify in Docker with a fake device source that connects and disconnects a bridge twenty times; the kernel check is in `pc-900`.
 - [ ] 1.2 Group nodes per bridge; verify with sysfs trees that deliver nodes in different orders.
 
 ## 2. Contract

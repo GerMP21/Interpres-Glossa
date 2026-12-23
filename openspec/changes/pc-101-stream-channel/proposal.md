@@ -9,7 +9,7 @@ D-Bus cannot carry thousands of frames per second. UART, CAN and captures need a
 - Unix socket passed to the client by descriptor over D-Bus.
 - Versioned binary format with sequence numbers.
 - Loss counters per source and client.
-- Load test in the VM.
+- Load test in Docker.
 
 ## Capabilities
 

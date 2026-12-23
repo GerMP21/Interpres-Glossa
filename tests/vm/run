@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Runs a command as root inside a disposable VM and returns its exit code.
+#
+#   tests/vm/run COMMAND [ARGUMENT...]
+#
+# The VM boots the host's kernel and sees the host's files read-only. Whatever
+# the command writes goes to memory and disappears with the VM.
+#
+# VM_KERNEL   kernel version from /lib/modules (default: the running kernel, or
+#             the only installed one)
+# VM_MEMORY   memory in MB (default: 1024)
+# VM_CPUS     processors (default: 2)
+# VM_TIMEOUT  seconds before the VM is killed (default: 120, or 600 without KVM)
+#
+# Exit codes: the command's own, 124 on timeout, 125 if the VM failed before the
+# command finished.
+
+set -euo pipefail
+
+readonly FAILED=125
+fail() {
+    echo "vm: $*" >&2
+    exit "$FAILED"
+}
+
+[ $# -gt 0 ] || fail "usage: tests/vm/run COMMAND [ARGUMENT...]"
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+
+kernel=${VM_KERNEL:-$(uname -r)}
+if [ -z "${VM_KERNEL:-}" ] && [ ! -e "/lib/modules/$kernel/vmlinuz" ]; then
+    # In a container the running kernel belongs to the host and is not installed.
+    installed=(/lib/modules/*/vmlinuz)
+    [ "${#installed[@]}" -eq 1 ] && [ -e "${installed[0]}" ] ||
+        fail "kernel $kernel is not installed; choose one with VM_KERNEL"
+    kernel=$(basename "$(dirname "${installed[0]}")")
+fi
+image=/lib/modules/$kernel/vmlinuz
+[ -r "$image" ] || fail "cannot read $image"
+
+if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+    accel=(-accel kvm -cpu host)
+    limit=${VM_TIMEOUT:-120}
+else
+    echo "vm: /dev/kvm is not available, using slow emulation" >&2
+    accel=(-accel tcg -cpu max)
+    limit=${VM_TIMEOUT:-600}
+fi
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# The initramfs only has to reach the host's files, so it carries the few
+# programs and modules needed for that.
+root=$work/root
+mkdir -p "$root"/{bin,dev,proc,modules,host,memory,newroot,vm}
+for program in bash mount mkdir insmod switch_root; do
+    path=$(command -v "$program") || fail "$program is not installed"
+    cp -L "$path" "$root/bin/$program"
+    while read -r library; do
+        mkdir -p "$root$(dirname "$library")"
+        cp -Lu "$library" "$root$library"
+    done < <(ldd "$path" | grep -oE '/[^ ]+')
+done
+count=0
+for module in 9pnet_virtio 9p overlay; do
+    # Built-in modules are listed as "builtin" and need no file.
+    dependencies=$(modprobe --set-version "$kernel" --show-depends "$module") ||
+        fail "kernel $kernel has no $module module"
+    while read -r action file _; do
+        [ "$action" = insmod ] || continue
+        name=$(basename "$file")
+        compgen -G "$root/modules/*-$name" >/dev/null && continue
+        cp "$file" "$root/modules/$(printf '%03d' "$count")-$name"
+        count=$((count + 1))
+    done <<<"$dependencies"
+done
+cp "$here/guest/initramfs-init" "$root/init"
+printf '%s\0' "$here/guest/init" "$PWD" "$@" >"$root/vm/command"
+(cd "$root" && find . -print0 | cpio --null --create --format=newc --quiet) >"$work/initramfs"
+
+# The command's exit code comes back through the second serial port.
+status=0
+timeout --kill-after=5 "$limit" qemu-system-x86_64 \
+    -nodefaults -no-user-config -no-reboot -display none -machine q35 \
+    "${accel[@]}" -m "${VM_MEMORY:-1024}" -smp "${VM_CPUS:-2}" \
+    -kernel "$image" -initrd "$work/initramfs" \
+    -append "console=ttyS0 loglevel=4 panic=-1" \
+    -chardev stdio,id=console,signal=off -serial chardev:console \
+    -chardev "file,id=result,path=$work/result" -serial chardev:result \
+    -fsdev local,id=host,path=/,security_model=none,readonly=on,multidevs=remap \
+    -device virtio-9p-pci,fsdev=host,mount_tag=host \
+    </dev/null || status=$?
+
+case $status in
+0) ;;
+124 | 137)
+    echo "vm: killed after $limit seconds" >&2
+    exit 124
+    ;;
+*) fail "QEMU ended with code $status" ;;
+esac
+
+result=$(tr -d '\r\n' <"$work/result")
+[[ $result =~ ^[0-9]+$ ]] || fail "the VM stopped before the command finished"
+exit "$result"

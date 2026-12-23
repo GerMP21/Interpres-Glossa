@@ -25,9 +25,9 @@ Keeps the origin and makes updates reviewable. A submodule was rejected because 
 
 The DKMS configuration detects it from the target kernel's configuration, not the running one.
 
-### First load in the VM with USB passthrough
+### First load in a VM with USB passthrough
 
-A kernel failure does not take down the work PC. Loading on the PC comes after disconnect tests.
+This step waits for Germán's go-ahead to run VMs, and `pc-304` waits for it. Docker does not help: the module would run in the PC's own kernel. A kernel failure does not take down the work PC. Loading on the PC comes after disconnect tests.
 
 ### Kernel code never moves to Interpres
 

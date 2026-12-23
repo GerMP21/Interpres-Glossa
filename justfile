@@ -29,8 +29,14 @@ audit:
 
 # Lint the whole workspace, including Glossa.
 clippy:
-    cargo clippy --workspace --all-targets --locked -- -D warnings
+    nice -n 19 cargo clippy --workspace --all-targets --locked -- -D warnings
 
 # Run the tests of the whole workspace.
 test:
-    cargo test --workspace --locked
+    nice -n 19 cargo test --workspace --locked
+
+# Run the daemon, CLI and library tests in an unprivileged container.
+docker-test:
+    tests/docker/run tests/docker/check-isolation
+    tests/docker/run tests/docker/check-service
+    tests/docker/run cargo test --locked --offline

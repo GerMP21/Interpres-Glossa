@@ -25,11 +25,11 @@ It is BlueZ's official crate and handles object lifecycles. The C dependency is 
 
 BlueZ shares discovery; the daemon closes only its own session.
 
-### Tests with a virtual controller
+### Fake BlueZ first, virtual controller later
 
-Use BlueZ's `btvirt` in the VM with a known peripheral. The real radio is a separate manual test.
+A fake BlueZ service on D-Bus covers local tests in Docker. BlueZ's `btvirt` with a known peripheral needs a kernel module and runs in `pc-900`. The real radio is a separate manual test.
 
 ## Risks / Trade-offs
 
 - [Random addresses change] → Show the address type and do not claim that two addresses are the same device.
-- [`btvirt` must be compiled from source] → Pin the version and cache the result; if it fails, use a fake BlueZ service on D-Bus.
+- [`btvirt` must be compiled from source] → Pin the version and cache the result in `pc-900`.

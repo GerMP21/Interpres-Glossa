@@ -12,7 +12,7 @@
 
 ## 3. Test
 
-- [ ] 3.1 Pass the USB device to the VM; verify nodes, one hundred loads and unloads, and disconnection during transfer without kernel errors.
+- [ ] 3.1 Obtain Germán's go-ahead for a VM, since this is the only safe place for a first load, and pass the USB device to it; verify nodes, one hundred loads and unloads, and disconnection during transfer without kernel errors.
 - [ ] 3.2 Run the SPI loop at several speeds; verify data and record where it starts to fail.
 - [ ] 3.3 Load it on the PC and repeat the basic loop; verify `dmesg` has no warnings.
 

@@ -2,7 +2,7 @@
 
 ## 1. Recording
 
-- [ ] 1.1 Implement the format; verify by reading and replaying with can-utils in the VM.
+- [ ] 1.1 Implement the format; verify by converting it with can-utils in Docker; replay on `vcan` is in `pc-900`.
 - [ ] 1.2 Record losses and timestamp source; verify with forced overflow and both source types.
 
 ## 2. Statistics

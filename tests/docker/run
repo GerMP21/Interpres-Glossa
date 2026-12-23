@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Runs a command in an unprivileged container and returns its exit code.
+#
+#   tests/docker/run COMMAND [ARGUMENT...]
+#
+# The project is read-only and there is no network, hardware or capability.
+#
+# DOCKER_TIMEOUT  seconds before the command is stopped (default: 600)
+# DOCKER_CPUS     processors it may use (default: 1)
+# DOCKER_MEMORY   memory limit, without extra swap (default: 1500m)
+#
+# Exit codes: the command's own, 124 on timeout, 125 if Docker failed.
+
+set -euo pipefail
+
+if [ $# -eq 0 ]; then
+    echo "usage: tests/docker/run COMMAND [ARGUMENT...]" >&2
+    exit 125
+fi
+
+project=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+# Named after the Dockerfile's content, so it is built only when that changes.
+image=interpres-test:$(sha256sum "$project/tests/docker/Dockerfile" | cut -c1-12)
+
+if ! docker image inspect "$image" >/dev/null 2>&1; then
+    echo "docker: building $image, which can take ten minutes or more" >&2
+    docker build --quiet --target test --tag "$image" "$project/tests/docker" >/dev/null || exit 125
+fi
+
+# D-Bus only accepts users that have a name.
+passwd=$(mktemp)
+trap 'rm -f "$passwd"' EXIT
+printf '%s\n' 'root:x:0:0::/root:/usr/bin/nologin' \
+    "tester:x:$(id -u):$(id -g)::/tmp:/usr/bin/nologin" > "$passwd"
+chmod 644 "$passwd"
+
+options=(
+    --rm --init
+    --user "$(id -u):$(id -g)"
+    --cap-drop ALL --security-opt no-new-privileges
+    --read-only --tmpfs "/tmp:exec,mode=1777"
+    --cpus "${DOCKER_CPUS:-1}" --cpu-shares 128
+    --memory "${DOCKER_MEMORY:-1500m}" --memory-swap "${DOCKER_MEMORY:-1500m}"
+    --pids-limit 1024
+    --volume "$project:/src:ro"
+    --volume "$passwd:/etc/passwd:ro"
+    --volume interpres-test-cargo:/cargo
+    --volume interpres-test-target:/target
+)
+
+# Dependencies are downloaded first, because the tests run without a network.
+docker run "${options[@]}" "$image" cargo fetch --locked --quiet || exit 125
+
+docker run "${options[@]}" --network none "$image" \
+    timeout --kill-after=5 "${DOCKER_TIMEOUT:-600}" "$@"

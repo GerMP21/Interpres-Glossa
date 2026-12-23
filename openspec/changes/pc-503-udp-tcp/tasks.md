@@ -8,5 +8,5 @@
 
 ## 2. Client
 
-- [ ] 2.1 Add `net udp` and `net tcp`; verify in the VM between two network namespaces.
+- [ ] 2.1 Add `net udp` and `net tcp`; verify between two containers on an internal Docker network.
 - [ ] 2.2 Write `docs/protocols/network.md`; verify the example against a second process.

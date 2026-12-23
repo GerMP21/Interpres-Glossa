@@ -7,5 +7,5 @@
 
 ## 2. Interactive mode
 
-- [ ] 2.1 Implement bus selection, history and execution; verify in the VM with `i2c-stub` and `gpio-sim`.
+- [ ] 2.1 Implement bus selection, history and execution; verify in Docker with fake buses; the kernel check is in `pc-900`.
 - [ ] 2.2 Add help and completion; verify it offers only commands of the active protocol.

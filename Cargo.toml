@@ -17,3 +17,12 @@ version = "0.1.0-dev"
 edition = "2024"
 license = "GPL-3.0-or-later"
 publish = false
+
+[workspace.dependencies]
+interpres-api = { path = "crates/interpres-api", version = "0.1.0-dev" }
+rustix = { version = "1", features = ["process"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "net", "rt", "signal", "time"] }
+toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
+zbus = { version = "6.8", default-features = false, features = ["proxy", "service", "tokio"] }

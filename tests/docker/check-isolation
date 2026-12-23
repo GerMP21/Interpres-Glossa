@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Checks from inside that the test container is isolated.
+
+set -u
+failed=0
+expect() {
+    local description=$1
+    shift
+    if "$@"; then
+        echo "ok    $description"
+    else
+        echo "FAIL  $description"
+        failed=1
+    fi
+}
+
+# The functions below are called through `expect`.
+# shellcheck disable=SC2329
+{
+    read_only() { ! touch "/src/isolation-check-$$" 2>/dev/null; }
+    no_network() { [ "$(ls /sys/class/net)" = lo ]; }
+    no_capabilities() {
+        grep -qE '^CapEff:\s+0+$' /proc/self/status &&
+            grep -qE '^CapBnd:\s+0+$' /proc/self/status
+    }
+    no_hardware() {
+        local pattern
+        for pattern in i2c- spidev gpiochip ttyUSB ttyACM hidraw bus/usb; do
+            compgen -G "/dev/$pattern*" >/dev/null && return 1
+        done
+        return 0
+    }
+}
+
+expect "runs in the test container" [ "${INTERPRES_TEST_CONTAINER:-}" = 1 ]
+expect "is not root" [ "$(id -u)" -ne 0 ]
+expect "the project is read-only" read_only
+expect "has no network" no_network
+expect "has no capabilities" no_capabilities
+expect "sees no hardware buses" no_hardware
+exit "$failed"

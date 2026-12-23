@@ -4,7 +4,7 @@
 
 - [ ] 1.1 Implement the read interface and server; verify by test that its method list contains only the permitted ones.
 - [ ] 1.2 Implement TLS, tokens, expiry and revocation; verify each rejection.
-- [ ] 1.3 Implement interface and address limits; verify with VM network namespaces.
+- [ ] 1.3 Implement interface and address limits; verify with containers on separate Docker networks.
 
 ## 2. Streams
 
