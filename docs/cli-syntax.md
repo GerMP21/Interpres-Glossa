@@ -34,12 +34,14 @@ The syntax is inspired by the one of the Bus Pirate, but it is not the same.
 | `[` | Start |
 | First number | Address of the device, with 7 bits |
 | Other numbers | Bytes to write: `31`, `0x1f` or `0b11111` |
+| `reg16:N` | Number of a 16-bit register, only to read it |
 | `r:N` | Read N bytes. `r` reads one. |
 | `]` | Stop |
 
 | Example | Meaning |
 |---|---|
 | `[0x50 0x00 r:8]` | Read 8 bytes from register 0x00 |
+| `[0x50 reg16:0x0010 r:8]` | Read 8 bytes from the 16-bit register 0x0010 |
 | `[0x50 r]` | Read one byte from wherever the device is |
 | `[0x76 0xf4 0x27]` | Write 0x27 to register 0xf4 |
 
@@ -57,7 +59,7 @@ A line is checked completely before anything is sent:
 
 **Only a read, or one byte followed by a read, counts as a read.** Everything else is a write, so it needs `voltage` and a [confirmation](security.md).
 
-That includes `[0x76 0xf4 0x27 r:1]`: a chip with 8-bit registers would store the second byte. For a memory with 16-bit addresses, `interpres-cli i2c read --wide` reads without a confirmation.
+That includes `[0x76 0xf4 0x27 r:1]`: a chip with 8-bit registers would store the second byte. For a memory with 16-bit addresses, `reg16:` says that they are the number of a register, so it reads without a confirmation.
 
 Writes at 0x50-0x57, where most memories are, need the word `memory` before them: `memory [0x50 0x00 0xff]`.
 
@@ -66,5 +68,7 @@ Writes at 0x50-0x57, where most memories are, need the word `memory` before them
 A line that `set` makes an output returns to input with `release`, when you take another bus and when you leave.
 
 ## Without a terminal
+
+To repeat operations, a [script](scripts.md) is safer than a pipe: it is checked first and stops when something fails.
 
 Lines can also come from a pipe. **A line that fails does not stop the next ones.** The exit code is that of the first failure.

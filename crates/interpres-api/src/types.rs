@@ -352,6 +352,63 @@ pub struct SessionInfo {
     pub losses: u64,
 }
 
+/// What the user adds to a session, apart from what was recorded.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct SessionNotes {
+    /// Replaces the name in lists. The first one is kept.
+    pub name: String,
+    pub text: String,
+    pub edited: String,
+}
+
+/// Everything that a list or the head of a session shows.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct SessionSummary {
+    pub info: SessionInfo,
+    /// Empty if the user added nothing.
+    pub notes: SessionNotes,
+    pub bridges: Vec<String>,
+    pub buses: Vec<String>,
+    pub writes: u64,
+    /// Operations that failed or whose result is unknown.
+    pub errors: u64,
+    /// 0 while it is open.
+    pub duration_s: u64,
+    /// Why data is missing, without repeating any reason.
+    pub loss_reasons: Vec<String>,
+    /// Size of the incomplete lines that a crash left.
+    pub discarded_bytes: u64,
+    /// Why its records cannot be read, or empty.
+    pub problem: String,
+}
+
+/// What to look for. An empty field accepts everything.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct SessionFilter {
+    /// Part of a name, a note or an identifier.
+    pub text: String,
+    /// Part of the identifier of a bridge, such as `cp2112`.
+    pub bridge: String,
+    /// Part of the identifier of a bus, such as `i2c`.
+    pub bus: String,
+    /// First and last day, such as `2026-12-23`.
+    pub from: String,
+    pub to: String,
+}
+
+/// Which records of a session to read.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+#[zbus(signature = "s")]
+pub enum RecordFilter {
+    #[default]
+    All,
+    /// Writes with their results.
+    Writes,
+    /// Failures, unknown results, reception errors and losses.
+    Problems,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
 #[zbus(signature = "s")]

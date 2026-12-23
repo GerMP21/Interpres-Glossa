@@ -28,6 +28,14 @@ Ctrl-C, Tab, Esc and arrows are always above the keyboard.
 
 The screen asks for TTL or RS-232 when enabling input, not when only listening.
 
+### Both views come from the same bytes
+
+What arrived is kept once, up to 50,000 rows. Changing the view writes it again from the beginning, so neither has bytes that the other lacks.
+
+### Backgrounds and hidden text are not applied
+
+They could make text invisible. The sequence is shown instead.
+
 ## Risks / Trade-offs
 
 - [The keyboard covers the last line] → Test with a reduced height and keep the end visible.

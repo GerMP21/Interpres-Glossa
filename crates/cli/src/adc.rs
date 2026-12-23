@@ -5,6 +5,7 @@
 
 use clap::Subcommand;
 use interpres_api::{ApiError, Client};
+use interpres_proto::commands::reference;
 
 use crate::output::Report;
 
@@ -20,21 +21,6 @@ pub enum Adc {
         #[arg(long, value_name = "VOLTS", value_parser = reference)]
         reference: Option<u32>,
     },
-}
-
-/// Volts as whole millivolts. The daemon checks the range.
-pub fn reference(text: &str) -> Result<u32, String> {
-    let volts: f64 = text.parse().map_err(|_| "it is not a number")?;
-    let millivolts = (volts * 1000.0).round();
-    if !(1.0..=100_000.0).contains(&millivolts) {
-        return Err("it is not a possible reference".into());
-    }
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "the range was just checked"
-    )]
-    Ok(millivolts as u32)
 }
 
 pub async fn execute(client: &Client, command: &Adc) -> Result<Report, ApiError> {

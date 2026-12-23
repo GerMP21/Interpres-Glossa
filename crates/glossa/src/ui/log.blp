@@ -1,0 +1,100 @@
+// SPDX-FileCopyrightText: 2026 German Martinez
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using Gtk 4.0;
+
+template $GlossaLogView: Gtk.Box {
+  orientation: vertical;
+
+  Gtk.Box {
+    spacing: 6;
+    margin-start: 12;
+    margin-end: 12;
+    margin-top: 6;
+    margin-bottom: 6;
+
+    Gtk.ToggleButton pause {
+      icon-name: "media-playback-pause-symbolic";
+      tooltip-text: _("Pause the view");
+    }
+
+    Gtk.ToggleButton find {
+      icon-name: "system-search-symbolic";
+      tooltip-text: _("Search in these rows");
+    }
+
+    Gtk.Button copy {
+      icon-name: "edit-copy-symbolic";
+      tooltip-text: _("Copy the chosen row");
+    }
+
+    Gtk.Label count {
+      hexpand: true;
+      xalign: 1;
+      ellipsize: end;
+
+      styles [
+        "numeric",
+        "caption",
+      ]
+    }
+  }
+
+  Gtk.SearchEntry search {
+    visible: false;
+    margin-start: 12;
+    margin-end: 12;
+    margin-bottom: 6;
+    placeholder-text: _("Text or bytes");
+
+    accessibility {
+      label: _("Text or bytes");
+    }
+  }
+
+  Gtk.Label notice {
+    visible: false;
+    wrap: true;
+    wrap-mode: word_char;
+    xalign: 0;
+    margin-start: 12;
+    margin-end: 12;
+    margin-bottom: 6;
+
+    styles [
+      "caption",
+    ]
+  }
+
+  Gtk.ScrolledWindow scrolled {
+    vexpand: true;
+    hscrollbar-policy: never;
+
+    child: Gtk.ListView list {
+      styles [
+        "log",
+      ]
+
+      accessibility {
+        label: _("Live activity");
+      }
+    };
+  }
+
+  Gtk.Label full {
+    visible: false;
+    selectable: true;
+    wrap: true;
+    wrap-mode: word_char;
+    xalign: 0;
+    margin-start: 12;
+    margin-end: 12;
+    margin-top: 6;
+    margin-bottom: 6;
+
+    styles [
+      "monospace",
+      "caption",
+    ]
+  }
+}

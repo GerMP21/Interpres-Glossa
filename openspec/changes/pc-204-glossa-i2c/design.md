@@ -20,6 +20,14 @@ The daemon already applies limits and permissions. The interface anticipates err
 
 Each protocol declares its fields and whether it modifies the bus. The component decides layout and emphasis.
 
+### Forms in code, frames in Blueprint
+
+The frame of each page is a Blueprint template. Forms that depend on data, such as the console and the address map, are made in Rust.
+
+### One chip reader for every client
+
+Reading a known chip moved from the CLI to `interpres-api`, so both clients do exactly the same.
+
 ### Hexadecimal entry with its own keypad
 
 It works by touch and avoids switching the phone's text keyboard.

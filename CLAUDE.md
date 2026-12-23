@@ -21,8 +21,8 @@ The first user is Germán, who will use it for paid diagnostic work. Results mus
 
 ## Current state
 
-- Stage 0 (`pc-001` to `pc-016`) and stage 1 (`pc-101` to `pc-111`) are implemented as far as possible without hardware. Glossa is still a stub.
-- **Nothing has been accepted on real hardware.** Tests use fake buses and pseudoterminals. Unticked tasks in `pc-010`, `pc-012`, `pc-016` and `pc-111` need the bench or Germán; see `tests/bench/README.md`.
+- Stages 0 (`pc-001` to `pc-016`), 1 (`pc-101` to `pc-111`) and 2 (`pc-201` to `pc-212`) are implemented as far as possible without hardware.
+- **Nothing has been accepted on real hardware.** Tests use fake buses and pseudoterminals. Unticked tasks in `pc-010`, `pc-012`, `pc-016`, `pc-111` and `pc-212` need the bench or Germán; see `tests/bench/README.md`.
 - `tests/vm/` holds an unfinished draft for `pc-900`.
 - New flags add a Cargo feature in `crates/interpres/src/flags.rs`. The D-Bus API is in `docs/api.md`.
 - Commands and paths marked *(planned)* do not exist until their change is implemented. Check before relying on them.
@@ -34,7 +34,7 @@ The first user is Germán, who will use it for paid diagnostic work. Results mus
 2. This file.
 3. `openspec/changes/<name>/` for planned work and `openspec/specs/` for implemented behavior.
 4. `docs/roadmap-pc.md` for order, hardware, departures from the PRD and open decisions.
-5. The Spanish PDFs in the root: the PRD (requirement IDs such as RF-10, SEG-11, CU-02), the MVP specification and the technical research. Read them with `pdftotext -layout`.
+5. The Spanish PDFs in `docs/pdfs/`, which are not in Git: the PRD (requirement IDs such as RF-10, SEG-11, CU-02), the MVP specification and the technical research. Read them with `pdftotext -layout`.
 
 ## Safety rules
 
@@ -80,7 +80,7 @@ network ---+    (sole owner)
 | Path | Content | License |
 |---|---|---|
 | `crates/interpres` | Daemon | GPL-3.0-or-later |
-| `crates/interpres-api` | API types, version, client library | GPL-3.0-or-later |
+| `crates/interpres-api` | API types, client library, session files, reports, running scripts | GPL-3.0-or-later |
 | `crates/interpres-proto` | Parsers and decoders, no I/O | GPL-3.0-or-later |
 | `crates/glossa` | GTK app, outside `default-members` | GPL-3.0-or-later |
 | `crates/cli` | CLI | GPL-3.0-or-later |
@@ -122,6 +122,7 @@ CachyOS laptop, i5-8250U (4 cores), 15 GB RAM, Intel UHD 620, niri on Wayland. F
 just check                 # fmt, reuse, deny, audit, clippy, tests; includes Glossa
 cargo build                # daemon, CLI and libraries, without GTK
 cargo build -p glossa      # graphical app
+just screenshots           # compare every screen of Glossa with its reference picture
 just docker-test           # daemon, CLI and library tests in an isolated container
 just vm-test               # (planned, pc-900) kernel interface tests; do not run yet
 ```

@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use clap::Subcommand;
 use interpres_api::{ApiError, Client, ErrorCode, I2cMessage, I2cReadRequest, I2cTransferRequest};
+pub use interpres_proto::commands::circuit_voltage as millivolts;
 use interpres_proto::profiles::{self, Profile};
 
 use crate::{agent::Agent, output::Report, profile};
@@ -88,14 +89,6 @@ pub fn number<T: TryFrom<u32>>(text: &str) -> Result<T, String> {
     };
     let value = value.map_err(|error| error.to_string())?;
     T::try_from(value).map_err(|_| "it is too large".into())
-}
-
-pub fn millivolts(text: &str) -> Result<u32, String> {
-    match text {
-        "3.3" => Ok(3300),
-        "5" => Ok(5000),
-        _ => Err("it must be 3.3 or 5".into()),
-    }
 }
 
 fn chip(text: &str) -> Result<&'static Profile, String> {

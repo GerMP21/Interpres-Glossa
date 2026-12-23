@@ -1,0 +1,23 @@
+/* SPDX-FileCopyrightText: 2026 German Martinez */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+:root { color-scheme: light; }
+body { font: 11pt/1.45 system-ui, sans-serif; color: #1c1c1c; background: #fff; max-width: 52rem; margin: 2rem auto; padding: 0 1.2rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .3rem; }
+h2 { font-size: 1.15rem; margin: 2rem 0 .6rem; padding-bottom: .25rem; border-bottom: 2px solid #1a5fb4; break-after: avoid; }
+p { margin: .5rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .92em; }
+th, td { text-align: left; vertical-align: top; padding: .35rem .6rem .35rem 0; border-bottom: 1px solid #d8d8d8; overflow-wrap: anywhere; }
+thead th { white-space: nowrap; border-bottom: 1px solid #777; }
+tr { break-inside: avoid; }
+.facts th { width: 32%; font-weight: 600; }
+.number { font-variant-numeric: tabular-nums; }
+.key { white-space: nowrap; }
+.bytes, pre { font-family: ui-monospace, monospace; font-size: .9em; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f4f4f4; padding: .7rem; margin: .4rem 0; }
+.warning { border-left: 4px solid #a51d2d; padding: .1rem .8rem; background: #fdf1f1; }
+.person { border-left: 4px solid #1a5fb4; padding: .1rem .8rem; }
+.person p.text { white-space: pre-wrap; }
+.small { font-size: .85em; color: #555; }
+a { color: #1a5fb4; text-decoration: none; }
+@page { size: A4; margin: 18mm 16mm; }
+@media print { body { margin: 0; padding: 0; max-width: none; } }

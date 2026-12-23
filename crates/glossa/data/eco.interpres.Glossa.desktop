@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Desktop Entry]
+Type=Application
+Name=Glossa
+Comment=Diagnose buses through USB bridges
+Comment[es]=Diagnostica buses con puentes USB
+Exec=glossa
+Icon=eco.interpres.Glossa
+Terminal=false
+Categories=Development;Electronics;GTK;
+Keywords=I2C;UART;CAN;Modbus;GPIO;serial;
+StartupNotify=true
+Actions=software;
+
+[Desktop Action software]
+Name=Open without graphics acceleration
+Name[es]=Abrir sin aceleración gráfica
+Exec=glossa --renderer cairo

@@ -13,7 +13,7 @@ The log SHALL keep a configurable maximum number of rows and MUST state when old
 #### Scenario: Limit exceeded
 
 - **WHEN** 200,000 records arrive with a limit of 50,000
-- **THEN** the newest 50,000 remain and the view points to the session for the rest
+- **THEN** the newest 50,000 remain, with at most a tenth more, and the view points to the session for the rest
 
 ### Requirement: Pause
 
@@ -49,4 +49,4 @@ The view SHALL maintain at least 30 frames per second in the defined load test o
 #### Scenario: Heavy CAN traffic
 
 - **WHEN** the load test runs for one minute
-- **THEN** the result reports frame rate and does not fall below 30
+- **THEN** the result reports frame rate and does not fall below 30 once the renderer has started

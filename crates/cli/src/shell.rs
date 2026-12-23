@@ -5,106 +5,42 @@
 
 use std::io::IsTerminal;
 
-use interpres_api::{ApiError, Client, ErrorCode, I2cMessage, I2cReadRequest, I2cTransferRequest};
-use interpres_proto::syntax::{self, I2cTransfer, SyntaxError};
+use interpres_api::{ApiError, Client, ErrorCode, run_command};
+use interpres_proto::{
+    commands::{self, COMMANDS, Command, Entry, positions},
+    syntax::SyntaxError,
+};
 use rustyline::{
     Context, Editor, Helper, completion::Completer, error::ReadlineError, highlight::Highlighter,
     hint::Hinter, history::DefaultHistory, validate::Validator,
 };
 
 use crate::{
-    adc,
     agent::Agent,
-    i2c::{declare, millivolts, number},
     output::{self, Exit, Report},
 };
 
-struct Entry {
-    /// Protocol that needs the command, or none if it is always available.
-    protocol: Option<&'static str>,
-    word: &'static str,
-    usage: &'static str,
-    help: &'static str,
-}
-
-const fn entry(
-    protocol: Option<&'static str>,
-    word: &'static str,
-    usage: &'static str,
-    help: &'static str,
-) -> Entry {
+const fn entry(word: &'static str, usage: &'static str, help: &'static str) -> Entry {
     Entry {
-        protocol,
+        protocol: None,
         word,
         usage,
         help,
     }
 }
 
-const I2C: Option<&str> = Some("i2c");
-const GPIO: Option<&str> = Some("gpio");
-const ADC: Option<&str> = Some("adc");
-
-const COMMANDS: [Entry; 14] = [
-    entry(
-        I2C,
-        "[",
-        "[ADDRESS BYTES r:N]",
-        "Write bytes, read N bytes, or both",
-    ),
-    entry(
-        I2C,
-        "scan",
-        "scan",
-        "Look for devices. This sends traffic to every address",
-    ),
-    entry(
-        I2C,
-        "memory",
-        "memory [...]",
-        "Write to an address where memories usually are",
-    ),
-    entry(GPIO, "list", "list", "Describe the lines"),
-    entry(GPIO, "get", "get LINE", "Read a line without changing it"),
-    entry(
-        GPIO,
-        "set",
-        "set LINE high|low",
-        "Make a line an output until `release` or leaving the bus",
-    ),
-    entry(GPIO, "release", "release", "Return every output to input"),
-    entry(
-        ADC,
-        "read",
-        "read CHANNEL [VOLTS]",
-        "Measure a channel, with the reference that you measured",
-    ),
-    entry(
-        I2C,
-        "voltage",
-        "voltage 3.3|5",
-        "Declare the circuit's voltage, which writes need",
-    ),
-    entry(
-        GPIO,
-        "voltage",
-        "voltage 3.3|5",
-        "Declare the circuit's voltage, which writes need",
-    ),
-    entry(None, "buses", "buses", "List the connected buses"),
-    entry(
-        None,
-        "use",
-        "use BUS",
-        "Take a bus and leave the current one",
-    ),
-    entry(None, "help", "help", "Show the commands of this bus"),
-    entry(None, "quit", "quit", "Leave. Ctrl+D does the same"),
+/// What the interactive mode adds.
+const OWN: [Entry; 4] = [
+    entry("buses", "buses", "List the connected buses"),
+    entry("use", "use BUS", "Take a bus and leave the current one"),
+    entry("help", "help", "Show the commands of this bus"),
+    entry("quit", "quit", "Leave. Ctrl+D does the same"),
 ];
 
 fn commands(protocol: Option<&str>) -> impl Iterator<Item = &'static Entry> {
     COMMANDS
         .iter()
+        .chain(&OWN)
         .filter(move |entry| entry.protocol.is_none() || entry.protocol == protocol)
 }
 
@@ -116,14 +52,7 @@ fn help(protocol: Option<&str>) -> String {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Action {
-    Transfer { transfer: I2cTransfer, memory: bool },
-    Scan,
-    List,
-    Get(u32),
-    Set(u32, bool),
-    Release,
-    Read(u32, Option<u32>),
-    Voltage(u32),
+    Command(Command),
     Buses,
     Use(String),
     Help,
@@ -132,106 +61,44 @@ enum Action {
 
 /// Understands a whole line before anything is done. An empty line is nothing.
 fn parse(line: &str, protocol: Option<&str>) -> Result<Option<Action>, SyntaxError> {
-    let mut words = positions(line).into_iter();
-    let Some((start, word)) = words.next() else {
+    let words = positions(line);
+    let Some((start, word)) = words.first() else {
         return Ok(None);
     };
     let fail = |position, message: String| Err(SyntaxError { position, message });
-    let name = if word.starts_with('[') { "[" } else { word };
-    if !commands(protocol).any(|entry| entry.word == name) {
-        let message = if let Some(entry) = COMMANDS.iter().find(|entry| entry.word == name) {
-            let needed = entry.protocol.unwrap_or_default();
-            format!("`{name}` needs an {needed} bus. Choose one with `use BUS`")
-        } else {
-            format!("`{word}` is not a command. Enter `help` to see them")
-        };
-        return fail(start, message);
-    }
-    if name == "[" {
-        let transfer = syntax::i2c(line)?;
-        let memory = false;
-        return Ok(Some(Action::Transfer { transfer, memory }));
-    }
-    if name == "memory" {
-        // Spaces keep the positions of the errors.
-        let blank = " ".repeat(start + word.chars().count());
-        let rest: String = line.chars().skip(blank.len()).collect();
-        let transfer = syntax::i2c(&(blank + &rest))?;
-        let memory = true;
-        return Ok(Some(Action::Transfer { transfer, memory }));
-    }
-
-    let end = line.trim_end().chars().count();
-    let mut argument = |what: &str| {
-        words.next().ok_or_else(|| SyntaxError {
-            position: end,
-            message: format!("{what} is missing"),
-        })
-    };
-    let numeric = |(position, word): (usize, &str)| {
-        number::<u32>(word).map_err(|error| SyntaxError {
-            position,
-            message: format!("`{word}` is not a number: {error}"),
-        })
-    };
-    let action = match name {
-        "scan" => Action::Scan,
-        "list" => Action::List,
-        "get" => Action::Get(numeric(argument("The line")?)?),
-        "set" => {
-            let line = numeric(argument("The line")?)?;
-            match argument("`high` or `low`")? {
-                (_, "high") => Action::Set(line, true),
-                (_, "low") => Action::Set(line, false),
-                (position, _) => return fail(position, "Use `high` or `low`".into()),
+    let (action, rest) = match *word {
+        "buses" => (Action::Buses, &words[1..]),
+        "help" => (Action::Help, &words[1..]),
+        "quit" => (Action::Quit, &words[1..]),
+        "use" => match words.get(1) {
+            Some((_, bus)) => (Action::Use((*bus).into()), &words[2..]),
+            None => {
+                let end = line.trim_end().chars().count();
+                return fail(end, "The bus is missing".into());
             }
-        }
-        "release" => Action::Release,
-        "read" => {
-            let channel = numeric(argument("The channel")?)?;
-            let reference = match words.next() {
-                Some((position, word)) => match adc::reference(word) {
-                    Ok(reference) => Some(reference),
-                    Err(error) => return fail(position, format!("`{word}`: {error}")),
-                },
-                None => None,
+        },
+        _ => {
+            return match commands::parse(line, protocol) {
+                Ok(command) => Ok(Some(Action::Command(command))),
+                Err(error) if error.position == *start => {
+                    let known = commands(protocol).any(|entry| word.starts_with(entry.word));
+                    let hint = if known {
+                        ""
+                    } else if error.message.contains("needs") {
+                        ". Choose one with `use BUS`"
+                    } else {
+                        ". Enter `help` to see them"
+                    };
+                    fail(error.position, error.message + hint)
+                }
+                Err(error) => Err(error),
             };
-            Action::Read(channel, reference)
         }
-        "voltage" => {
-            let (position, word) = argument("The voltage, 3.3 or 5,")?;
-            match millivolts(word) {
-                Ok(voltage) => Action::Voltage(voltage),
-                Err(error) => return fail(position, format!("`{word}`: {error}")),
-            }
-        }
-        "buses" => Action::Buses,
-        "use" => Action::Use(argument("The bus")?.1.into()),
-        "help" => Action::Help,
-        _ => Action::Quit,
     };
-    match words.next() {
-        Some((position, _)) => fail(position, "Nothing else was expected".into()),
+    match rest.first() {
+        Some((position, _)) => fail(*position, "Nothing else was expected".into()),
         None => Ok(Some(action)),
     }
-}
-
-/// Words of a line with the number of characters before them.
-fn positions(line: &str) -> Vec<(usize, &str)> {
-    let mut words = Vec::new();
-    let mut start = None;
-    let ends = line.char_indices().chain([(line.len(), ' ')]);
-    for (position, (index, character)) in ends.enumerate() {
-        match (character.is_whitespace(), start) {
-            (false, None) => start = Some((position, index)),
-            (true, Some((position, first))) => {
-                words.push((position, &line[first..index]));
-                start = None;
-            }
-            _ => {}
-        }
-    }
-    words
 }
 
 /// Offers what can be written at the end of `line`, and where it starts.
@@ -420,7 +287,6 @@ impl Shell<'_> {
             Action::Use(bus) => return self.take(bus).await.map(|()| Report::Nothing),
             _ => {}
         }
-        let client = self.client;
         let Some(current) = &mut self.current else {
             let action = "Choose one with `use BUS`.";
             return Err(ApiError::new(
@@ -429,95 +295,37 @@ impl Shell<'_> {
                 action,
             ));
         };
-        let bus = current.bus.as_str();
-        Ok(match action {
-            Action::Transfer { transfer, memory } => {
-                return self::transfer(client, bus, transfer, memory).await;
-            }
-            Action::Scan => Report::I2cScan(client.i2c_scan(bus).await?),
-            Action::List => Report::GpioLines(client.gpio_lines(bus).await?),
-            Action::Get(line) => Report::GpioLevel {
-                line,
-                high: client.gpio_get(bus, line).await?,
-            },
-            Action::Set(line, high) => {
-                let _agent = Agent::start(&client.name());
-                client.gpio_set(bus, line, high).await?;
-                Report::GpioLevel { line, high }
-            }
-            Action::Release => {
-                client.release(bus).await?;
-                client.acquire(bus).await?;
-                declare(client, bus, current.voltage).await?;
-                Report::Nothing
-            }
-            Action::Read(channel, reference) => {
-                Report::Adc(client.adc_read(bus, channel, reference).await?)
-            }
-            Action::Voltage(voltage) => {
-                declare(client, bus, Some(voltage)).await?;
-                current.voltage = Some(voltage);
-                Report::Nothing
-            }
-            Action::Buses | Action::Use(_) | Action::Help | Action::Quit => Report::Nothing,
-        })
-    }
-}
-
-async fn transfer(
-    client: &Client,
-    bus: &str,
-    transfer: I2cTransfer,
-    memory: bool,
-) -> Result<Report, ApiError> {
-    let address = transfer.address;
-    if transfer.only_reads() {
-        let register = transfer.written.first();
-        let request = I2cReadRequest {
-            address,
-            register: register.copied().unwrap_or_default().into(),
-            register_bytes: u8::from(register.is_some()),
-            length: transfer.read_length,
-            clock_hz: 0,
+        let Action::Command(command) = action else {
+            return Ok(Report::Nothing);
         };
-        return Ok(Report::I2cData(client.i2c_read(bus, request).await?));
-    }
-    let mut messages = vec![I2cMessage::write(transfer.written.clone())];
-    if transfer.read_length > 0 {
-        messages.push(I2cMessage::read(transfer.read_length));
-    }
-    let request = I2cTransferRequest {
-        address,
-        messages,
-        clock_hz: 0,
-        memory_confirmed: memory,
-    };
-    let _agent = Agent::start(&client.name());
-    let result = client.i2c_transfer(bus, &request).await?;
-    Ok(if transfer.read_length > 0 {
-        Report::I2cData(result)
-    } else {
-        Report::I2cWrite {
-            address,
-            register: None,
-            data: transfer.written,
-            verified: false,
+        let _agent = command.writes().then(|| Agent::start(&self.client.name()));
+        let answer = run_command(self.client, &current.bus, &command, current.voltage).await?;
+        if let Command::Voltage(voltage) = command {
+            current.voltage = Some(voltage);
         }
-    })
+        Ok(answer.into())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    const I2C: Option<&str> = Some("i2c");
+    const GPIO: Option<&str> = Some("gpio");
+    const ADC: Option<&str> = Some("adc");
+
     #[test]
     fn only_commands_of_the_bus_are_understood() {
         assert_eq!(parse("  ", None), Ok(None));
-        assert_eq!(parse("scan", I2C), Ok(Some(Action::Scan)));
-        assert_eq!(parse("set 2 high", GPIO), Ok(Some(Action::Set(2, true))));
+        assert_eq!(parse("scan", I2C), Ok(Some(Action::Command(Command::Scan))));
+        assert_eq!(
+            parse("set 2 high", GPIO),
+            Ok(Some(Action::Command(Command::Set(2, true))))
+        );
         assert_eq!(
             parse("read 1 5.04", ADC),
-            Ok(Some(Action::Read(1, Some(5040))))
+            Ok(Some(Action::Command(Command::Read(1, Some(5040)))))
         );
         for (line, protocol, position, message) in [
             ("scan", GPIO, 0, "needs an i2c bus"),

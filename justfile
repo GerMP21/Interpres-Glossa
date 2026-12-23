@@ -41,6 +41,15 @@ no-sim-release:
 test:
     nice -n 19 cargo test --workspace --locked
 
+# Compare every screen of Glossa with its reference picture.
+screenshots:
+    nice -n 19 cargo test --locked -p glossa --test ui -- tour_pictures
+
+# Replace the reference pictures that changed. Look at them before you commit.
+screenshots-update:
+    UPDATE_SCREENSHOTS=1 nice -n 19 cargo test --locked -p glossa --test ui -- tour_pictures
+    git status --short crates/glossa/tests/screenshots
+
 # Run the daemon, CLI and library tests in an unprivileged container.
 docker-test:
     tests/docker/run tests/docker/check-isolation

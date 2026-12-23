@@ -2,13 +2,13 @@
 
 ## 1. Accessibility
 
-- [ ] 1.1 Add names, roles and announcements; verify automatically that no control lacks a name.
-- [ ] 1.2 Review keyboard, 200 percent text and high contrast; verify and correct each screen.
+- [x] 1.1 Add names, roles and announcements; verify automatically that no control lacks a name.
+- [x] 1.2 Review keyboard, 200 percent text and high contrast; verify and correct each screen.
 - [ ] 1.3 Run the five use cases with Orca; verify and document the results.
 
 ## 2. Visual tests
 
-- [ ] 2.1 Create screenshots of every screen at 360 and 1200 pixels in both languages; verify an intentional change is detected.
+- [x] 2.1 Create screenshots of every screen at 360 and 1200 pixels in both languages; verify an intentional change is detected.
 
 ## 3. Acceptance
 

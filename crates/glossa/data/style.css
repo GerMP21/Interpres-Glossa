@@ -1,0 +1,60 @@
+/* SPDX-FileCopyrightText: 2026 German Martinez
+   SPDX-License-Identifier: GPL-3.0-or-later */
+
+.error-view {
+  padding: 12px;
+}
+
+.log > row {
+  padding: 1px 12px;
+}
+
+.log-row {
+  font-size: 0.85em;
+}
+
+.log-note {
+  font-weight: bold;
+}
+
+.address {
+  padding: 2px;
+  min-width: 30px;
+  min-height: 40px;
+  border: 2px solid transparent;
+}
+
+.address.present {
+  font-weight: bold;
+  border-color: currentColor;
+}
+
+flowbox.addresses > flowboxchild {
+  padding: 0;
+}
+
+.active-output {
+  font-weight: bold;
+}
+
+.terminal-key {
+  padding: 2px;
+  min-height: 40px;
+}
+
+.key-bytes {
+  font-size: 0.6em;
+}
+
+.live > row {
+  padding: 6px 12px;
+}
+
+.live-details {
+  opacity: 0.8;
+}
+
+.switcher > button {
+  padding-left: 4px;
+  padding-right: 4px;
+}

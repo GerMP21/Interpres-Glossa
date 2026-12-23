@@ -1,6 +1,6 @@
 # Architecture decision records
 
-Decisions taken by Germán. The PRD and the MVP specification are the Spanish PDFs in the repository root. Open questions are in the [roadmap](../roadmap-pc.md#open-decisions).
+Decisions taken by Germán. The PRD and the MVP specification are Spanish PDFs in `docs/pdfs/`, which are not in Git. Open questions are in the [roadmap](../roadmap-pc.md#open-decisions).
 
 | ADR | Decision | Date |
 |---|---|---|

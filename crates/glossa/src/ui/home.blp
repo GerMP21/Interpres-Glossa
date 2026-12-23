@@ -1,0 +1,80 @@
+// SPDX-FileCopyrightText: 2026 German Martinez
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using Gtk 4.0;
+using Adw 1;
+
+template $GlossaHome: Adw.Bin {
+  child: Gtk.ScrolledWindow {
+    hscrollbar-policy: never;
+
+    child: Gtk.Box {
+      orientation: vertical;
+      spacing: 18;
+      margin-top: 12;
+      margin-bottom: 18;
+      margin-start: 12;
+      margin-end: 12;
+
+      $GlossaErrorView error {
+        visible: false;
+      }
+
+      Adw.Spinner connecting {
+        height-request: 32;
+        visible: false;
+      }
+
+      Adw.StatusPage empty {
+        icon-name: "drive-harddisk-usb-symbolic";
+        title: _("No equipment connected");
+        description: _("Connect a USB bridge. It appears here by itself.");
+        visible: false;
+
+        styles [
+          "compact",
+        ]
+      }
+
+      Adw.PreferencesGroup destinations {
+        Adw.ActionRow protocols {
+          title: _("Choose by protocol");
+          subtitle: _("What do you want to connect to?");
+          activatable: true;
+
+          [suffix]
+          Gtk.Image {
+            icon-name: "go-next-symbolic";
+          }
+        }
+
+        Adw.ActionRow sessions {
+          title: _("Sessions");
+          subtitle: _("Everything that was recorded");
+          activatable: true;
+
+          [suffix]
+          Gtk.Image {
+            icon-name: "go-next-symbolic";
+          }
+        }
+
+        Adw.ActionRow scripts {
+          title: _("Scripts");
+          subtitle: _("Repeat the same operations");
+          activatable: true;
+
+          [suffix]
+          Gtk.Image {
+            icon-name: "go-next-symbolic";
+          }
+        }
+      }
+
+      Gtk.Box bridges {
+        orientation: vertical;
+        spacing: 18;
+      }
+    };
+  };
+}

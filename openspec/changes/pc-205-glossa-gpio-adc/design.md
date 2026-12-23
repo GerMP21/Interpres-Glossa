@@ -18,7 +18,15 @@ The daemon returns lines to input when the client disappears, which also covers 
 
 ### Confirm the level reported by the daemon
 
-The switch changes only when the operation succeeds, so the screen does not claim an unapplied level.
+Two buttons, low and high, instead of a switch, which would move before the confirmation. After each operation the lines are read again, so the screen only shows what the daemon reports.
+
+### Pages with outputs stay open
+
+Opening another bus does not close a page with active outputs, because closing it would release them without warning. A failure to release is shown and the notice stays.
+
+### Changes come from readings
+
+No known bridge announces edges, so watching a line reads it every 50 ms and says that shorter changes are lost.
 
 ### Periodic ADC reading only when visible
 

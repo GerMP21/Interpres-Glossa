@@ -1287,6 +1287,327 @@ async fn a_session_is_exported_verified_and_opened_without_interpres() {
     );
 }
 
+/// The blocks of a kind in a document.
+fn blocks<'a>(document: &'a str, kind: &str) -> Vec<&'a str> {
+    let start = format!("```{kind}\n");
+    let parts = document.split(&start).skip(1);
+    parts
+        .map(|part| part.split("```").next().expect("it is there"))
+        .collect()
+}
+
+#[tokio::test]
+async fn the_scripts_of_the_guide_work() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_mcp2221("1-2", Some("0001"), 8);
+    let (i2c, chip, adc) = (I2cBus::new(), GpioChip::new(4), AdcInput::default());
+    add_bme280(&i2c, 0x76, 0x60);
+    adc.set(0, 300, Some(2.0));
+    let _service = serve_adapters(&bus, &sysfs, adapters(&i2c, &chip, &adc)).await;
+    let guide = include_str!("../../../docs/scripts.md");
+    let scripts = blocks(guide, "script");
+    assert_eq!(scripts.len(), 3);
+    let run = async |script: &str, more: &[&str]| {
+        let path = bus.directory().join("bme280.txt");
+        std::fs::write(&path, script).expect("it is written");
+        let path = path.to_str().expect("it is text");
+        cli(bus.address(), &[&["script", "run", path], more].concat()).await
+    };
+    for script in &scripts[1..] {
+        let output = run(script, &[]).await;
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    }
+    let output = run(scripts[2], &[]).await;
+    let text = stdout(&output);
+    assert!(text.contains("the script allows it: No response"), "{text}");
+    assert!(text.contains("Not compared"), "{text}");
+
+    // The commands of the guide, with their exact output.
+    let output = run(scripts[0], &["--yes"]).await;
+    let path = bus.directory().join("bme280.txt");
+    let check = ["script", "check", path.to_str().expect("it is text")];
+    let checked = cli("unix:path=/nonexistent", &check).await;
+    let shown = blocks(guide, "console")[0];
+    let expected = format!(
+        "$ interpres-cli script check bme280.txt\n{}$ interpres-cli script run bme280.txt --yes\n{}",
+        stdout(&checked),
+        stdout(&output)
+    );
+    assert_eq!(shown, expected);
+}
+
+#[tokio::test]
+async fn a_script_is_checked_first_and_stops_at_a_failure() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_mcp2221("1-2", Some("0001"), 8);
+    let (i2c, chip, adc) = (I2cBus::new(), GpioChip::new(4), AdcInput::default());
+    add_bme280(&i2c, 0x76, 0x58);
+    let (service, polkit) = serve_adapters(&bus, &sysfs, adapters(&i2c, &chip, &adc)).await;
+    let path = bus.directory().join("script.txt");
+    let run = async |script: &str, more: &[&str]| {
+        std::fs::write(&path, script).expect("it is written");
+        let path = path.to_str().expect("it is text");
+        cli(bus.address(), &[&["script", "run", path], more].concat()).await
+    };
+    let transactions = || {
+        let sessions = std::fs::read_dir(bus.directory().join("sessions")).expect("it exists");
+        let sessions = sessions.map(|entry| entry.expect("it is readable").path());
+        let mut all = String::new();
+        for session in sessions.filter(|path| path.is_dir()) {
+            let file = session.join("transacciones.jsonl");
+            all += &std::fs::read_to_string(file).unwrap_or_default();
+        }
+        all.lines().count()
+    };
+
+    // An error on the last line: nothing runs.
+    let output = run("bus i2c\n[0x76 0xd0 r]\n  [0x76 0xd0 r", &[]).await;
+    assert_eq!(output.status.code(), Some(2));
+    let text = stderr(&output);
+    assert!(text.contains("script.txt, line 3:"), "{text}");
+    assert!(text.contains("`]` is missing"), "{text}");
+    assert_eq!((stdout(&output), transactions()), ("", 0));
+    let output = run("bus i2c\n[0x76", &["--json"]).await;
+    assert_eq!(parse(&output)["error"]["code"], "usage");
+
+    // The third operation fails, and the fourth does not run.
+    let script = "bus i2c\n[0x76 0xd0 r]\n[0x20 r]\n[0x76 0xd0 r]\nscan";
+    let output = run(script, &[]).await;
+    assert_eq!(output.status.code(), Some(5));
+    let text = stderr(&output);
+    assert!(text.contains("Line 3, `[0x20 r]`: No response"), "{text}");
+    assert!(text.contains("The 2 steps after it did not run"), "{text}");
+    assert_eq!(transactions(), 2);
+    let output = run(&script.replace("[0x20", "allow-fail [0x20"), &["--json"]).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines: Vec<Value> = stdout(&output)
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("it is JSON"))
+        .collect();
+    assert_eq!(lines.len(), 5);
+    assert_eq!(lines[1]["result"]["answer"]["data"], "58");
+    assert_eq!(lines[2]["result"]["state"], "failed");
+    assert_eq!(lines[2]["result"]["answer"]["code"], "no_response");
+
+    // Another identifier.
+    let output = run("bus i2c\n[0x76 0xd0 r]\nexpect 0x60", &[]).await;
+    assert_eq!(output.status.code(), Some(5));
+    let text = stderr(&output);
+    assert!(text.contains("Expected 0x60, but received 0x58"), "{text}");
+
+    // Writes are listed, and need acceptance and their own authorization.
+    let before = transactions();
+    let script = "bus i2c\nvoltage 3.3\n[0x76 0xf4 0x27]\nbus gpio\nvoltage 5\nset 1 high\nget 1";
+    let output = run(script, &[]).await;
+    assert_eq!(output.status.code(), Some(2));
+    let text = stderr(&output);
+    for line in [
+        "It writes 2 times:",
+        "line 3    mcp2221-0001/i2c  [0x76 0xf4 0x27]  (3.3 V)",
+        "line 6    mcp2221-0001/gpio  set 1 high  (5 V)",
+        "Nothing was sent",
+    ] {
+        assert!(text.contains(line), "{line}\n{text}");
+    }
+    assert_eq!(transactions(), before);
+    let output = run(script, &["--yes"]).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(chip.outputs().is_empty(), "they are inputs again");
+    polkit.answer(Answer::Decline);
+    let denied = script.replace("[0x76 0xf4", "allow-fail [0x76 0xf4");
+    let output = run(&denied, &["--yes"]).await;
+    assert_eq!(output.status.code(), Some(4), "{}", stderr(&output));
+    assert!(stderr(&output).contains("Line 3"), "{}", stderr(&output));
+
+    // It must be clear which bus it is.
+    sysfs.plug_mcp2221("1-3", Some("0002"), 9);
+    service.send(()).await.expect("it is running");
+    let script = "bus i2c\n[0x76 0xd0 r]";
+    let mut output = run(script, &[]).await;
+    for _ in 0..50 {
+        if output.status.code() != Some(0) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        output = run(script, &[]).await;
+    }
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("several i2c buses"),
+        "{}",
+        stderr(&output)
+    );
+    let output = run(script, &["--bus", "mcp2221-0002/i2c"]).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let output = run(script, &["--bus", "mcp2221-0009/i2c"]).await;
+    assert!(
+        stderr(&output).contains("not connected"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+/// What the equivalent commands of Glossa promise.
+#[tokio::test]
+async fn a_copied_command_does_the_same_operation() {
+    use interpres_api::{Client, I2cMessage, I2cReadRequest, I2cTransferRequest, command};
+
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_mcp2221("1-2", Some("0001"), 8);
+    let i2c = I2cBus::new();
+    i2c.add(0x50, &[(0x0010, &[1, 2, 3])]);
+    i2c.add(0x76, &[(0xd0, &[0x60, 0x61])]);
+    let _service = serve_with(&bus, &sysfs, &i2c).await;
+    let connection = connection::Builder::address(bus.address()).build().await;
+    let connection = connection.expect("it connects");
+    let client = Client::with_connection(&connection)
+        .await
+        .expect("it works");
+    let sessions = bus.directory().join("sessions");
+
+    // The last record, without what depends on the moment.
+    let last = || {
+        let session = std::fs::read_dir(&sessions)
+            .expect("it exists")
+            .map(|entry| entry.expect("it is readable").path())
+            .find(|path| path.is_dir())
+            .expect("there is one");
+        let text = std::fs::read_to_string(session.join("transacciones.jsonl")).expect("ok");
+        let last = text.lines().last().expect("there is one");
+        let mut last: Value = serde_json::from_str(last).expect("it is JSON");
+        let fields = last.as_object_mut().expect("it is an object");
+        for changing in [
+            "seq",
+            "time",
+            "elapsed_us",
+            "intent",
+            "client",
+            "duration_us",
+        ] {
+            fields.remove(changing);
+        }
+        last
+    };
+    // A person pastes it in a shell.
+    let paste = async |command: String| {
+        let expected = last();
+        let script = command.replace("interpres-cli", env!("CARGO_BIN_EXE_interpres-cli"));
+        let address = bus.address().to_owned();
+        let output = tokio::task::spawn_blocking(move || {
+            Command::new("sh")
+                .args(["-c", &script])
+                .env("DBUS_SYSTEM_BUS_ADDRESS", address)
+                .output()
+                .expect("there is a shell")
+        });
+        let output = output.await.expect("it ends");
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{command}: {}",
+            stderr(&output)
+        );
+        assert_eq!(last(), expected, "{command}");
+        expected
+    };
+
+    let name = "mcp2221-0001/i2c";
+    for (address, register, register_bytes, length) in
+        [(0x76, 0xd0, 1, 1), (0x76, 0xd0, 1, 2), (0x50, 0x0010, 2, 3)]
+    {
+        let request = I2cReadRequest {
+            address,
+            register,
+            register_bytes,
+            length,
+            clock_hz: 0,
+        };
+        client.acquire(name).await.expect("it is free");
+        client.i2c_read(name, request).await.expect("it answers");
+        client.release(name).await.expect("it is ours");
+        let done = paste(command::i2c_read(name, &request)).await;
+        assert_eq!(done["operation"], "i2c.read", "{done}");
+    }
+    for (address, memory_confirmed) in [(0x76, false), (0x50, true)] {
+        let request = I2cTransferRequest {
+            address,
+            messages: vec![I2cMessage::write(vec![0x10, 0x27])],
+            clock_hz: 0,
+            memory_confirmed,
+        };
+        client.acquire(name).await.expect("it is free");
+        client.declare_voltage(name, 3300).await.expect("valid");
+        client.i2c_transfer(name, &request).await.expect("it works");
+        client.release(name).await.expect("it is ours");
+        let done = paste(command::i2c_write(name, &request, Some(3300))).await;
+        assert_eq!(done["written"], "1027", "{done}");
+    }
+}
+
+#[tokio::test]
+async fn a_report_is_the_same_from_the_session_and_from_its_file() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_mcp2221("1-2", Some("0001"), 10);
+    let i2c = I2cBus::new();
+    add_bme280(&i2c, 0x76, 0x60);
+    let _service = serve_with(&bus, &sysfs, &i2c).await;
+    let run = async |arguments: &[&str]| cli(bus.address(), arguments).await;
+    run(&["session", "open", "Client A"]).await;
+    let read = ["i2c", "read", "mcp2221-0001/i2c", "0x76", "-r", "0xd0"];
+    let output = run(&read).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let list = parse(&run(&["session", "list", "--json"]).await);
+    let id = list["result"][0]["id"]
+        .as_str()
+        .expect("it is text")
+        .to_owned();
+    let path = |name: &str| bus.directory().join(name).display().to_string();
+    let (package, first, second) = (path("p.tar.zst"), path("1.html"), path("2.html"));
+    let report = |session: &str, output: &str| {
+        let all = ["session", "report", session, "--output", output];
+        let more = [
+            "--technician",
+            "Ana",
+            "--language",
+            "es",
+            "--exclude",
+            "writes",
+        ];
+        [&all[..], &more]
+            .concat()
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    let arguments = report(&id, &first);
+    let arguments: Vec<_> = arguments.iter().map(String::as_str).collect();
+    assert_ne!(run(&arguments).await.status.code(), Some(0), "it is open");
+    run(&["session", "close"]).await;
+    let output = run(&arguments).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    // An existing file is not replaced.
+    assert_ne!(run(&arguments).await.status.code(), Some(0));
+    run(&["session", "export", &id, "--output", &package]).await;
+    let arguments = report(&package, &second);
+    let arguments: Vec<_> = arguments.iter().map(String::as_str).collect();
+    let output = cli("unix:path=/nonexistent", &arguments).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let read = |path: &str| std::fs::read_to_string(path).expect("it exists");
+    // Exporting again gives the same file, so the hash is the same too.
+    assert_eq!(read(&first), read(&second));
+    assert!(read(&first).contains("dejó afuera estas partes: Escrituras."));
+    let output = run(&["session", "report", &id, "--exclude", "failures"]).await;
+    assert!(
+        stderr(&output).contains("measurements"),
+        "{}",
+        stderr(&output)
+    );
+}
+
 /// The traffic that the bench uses, with the results that a person compares.
 #[tokio::test]
 async fn the_traffic_of_the_bench_has_its_known_results() {
@@ -1386,7 +1707,22 @@ async fn modbus_registers_are_read_with_a_map_or_directly() {
         "{notes}"
     );
 
-    let direct = [&read[..], &level, &["holding", "100", "2", "--json"]].concat();
+    // The command that Glossa shows.
+    let request = modbus::ReadRequest::new(5, modbus::ReadFunction::HoldingRegisters, 100, 2);
+    let settings = interpres_api::UartSettings {
+        baud: 9600,
+        data_bits: 8,
+        parity: interpres_api::UartParity::None,
+        stop_bits: 1,
+    };
+    let command = interpres_api::command::modbus_read(
+        "mcp2221-usb1-2/uart0",
+        &settings,
+        &request.expect("it is valid"),
+        Some(interpres_api::RS485_MV),
+    );
+    let direct = command.split_whitespace().skip(1).chain(["--json"]);
+    let direct: Vec<_> = direct.collect();
     let output = cli(bus.address(), &direct).await;
     let result = &parse(&output)["result"];
     assert_eq!(result["registers"], json!([250, 65436]));

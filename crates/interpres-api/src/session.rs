@@ -3,18 +3,27 @@
 
 //! Files of a session. The format is documented in `docs/sessions.md`.
 
-use std::{collections::BTreeMap, fmt::Write as _, fs, io, path::Path};
+use std::{
+    collections::BTreeMap,
+    fmt::Write as _,
+    fs::{self, File},
+    io::{self, BufRead, BufReader, Read as _},
+    path::Path,
+};
 
-use interpres_api::{ApiError, RS232_MV, RS485_MV, ReceptionErrors, SessionState};
 use jiff::ZonedDateTime;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use crate::{ApiError, RS232_MV, RS485_MV, ReceptionErrors, SessionNotes, SessionState};
 
 /// Version of the format. Readers accept this one and the earlier ones.
 pub const FORMAT: u32 = 1;
 pub const METADATA: &str = "sesion.toml";
 pub const TRANSACTIONS: &str = "transacciones.jsonl";
 pub const WRITES: &str = "escrituras.log";
+/// Much more than any record, so that a foreign file cannot fill the memory.
+const MAX_LINE: u64 = 64 * 1024 * 1024;
 
 /// Content of `sesion.toml`.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -35,6 +44,9 @@ pub struct Metadata {
     /// Bytes of an incomplete last line that a crash left behind.
     #[serde(default)]
     pub discarded_bytes: u64,
+    /// What the user added later, apart from what was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<SessionNotes>,
     /// SHA-256 of every other file, only in an exported session.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub files: BTreeMap<String, String>,
@@ -218,21 +230,28 @@ fn invalid(message: String) -> io::Error {
 ///
 /// Fails if it cannot be read or comes from a later version of the format.
 pub fn read_metadata(directory: &Path) -> io::Result<Metadata> {
+    let path = directory.join(METADATA);
+    parse_metadata(&fs::read_to_string(&path)?, &path.display().to_string())
+}
+
+/// The same, from its text. `name` is only for the errors.
+///
+/// # Errors
+///
+/// Fails if it is not valid or comes from a later version of the format.
+pub fn parse_metadata(text: &str, name: &str) -> io::Result<Metadata> {
     #[derive(Deserialize)]
     struct Version {
         format: u32,
     }
-    let path = directory.join(METADATA);
-    let text = fs::read_to_string(&path)?;
-    let explain = |error| invalid(format!("{}: {error}", path.display()));
-    let Version { format } = toml::from_str(&text).map_err(explain)?;
+    let explain = |error| invalid(format!("{name}: {error}"));
+    let Version { format } = toml::from_str(text).map_err(explain)?;
     if format == 0 || format > FORMAT {
         return Err(invalid(format!(
-            "{} uses format {format}, but this program reads up to {FORMAT}",
-            path.display()
+            "{name} uses format {format}, but this program reads up to {FORMAT}"
         )));
     }
-    toml::from_str(&text).map_err(explain)
+    toml::from_str(text).map_err(explain)
 }
 
 /// Complete lines of `transacciones.jsonl` and the size of what follows them.
@@ -241,35 +260,66 @@ pub fn read_metadata(directory: &Path) -> io::Result<Metadata> {
 ///
 /// Fails if it cannot be read, or if a complete line is not valid.
 pub fn read_transactions(directory: &Path) -> io::Result<(Vec<Line>, u64)> {
+    let mut lines = Vec::new();
+    let rest = scan(directory, |line| {
+        lines.push(line);
+        true
+    })?;
+    Ok((lines, rest))
+}
+
+/// Reads the lines one by one, since a session can be larger than the memory,
+/// until `each` returns false. Returns the size of an incomplete last line.
+///
+/// # Errors
+///
+/// Fails if it cannot be read, or if a complete line is not valid.
+pub fn scan(directory: &Path, each: impl FnMut(Line) -> bool) -> io::Result<u64> {
     let path = directory.join(TRANSACTIONS);
-    let bytes = match fs::read(&path) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
+    let file = match File::open(&path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
         Err(error) => return Err(error),
     };
-    let complete = bytes
-        .iter()
-        .rposition(|byte| *byte == b'\n')
-        .map_or(0, |end| end + 1);
-    let mut lines = Vec::new();
-    for (index, line) in bytes[..complete]
-        .split(|byte| *byte == b'\n')
-        .filter(|line| !line.is_empty())
-        .enumerate()
-    {
-        let line: Line = serde_json::from_slice(line)
-            .map_err(|error| invalid(format!("{} line {}: {error}", path.display(), index + 1)))?;
-        if line.seq != index as u64 + 1 {
-            return Err(invalid(format!(
-                "{} line {}: its number is {}",
-                path.display(),
-                index + 1,
-                line.seq
-            )));
+    read_lines(BufReader::new(file), &path.display().to_string(), each)
+}
+
+/// The same, from anywhere. `name` is only for the errors.
+///
+/// # Errors
+///
+/// Fails if it cannot be read, or if a complete line is not valid.
+pub fn read_lines(
+    mut file: impl BufRead,
+    name: &str,
+    mut each: impl FnMut(Line) -> bool,
+) -> io::Result<u64> {
+    let mut text = Vec::new();
+    let mut number = 0;
+    loop {
+        text.clear();
+        (&mut file).take(MAX_LINE).read_until(b'\n', &mut text)?;
+        if text.len() as u64 == MAX_LINE {
+            let message = format!("{name} line {}: it is too long", number + 1);
+            return Err(invalid(message));
         }
-        lines.push(line);
+        if text.last() != Some(&b'\n') {
+            return Ok(text.len() as u64);
+        }
+        if text.len() == 1 {
+            continue;
+        }
+        number += 1;
+        let line: Line = serde_json::from_slice(&text)
+            .map_err(|error| invalid(format!("{name} line {number}: {error}")))?;
+        if line.seq != number {
+            let message = format!("{name} line {number}: its number is {}", line.seq);
+            return Err(invalid(message));
+        }
+        if !each(line) {
+            return Ok(0);
+        }
     }
-    Ok((lines, (bytes.len() - complete) as u64))
 }
 
 #[cfg(test)]
@@ -278,7 +328,7 @@ mod tests {
 
     /// Code blocks of the document with the given language.
     fn examples(language: &str) -> Vec<&'static str> {
-        include_str!("../../../../docs/sessions.md")
+        include_str!("../../../docs/sessions.md")
             .split("```")
             .skip(1)
             .step_by(2)
@@ -296,6 +346,14 @@ mod tests {
             example,
             "the document shows exactly what is written"
         );
+    }
+
+    #[test]
+    fn the_documented_notes_are_exact() {
+        let example = examples("toml\n").concat();
+        let metadata: Metadata = toml::from_str(&example).expect("it is valid");
+        assert_eq!(metadata.notes.as_ref().expect("it has").name, "Bomba 2");
+        assert_eq!(toml::to_string(&metadata).expect("it serializes"), example);
     }
 
     #[test]

@@ -145,6 +145,12 @@ The `eco.interpres.Can` interface listens to [CAN buses](protocols/can.md) that 
 
 `OpenSession(s)`, `CloseSession()` and `GetSessions()` control the [sessions](sessions.md). Each one returns sessions: identifier, name, state, start, end, operations and losses.
 
+`FindSessions` takes a filter with five texts: part of a name, note or identifier; part of a bridge; part of a bus; and the first and last day, such as `2026-12-23`. An empty one accepts everything. For each session it returns what the others do, plus the notes of the user, the bridges and buses, how many writes and failures it has, its seconds, why data is missing, the incomplete bytes that a crash left and why its records cannot be read.
+
+`GetSessionRecords(stus)` returns up to 500 lines of `transacciones.jsonl` that follow a number. The last argument is `all`, `writes` or `problems`.
+
+`AnnotateSession(sss)` replaces the name and the notes that the user adds to a session. It does not change what was recorded.
+
 `ExportSession(sh)` writes a session that is not open to a file that the caller created, as a [package](sessions.md#export-a-session). It returns the SHA-256 of the file and its size. If it fails, the file is not complete.
 
 ## All methods

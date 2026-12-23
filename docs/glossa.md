@@ -1,0 +1,169 @@
+# Glossa
+
+Glossa is the graphical application. It asks [Interpres](security.md) for everything and never opens the hardware itself. Nothing in this guide has been accepted on real hardware yet.
+
+## First steps
+
+1. Start Glossa from the application menu, or with `glossa`. If it says **Interpres is not running**, start the service. Glossa connects by itself.
+2. Connect a USB bridge. It appears under **Equipment** with its buses. If it does not, check that it is one of the [supported bridges](bridges.md).
+3. Choose a bus. If you do not know which one you need, use **Choose by protocol**: it lists the buses that can do it, or says which bridge is missing or which function is off.
+4. If you are going to write, measure the voltage of the circuit and press **Declare…**. Choosing it does not change the voltage of the bridge; it is what the daemon checks and records.
+
+Glossa takes a bus when you first use it and gives it back when you open something else. While it has the bus, no other program can operate it.
+
+### What the voltage says
+
+| Text | Meaning |
+|---|---|
+| Unknown | Nobody declared it. Writes are refused |
+| Declared, not measured | You declared it and the bridge cannot measure it |
+| Declared and measured | The bridge measures about the same |
+| Declared, but the bridge measures another | Check the circuit before you write |
+
+The declaration ends when the bus is given back or the daemon restarts.
+
+## I2C
+
+To find a sensor and read it:
+
+1. Open the I2C bus and press **Scan the bus**. It sends a short message to every address, which changes the state of some devices.
+2. The map shows each address: `●` present, `–` no answer, `!` error, `?` not scanned, `K` in use by the kernel. **Only the present ones** hides the rest.
+3. Press an address to use it below.
+4. If the chip is in **Known chips**, press **Read values**. Press a value to see the bytes it comes from. A chip that is asleep needs one write to measure, and Glossa asks first.
+5. For any other, write the register and how many bytes you want, and press **Read from the device**.
+
+To write, choose **Write**. Its button has a pencil and another colour. The line above the keypad shows the exact address, register and bytes. Then:
+
+- If the voltage is not declared, Glossa asks for it.
+- The system asks for its own [confirmation](security.md). It needs a polkit agent, which most desktops start by themselves.
+- If the address is usual for memories, Glossa asks again, because the content is replaced.
+
+An address has 7 bits, from `08` to `77`. A register with one or two digits is sent as one byte, and with three or four, as two. More about [I2C](protocols/i2c.md).
+
+## GPIO
+
+Each line shows its direction and its level, as the daemon read them. Press a line to see its options; that changes nothing by itself.
+
+- **Use as an output**, **Low** or **High**: the line becomes an output with that level. The text changes only after the daemon confirms it.
+- **Watch**: reads the line every 50 ms and lists the changes. Shorter changes are lost, because no known bridge can announce them.
+
+While a line is an output, a notice stays at the bottom of the window with **Release all**, even if you open something else. Releasing, or closing Glossa, turns the lines into inputs. If the daemon or the bridge disappears, the notice says that the outputs may still be active.
+
+**Do not use this for anything that is dangerous if it stays on.** Read [how to control a relay](protocols/gpio.md#control-a-relay) before you connect one.
+
+## Analog inputs
+
+The page reads each channel once per second while you look at it. Below the volts are the raw value, the reference and the warnings. If it says **volts unknown**, measure the supply of the bridge and write it in **Reference that you measured**. More about the [ADC](protocols/adc.md).
+
+## Serial port
+
+To reach the console of a router:
+
+1. **Measure the idle line against GND.** A negative voltage means RS-232, which destroys a 3.3 V or 5 V adapter. Connect GND, and the TX of the device to the RX of the adapter.
+2. Open the serial port, choose the speed and the format, and press **Listen**. Nothing is sent.
+3. If you do not know the speed, press **Find the speed** and restart the device meanwhile. Glossa shows the possible speeds with what arrived at each one. Press **Use** in the one that makes sense: none is chosen for you.
+4. To type, press **Enable sending…** and say the level that you measured. **Will send** shows the exact bytes, with the line ending. Press **Send**, or Enter.
+
+The row of keys sends what each one says, as soon as you press it: Ctrl-C, Tab, Esc and the arrows. **Bytes** sends hexadecimal bytes instead of text, without a line ending.
+
+**Text** and **Hexadecimal** show the same bytes. In the text:
+
+- Only basic colours and bold are applied. The rest of the sequences are shown, such as `␛[2J`, and do nothing: a device cannot change the window or the clipboard.
+- Control characters have a symbol, such as `␀`. Bytes that are not text appear like `\xff`.
+- Every end of line looks the same, and `↪` continues a line of more than 2000 characters. Use **Hexadecimal** for the exact bytes.
+
+If sending fails, the text stays in the field and nothing is sent again by itself. More about [serial ports](protocols/uart.md).
+
+## CAN, J1939 and ISOBUS
+
+To find out why a machine does not start:
+
+1. **Use an adapter with galvanic isolation, without its termination.** Glossa reminds you before opening the bus. See [before connecting to machinery](protocols/can.md#before-connecting-to-machinery).
+2. Open CAN, choose the speed and press **Listen**. The top of the page always says whether the listen-only mode is confirmed, and how many frames were heard and lost. No button sends anything.
+3. Look at each part:
+
+| Part | What it shows |
+|---|---|
+| **Summary** | Known parameters with their unit, and then the messages without a public definition |
+| **Faults** | What each device says about its faults, and its lamps |
+| **Devices** | Who is on the bus, address conflicts, and requests with no response observed |
+| **Traffic** | One row per identifier, with its count, average period and last data, or every frame in order |
+
+- `●` and bold text mark what changed in the last 2 seconds. An old value says how long ago it was heard.
+- `not available` is what the device answers. `unknown` means that there is no public definition. `incomplete` means that a part did not arrive, so nothing is interpreted.
+- Press a row to see all its bytes and where its definition comes from.
+- **"No active faults observed" does not prove that all is well.** It says for how long Glossa listened and how many frames were lost.
+
+If another program changes the adapter, the capture closes, and Glossa says so and keeps what it heard. More about [CAN](protocols/can.md) and [J1939](protocols/j1939.md).
+
+## Modbus
+
+Glossa opens Modbus RTU only to listen. The top of the page always says whether it can transmit: **Listening: sends nothing** or **Reading: transmits**. It never writes registers or coils.
+
+### Listen
+
+1. Open Modbus RTU, choose the speed and the format of the network, and press **Listen**.
+2. **Heard** shows each request, response and refusal, and the requests that nobody answered. `ambiguous` and `invalid` mean [what is not certain](protocols/modbus.md#what-is-not-certain).
+
+### Read registers
+
+Reading sends requests. With another master on the network, such as a PLC, that can stop the equipment.
+
+1. In **Read**, choose the device and what to read. Glossa shows the address that travels on the network, from 0, and the number that many manuals use, such as 40101.
+2. Press **Read: transmits…** and confirm. Glossa listens for 10 seconds, and then the system asks for its own confirmation. If something else asks on the network, nothing is sent, and Glossa goes back to listening and says why.
+3. **Values** shows each value with its original content and the time when it was read. Press one to see it whole. It cannot be edited.
+
+**Repeat** reads again every second or slower. It stops after an error or when you leave the page. **Go back to only listening** closes the port that can send.
+
+A register has a name and a unit only if a map says so. **Add a map…** copies [a file like this one](protocols/modbus-example.toml) to `~/.local/share/glossa/modbus/`.
+
+## Sessions
+
+**Sessions**, on the first page, has [everything that was recorded](sessions.md), from the newest.
+
+- **Start a session…** gives the next work a name, such as the client and the machine. Without it, the first operation starts an automatic one.
+- Write part of a name, a note or a number to find a session. **More filters** also looks for a bridge, a bus or some days.
+- `⚠` marks a session with missing data, interrupted or damaged. Open it to see why.
+
+To give a session to a client:
+
+1. Open it, and check the summary, the writes and the problems.
+2. Write **your notes** if you want. They are kept apart from what was recorded.
+3. Press **Close the session** if it is still being recorded, and then **Export…**. Choose where to save it.
+4. Glossa checks the file that it wrote and shows its SHA-256. Send that number by another way, so that the client can [check the file](sessions.md#export-a-session).
+
+The file can contain passwords and other data of the client. Nothing is removed from it.
+
+**Report for a client…** makes a [readable report](sessions.md#report-for-a-client) of the same session. Write your conclusions, choose what to leave out, and look at the preview in the browser before you save it.
+
+## Scripts
+
+A [script](scripts.md) repeats the same operations, such as a check on ten boards. They are in **Scripts**, on the first page.
+
+- **New script…** makes an empty one. **Save as a script…**, in the page of an I2C bus, makes one with what you just did there.
+- Glossa saves it while you write, and says how many steps and writes it has, or the line and column of each error.
+- **Run** shows each step with its result, and stops at the first failure. A script that writes first lists every write and asks. **Stop** ends it before the next step.
+- If there are several bridges, choose the bus before you run it.
+
+The files are in `~/.local/share/glossa/scripts`. The command below the button runs the same file in a terminal.
+
+The forms of I2C and Modbus also show **the same in a terminal**, with a button to copy it. A Modbus command appears when no map is chosen.
+
+## Errors
+
+An error says what failed, on which bus and what to do. **Technical details** shows the exact text of the daemon in English, with the [error code](errors.md) and the kernel's error number, to look for it or report it.
+
+## Accessibility
+
+- **Keyboard:** Tab goes from one group to the next, the arrows move inside a list, and Enter or Space activates.
+- **Screen reader:** every control has a name. Glossa announces errors with their bus, changes of state, results and losses, but never each record. With many losses it says the newest one, at most every ten seconds.
+- **Large text:** everything fits in a window of 360 pixels with text at 200 percent. Open the page again after you change the size of the text.
+- **High contrast:** no state depends only on a color. It always has a word or a symbol.
+
+Nobody has reviewed it with a screen reader or on a phone yet.
+
+## Language and graphics
+
+The language is that of the system: Spanish, or English for any other. The notes that come from the daemon, such as the origin of a reference, are always in English.
+
+If the window is empty or has drawing errors, right-click the launcher and choose **Open without graphics acceleration**, or run `glossa --renderer cairo`. `gl` and `vulkan` are the other options. On the development laptop the three start.

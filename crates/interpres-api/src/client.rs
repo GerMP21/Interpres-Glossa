@@ -14,8 +14,9 @@ use zbus::{Connection, connection, proxy, proxy::OwnerChangedStream};
 use crate::{
     API_VERSION, AdcReading, ApiError, Bridge, BridgeChange, BusStatus, CanPort, CanStatistics,
     Capabilities, ErrorCode, ExportedSession, GpioLine, I2cData, I2cReadRequest, I2cScan,
-    I2cTransferRequest, LiveStream, ModbusData, ModbusRequest, SessionInfo, UartDetection,
-    UartPort, UartSettings, Version, VoltageCheck,
+    I2cTransferRequest, LiveStream, ModbusData, ModbusRequest, RecordFilter, SessionFilter,
+    SessionInfo, SessionNotes, SessionSummary, UartDetection, UartPort, UartSettings, Version,
+    VoltageCheck, session::Line,
 };
 
 /// Longer than any operation, whose limits the daemon enforces.
@@ -41,6 +42,15 @@ trait Daemon {
     fn open_session(&self, name: &str) -> zbus::Result<SessionInfo>;
     fn close_session(&self) -> zbus::Result<Vec<SessionInfo>>;
     fn get_sessions(&self) -> zbus::Result<Vec<SessionInfo>>;
+    fn find_sessions(&self, filter: &SessionFilter) -> zbus::Result<Vec<SessionSummary>>;
+    fn get_session_records(
+        &self,
+        id: &str,
+        after: u64,
+        count: u32,
+        filter: RecordFilter,
+    ) -> zbus::Result<Vec<String>>;
+    fn annotate_session(&self, id: &str, name: &str, text: &str) -> zbus::Result<SessionNotes>;
     fn export_session(&self, id: &str, file: zbus::OwnedFd) -> zbus::Result<ExportedSession>;
     #[zbus(signal)]
     fn bridge_changed(&self, change: BridgeChange) -> zbus::Result<()>;
@@ -505,6 +515,57 @@ impl Client {
     /// Fails if the daemon does not answer.
     pub async fn sessions(&self) -> Result<Vec<SessionInfo>, ApiError> {
         limited(TIMEOUT, self.daemon.get_sessions()).await
+    }
+
+    /// Looks for sessions, from the newest.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a day is not valid or the daemon does.
+    pub async fn find_sessions(
+        &self,
+        filter: &SessionFilter,
+    ) -> Result<Vec<SessionSummary>, ApiError> {
+        limited(EXPORT_TIMEOUT, self.daemon.find_sessions(filter)).await
+    }
+
+    /// Reads up to `count` records of a session that follow the number `after`.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there is no such session or it is damaged.
+    pub async fn session_records(
+        &self,
+        id: &str,
+        after: u64,
+        count: u32,
+        filter: RecordFilter,
+    ) -> Result<Vec<Line>, ApiError> {
+        let records = self.daemon.get_session_records(id, after, count, filter);
+        let records = limited(EXPORT_TIMEOUT, records).await?;
+        let read = |text: &String| serde_json::from_str(text);
+        let lines: Result<_, _> = records.iter().map(read).collect();
+        lines.map_err(|error| {
+            let message = format!("A record cannot be understood: {error}");
+            let action = "Use the same version of both programs.";
+            ApiError::new(ErrorCode::Internal, message, action)
+        })
+    }
+
+    /// Changes the name and the notes that the user adds to a session. What was
+    /// recorded stays as it is.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there is no such session or it cannot be stored.
+    pub async fn annotate_session(
+        &self,
+        id: &str,
+        name: &str,
+        text: &str,
+    ) -> Result<SessionNotes, ApiError> {
+        let annotated = self.daemon.annotate_session(id, name, text);
+        limited(CONFIRMATION_TIMEOUT, annotated).await
     }
 
     /// Writes a finished session to an empty file, as a `tar.zst` package.

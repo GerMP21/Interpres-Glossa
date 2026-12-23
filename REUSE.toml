@@ -5,7 +5,7 @@ version = 1
 
 # The documentation license is still an open decision.
 [[annotations]]
-path = ["*.pdf", "README.md", "CLAUDE.md", "docs/**", "openspec/**"]
+path = ["README.md", "CLAUDE.md", "docs/**", "openspec/**"]
 SPDX-FileCopyrightText = "2026 German Martinez"
 SPDX-License-Identifier = "LicenseRef-NotYetLicensed"
 
@@ -15,6 +15,6 @@ SPDX-FileCopyrightText = "2026 German Martinez"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
 [[annotations]]
-path = "tests/bench/traffic/*"
+path = ["tests/bench/traffic/*", "crates/glossa/tests/screenshots/*"]
 SPDX-FileCopyrightText = "2026 German Martinez"
 SPDX-License-Identifier = "GPL-3.0-or-later"

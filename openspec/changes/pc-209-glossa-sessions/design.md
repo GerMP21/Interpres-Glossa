@@ -28,6 +28,18 @@ It works in the sandbox and on the phone, and the daemon receives only the descr
 
 Name and notes go in their own metadata section with a date, without altering transactions.
 
+### Library shared by the programs
+
+The format of the sessions and the check of a package are in `interpres-api`, so Glossa verifies what it exported with the same code as `session verify`.
+
+### Records in parts
+
+The API returns up to 500 records at a time, all of them or only the writes or the problems. A session can have hours of traffic.
+
+### Previous versions
+
+There is only one version of the format. The test uses a session without the fields that were added later.
+
 ## Risks / Trade-offs
 
 - [The index falls behind the files] → Compare modification dates on startup and update only the changed ones.

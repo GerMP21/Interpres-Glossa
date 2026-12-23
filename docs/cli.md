@@ -38,6 +38,9 @@ The program is provisionally called `interpres-cli`. It never opens hardware its
 | `interpres-cli session list` | Sessions from the newest |
 | `interpres-cli session export [ID]` | Saves a session in [one file](sessions.md#export-a-session) |
 | `interpres-cli session verify FILE` | Checks that an exported file did not change |
+| `interpres-cli session report [ID or FILE]` | Writes a [report for a client](sessions.md#report-for-a-client) |
+| `interpres-cli script check FILE` | Checks a [script](scripts.md) without a connection |
+| `interpres-cli script run FILE` | Runs a script, and lists its writes before it asks |
 
 Results go to standard output and messages to standard error.
 

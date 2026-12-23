@@ -1,0 +1,4 @@
+GTK 4.24.2
+libadwaita 1.10.0
+Adwaita Sans 262210
+Adwaita Mono 2233466

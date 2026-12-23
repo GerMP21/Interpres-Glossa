@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Collects the texts of the interface and adds the new ones to every language.
+# Then translate the empty and `fuzzy` entries of `es.po` by hand.
+#
+#   crates/glossa/po/update [TEMPLATE]   with a TEMPLATE, it is only written there
+
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+options=(--from-code=UTF-8 --package-name=glossa --copyright-holder="German Martinez"
+    --add-comments=Translators --sort-by-file --add-location=file)
+xgettext "${options[@]}" --language=Rust --keyword=gettext --keyword=ngettext:1,2 \
+    --output="$work/rust.pot" $(find src -name '*.rs' | sort)
+# Blueprint marks its texts like C.
+xgettext "${options[@]}" --language=C --keyword=_ \
+    --output="$work/ui.pot" $(find src/ui -name '*.blp' | sort)
+msgcat --use-first "$work/rust.pot" "$work/ui.pot" --output-file="$work/glossa.pot"
+
+if [ $# -gt 0 ]; then
+    cp "$work/glossa.pot" "$1"
+    exit
+fi
+for language in po/*.po; do
+    msgmerge --quiet --update --backup=none --add-location=file "$language" "$work/glossa.pot"
+done

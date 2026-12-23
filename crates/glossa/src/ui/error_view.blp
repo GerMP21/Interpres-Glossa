@@ -1,0 +1,68 @@
+// SPDX-FileCopyrightText: 2026 German Martinez
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using Gtk 4.0;
+
+template $GlossaErrorView: Gtk.Box {
+  orientation: vertical;
+  spacing: 6;
+  accessible-role: alert;
+
+  styles [
+    "card",
+    "error-view",
+  ]
+
+  Gtk.Box {
+    spacing: 8;
+
+    Gtk.Image {
+      icon-name: "dialog-warning-symbolic";
+      valign: start;
+      accessible-role: presentation;
+    }
+
+    Gtk.Label title {
+      wrap: true;
+      wrap-mode: word_char;
+      xalign: 0;
+      hexpand: true;
+
+      styles [
+        "heading",
+      ]
+    }
+  }
+
+  Gtk.Label bus {
+    wrap: true;
+    wrap-mode: word_char;
+    xalign: 0;
+
+    styles [
+      "caption-heading",
+    ]
+  }
+
+  Gtk.Label action {
+    wrap: true;
+    wrap-mode: word_char;
+    xalign: 0;
+  }
+
+  Gtk.Expander expander {
+    label: _("Technical details");
+
+    child: Gtk.Label details {
+      wrap: true;
+      wrap-mode: word_char;
+      selectable: true;
+      xalign: 0;
+      margin-top: 6;
+
+      styles [
+        "caption",
+      ]
+    };
+  }
+}

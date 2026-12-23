@@ -2,11 +2,11 @@
 
 ## 1. Index
 
-- [ ] 1.1 Implement index and rebuild; verify with a thousand sessions and a corrupt index.
-- [ ] 1.2 Add search to the API; verify each filter and their combination.
+- [x] 1.1 Implement index and rebuild; verify with a thousand sessions and a corrupt index.
+- [x] 1.2 Add search to the API; verify each filter and their combination.
 
 ## 2. Screens
 
-- [ ] 2.1 Create list and detail; verify closed, interrupted, lossy and older-version sessions.
-- [ ] 2.2 Connect export; verify the exported file with `session verify`.
-- [ ] 2.3 Add sessions to `docs/glossa.md`; verify CU-10 without a terminal.
+- [x] 2.1 Create list and detail; verify closed, interrupted, lossy and older-version sessions.
+- [x] 2.2 Connect export; verify the exported file with `session verify`.
+- [x] 2.3 Add sessions to `docs/glossa.md`; verify CU-10 without a terminal.

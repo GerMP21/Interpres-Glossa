@@ -6,18 +6,21 @@
 use std::{
     fmt::Write as _,
     io::{self, Write as _},
+    path::Path,
 };
 
 use interpres_api::{
-    AdcReading, ApiError, Bridge, BridgeChange, Capabilities, ChangeKind, ErrorCode, FlagState,
-    GpioDirection, GpioLine, I2cData, I2cMethod, I2cScan, LimitSource, SessionInfo, SessionState,
-    Version,
+    AdcReading, Answer, ApiError, Bridge, BridgeChange, Capabilities, ChangeKind, ChipValues,
+    ErrorCode, FlagState, GpioDirection, GpioLine, I2cData, I2cMethod, I2cScan, LimitSource,
+    SessionInfo, SessionState, Version, script::Outcome,
 };
-use interpres_proto::{profiles::Quantity, syntax::SyntaxError};
+use interpres_proto::{
+    profiles::Quantity,
+    script::{ScriptError, Step},
+    syntax::SyntaxError,
+};
 use serde::Serialize;
 use serde_json::json;
-
-use crate::profile::ChipValues;
 
 /// Version of the JSON output. It grows when a field changes or disappears.
 const SCHEMA: u32 = 1;
@@ -113,6 +116,8 @@ pub enum Report {
         json: serde_json::Value,
         text: String,
     },
+    /// A step of a script and how it ended.
+    Step(Step, Outcome),
     /// Everything was already printed.
     Nothing,
     /// Everything was already printed, failures included.
@@ -215,6 +220,7 @@ impl Report {
             Self::Sessions(result, _) => success(result),
             Self::Chip(chip) => success(&chip_json(chip)),
             Self::Live { json, .. } => success(json),
+            Self::Step(step, outcome) => success(&step_json(step, outcome)),
             Self::Nothing | Self::Ended(_) => Ok(String::new()),
         }
     }
@@ -298,9 +304,87 @@ impl Report {
             Self::Sessions(sessions, _) => sessions.iter().map(session_text).collect(),
             Self::Chip(chip) => chip_text(chip),
             Self::Live { text, .. } => text.clone(),
+            Self::Step(step, outcome) => step_text(step, outcome),
             Self::Nothing | Self::Ended(_) => String::new(),
         }
     }
+}
+
+impl From<Answer> for Report {
+    fn from(answer: Answer) -> Self {
+        match answer {
+            Answer::Data(data) => Self::I2cData(data),
+            Answer::Written { address, data } => Self::I2cWrite {
+                address,
+                register: None,
+                data,
+                verified: false,
+            },
+            Answer::Scan(scan) => Self::I2cScan(scan),
+            Answer::Lines(lines) => Self::GpioLines(lines),
+            Answer::Level { line, high } => Self::GpioLevel { line, high },
+            Answer::Adc(reading) => Self::Adc(reading),
+            Answer::Voltage(check) => {
+                if !check.warning.is_empty() {
+                    eprintln!("warning: {}", check.warning);
+                }
+                Self::Nothing
+            }
+            Answer::Released => Self::Nothing,
+        }
+    }
+}
+
+fn step_text(step: &Step, outcome: &Outcome) -> String {
+    let result = match outcome {
+        Outcome::Bus(bus) => format!("{bus}\n"),
+        Outcome::Waited => String::new(),
+        Outcome::Matched => "It is the expected value.\n".into(),
+        Outcome::NotCompared => "Not compared: the operation before failed.\n".into(),
+        Outcome::Failed(error) => format!("Failed, and the script allows it: {}\n", error.message),
+        Outcome::Answer(answer) => Report::from(answer.clone()).text(),
+    };
+    let mut text = format!("{:>4}  {}\n", step.line, step.text);
+    for line in result.lines() {
+        let _ = writeln!(text, "      {line}");
+    }
+    text
+}
+
+fn step_json(step: &Step, outcome: &Outcome) -> serde_json::Value {
+    let (state, answer) = match outcome {
+        Outcome::Bus(bus) => ("done", json!({ "bus": bus })),
+        Outcome::Waited => ("done", json!(null)),
+        Outcome::Matched => ("matched", json!(null)),
+        Outcome::NotCompared => ("not_compared", json!(null)),
+        Outcome::Failed(error) => {
+            let error = json!({ "code": error.code.as_str(), "message": error.message });
+            ("failed", error)
+        }
+        Outcome::Answer(answer) => {
+            // The same as the command alone gives.
+            let line = Report::from(answer.clone()).json().unwrap_or_default();
+            let mut value: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();
+            ("done", value["result"].take())
+        }
+    };
+    json!({ "line": step.line, "command": step.text, "state": state, "answer": answer })
+}
+
+/// Points to an error in the line of a script.
+pub fn script_error(file: &Path, error: &ScriptError, line: &str, as_json: bool) -> Exit {
+    if !as_json {
+        eprintln!("{}, line {}:", file.display(), error.line);
+        return syntax(line, &error.error, false);
+    }
+    let body = ErrorBody {
+        code: "usage",
+        bus: None,
+        message: &error.to_string(),
+        action: "Correct the script. Nothing was sent.",
+        errno: None,
+    };
+    print(failure(&body), Exit::Usage)
 }
 
 /// A table with the same layout as `i2cdetect`, which technicians know.

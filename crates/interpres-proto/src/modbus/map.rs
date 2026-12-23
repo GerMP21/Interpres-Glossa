@@ -77,7 +77,15 @@ pub enum Value {
 }
 
 impl Definition {
-    fn function(&self) -> ReadFunction {
+    /// The first of its addresses, as it travels on the network.
+    #[must_use]
+    pub fn register(&self) -> u16 {
+        self.register
+    }
+
+    /// Which table has it.
+    #[must_use]
+    pub fn function(&self) -> ReadFunction {
         match self.table {
             Table::Coils => ReadFunction::Coils,
             Table::Discrete => ReadFunction::DiscreteInputs,
@@ -86,7 +94,9 @@ impl Definition {
         }
     }
 
-    fn registers(&self) -> u16 {
+    /// How many addresses it takes.
+    #[must_use]
+    pub fn registers(&self) -> u16 {
         match self.kind {
             Kind::Bit | Kind::U16 | Kind::I16 => 1,
             Kind::U32 | Kind::I32 | Kind::F32 => 2,

@@ -17,5 +17,7 @@ WORKDIR /src
 
 # Everything `just check` needs, Glossa included.
 FROM test AS check
-RUN pacman -S --noconfirm --needed cargo-audit cargo-deny git gtk4 just libadwaita reuse \
+# Weston shows the windows of its tests, which also need every language.
+RUN pacman -S --noconfirm --needed blueprint-compiler cargo-audit cargo-deny gettext git \
+        glibc-locales gtk4 just libadwaita reuse weston \
     && pacman -Scc --noconfirm

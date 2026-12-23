@@ -17,16 +17,19 @@ pub struct I2cTransfer {
     pub written: Vec<u8>,
     /// Bytes to read after writing, or 0.
     pub read_length: u32,
+    /// Whether the bytes are the number of a 16-bit register, as `reg16:` says.
+    pub wide_register: bool,
 }
 
 impl I2cTransfer {
     /// Whether it can only select a register and read.
     ///
     /// Two bytes before a read may be a 16-bit register, but a chip with 8-bit
-    /// registers would store the second one, so they count as a write.
+    /// registers would store the second one, so they count as a write unless
+    /// `reg16:` declares them.
     #[must_use]
     pub fn only_reads(&self) -> bool {
-        self.read_length > 0 && self.written.len() <= 1
+        self.read_length > 0 && (self.written.len() <= 1 || self.wide_register)
     }
 }
 
@@ -39,7 +42,7 @@ pub struct SyntaxError {
 }
 
 impl SyntaxError {
-    fn new(position: usize, message: impl Into<String>) -> Self {
+    pub(crate) fn new(position: usize, message: impl Into<String>) -> Self {
         Self {
             position,
             message: message.into(),
@@ -73,6 +76,8 @@ pub fn i2c(line: &str) -> Result<I2cTransfer, SyntaxError> {
     let mut address = None;
     let mut written = Vec::new();
     let mut read_length = 0;
+    let mut wide_register = false;
+    let mut wide_position = 0;
     let mut closed = false;
     for (position, word) in words.by_ref() {
         if word == "]" {
@@ -91,9 +96,27 @@ pub fn i2c(line: &str) -> Result<I2cTransfer, SyntaxError> {
             let message = "Nothing can follow a read except `]`";
             return Err(SyntaxError::new(position, message));
         }
+        if let Some(register) = word.strip_prefix("reg16:") {
+            if !written.is_empty() {
+                let message = "`reg16:` goes right after the address";
+                return Err(SyntaxError::new(position, message));
+            }
+            let number = parse_number(position + 6, register)?;
+            let number = u16::try_from(number).map_err(|_| {
+                let message = format!("`{register}` does not fit in 16 bits");
+                SyntaxError::new(position + 6, message)
+            })?;
+            written.extend(number.to_be_bytes());
+            (wide_register, wide_position) = (true, position);
+            continue;
+        }
         if let Some(count) = word.strip_prefix('r') {
             read_length = parse_count(position, count)?;
             continue;
+        }
+        if wide_register {
+            let message = "Only `r:N` can follow `reg16:`. To write, give each byte";
+            return Err(SyntaxError::new(position, message));
         }
         let byte = parse_number(position, &word)?;
         let byte = u8::try_from(byte).map_err(|_| {
@@ -115,10 +138,15 @@ pub fn i2c(line: &str) -> Result<I2cTransfer, SyntaxError> {
         let message = "Add bytes to write, or `r:N` to read N bytes";
         return Err(SyntaxError::new(last, message));
     }
+    if wide_register && read_length == 0 {
+        let message = "`reg16:` needs `r:N` after it";
+        return Err(SyntaxError::new(wide_position, message));
+    }
     Ok(I2cTransfer {
         address,
         written,
         read_length,
+        wide_register,
     })
 }
 
@@ -174,7 +202,7 @@ fn parse_count(position: usize, text: &str) -> Result<u32, SyntaxError> {
 }
 
 /// Accepts decimal, hexadecimal with `0x` and binary with `0b`.
-fn parse_number(position: usize, word: &str) -> Result<u32, SyntaxError> {
+pub(crate) fn parse_number(position: usize, word: &str) -> Result<u32, SyntaxError> {
     let lower = word.to_ascii_lowercase();
     let (digits, radix) = if let Some(digits) = lower.strip_prefix("0x") {
         (digits, 16)
@@ -200,6 +228,7 @@ mod tests {
             address,
             written: written.to_vec(),
             read_length,
+            wide_register: false,
         }
     }
 
@@ -212,6 +241,20 @@ mod tests {
             ("[0x7f r:0x10]", transfer(0x7f, &[], 16)),
         ] {
             assert_eq!(i2c(line), Ok(expected), "{line}");
+        }
+        let wide = i2c("[0x50 reg16:0x10 r:8]").expect("it is valid");
+        assert_eq!((&wide.written[..], wide.read_length), (&[0, 0x10][..], 8));
+        assert!(wide.only_reads());
+        assert!(!i2c("[0x50 0 0x10 r:8]").expect("it is valid").only_reads());
+        for (line, position) in [
+            ("[0x50 reg16:0x10]", 6),
+            ("[0x50 reg16:0x10 1 r:8]", 17),
+            ("[0x50 1 reg16:0x10 r:8]", 8),
+            ("[0x50 reg16:0x10000 r:8]", 12),
+            ("[0x50 reg16: r:8]", 12),
+        ] {
+            let error = i2c(line).expect_err(line);
+            assert_eq!(error.position, position, "{line}: {error}");
         }
     }
 
@@ -279,7 +322,7 @@ mod tests {
                 valid += 1;
             }
         }
-        assert_eq!((valid, invalid), (3, 3));
+        assert_eq!((valid, invalid), (4, 3));
     }
 
     #[test]

@@ -1,0 +1,234 @@
+// SPDX-FileCopyrightText: 2026 German Martinez
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! One operation over a bus as a line of text. The interactive mode and the scripts
+//! share it.
+
+use crate::syntax::{self, I2cTransfer, SyntaxError};
+
+/// Describes a word that starts a line.
+pub struct Entry {
+    /// Protocol that needs the command, or none if it is always available.
+    pub protocol: Option<&'static str>,
+    pub word: &'static str,
+    pub usage: &'static str,
+    pub help: &'static str,
+}
+
+const fn entry(
+    protocol: &'static str,
+    word: &'static str,
+    usage: &'static str,
+    help: &'static str,
+) -> Entry {
+    Entry {
+        protocol: Some(protocol),
+        word,
+        usage,
+        help,
+    }
+}
+
+const VOLTAGE: &str = "Declare the circuit's voltage, which writes need";
+
+pub const COMMANDS: [Entry; 10] = [
+    entry(
+        "i2c",
+        "[",
+        "[ADDRESS BYTES r:N]",
+        "Write bytes, read N bytes, or both",
+    ),
+    entry(
+        "i2c",
+        "scan",
+        "scan",
+        "Look for devices. This sends traffic to every address",
+    ),
+    entry(
+        "i2c",
+        "memory",
+        "memory [...]",
+        "Write to an address where memories usually are",
+    ),
+    entry("gpio", "list", "list", "Describe the lines"),
+    entry("gpio", "get", "get LINE", "Read a line without changing it"),
+    entry(
+        "gpio",
+        "set",
+        "set LINE high|low",
+        "Make a line an output until `release` or leaving the bus",
+    ),
+    entry("gpio", "release", "release", "Return every output to input"),
+    entry(
+        "adc",
+        "read",
+        "read CHANNEL [VOLTS]",
+        "Measure a channel, with the reference that you measured",
+    ),
+    entry("i2c", "voltage", "voltage 3.3|5", VOLTAGE),
+    entry("gpio", "voltage", "voltage 3.3|5", VOLTAGE),
+];
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Command {
+    Transfer {
+        transfer: I2cTransfer,
+        memory: bool,
+    },
+    Scan,
+    List,
+    Get(u32),
+    Set(u32, bool),
+    Release,
+    /// A channel, and its reference in millivolts.
+    Read(u32, Option<u32>),
+    /// Millivolts.
+    Voltage(u32),
+}
+
+impl Command {
+    /// Whether it needs the voltage of the circuit and an authorization.
+    #[must_use]
+    pub fn writes(&self) -> bool {
+        match self {
+            Self::Transfer { transfer, .. } => !transfer.only_reads(),
+            Self::Set(..) => true,
+            _ => false,
+        }
+    }
+}
+
+/// Understands a line for a bus of this protocol.
+///
+/// # Errors
+///
+/// Fails with the position of the first thing that is not valid.
+pub fn parse(line: &str, protocol: Option<&str>) -> Result<Command, SyntaxError> {
+    let mut words = positions(line).into_iter();
+    let Some((start, word)) = words.next() else {
+        return Err(SyntaxError::new(0, "The line is empty"));
+    };
+    let fail = |position, message: String| Err(SyntaxError { position, message });
+    let name = if word.starts_with('[') { "[" } else { word };
+    let mut known = COMMANDS.iter().filter(|entry| entry.word == name);
+    let Some(first) = known.clone().next() else {
+        return fail(start, format!("`{word}` is not a command"));
+    };
+    if !known.any(|entry| entry.protocol == protocol) {
+        let needed = first.protocol.unwrap_or_default();
+        let article = if needed == "gpio" { "a" } else { "an" };
+        return fail(start, format!("`{name}` needs {article} {needed} bus"));
+    }
+    if name == "[" {
+        let transfer = syntax::i2c(line)?;
+        let memory = false;
+        return Ok(Command::Transfer { transfer, memory });
+    }
+    if name == "memory" {
+        let transfer = syntax::i2c(&without_start(line, start, word))?;
+        let memory = true;
+        return Ok(Command::Transfer { transfer, memory });
+    }
+
+    let end = line.trim_end().chars().count();
+    let mut argument = |what: &str| {
+        words
+            .next()
+            .ok_or_else(|| SyntaxError::new(end, format!("{what} is missing")))
+    };
+    let numeric = |(position, word): (usize, &str)| syntax::parse_number(position, word);
+    let command = match name {
+        "scan" => Command::Scan,
+        "list" => Command::List,
+        "get" => Command::Get(numeric(argument("The line")?)?),
+        "set" => {
+            let line = numeric(argument("The line")?)?;
+            match argument("`high` or `low`")? {
+                (_, "high") => Command::Set(line, true),
+                (_, "low") => Command::Set(line, false),
+                (position, _) => return fail(position, "Use `high` or `low`".into()),
+            }
+        }
+        "release" => Command::Release,
+        "read" => {
+            let channel = numeric(argument("The channel")?)?;
+            let reference = match words.next() {
+                Some((position, word)) => match reference(word) {
+                    Ok(reference) => Some(reference),
+                    Err(error) => return fail(position, format!("`{word}`: {error}")),
+                },
+                None => None,
+            };
+            Command::Read(channel, reference)
+        }
+        _ => {
+            let (position, word) = argument("The voltage, 3.3 or 5,")?;
+            match circuit_voltage(word) {
+                Ok(voltage) => Command::Voltage(voltage),
+                Err(error) => return fail(position, format!("`{word}`: {error}")),
+            }
+        }
+    };
+    match words.next() {
+        Some((position, _)) => fail(position, "Nothing else was expected".into()),
+        None => Ok(command),
+    }
+}
+
+/// A line without its first word. Spaces keep the positions of the errors.
+pub(crate) fn without_start(line: &str, start: usize, word: &str) -> String {
+    let blank = start + word.chars().count();
+    let rest = line.chars().skip(blank);
+    std::iter::repeat_n(' ', blank).chain(rest).collect()
+}
+
+/// Millivolts of the only voltages that circuits of the bridges can have.
+///
+/// # Errors
+///
+/// Says what is accepted.
+pub fn circuit_voltage(text: &str) -> Result<u32, String> {
+    match text {
+        "3.3" => Ok(3300),
+        "5" => Ok(5000),
+        _ => Err("it must be 3.3 or 5".into()),
+    }
+}
+
+/// Volts as whole millivolts. The daemon checks the range.
+///
+/// # Errors
+///
+/// Fails if it is not a number or no reference could be so.
+pub fn reference(text: &str) -> Result<u32, String> {
+    let volts: f64 = text.parse().map_err(|_| "it is not a number")?;
+    let millivolts = (volts * 1000.0).round();
+    if !(1.0..=100_000.0).contains(&millivolts) {
+        return Err("it is not a possible reference".into());
+    }
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the range was just checked"
+    )]
+    Ok(millivolts as u32)
+}
+
+/// Words of a line with the number of characters before them.
+#[must_use]
+pub fn positions(line: &str) -> Vec<(usize, &str)> {
+    let mut words = Vec::new();
+    let mut start = None;
+    let ends = line.char_indices().chain([(line.len(), ' ')]);
+    for (position, (index, character)) in ends.enumerate() {
+        match (character.is_whitespace(), start) {
+            (false, None) => start = Some((position, index)),
+            (true, Some((position, first))) => {
+                words.push((position, &line[first..index]));
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    words
+}

@@ -18,7 +18,7 @@ use std::{
     fs::File,
     io,
     os::fd::OwnedFd,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
 
@@ -26,7 +26,7 @@ use futures_util::StreamExt;
 use interpres_api::{
     API_VERSION, ApiError, BUS_NAME, Bridge, BridgeChange, BusStatus, Capabilities, ChangeKind,
     ErrorCode, ExportedSession, FlagState, FlagStatus, OBJECT_PATH, RS232_MV, RS485_MV,
-    SessionInfo, Version, VoltageCheck,
+    RecordFilter, SessionFilter, SessionInfo, SessionNotes, SessionSummary, Version, VoltageCheck,
 };
 use tokio::time::MissedTickBehavior;
 use zbus::{
@@ -50,12 +50,15 @@ use crate::{
     hardware::{Adapters, Hardware},
     live::Captures,
     operations::Operator,
-    sessions::{self, Recorder, format::Request},
+    sessions::{self, Recorder, format::Request, index::Index},
     worker::Worker,
 };
 
 /// How often reads are sent to the disk.
 const SYNC_INTERVAL: Duration = Duration::from_secs(1);
+/// Most characters of what the user adds to a session.
+const MAX_NAME: usize = 200;
+const MAX_NOTES: usize = 20_000;
 /// Voltages that a circuit can be declared to have.
 const VOLTAGES_MV: [u32; 2] = [3300, 5000];
 
@@ -219,6 +222,7 @@ impl Context {
 struct Daemon {
     flags: Vec<FlagStatus>,
     context: Context,
+    index: Arc<Mutex<Index>>,
 }
 
 #[interface(name = "eco.interpres.Daemon")]
@@ -379,6 +383,59 @@ impl Daemon {
         result.map_err(|error| session_error(&error))
     }
 
+    /// The sessions that the filter accepts, from the newest.
+    async fn find_sessions(
+        &self,
+        filter: SessionFilter,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] connection: &Connection,
+    ) -> Result<Vec<SessionSummary>, ApiError> {
+        self.context.may_read(connection, &header).await?;
+        let index = Arc::clone(&self.index);
+        let find = move || lock_index(&index).find(&filter);
+        blocking(find).await.map_err(|error| lookup_error(&error))
+    }
+
+    /// Some records of a session, as they are in its file.
+    async fn get_session_records(
+        &self,
+        id: String,
+        after: u64,
+        count: u32,
+        filter: RecordFilter,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] connection: &Connection,
+    ) -> Result<Vec<String>, ApiError> {
+        self.context.may_read(connection, &header).await?;
+        let root = self.context.operator.recorder(|r| Ok(r.root().to_owned()));
+        let root = root.await.map_err(|error| lookup_error(&error))?;
+        // Outside the recorder, which other operations need meanwhile.
+        let read = move || sessions::index::records(&root, &id, after, count, filter);
+        blocking(read).await.map_err(|error| lookup_error(&error))
+    }
+
+    /// Replaces the name and the notes that the user adds to a session.
+    async fn annotate_session(
+        &self,
+        id: String,
+        name: String,
+        text: String,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] connection: &Connection,
+    ) -> Result<SessionNotes, ApiError> {
+        self.context.may_read(connection, &header).await?;
+        if name.chars().count() > MAX_NAME || text.chars().count() > MAX_NOTES {
+            return Err(ApiError::new(
+                ErrorCode::Unsupported,
+                format!("A name has up to {MAX_NAME} characters, and notes up to {MAX_NOTES}"),
+                "Write something shorter.",
+            ));
+        }
+        let annotate = move |r: &mut Recorder| r.annotate(&id, &name, &text);
+        let notes = self.context.operator.recorder(annotate).await;
+        notes.map_err(|error| lookup_error(&error))
+    }
+
     /// Writes a session that is not open to a file of the caller, as a `tar.zst`
     /// package with the hash of every file.
     async fn export_session(
@@ -415,6 +472,40 @@ impl Daemon {
     /// A bridge was connected, disconnected or changed its buses.
     #[zbus(signal)]
     async fn bridge_changed(emitter: &SignalEmitter<'_>, change: BridgeChange) -> zbus::Result<()>;
+}
+
+/// Runs something that waits for the disk.
+async fn blocking<T: Send + 'static>(
+    action: impl FnOnce() -> io::Result<T> + Send + 'static,
+) -> io::Result<T> {
+    let result = tokio::task::spawn_blocking(action).await;
+    result.map_err(io::Error::other).flatten()
+}
+
+fn lock_index(index: &Mutex<Index>) -> MutexGuard<'_, Index> {
+    index.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn lookup_error(error: &io::Error) -> ApiError {
+    let (code, action) = match error.kind() {
+        io::ErrorKind::InvalidInput => (ErrorCode::Unsupported, "Write the day as 2026-12-23."),
+        io::ErrorKind::NotFound => (
+            ErrorCode::Internal,
+            "List the sessions again. It may have been moved.",
+        ),
+        io::ErrorKind::InvalidData => (
+            ErrorCode::Internal,
+            "Its files are damaged or come from a later version. They were left as they are.",
+        ),
+        _ => (
+            ErrorCode::Internal,
+            "Check the disk space and the sessions directory.",
+        ),
+    };
+    let message = format!("The sessions could not be used: {error}");
+    let mut result = ApiError::new(code, message, action);
+    result.errno = error.raw_os_error();
+    result
 }
 
 fn export_error(error: &io::Error) -> ApiError {
@@ -502,7 +593,7 @@ fn not_started(bus: &str, error: &std::io::Error) -> ApiError {
 }
 
 /// A panic elsewhere does not make the state invalid.
-fn lock(state: &SharedState) -> std::sync::MutexGuard<'_, State> {
+fn lock(state: &SharedState) -> MutexGuard<'_, State> {
     state.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -545,6 +636,7 @@ impl Service {
             registry,
             access: Access::default(),
         }));
+        let index = Index::new(operator.recorder_now(|r| Ok(r.root().to_owned()))?);
         let context = Context {
             state,
             operator,
@@ -555,6 +647,7 @@ impl Service {
         let daemon = Daemon {
             flags,
             context: context.clone(),
+            index: Arc::new(Mutex::new(index)),
         };
         #[cfg(feature = "can-listen")]
         let builder = builder.serve_at(OBJECT_PATH, can::Can::new(context.clone(), can_enabled));

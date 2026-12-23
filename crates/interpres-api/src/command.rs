@@ -1,0 +1,189 @@
+// SPDX-FileCopyrightText: 2026 German Martinez
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The same operation as a command of the terminal and as a line of a script, to
+//! learn them and to repeat it.
+
+use std::fmt::Write as _;
+
+use interpres_proto::modbus::{ReadFunction, ReadRequest};
+
+use crate::{I2cMessage, I2cReadRequest, I2cTransferRequest, RS232_MV, RS485_MV, UartSettings};
+
+const PROGRAM: &str = "interpres-cli";
+
+/// Quotes a word for a shell if it needs it. The name of a bus has the serial number
+/// of the bridge, which can be anything.
+#[must_use]
+pub fn quote(word: &str) -> String {
+    let safe = |c: char| c.is_ascii_alphanumeric() || "/._-:=,+@%".contains(c);
+    if !word.is_empty() && word.chars().all(safe) {
+        return word.into();
+    }
+    format!("'{}'", word.replace('\'', r"'\''"))
+}
+
+fn voltage(millivolts: u32) -> String {
+    match millivolts {
+        RS232_MV => "rs232".into(),
+        RS485_MV => "rs485".into(),
+        millivolts => (f64::from(millivolts) / 1000.0).to_string(),
+    }
+}
+
+/// An I2C read.
+#[must_use]
+pub fn i2c_read(bus: &str, request: &I2cReadRequest) -> String {
+    let mut command = format!(
+        "{PROGRAM} i2c read {} 0x{:02x}",
+        quote(bus),
+        request.address
+    );
+    match request.register_bytes {
+        0 => {}
+        1 => _ = write!(command, " -r 0x{:02x}", request.register),
+        _ => _ = write!(command, " -r 0x{:04x} --wide", request.register),
+    }
+    if request.length != 1 {
+        let _ = write!(command, " -n {}", request.length);
+    }
+    command
+}
+
+/// An I2C write of one message, with the voltage of the circuit if it is known.
+#[must_use]
+pub fn i2c_write(bus: &str, request: &I2cTransferRequest, voltage_mv: Option<u32>) -> String {
+    let mut command = format!(
+        "{PROGRAM} i2c write {} 0x{:02x}",
+        quote(bus),
+        request.address
+    );
+    for byte in request.messages.iter().flat_map(|message| &message.data) {
+        let _ = write!(command, " 0x{byte:02x}");
+    }
+    // Without it, the command asks for it.
+    if let Some(millivolts) = voltage_mv {
+        let _ = write!(command, " --voltage {}", voltage(millivolts));
+    }
+    if request.memory_confirmed {
+        command += " --memory";
+    }
+    command
+}
+
+/// A Modbus read.
+#[must_use]
+pub fn modbus_read(
+    bus: &str,
+    settings: &UartSettings,
+    request: &ReadRequest,
+    voltage_mv: Option<u32>,
+) -> String {
+    let table = match request.function() {
+        ReadFunction::Coils => "coils",
+        ReadFunction::DiscreteInputs => "discrete",
+        ReadFunction::HoldingRegisters => "holding",
+        ReadFunction::InputRegisters => "input",
+    };
+    let mut command = format!(
+        "{PROGRAM} modbus read {} {table} {}",
+        quote(bus),
+        request.start()
+    );
+    if request.count() != 1 {
+        let _ = write!(command, " {}", request.count());
+    }
+    let _ = write!(
+        command,
+        " --device {} --baud {}",
+        request.device(),
+        settings.baud
+    );
+    let format = settings.format();
+    if format != "8N1" {
+        let _ = write!(command, " --format {format}");
+    }
+    if let Some(millivolts) = voltage_mv {
+        let _ = write!(command, " --voltage {}", voltage(millivolts));
+    }
+    command
+}
+
+/// The line of a script for an I2C read.
+#[must_use]
+pub fn i2c_read_line(request: &I2cReadRequest) -> String {
+    let register = match request.register_bytes {
+        0 => String::new(),
+        1 => format!(" 0x{:02x}", request.register),
+        _ => format!(" reg16:0x{:04x}", request.register),
+    };
+    format!("[0x{:02x}{register} r:{}]", request.address, request.length)
+}
+
+/// The line of a script for an I2C transfer.
+#[must_use]
+pub fn i2c_transfer_line(request: &I2cTransferRequest) -> String {
+    let mut line = String::new();
+    if request.memory_confirmed {
+        line += "memory ";
+    }
+    let _ = write!(line, "[0x{:02x}", request.address);
+    for I2cMessage {
+        data, read_length, ..
+    } in &request.messages
+    {
+        for byte in data {
+            let _ = write!(line, " 0x{byte:02x}");
+        }
+        if *read_length > 0 {
+            let _ = write!(line, " r:{read_length}");
+        }
+    }
+    line + "]"
+}
+
+#[cfg(test)]
+mod tests {
+    use interpres_proto::commands::{Command, parse};
+
+    use super::*;
+
+    #[test]
+    fn names_cannot_become_commands() {
+        assert_eq!(quote("mcp2221-0001/i2c"), "mcp2221-0001/i2c");
+        for word in ["a b", "$(reboot)", "a;b", "`x`", "", "it's", "é"] {
+            let output = std::process::Command::new("sh")
+                .arg("-c")
+                .arg(format!("printf %s {}", quote(word)))
+                .output()
+                .expect("there is a shell");
+            assert_eq!(String::from_utf8_lossy(&output.stdout), word);
+        }
+    }
+
+    #[test]
+    fn lines_say_the_same_operation() {
+        for (register, register_bytes) in [(0, 0), (0xd0, 1), (0x0010, 2)] {
+            let request = I2cReadRequest {
+                address: 0x50,
+                register,
+                register_bytes,
+                length: 8,
+                clock_hz: 0,
+            };
+            let line = i2c_read_line(&request);
+            let Ok(Command::Transfer { transfer, .. }) = parse(&line, Some("i2c")) else {
+                panic!("{line}");
+            };
+            assert!(transfer.only_reads(), "{line}");
+            assert_eq!(transfer.written.len(), usize::from(register_bytes));
+        }
+        let request = I2cTransferRequest {
+            address: 0x50,
+            messages: vec![I2cMessage::write(vec![0, 0x10]), I2cMessage::read(2)],
+            clock_hz: 0,
+            memory_confirmed: true,
+        };
+        assert_eq!(i2c_transfer_line(&request), "memory [0x50 0x00 0x10 r:2]");
+    }
+}

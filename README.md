@@ -6,16 +6,17 @@ A protocol tool for technicians on Linux phones and laptops. It works with I2C, 
 - **Glossa**: the GTK4 and libadwaita app.
 - **CLI**: a command-line client of the same daemon.
 
-This project is at an early stage. The daemon and the [CLI](docs/cli.md) work with simulated devices and have not been accepted on real hardware yet. Glossa does nothing yet. See the [roadmap](docs/roadmap-pc.md) and the [design decisions](docs/adr/README.md).
+This project is at an early stage. The daemon and the [CLI](docs/cli.md) work with simulated devices and have not been accepted on real hardware yet. [Glossa](docs/glossa.md) has the same limit. See the [roadmap](docs/roadmap-pc.md) and the [design decisions](docs/adr/README.md).
 
 ## Development
 
-Requires stable Rust, `just`, `reuse`, `cargo-deny` and `cargo-audit`. Glossa also needs GTK 4.24 and libadwaita 1.10.
+Requires stable Rust, `just`, `reuse`, `cargo-deny` and `cargo-audit`. Glossa also needs GTK 4.24, libadwaita 1.10, `blueprint-compiler` and `gettext`; its tests need `weston`, `dbus-daemon` and the locales `en_US.UTF-8` and `es_UY.UTF-8`.
 
 ```bash
 cargo build             # daemon, CLI and libraries, without GTK
 cargo build -p glossa   # graphical app
 just check              # every check; run it before committing
+just screenshots        # every screen against its reference picture
 just docker-test        # tests in an isolated container; needs Docker
 ```
 

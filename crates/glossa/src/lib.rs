@@ -1,0 +1,55 @@
+// SPDX-FileCopyrightText: 2026 German Martinez
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The interface of Glossa. It never touches the hardware: everything goes through
+//! the daemon.
+
+pub mod adc;
+pub mod bus_page;
+pub mod can;
+pub mod console;
+pub mod daemon;
+pub mod devices;
+pub mod error_view;
+pub mod gpio;
+pub mod i2c;
+pub mod lease;
+pub mod live_list;
+pub mod log;
+pub mod modbus;
+pub mod names;
+pub mod port;
+pub mod protocols;
+pub mod report;
+pub mod scripts;
+pub mod sessions;
+pub mod terminal;
+pub mod text;
+pub mod uart;
+pub mod widgets;
+pub mod window;
+
+use gtk::{gdk, gio, glib};
+
+pub const APP_ID: &str = "eco.interpres.Glossa";
+
+/// Loads the interface and the translations. GTK must be ready.
+///
+/// # Panics
+///
+/// Panics if the program was built wrong.
+pub fn prepare() {
+    text::prepare();
+    gio::resources_register_include!("glossa.gresource").expect("the resources are valid");
+    glib::set_application_name("Glossa");
+    gtk::Window::set_default_icon_name(APP_ID);
+    let style = gtk::CssProvider::new();
+    style.load_from_resource("/eco/interpres/Glossa/style.css");
+    if let Some(display) = gdk::Display::default() {
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &style,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+}

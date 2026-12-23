@@ -1,0 +1,2680 @@
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: glossa\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-23 19:07-0300\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: src/adc.rs
+msgid "Channels"
+msgstr "Canales"
+
+#: src/adc.rs
+msgid ""
+"Never apply more than the supply voltage of the chip, nor less than 0 V. The "
+"accuracy is not measured."
+msgstr ""
+"Nunca aplicar más que la tensión de alimentación del chip, ni menos de 0 V. "
+"La exactitud no está medida."
+
+#: src/adc.rs
+msgid "Reference that you measured, in volts"
+msgstr "Referencia medida, en voltios"
+
+#: src/adc.rs
+msgid ""
+"Channels are numbered in the order of the pins configured as analog. If only "
+"GP3 is analog, it is channel 0."
+msgstr ""
+"Los canales se numeran en el orden de los pines configurados como "
+"analógicos. Si solo GP3 es analógico, es el canal 0."
+
+#: src/adc.rs src/devices.rs src/text.rs
+msgid "Unknown"
+msgstr "Desconocida"
+
+#: src/adc.rs
+msgid "volts unknown"
+msgstr "voltios desconocidos"
+
+#: src/adc.rs
+#, rust-format
+msgid "Channel {n}: {value}"
+msgstr "Canal {n}: {value}"
+
+#: src/adc.rs
+msgid "⚠ At the maximum, so the real voltage may be higher."
+msgstr "⚠ Está en el máximo, así que la tensión real puede ser mayor."
+
+#: src/adc.rs
+msgid "Measure the supply of the bridge and write it below."
+msgstr "Medir la alimentación del puente y escribirla abajo."
+
+#: src/adc.rs
+#, rust-format
+msgid "Raw {raw} of {max}, reference: {reference}"
+msgstr "Valor crudo {raw} de {max}, referencia: {reference}"
+
+#: src/bus_page.rs
+msgid "There is no connection with Interpres. Trying again…"
+msgstr "No hay conexión con Interpres. Reintentando…"
+
+#: src/bus_page.rs
+msgid "The bridge is not connected."
+msgstr "El puente no está conectado."
+
+#: src/bus_page.rs
+#, rust-format
+msgid "Voltage: {voltage}"
+msgstr "Tensión: {voltage}"
+
+#: src/bus_page.rs
+msgid "Voltage of the circuit"
+msgstr "Tensión del circuito"
+
+#: src/bus_page.rs
+msgid ""
+"Measure it before you choose. A wrong voltage can destroy the device or the "
+"bridge. Choosing it here does not change the voltage of the bridge."
+msgstr ""
+"Hay que medirla antes de elegir. Una tensión equivocada puede destruir el "
+"dispositivo o el puente. Elegirla aquí no cambia la tensión del puente."
+
+#: src/bus_page.rs src/sessions.rs src/widgets.rs
+msgid "Cancel"
+msgstr "Cancelar"
+
+#: src/can/mod.rs
+msgid "Speed, in kbit/s"
+msgstr "Velocidad, en kbit/s"
+
+#: src/can/mod.rs
+msgid ""
+"J1939 uses 250 or 500 kbit/s, and ISOBUS 250. A wrong one does not disturb "
+"the bus, but only errors arrive."
+msgstr ""
+"J1939 usa 250 o 500 kbit/s, e ISOBUS 250. Una equivocada no perturba el bus, "
+"pero solo llegan errores."
+
+#: src/can/mod.rs src/modbus.rs src/uart.rs
+msgid "Listen"
+msgstr "Escuchar"
+
+#: src/can/mod.rs
+msgid "Summary"
+msgstr "Resumen"
+
+#: src/can/mod.rs
+msgid "Faults"
+msgstr "Fallas"
+
+#: src/can/mod.rs
+msgid "Devices"
+msgstr "Equipos"
+
+#: src/can/mod.rs
+msgid "Traffic"
+msgstr "Tráfico"
+
+#: src/can/mod.rs
+msgid "Part of an identifier"
+msgstr "Parte de un identificador"
+
+#: src/can/mod.rs
+#, rust-format
+msgid "Error report: {error}"
+msgstr "Aviso de error: {error}"
+
+#: src/can/mod.rs
+msgid "remote request"
+msgstr "petición remota"
+
+#: src/can/mod.rs
+msgid "Before connecting to machinery"
+msgstr "Antes de conectar a maquinaria"
+
+#: src/can/mod.rs
+msgid "Use an adapter with galvanic isolation"
+msgstr "Usar un adaptador con aislación galvánica"
+
+#: src/can/mod.rs
+msgid ""
+"Without it, a difference between grounds in a 12 V or 24 V machine can "
+"destroy the adapter, this computer and the modules. Glossa cannot tell "
+"whether yours has it."
+msgstr ""
+"Sin ella, una diferencia entre masas en una máquina de 12 V o 24 V puede "
+"destruir el adaptador, este equipo y los módulos. Glossa no puede saber si "
+"el adaptador la tiene."
+
+#: src/can/mod.rs
+msgid "Disconnect the termination of the adapter"
+msgstr "Desconectar la terminación del adaptador"
+
+#: src/can/mod.rs
+msgid "The machine already has 120 Ω at each end of its bus."
+msgstr "La máquina ya tiene 120 Ω en cada extremo de su bus."
+
+#: src/can/mod.rs
+msgid "Close other programs that use the adapter"
+msgstr "Cerrar otros programas que usen el adaptador"
+
+#: src/can/mod.rs
+msgid "Glossa only listens, but it cannot stop another program from sending."
+msgstr "Glossa solo escucha, pero no puede impedir que otro programa envíe."
+
+#: src/can/mod.rs
+msgid ""
+"The adapter is only used if its driver confirms the listen-only mode, in "
+"which it does not even acknowledge what it receives."
+msgstr ""
+"El adaptador solo se usa si su controlador confirma el modo de solo escucha, "
+"en el que ni siquiera confirma lo que recibe."
+
+#: src/can/mod.rs src/uart.rs
+msgid "Stop listening"
+msgstr "Dejar de escuchar"
+
+#: src/can/mod.rs
+msgid ""
+"Devices usually say their name only when they start, so an unknown name is "
+"not a problem."
+msgstr ""
+"Los equipos suelen decir su nombre solo al arrancar, así que un nombre "
+"desconocido no es un problema."
+
+#: src/can/mod.rs
+msgid "By identifier"
+msgstr "Por identificador"
+
+#: src/can/mod.rs
+msgid "In order"
+msgstr "En orden"
+
+#: src/can/mod.rs
+#, rust-format
+msgid "Listen-only, confirmed · {speed} kbit/s"
+msgstr "Solo escucha, confirmada · {speed} kbit/s"
+
+#: src/can/mod.rs
+#, rust-format
+msgid "Not listening. The capture closed, and this is what was heard: {reason}"
+msgstr ""
+"No se está escuchando. La captura se cerró, y esto es lo que se oyó: {reason}"
+
+#: src/can/mod.rs
+msgid "No traffic. Check the wiring, the speed and that the equipment is on."
+msgstr ""
+"Sin tráfico. Revisar el cableado, la velocidad y que el equipo esté "
+"encendido."
+
+#: src/can/mod.rs
+msgid "Nothing here yet."
+msgstr "Todavía no hay nada."
+
+#: src/can/mod.rs
+#, rust-format
+msgid "device {address} · PGN {pgn}"
+msgstr "equipo {address} · PGN {pgn}"
+
+#: src/can/mod.rs
+msgid "unknown"
+msgstr "desconocido"
+
+#: src/can/mod.rs
+msgid "incomplete"
+msgstr "incompleto"
+
+#: src/can/mod.rs
+msgid "not verified"
+msgstr "sin verificar"
+
+#: src/can/mod.rs
+#, rust-format
+msgid "Bytes: {bytes}"
+msgstr "Bytes: {bytes}"
+
+#: src/can/mod.rs
+msgid ""
+"There is no public definition of this message, so it is not interpreted."
+msgstr ""
+"No hay una definición pública de este mensaje, así que no se interpreta."
+
+#: src/can/mod.rs
+msgid "Defined in:"
+msgstr "Definido en:"
+
+#: src/can/mod.rs src/modbus.rs
+msgid "everybody"
+msgstr "todos"
+
+#: src/can/mod.rs
+#, rust-format
+msgid ""
+"As J1939: PGN {pgn}, from {source} to {destination}, priority {priority}"
+msgstr ""
+"Como J1939: PGN {pgn}, de {source} a {destination}, prioridad {priority}"
+
+#: src/can/mod.rs
+msgid "Times from the clock of the adapter"
+msgstr "Tiempos del reloj del adaptador"
+
+#: src/can/mod.rs
+msgid "Times from the computer, less precise"
+msgstr "Tiempos del equipo, menos precisos"
+
+#: src/can/mod.rs
+#, rust-format
+msgid "Device {address}: active faults"
+msgstr "Equipo {address}: fallas activas"
+
+#: src/can/mod.rs
+#, rust-format
+msgid "Device {address}: previous faults"
+msgstr "Equipo {address}: fallas anteriores"
+
+#: src/can/mod.rs
+#, rust-format
+msgid "times: {n}"
+msgstr "veces: {n}"
+
+#: src/can/mod.rs
+msgid "It uses an old numbering, so the SPN can be another one."
+msgstr "Usa una numeración antigua, así que el SPN puede ser otro."
+
+#: src/can/mod.rs
+msgid "Unknown parameter"
+msgstr "Parámetro desconocido"
+
+#: src/can/mod.rs
+#, rust-format
+msgid "Frames: {frames} · Lost: {lost} · Errors: {errors}"
+msgstr "Tramas: {frames} · Perdidas: {lost} · Errores: {errors}"
+
+#: src/can/mod.rs
+msgid "more were lost, and how many is unknown"
+msgstr "se perdieron más, y no se sabe cuántas"
+
+#: src/can/mod.rs
+#, rust-format
+msgid "not shown here: {n}"
+msgstr "no mostradas aquí: {n}"
+
+#: src/can/mod.rs
+#, rust-format
+msgid "Active faults observed: {n}, in {seconds} s. Lost frames: {lost}."
+msgstr ""
+"Fallas activas observadas: {n}, en {seconds} s. Tramas perdidas: {lost}."
+
+#: src/can/mod.rs
+#, rust-format
+msgid ""
+"A fault message arrived incomplete, so there may be faults. {seconds} s "
+"listened. Lost frames: {lost}."
+msgstr ""
+"Un mensaje de fallas llegó incompleto, así que puede haberlas. {seconds} s "
+"de escucha. Tramas perdidas: {lost}."
+
+#: src/can/mod.rs
+#, rust-format
+msgid ""
+"No device has reported whether it has faults, in {seconds} s. Lost frames: "
+"{lost}."
+msgstr ""
+"Ningún equipo informó si tiene fallas, en {seconds} s. Tramas perdidas: "
+"{lost}."
+
+#: src/can/mod.rs
+#, rust-format
+msgid "No active faults observed in {seconds} s. Lost frames: {lost}."
+msgstr ""
+"No se observaron fallas activas en {seconds} s. Tramas perdidas: {lost}."
+
+#: src/can/mod.rs
+msgid "ON"
+msgstr "ENCENDIDA"
+
+#: src/can/mod.rs src/i2c.rs
+msgid "error"
+msgstr "error"
+
+#: src/can/mod.rs
+msgid "off"
+msgstr "apagada"
+
+#: src/can/mod.rs
+msgid "Lamps: not available"
+msgstr "Lámparas: no disponibles"
+
+#: src/can/mod.rs
+#, rust-format
+msgid "Lamps: {states}"
+msgstr "Lámparas: {states}"
+
+#: src/can/mod.rs
+msgid "not available"
+msgstr "no disponible"
+
+#: src/can/mod.rs
+msgid "the device reports an error"
+msgstr "el equipo informa un error"
+
+#: src/can/mod.rs src/names.rs
+msgid "reserved code"
+msgstr "código reservado"
+
+#: src/can/mod.rs
+#, rust-format
+msgid "Incomplete message: {reason}."
+msgstr "Mensaje incompleto: {reason}."
+
+#: src/can/mod.rs
+#, rust-format
+msgid "Missing packets: {missing} of {total}."
+msgstr "Paquetes que faltan: {missing} de {total}."
+
+#: src/can/mod.rs
+#, rust-format
+msgid "{n} s ago"
+msgstr "hace {n} s"
+
+#: src/can/mod.rs
+#, rust-format
+msgid "function {n}"
+msgstr "función {n}"
+
+#: src/can/mod.rs
+#, rust-format
+msgid "{function}, {industry}, manufacturer {manufacturer}, serial {serial}"
+msgstr "{function}, {industry}, fabricante {manufacturer}, serie {serial}"
+
+#: src/can/mod.rs
+#, rust-format
+msgid "⚠ Several devices want address {address}"
+msgstr "⚠ Varios equipos quieren la dirección {address}"
+
+#: src/can/mod.rs
+msgid "name not observed"
+msgstr "nombre no observado"
+
+#: src/can/mod.rs
+#, rust-format
+msgid "Device {address}"
+msgstr "Equipo {address}"
+
+#: src/can/mod.rs
+msgid "No response observed."
+msgstr "No se observó respuesta."
+
+#: src/can/mod.rs
+msgid "Frames were lost then, so there could have been one."
+msgstr "Se perdieron tramas en ese momento, así que pudo haberla."
+
+#: src/can/mod.rs
+#, rust-format
+msgid "{source} asked {destination} for PGN {pgn}"
+msgstr "{source} pidió a {destination} el PGN {pgn}"
+
+#: src/console.rs
+msgid ""
+"The address has 7 bits: from 08 to 77 in hexadecimal. If the datasheet gives "
+"two addresses, for writing and reading, use half of the first one."
+msgstr ""
+"La dirección tiene 7 bits: de 08 a 77 en hexadecimal. Si la hoja de datos da "
+"dos direcciones, para escribir y leer, usar la mitad de la primera."
+
+#: src/console.rs
+msgid ""
+"The register is a hexadecimal number, such as F4. With three or four digits, "
+"such as 0010, it is sent as two bytes."
+msgstr ""
+"El registro es un número hexadecimal, como F4. Con tres o cuatro dígitos, "
+"como 0010, se envía en dos bytes."
+
+#: src/console.rs src/uart.rs
+msgid "Bytes are pairs of hexadecimal digits, such as 27 or 01 FF."
+msgstr "Los bytes son pares de dígitos hexadecimales, como 27 o 01 FF."
+
+#: src/console.rs
+#, rust-format
+msgid "The count is a decimal number from 1 to {limit}."
+msgstr "La cantidad es un número decimal de 1 a {limit}."
+
+#: src/console.rs src/scripts.rs
+msgid "Delete"
+msgstr "Borrar"
+
+#: src/console.rs
+msgid "Next field"
+msgstr "Campo siguiente"
+
+#: src/devices.rs
+msgid "Details and limits"
+msgstr "Detalles y límites"
+
+#: src/devices.rs
+msgid "Serial number"
+msgstr "Número de serie"
+
+#: src/devices.rs
+msgid "Free"
+msgstr "Libre"
+
+#: src/devices.rs
+msgid "Open in Glossa"
+msgstr "Abierto en Glossa"
+
+#: src/devices.rs src/gpio.rs
+#, rust-format
+msgid "In use by {program}"
+msgstr "En uso por {program}"
+
+#: src/devices.rs
+msgid "Stuck"
+msgstr "Trabado"
+
+#: src/devices.rs
+msgid "A bus is stuck. Disconnect the bridge and connect it again."
+msgstr "Un bus está trabado. Desconectar el puente y volver a conectarlo."
+
+#: src/devices.rs
+msgid "One of its functions is off. Choose by protocol to see why."
+msgstr ""
+"Una de sus funciones está desactivada. En «Elegir por protocolo» se explica "
+"por qué."
+
+#: src/devices.rs
+msgid ""
+"Its I2C clock is fixed at 400 kHz, too fast for devices that only support "
+"100 kHz."
+msgstr ""
+"Su reloj I2C es fijo de 400 kHz, demasiado rápido para dispositivos que solo "
+"admiten 100 kHz."
+
+#: src/error_view.rs
+#, rust-format
+msgid "Bus: {bus}"
+msgstr "Bus: {bus}"
+
+#: src/gpio.rs
+msgid "State unknown"
+msgstr "Estado desconocido"
+
+#: src/gpio.rs
+msgid "Input, low"
+msgstr "Entrada, nivel bajo"
+
+#: src/gpio.rs
+msgid "Input, high"
+msgstr "Entrada, nivel alto"
+
+#: src/gpio.rs
+msgid "Output, low"
+msgstr "Salida, nivel bajo"
+
+#: src/gpio.rs
+msgid "Output, high"
+msgstr "Salida, nivel alto"
+
+#: src/gpio.rs
+msgid "Lines"
+msgstr "Líneas"
+
+#: src/gpio.rs
+msgid ""
+"A pin only gives a few milliamperes. Use a module with a transistor to "
+"control a relay."
+msgstr ""
+"Un pin solo da unos pocos miliamperios. Para controlar un relé hace falta un "
+"módulo con transistor."
+
+#: src/gpio.rs
+msgid "Read again"
+msgstr "Leer otra vez"
+
+#: src/gpio.rs
+msgid ""
+"The numbers are those of the chip: in an MCP2221, line 0 is GP0, and in a "
+"CP2112, GPIO.0. They are not the numbers of its legs."
+msgstr ""
+"Los números son los del chip: en un MCP2221 la línea 0 es GP0, y en un "
+"CP2112, GPIO.0. No son los números de sus patas."
+
+#: src/gpio.rs
+#, rust-format
+msgid "Line {line}: high"
+msgstr "Línea {line}: alto"
+
+#: src/gpio.rs
+#, rust-format
+msgid "Line {line}: low"
+msgstr "Línea {line}: bajo"
+
+#: src/gpio.rs
+#, rust-format
+msgid "Line {line}"
+msgstr "Línea {line}"
+
+#: src/gpio.rs
+#, rust-format
+msgid "Reading line {line} every 50 ms. Shorter changes are lost."
+msgstr "Leyendo la línea {line} cada 50 ms. Los cambios más cortos se pierden."
+
+#: src/gpio.rs
+msgid "Low"
+msgstr "Bajo"
+
+#: src/gpio.rs
+msgid "High"
+msgstr "Alto"
+
+#: src/gpio.rs
+msgid "Watch"
+msgstr "Observar"
+
+#: src/gpio.rs
+msgid "Changes"
+msgstr "Cambios"
+
+#: src/gpio.rs
+msgid "Change the level"
+msgstr "Cambiar el nivel"
+
+#: src/gpio.rs
+msgid "Use as an output"
+msgstr "Usar como salida"
+
+#: src/i2c.rs
+msgid "present"
+msgstr "presente"
+
+#: src/i2c.rs
+msgid "no answer"
+msgstr "sin respuesta"
+
+#: src/i2c.rs
+msgid "not scanned"
+msgstr "sin explorar"
+
+#: src/i2c.rs
+msgid "in use by the kernel"
+msgstr "en uso por el kernel"
+
+#: src/i2c.rs
+msgid "Scan the bus"
+msgstr "Explorar el bus"
+
+#: src/i2c.rs
+msgid "It sends a short message to every address."
+msgstr "Envía un mensaje corto a cada dirección."
+
+#: src/i2c.rs
+msgid "Addresses"
+msgstr "Direcciones"
+
+#: src/i2c.rs
+msgid "Only the present ones"
+msgstr "Solo las presentes"
+
+#: src/i2c.rs
+msgid "Known chips"
+msgstr "Chips conocidos"
+
+#: src/i2c.rs
+msgid "Read the values of the chip at the address below, with units."
+msgstr "Leer los valores del chip en la dirección de abajo, con unidades."
+
+#: src/i2c.rs
+msgid "Read values"
+msgstr "Leer valores"
+
+#: src/i2c.rs
+msgid "Save as a script…"
+msgstr "Guardar como secuencia…"
+
+#: src/i2c.rs src/modbus.rs
+msgid "Registers"
+msgstr "Registros"
+
+#: src/i2c.rs
+msgid "Address, hexadecimal"
+msgstr "Dirección, hexadecimal"
+
+#: src/i2c.rs
+msgid "Register, hexadecimal, optional"
+msgstr "Registro, hexadecimal, opcional"
+
+#: src/i2c.rs
+msgid "How many bytes, decimal"
+msgstr "Cuántos bytes, decimal"
+
+#: src/i2c.rs
+msgid "Bytes to write, hexadecimal"
+msgstr "Bytes a escribir, hexadecimal"
+
+#: src/i2c.rs src/modbus.rs
+msgid "Read"
+msgstr "Leer"
+
+#: src/i2c.rs
+msgid "Read from the device"
+msgstr "Leer del dispositivo"
+
+#: src/i2c.rs
+msgid "Write"
+msgstr "Escribir"
+
+#: src/i2c.rs
+msgid "Write to the device"
+msgstr "Escribir en el dispositivo"
+
+#: src/i2c.rs src/scripts.rs
+msgid "none"
+msgstr "ninguno"
+
+#: src/i2c.rs
+#, rust-format
+msgid "Address {address}, register {register}, write {bytes}"
+msgstr "Dirección {address}, registro {register}, escribir {bytes}"
+
+#: src/i2c.rs
+#, rust-format
+msgid "Address {address}, register {register}, read bytes: {n}"
+msgstr "Dirección {address}, registro {register}, bytes a leer: {n}"
+
+#: src/i2c.rs
+#, rust-format
+msgid "Read from {address}, register {register}: {bytes}"
+msgstr "Leído de {address}, registro {register}: {bytes}"
+
+#: src/i2c.rs
+msgid "Is it a memory?"
+msgstr "¿Es una memoria?"
+
+#: src/i2c.rs
+msgid ""
+"Memories usually have this address. Writing replaces part of the content, "
+"and Glossa cannot restore it. Copy the memory first if you may need it."
+msgstr ""
+"Las memorias suelen tener esta dirección. Escribir reemplaza parte del "
+"contenido, y Glossa no puede recuperarlo. Conviene copiar antes la memoria "
+"si puede hacer falta."
+
+#: src/i2c.rs
+msgid "Write anyway"
+msgstr "Escribir igual"
+
+#: src/i2c.rs
+#, rust-format
+msgid ""
+"Written to {address}, register {register}: {bytes}. The device accepted it; "
+"read it to check."
+msgstr ""
+"Escrito en {address}, registro {register}: {bytes}. El dispositivo lo "
+"aceptó; leerlo para comprobar."
+
+#: src/i2c.rs
+#, rust-format
+msgid "Saved in Scripts as {name}"
+msgstr "Guardada en Secuencias como {name}"
+
+#: src/i2c.rs
+#, rust-format
+msgid "Present: {n}. Errors: {errors}. Not scanned: {missing}."
+msgstr "Presentes: {n}. Errores: {errors}. Sin explorar: {missing}."
+
+#: src/i2c.rs
+msgid "● present, – no answer, ! error, ? not scanned, K kernel"
+msgstr "● presente, – sin respuesta, ! error, ? sin explorar, K kernel"
+
+#: src/i2c.rs
+msgid "Choose the address of the chip first, in the map or below."
+msgstr "Elegir primero la dirección del chip, en el mapa o abajo."
+
+#: src/i2c.rs
+msgid "Not measured"
+msgstr "Sin medir"
+
+#: src/i2c.rs
+msgid "Outside what the chip can measure"
+msgstr "Fuera de lo que el chip puede medir"
+
+#: src/i2c.rs
+msgid "The chip is asleep"
+msgstr "El chip está dormido"
+
+#: src/i2c.rs
+msgid ""
+"It needs one write to measure once. Its other settings become the usual ones "
+"of the chip."
+msgstr ""
+"Necesita una escritura para medir una vez. Sus demás ajustes pasan a ser los "
+"habituales del chip."
+
+#: src/i2c.rs
+msgid "Write and measure"
+msgstr "Escribir y medir"
+
+#: src/i2c.rs
+msgid "Temperature"
+msgstr "Temperatura"
+
+#: src/i2c.rs
+msgid "Pressure"
+msgstr "Presión"
+
+#: src/i2c.rs
+msgid "Humidity"
+msgstr "Humedad"
+
+#: src/log/feed.rs src/modbus.rs
+#, rust-format
+msgid "Reception ended: {reason}"
+msgstr "Terminó la recepción: {reason}"
+
+#: src/log/feed.rs
+#, rust-format
+msgid "Lost records: {n}. Glossa was too slow; the session has them."
+msgstr ""
+"Registros perdidos: {n}. Glossa fue demasiado lenta; la sesión los tiene."
+
+#: src/log/feed.rs
+#, rust-format
+msgid "Lost records: {n}. They were lost before Interpres, so nobody has them."
+msgstr ""
+"Registros perdidos: {n}. Se perdieron antes de Interpres, así que nadie los "
+"tiene."
+
+#: src/log/feed.rs
+msgid "Some records were lost before Interpres. How many is unknown."
+msgstr "Se perdieron registros antes de Interpres. No se sabe cuántos."
+
+#: src/log/feed.rs
+#, rust-format
+msgid "Framing errors near here: {n}"
+msgstr "Errores de trama cerca de aquí: {n}"
+
+#: src/log/feed.rs
+#, rust-format
+msgid "Parity errors near here: {n}"
+msgstr "Errores de paridad cerca de aquí: {n}"
+
+#: src/log/feed.rs
+#, rust-format
+msgid "Breaks near here: {n}"
+msgstr "Señales de corte cerca de aquí: {n}"
+
+#: src/log/feed.rs
+#, rust-format
+msgid "Overruns near here, with lost bytes: {n}"
+msgstr "Desbordes cerca de aquí, con bytes perdidos: {n}"
+
+#: src/log/mod.rs
+#, rust-format
+msgid "{n} match"
+msgid_plural "{n} matches"
+msgstr[0] "{n} coincidencia"
+msgstr[1] "{n} coincidencias"
+
+#: src/log/mod.rs
+#, rust-format
+msgid "{n} row"
+msgid_plural "{n} rows"
+msgstr[0] "{n} fila"
+msgstr[1] "{n} filas"
+
+#: src/log/mod.rs
+msgid "Paused. Reception and recording continue."
+msgstr "En pausa. La recepción y el registro continúan."
+
+#: src/log/mod.rs
+msgid "The oldest rows are not here any more. The session has them."
+msgstr "Las filas más viejas ya no están aquí. La sesión las tiene."
+
+#: src/modbus.rs
+#, rust-format
+msgid "Frames: {frames} · Invalid: {invalid} · No response observed: {silent}"
+msgstr ""
+"Tramas: {frames} · No válidas: {invalid} · Sin respuesta observada: {silent}"
+
+#: src/modbus.rs
+msgid "Nothing arrived yet. Check the wiring and that the equipment is on."
+msgstr ""
+"Todavía no llegó nada. Revisar el cableado y que el equipo esté encendido."
+
+#: src/modbus.rs
+msgid "The speed, the format or the polarity of A and B is probably wrong."
+msgstr ""
+"Probablemente la velocidad, el formato o la polaridad de A y B estén mal."
+
+#: src/modbus.rs
+msgid "Address of the device"
+msgstr "Dirección del equipo"
+
+#: src/modbus.rs
+msgid "A map gives them a name and a unit"
+msgstr "Un mapa les da nombre y unidad"
+
+#: src/modbus.rs
+msgid "Table"
+msgstr "Tabla"
+
+#: src/modbus.rs
+msgid "First address, from 0"
+msgstr "Primera dirección, desde 0"
+
+#: src/modbus.rs
+msgid "How many"
+msgstr "Cantidad"
+
+#: src/modbus.rs
+msgid "Read: transmits…"
+msgstr "Leer: transmite…"
+
+#: src/modbus.rs
+msgid "Repeat"
+msgstr "Repetir"
+
+#: src/modbus.rs
+msgid "It stops after an error or when you leave"
+msgstr "Se detiene tras un error o al salir"
+
+#: src/modbus.rs
+msgid "Every, in seconds"
+msgstr "Cada cuántos segundos"
+
+#: src/modbus.rs
+msgid "Go back to only listening"
+msgstr "Volver a solo escuchar"
+
+#: src/modbus.rs
+msgid "Values"
+msgstr "Valores"
+
+#: src/modbus.rs
+msgid "Coils"
+msgstr "Bobinas"
+
+#: src/modbus.rs
+msgid "Discrete inputs"
+msgstr "Entradas discretas"
+
+#: src/modbus.rs
+msgid "Holding registers"
+msgstr "Registros de retención"
+
+#: src/modbus.rs
+msgid "Input registers"
+msgstr "Registros de entrada"
+
+#: src/modbus.rs
+msgid ""
+"It only listens to what the devices say. The port is opened without "
+"permission to send. Reading registers is another step, with its own warning."
+msgstr ""
+"Solo escucha lo que dicen los equipos. El puerto se abre sin permiso para "
+"enviar. Leer registros es otro paso, con su propia advertencia."
+
+#: src/modbus.rs
+msgid "Close the port"
+msgstr "Cerrar el puerto"
+
+#: src/modbus.rs
+msgid "Heard"
+msgstr "Escuchado"
+
+#: src/modbus.rs
+msgid "Reading transmits"
+msgstr "Leer transmite"
+
+#: src/modbus.rs
+msgid ""
+"It sends requests on the network. With another master, such as a PLC, that "
+"can stop the equipment. Some devices also change when they are read: check "
+"the manual."
+msgstr ""
+"Envía peticiones por la red. Con otro maestro, como un PLC, eso puede "
+"detener el equipo. Algunos equipos además cambian al leerlos: consultar el "
+"manual."
+
+#: src/modbus.rs
+msgid "Add a map…"
+msgstr "Agregar un mapa…"
+
+#: src/modbus.rs
+msgid ""
+"A map is a text file with the registers of a device, from its manual. The "
+"documentation of Modbus has an example."
+msgstr ""
+"Un mapa es un archivo de texto con los registros de un equipo, tomados de su "
+"manual. La documentación de Modbus tiene un ejemplo."
+
+#: src/modbus.rs
+msgid "Not listening"
+msgstr "No se está escuchando"
+
+#: src/modbus.rs
+msgid "Listening: sends nothing"
+msgstr "Escuchando: no envía nada"
+
+#: src/modbus.rs
+#, rust-format
+msgid "Listening for {n} s before reading. Nothing is sent yet."
+msgstr "Escuchando {n} s antes de leer. Todavía no se envía nada."
+
+#: src/modbus.rs
+msgid "Reading: transmits"
+msgstr "Leyendo: transmite"
+
+#: src/modbus.rs
+msgid "Without a map"
+msgstr "Sin mapa"
+
+#: src/modbus.rs
+msgid "The address is a number from 0 to 65535."
+msgstr "La dirección es un número de 0 a 65535."
+
+#: src/modbus.rs
+#, rust-format
+msgid ""
+"Two masters at once can stop the equipment. Glossa listens for {n} s first, "
+"but a PLC that asks less often is not heard, so check that there is none. "
+"Then the system asks for its own confirmation."
+msgstr ""
+"Dos maestros a la vez pueden detener el equipo. Glossa escucha {n} s "
+"primero, pero un PLC que pregunta con menos frecuencia no se oye, así que "
+"hay que comprobar que no haya ninguno. Después el sistema pide su propia "
+"confirmación."
+
+#: src/modbus.rs
+msgid "Send requests on the network?"
+msgstr "¿Enviar peticiones por la red?"
+
+#: src/modbus.rs
+msgid "Listen and read"
+msgstr "Escuchar y leer"
+
+#: src/modbus.rs
+#, rust-format
+msgid ""
+"Something else asks on this network, so Glossa does not send anything and "
+"went back to listening. {error}"
+msgstr ""
+"Otro equipo pregunta en esta red, así que Glossa no envía nada y volvió a "
+"escuchar. {error}"
+
+#: src/modbus.rs
+msgid "Nothing was read yet."
+msgstr "Todavía no se leyó nada."
+
+#: src/modbus.rs
+msgid "Maps (TOML)"
+msgstr "Mapas (TOML)"
+
+#: src/modbus.rs
+msgid "Choose a map"
+msgstr "Elegir un mapa"
+
+#: src/modbus.rs
+msgid "The file cannot be read."
+msgstr "No se puede leer el archivo."
+
+#: src/modbus.rs
+msgid "There is already a map with this name."
+msgstr "Ya hay un mapa con este nombre."
+
+#: src/modbus.rs
+#, rust-format
+msgid "{table}: from {first} to {last}. In manuals, from {from} to {to}."
+msgstr "{table}: de {first} a {last}. En los manuales, de {from} a {to}."
+
+#: src/modbus.rs
+msgid "on (1)"
+msgstr "activado (1)"
+
+#: src/modbus.rs
+msgid "off (0)"
+msgstr "desactivado (0)"
+
+#: src/modbus.rs
+#, rust-format
+msgid "{table} {numbers} · raw {raw} · read at {time}"
+msgstr "{table} {numbers} · original {raw} · leído a las {time}"
+
+#: src/modbus.rs
+msgid "the device did not send a number"
+msgstr "el equipo no envió un número"
+
+#: src/modbus.rs
+#, rust-format
+msgid "wrote {range}"
+msgstr "escribió {range}"
+
+#: src/modbus.rs
+msgid "accepted"
+msgstr "aceptado"
+
+#: src/modbus.rs
+#, rust-format
+msgid "asked {question}"
+msgstr "se le pidió {question}"
+
+#: src/modbus.rs
+msgid "answers, but the request was not heard"
+msgstr "responde, pero no se oyó la petición"
+
+#: src/modbus.rs
+#, rust-format
+msgid "exception {code}, {reason} · {question}"
+msgstr "excepción {code}, {reason} · {question}"
+
+#: src/modbus.rs
+msgid "ambiguous, it can be a request or a response"
+msgstr "ambigua, puede ser una petición o una respuesta"
+
+#: src/modbus.rs
+#, rust-format
+msgid "invalid: {bytes}"
+msgstr "no válido: {bytes}"
+
+#: src/modbus.rs
+#, rust-format
+msgid "no response observed · {question}"
+msgstr "sin respuesta observada · {question}"
+
+#: src/modbus.rs
+msgid "Something wrong was heard, which could be the response"
+msgstr "Se oyó algo incorrecto, que podría ser la respuesta"
+
+#: src/names.rs
+msgid "Driver's demand engine torque"
+msgstr "Par del motor pedido por el conductor"
+
+#: src/names.rs
+msgid "Actual engine torque"
+msgstr "Par real del motor"
+
+#: src/names.rs
+msgid "Engine speed"
+msgstr "Régimen del motor"
+
+#: src/names.rs
+msgid "Accelerator pedal position"
+msgstr "Posición del acelerador"
+
+#: src/names.rs
+msgid "Engine load at current speed"
+msgstr "Carga del motor al régimen actual"
+
+#: src/names.rs
+msgid "Nominal friction torque"
+msgstr "Par nominal de fricción"
+
+#: src/names.rs
+msgid "Engine total hours"
+msgstr "Horas totales del motor"
+
+#: src/names.rs
+msgid "Engine total fuel used"
+msgstr "Combustible total usado por el motor"
+
+#: src/names.rs
+msgid "Engine coolant temperature"
+msgstr "Temperatura del refrigerante del motor"
+
+#: src/names.rs
+msgid "Engine fuel temperature"
+msgstr "Temperatura del combustible del motor"
+
+#: src/names.rs
+msgid "Engine oil temperature"
+msgstr "Temperatura de aceite del motor"
+
+#: src/names.rs
+msgid "Engine fuel delivery pressure"
+msgstr "Presión de entrega de combustible"
+
+#: src/names.rs
+msgid "Engine oil level"
+msgstr "Nivel de aceite del motor"
+
+#: src/names.rs
+msgid "Engine oil pressure"
+msgstr "Presión de aceite del motor"
+
+#: src/names.rs
+msgid "Engine coolant level"
+msgstr "Nivel del refrigerante del motor"
+
+#: src/names.rs
+msgid "Wheel-based vehicle speed"
+msgstr "Velocidad del vehículo según las ruedas"
+
+#: src/names.rs
+msgid "Engine fuel rate"
+msgstr "Consumo de combustible del motor"
+
+#: src/names.rs
+msgid "Barometric pressure"
+msgstr "Presión barométrica"
+
+#: src/names.rs
+msgid "Engine intake manifold pressure"
+msgstr "Presión del múltiple de admisión"
+
+#: src/names.rs
+msgid "Engine intake manifold temperature"
+msgstr "Temperatura del múltiple de admisión"
+
+#: src/names.rs
+msgid "Engine intake air pressure"
+msgstr "Presión del aire de admisión"
+
+#: src/names.rs
+msgid "Engine exhaust gas temperature"
+msgstr "Temperatura de los gases de escape"
+
+#: src/names.rs
+msgid "Battery potential"
+msgstr "Tensión de la batería"
+
+#: src/names.rs
+msgid "Key switch battery potential"
+msgstr "Tensión de batería en la llave"
+
+#: src/names.rs
+msgid "above normal (most severe)"
+msgstr "por encima de lo normal (lo más grave)"
+
+#: src/names.rs
+msgid "below normal (most severe)"
+msgstr "por debajo de lo normal (lo más grave)"
+
+#: src/names.rs
+msgid "erratic data"
+msgstr "datos erráticos"
+
+#: src/names.rs
+msgid "voltage above normal"
+msgstr "tensión por encima de lo normal"
+
+#: src/names.rs
+msgid "voltage below normal"
+msgstr "tensión por debajo de lo normal"
+
+#: src/names.rs
+msgid "current below normal"
+msgstr "corriente por debajo de lo normal"
+
+#: src/names.rs
+msgid "current above normal"
+msgstr "corriente por encima de lo normal"
+
+#: src/names.rs
+msgid "the mechanical system does not respond"
+msgstr "el sistema mecánico no responde"
+
+#: src/names.rs
+msgid "abnormal frequency"
+msgstr "frecuencia anormal"
+
+#: src/names.rs
+msgid "abnormal update rate"
+msgstr "ritmo de actualización anormal"
+
+#: src/names.rs
+msgid "abnormal rate of change"
+msgstr "ritmo de cambio anormal"
+
+#: src/names.rs
+msgid "unknown cause"
+msgstr "causa desconocida"
+
+#: src/names.rs
+msgid "bad intelligent device"
+msgstr "dispositivo inteligente defectuoso"
+
+#: src/names.rs
+msgid "out of calibration"
+msgstr "fuera de calibración"
+
+#: src/names.rs
+msgid "special instructions"
+msgstr "instrucciones especiales"
+
+#: src/names.rs
+msgid "above normal (least severe)"
+msgstr "por encima de lo normal (lo menos grave)"
+
+#: src/names.rs
+msgid "above normal (moderately severe)"
+msgstr "por encima de lo normal (gravedad moderada)"
+
+#: src/names.rs
+msgid "below normal (least severe)"
+msgstr "por debajo de lo normal (lo menos grave)"
+
+#: src/names.rs
+msgid "below normal (moderately severe)"
+msgstr "por debajo de lo normal (gravedad moderada)"
+
+#: src/names.rs
+msgid "wrong data received from the network"
+msgstr "datos erróneos recibidos de la red"
+
+#: src/names.rs
+msgid "data drifted high"
+msgstr "datos desviados hacia arriba"
+
+#: src/names.rs
+msgid "data drifted low"
+msgstr "datos desviados hacia abajo"
+
+#: src/names.rs
+msgid "the condition exists"
+msgstr "la condición existe"
+
+#: src/names.rs
+msgid "malfunction"
+msgstr "avería"
+
+#: src/names.rs
+msgid "red stop"
+msgstr "parada roja"
+
+#: src/names.rs
+msgid "amber warning"
+msgstr "aviso ámbar"
+
+#: src/names.rs
+msgid "protection"
+msgstr "protección"
+
+#: src/names.rs
+msgid "the capture ended"
+msgstr "terminó la captura"
+
+#: src/names.rs
+msgid "it stopped"
+msgstr "se interrumpió"
+
+#: src/names.rs
+msgid "another one started"
+msgstr "empezó otro"
+
+#: src/names.rs
+msgid "a device cancelled it"
+msgstr "un equipo lo canceló"
+
+#: src/names.rs
+msgid "some packets were not heard"
+msgstr "no se oyeron algunos paquetes"
+
+#: src/names.rs
+msgid "frames were lost while it arrived"
+msgstr "se perdieron tramas mientras llegaba"
+
+#: src/names.rs
+msgid "its size is wrong"
+msgstr "su tamaño es incorrecto"
+
+#: src/names.rs
+msgid "engine"
+msgstr "motor"
+
+#: src/names.rs
+msgid "transmission"
+msgstr "transmisión"
+
+#: src/names.rs
+msgid "rear power take-off"
+msgstr "toma de fuerza trasera"
+
+#: src/names.rs
+msgid "brakes"
+msgstr "frenos"
+
+#: src/names.rs
+msgid "steering"
+msgstr "dirección"
+
+#: src/names.rs
+msgid "instrument cluster"
+msgstr "tablero de instrumentos"
+
+#: src/names.rs
+msgid "cab climate"
+msgstr "climatización de cabina"
+
+#: src/names.rs
+msgid "navigation"
+msgstr "navegación"
+
+#: src/names.rs
+msgid "network interconnection"
+msgstr "interconexión de redes"
+
+#: src/names.rs
+msgid "body"
+msgstr "carrocería"
+
+#: src/names.rs
+msgid "off-vehicle gateway"
+msgstr "pasarela externa al vehículo"
+
+#: src/names.rs
+msgid "virtual terminal"
+msgstr "terminal virtual"
+
+#: src/names.rs
+msgid "system monitor"
+msgstr "monitor del sistema"
+
+#: src/names.rs
+msgid "file server or printer"
+msgstr "servidor de archivos o impresora"
+
+#: src/names.rs
+msgid "input and output"
+msgstr "entradas y salidas"
+
+#: src/names.rs
+msgid "display"
+msgstr "pantalla"
+
+#: src/names.rs
+msgid "operator controls"
+msgstr "mandos del operador"
+
+#: src/names.rs
+msgid "task controller"
+msgstr "controlador de tareas"
+
+#: src/names.rs
+msgid "tractor"
+msgstr "tractor"
+
+#: src/names.rs
+msgid "TIM server"
+msgstr "servidor TIM"
+
+#: src/names.rs
+msgid "any industry"
+msgstr "cualquier industria"
+
+#: src/names.rs
+msgid "road vehicles"
+msgstr "vehículos de carretera"
+
+#: src/names.rs
+msgid "agriculture and forestry"
+msgstr "agricultura y silvicultura"
+
+#: src/names.rs
+msgid "construction"
+msgstr "construcción"
+
+#: src/names.rs
+msgid "marine"
+msgstr "marina"
+
+#: src/names.rs
+msgid "industrial"
+msgstr "industrial"
+
+#: src/names.rs
+msgid "reserved"
+msgstr "reservado"
+
+#: src/names.rs
+msgid "read coils"
+msgstr "leer bobinas"
+
+#: src/names.rs
+msgid "read discrete inputs"
+msgstr "leer entradas discretas"
+
+#: src/names.rs
+msgid "read holding registers"
+msgstr "leer registros de retención"
+
+#: src/names.rs
+msgid "read input registers"
+msgstr "leer registros de entrada"
+
+#: src/names.rs
+msgid "write a coil"
+msgstr "escribir una bobina"
+
+#: src/names.rs
+msgid "write a register"
+msgstr "escribir un registro"
+
+#: src/names.rs
+msgid "read the exception status"
+msgstr "leer el estado de excepción"
+
+#: src/names.rs
+msgid "diagnostics"
+msgstr "diagnóstico"
+
+#: src/names.rs
+msgid "read the event counter"
+msgstr "leer el contador de eventos"
+
+#: src/names.rs
+msgid "write coils"
+msgstr "escribir bobinas"
+
+#: src/names.rs
+msgid "write registers"
+msgstr "escribir registros"
+
+#: src/names.rs
+msgid "identify"
+msgstr "identificarse"
+
+#: src/names.rs
+msgid "change bits of a register"
+msgstr "cambiar bits de un registro"
+
+#: src/names.rs
+msgid "read and write registers"
+msgstr "leer y escribir registros"
+
+#: src/names.rs
+msgid "read the identification"
+msgstr "leer la identificación"
+
+#: src/names.rs
+msgid "unknown function"
+msgstr "función desconocida"
+
+#: src/names.rs
+msgid "it does not have this function"
+msgstr "no tiene esa función"
+
+#: src/names.rs
+msgid "it does not have this address"
+msgstr "no tiene esa dirección"
+
+#: src/names.rs
+msgid "wrong value"
+msgstr "valor incorrecto"
+
+#: src/names.rs
+msgid "the device failed"
+msgstr "el equipo falló"
+
+#: src/names.rs
+msgid "accepted, and it needs more time"
+msgstr "aceptado, y necesita más tiempo"
+
+#: src/names.rs
+msgid "it is busy"
+msgstr "está ocupado"
+
+#: src/names.rs
+msgid "memory error"
+msgstr "error de memoria"
+
+#: src/names.rs
+msgid "the gateway has no path"
+msgstr "la pasarela no tiene camino"
+
+#: src/names.rs
+msgid "the device behind the gateway did not respond"
+msgstr "el equipo detrás de la pasarela no respondió"
+
+#: src/names.rs
+msgid "unknown code"
+msgstr "código desconocido"
+
+#: src/port.rs
+msgid "Another…"
+msgstr "Otra…"
+
+#: src/port.rs
+msgid "Speed, in baud"
+msgstr "Velocidad, en baudios"
+
+#: src/port.rs
+msgid "Another speed, in baud"
+msgstr "Otra velocidad, en baudios"
+
+#: src/port.rs
+msgid "Format"
+msgstr "Formato"
+
+#: src/port.rs
+msgid "Data bits, parity and stop bits"
+msgstr "Bits de datos, paridad y bits de parada"
+
+#: src/port.rs
+msgid "Port"
+msgstr "Puerto"
+
+#: src/protocols.rs
+msgid "Not available yet"
+msgstr "Todavía no disponible"
+
+#: src/protocols.rs
+msgid "Needs a bridge"
+msgstr "Falta un puente"
+
+#: src/protocols.rs
+#, rust-format
+msgid "{n} bus"
+msgid_plural "{n} buses"
+msgstr[0] "{n} bus"
+msgstr[1] "{n} buses"
+
+#: src/protocols.rs
+msgid "This build of Interpres does not include it."
+msgstr "Esta compilación de Interpres no lo incluye."
+
+#: src/protocols.rs
+msgid "Not included"
+msgstr "No incluido"
+
+#: src/protocols.rs
+#, rust-format
+msgid ""
+"It is off in the configuration, so nothing is wrong with the connection. The "
+"administrator can turn on {flag} in /etc/interpres/flags.toml and restart "
+"the service."
+msgstr ""
+"Está desactivado en la configuración, así que la conexión no tiene ningún "
+"problema. El administrador puede activar {flag} en /etc/interpres/flags.toml "
+"y reiniciar el servicio."
+
+#: src/protocols.rs
+msgid "Off"
+msgstr "Desactivado"
+
+#: src/report.rs
+msgid "Configuration"
+msgstr "Configuración"
+
+#: src/report.rs
+msgid "Measured values"
+msgstr "Valores medidos"
+
+#: src/report.rs src/terminal.rs
+msgid "Received text"
+msgstr "Texto recibido"
+
+#: src/report.rs src/sessions.rs
+msgid "Writes"
+msgstr "Escrituras"
+
+#: src/report.rs src/sessions.rs
+msgid "Records"
+msgstr "Registros"
+
+#: src/report.rs
+msgid "Language of the report"
+msgstr "Idioma del informe"
+
+#: src/report.rs
+msgid "Technician"
+msgstr "Técnico"
+
+#: src/report.rs
+msgid "Client"
+msgstr "Cliente"
+
+#: src/report.rs
+msgid "Equipment"
+msgstr "Equipos"
+
+#: src/report.rs
+msgid "Conclusions"
+msgstr "Conclusiones"
+
+#: src/report.rs
+msgid "Preview in the browser"
+msgstr "Vista previa en el navegador"
+
+#: src/report.rs
+msgid "Save the report…"
+msgstr "Guardar el informe…"
+
+#: src/report.rs
+msgid "Report for a client"
+msgstr "Informe para un cliente"
+
+#: src/report.rs
+msgid ""
+"They appear under your name, apart from what was recorded, with the notes of "
+"the session. Write #12 to lead to record 12."
+msgstr ""
+"Aparecen con el nombre del técnico, separadas de lo que se grabó, junto con "
+"las notas de la sesión. Escribir #12 lleva al registro 12."
+
+#: src/report.rs
+msgid "What it has"
+msgstr "Qué contiene"
+
+#: src/report.rs
+msgid ""
+"The summary, the failures and the missing data are always there. The report "
+"says what you leave out."
+msgstr ""
+"El resumen, las fallas y los datos faltantes siempre están. El informe dice "
+"qué partes quedaron afuera."
+
+#: src/report.rs
+msgid ""
+"Look at it before you send it: it can have passwords and other data of the "
+"client. The browser can also print it or save it as PDF."
+msgstr ""
+"Conviene mirarlo antes de enviarlo: puede tener contraseñas y otros datos "
+"del cliente. El navegador también puede imprimirlo o guardarlo como PDF."
+
+#: src/report.rs
+msgid "Save the report"
+msgstr "Guardar el informe"
+
+#: src/report.rs
+#, rust-format
+msgid "The report is in {file}"
+msgstr "El informe está en {file}"
+
+#: src/scripts.rs
+msgid "New script"
+msgstr "Secuencia nueva"
+
+#: src/scripts.rs
+msgid "A name, such as what it checks."
+msgstr "Un nombre, como lo que comprueba."
+
+#: src/scripts.rs
+msgid "Create"
+msgstr "Crear"
+
+#: src/scripts.rs
+msgid "There are no scripts yet."
+msgstr "Todavía no hay secuencias."
+
+#: src/scripts.rs
+msgid "New script…"
+msgstr "Secuencia nueva…"
+
+#: src/scripts.rs
+msgid ""
+"A script repeats the same operations, such as a check on ten boards. The "
+"page of each I2C bus can also save what you did as a script."
+msgstr ""
+"Una secuencia repite las mismas operaciones, como una comprobación en diez "
+"placas. La página de cada bus I2C también puede guardar lo que se hizo como "
+"secuencia."
+
+#: src/scripts.rs
+msgid "Scripts"
+msgstr "Secuencias"
+
+#: src/scripts.rs
+msgid "Empty"
+msgstr "Vacía"
+
+#: src/scripts.rs
+msgid "It has errors"
+msgstr "Tiene errores"
+
+#: src/scripts.rs
+#, rust-format
+msgid "{n} step"
+msgid_plural "{n} steps"
+msgstr[0] "{n} paso"
+msgstr[1] "{n} pasos"
+
+#: src/scripts.rs
+msgid "it does not write"
+msgstr "no escribe"
+
+#: src/scripts.rs
+#, rust-format
+msgid "{n} write"
+msgid_plural "{n} writes"
+msgstr[0] "{n} escritura"
+msgstr[1] "{n} escrituras"
+
+#: src/scripts.rs
+msgid "Script"
+msgstr "Secuencia"
+
+#: src/scripts.rs
+msgid "Run"
+msgstr "Ejecutar"
+
+#: src/scripts.rs
+msgid "Stop"
+msgstr "Detener"
+
+#: src/scripts.rs
+msgid "Delete the script…"
+msgstr "Borrar la secuencia…"
+
+#: src/scripts.rs
+msgid ""
+"Such as: bus i2c, then [0x76 0xd0 r] and expect 0x60, each on its own line. "
+"The guide of scripts explains every word."
+msgstr ""
+"Por ejemplo: bus i2c, luego [0x76 0xd0 r] y expect 0x60, cada uno en su "
+"línea. La guía de secuencias explica cada palabra."
+
+#: src/scripts.rs
+msgid "Delete this script?"
+msgstr "¿Borrar esta secuencia?"
+
+#: src/scripts.rs
+msgid "It cannot be recovered. What it already did stays in the sessions."
+msgstr "No se puede recuperar. Lo que ya hizo queda en las sesiones."
+
+#: src/scripts.rs
+msgid "The script is empty."
+msgstr "La secuencia está vacía."
+
+#: src/scripts.rs
+#, rust-format
+msgid "Line {line}, column {column}"
+msgstr "Línea {line}, columna {column}"
+
+#: src/scripts.rs
+#, rust-format
+msgid "Bus for {name}"
+msgstr "Bus para {name}"
+
+#: src/scripts.rs
+msgid "The script reached its end."
+msgstr "La secuencia llegó al final."
+
+#: src/scripts.rs
+#, rust-format
+msgid "The script writes once:"
+msgid_plural "The script writes {n} times:"
+msgstr[0] "La secuencia escribe una vez:"
+msgstr[1] "La secuencia escribe {n} veces:"
+
+#: src/scripts.rs
+msgid ""
+"Measure the voltage of the circuit first: a wrong one can destroy the device "
+"or the bridge."
+msgstr ""
+"Primero hay que medir el voltaje del circuito: uno equivocado puede destruir "
+"el equipo o el puente."
+
+#: src/scripts.rs
+msgid "Run a script that writes?"
+msgstr "¿Ejecutar una secuencia que escribe?"
+
+#: src/scripts.rs
+msgid "Run and write"
+msgstr "Ejecutar y escribir"
+
+#: src/scripts.rs
+#, rust-format
+msgid "It stopped at line {line}."
+msgstr "Se detuvo en la línea {line}."
+
+#: src/scripts.rs
+#, rust-format
+msgid "You stopped it before line {line} ended."
+msgstr "Se detuvo a pedido antes de que terminara la línea {line}."
+
+#: src/scripts.rs
+#, rust-format
+msgid "The step after it did not run."
+msgid_plural "The {n} steps after it did not run."
+msgstr[0] "El paso siguiente no se ejecutó."
+msgstr[1] "Los {n} pasos siguientes no se ejecutaron."
+
+#: src/scripts.rs
+msgid "Done"
+msgstr "Hecho"
+
+#: src/scripts.rs
+msgid "It is the expected value"
+msgstr "Es el valor esperado"
+
+#: src/scripts.rs
+msgid "Not compared: the operation before failed"
+msgstr "Sin comparar: la operación anterior falló"
+
+#: src/scripts.rs
+#, rust-format
+msgid "Failed, and the script allows it: {error}"
+msgstr "Falló, y la secuencia lo permite: {error}"
+
+#: src/scripts.rs
+msgid "high"
+msgstr "alto"
+
+#: src/scripts.rs
+msgid "low"
+msgstr "bajo"
+
+#: src/scripts.rs
+msgid "Written. The device accepted it"
+msgstr "Escrito. El equipo lo aceptó"
+
+#: src/scripts.rs
+#, rust-format
+msgid "Present: {addresses}"
+msgstr "Presentes: {addresses}"
+
+#: src/scripts.rs
+#, rust-format
+msgid "{n} address without a result"
+msgid_plural "{n} addresses without a result"
+msgstr[0] "{n} dirección sin resultado"
+msgstr[1] "{n} direcciones sin resultado"
+
+#: src/scripts.rs
+#, rust-format
+msgid "{n} line described"
+msgid_plural "{n} lines described"
+msgstr[0] "{n} línea descrita"
+msgstr[1] "{n} líneas descritas"
+
+#: src/scripts.rs
+msgid "Declared"
+msgstr "Declarado"
+
+#: src/scripts.rs
+msgid "Every output is an input again"
+msgstr "Todas las salidas vuelven a ser entradas"
+
+#: src/sessions.rs
+msgid "Start a session…"
+msgstr "Iniciar una sesión…"
+
+#: src/sessions.rs
+msgid "Close it"
+msgstr "Cerrarla"
+
+#: src/sessions.rs
+msgid "Name, note or number"
+msgstr "Nombre, nota o número"
+
+#: src/sessions.rs
+msgid "Bridge, such as cp2112"
+msgstr "Puente, como cp2112"
+
+#: src/sessions.rs
+msgid "Bus, such as i2c"
+msgstr "Bus, como i2c"
+
+#: src/sessions.rs
+msgid "First day, such as 2026-12-23"
+msgstr "Primer día, como 2026-12-23"
+
+#: src/sessions.rs
+msgid "Last day"
+msgstr "Último día"
+
+#: src/sessions.rs
+msgid "Show more"
+msgstr "Mostrar más"
+
+#: src/sessions.rs
+msgid "Sessions"
+msgstr "Sesiones"
+
+#: src/sessions.rs
+msgid "More filters"
+msgstr "Más filtros"
+
+#: src/sessions.rs
+msgid "Start a session"
+msgstr "Iniciar una sesión"
+
+#: src/sessions.rs
+msgid "A name, such as the client and the machine, makes it easy to find."
+msgstr ""
+"Un nombre, como el del cliente y la máquina, permite encontrarla fácilmente."
+
+#: src/sessions.rs
+msgid "Start"
+msgstr "Iniciar"
+
+#: src/sessions.rs
+msgid "Write the days as 2026-12-23."
+msgstr "Escribir los días como 2026-12-23."
+
+#: src/sessions.rs
+#, rust-format
+msgid "Recording: {name}"
+msgstr "Grabando: {name}"
+
+#: src/sessions.rs
+msgid "No session matches."
+msgstr "Ninguna sesión coincide."
+
+#: src/sessions.rs
+msgid "Nothing was recorded yet. The first operation starts a session."
+msgstr "Todavía no se grabó nada. La primera operación inicia una sesión."
+
+#: src/sessions.rs
+#, rust-format
+msgid "{n} session"
+msgid_plural "{n} sessions"
+msgstr[0] "{n} sesión"
+msgstr[1] "{n} sesiones"
+
+#: src/sessions.rs
+msgid "Automatic session"
+msgstr "Sesión automática"
+
+#: src/sessions.rs
+msgid "Recording"
+msgstr "Grabando"
+
+#: src/sessions.rs
+msgid "Complete"
+msgstr "Completa"
+
+#: src/sessions.rs
+msgid "Interrupted"
+msgstr "Interrumpida"
+
+#: src/sessions.rs
+msgid "Cannot be read"
+msgstr "No se puede leer"
+
+#: src/sessions.rs
+#, rust-format
+msgid "{n} loss"
+msgid_plural "{n} losses"
+msgstr[0] "{n} pérdida"
+msgstr[1] "{n} pérdidas"
+
+#: src/sessions.rs
+msgid "the bridge was disconnected"
+msgstr "se desconectó el puente"
+
+#: src/sessions.rs
+msgid "Interpres stopped suddenly"
+msgstr "Interpres se detuvo de golpe"
+
+#: src/sessions.rs
+msgid "it is unknown how some outputs were left"
+msgstr "no se sabe cómo quedaron algunas salidas"
+
+#: src/sessions.rs
+msgid "the computer did not read a port in time"
+msgstr "el equipo no leyó un puerto a tiempo"
+
+#: src/sessions.rs
+msgid "the adapter received more than it could deliver"
+msgstr "el adaptador recibió más de lo que podía entregar"
+
+#: src/sessions.rs
+msgid "the disk was too slow"
+msgstr "el disco fue demasiado lento"
+
+#: src/sessions.rs
+msgid "Name"
+msgstr "Nombre"
+
+#: src/sessions.rs
+msgid "Notes"
+msgstr "Notas"
+
+#: src/sessions.rs
+msgid "Save notes"
+msgstr "Guardar las notas"
+
+#: src/sessions.rs
+msgid "Close the session"
+msgstr "Cerrar la sesión"
+
+#: src/sessions.rs
+msgid "Export…"
+msgstr "Exportar…"
+
+#: src/sessions.rs
+msgid "Report for a client…"
+msgstr "Informe para un cliente…"
+
+#: src/sessions.rs
+msgid "Give it to somebody"
+msgstr "Entregarla"
+
+#: src/sessions.rs
+msgid ""
+"It can contain firmware, passwords, serial numbers and other data of the "
+"client. Nothing is removed, so check it before you share it."
+msgstr ""
+"Puede contener firmware, contraseñas, números de serie y otros datos del "
+"cliente. No se quita nada, así que conviene revisarla antes de compartirla."
+
+#: src/sessions.rs
+msgid "Copy the number"
+msgstr "Copiar el número"
+
+#: src/sessions.rs
+msgid "Your notes"
+msgstr "Notas propias"
+
+#: src/sessions.rs
+msgid "They are kept apart from what was recorded, which never changes."
+msgstr "Se guardan aparte de lo grabado, que nunca cambia."
+
+#: src/sessions.rs
+msgid "All"
+msgstr "Todos"
+
+#: src/sessions.rs
+msgid "Problems"
+msgstr "Problemas"
+
+#: src/sessions.rs
+#, rust-format
+msgid "Changed on {date}"
+msgstr "Modificadas el {date}"
+
+#: src/sessions.rs
+msgid "Export the session"
+msgstr "Exportar la sesión"
+
+#: src/sessions.rs
+msgid "Exported and verified"
+msgstr "Exportada y verificada"
+
+#: src/sessions.rs
+#, rust-format
+msgid "{n} file is as it was recorded."
+msgid_plural "{n} files are as they were recorded."
+msgstr[0] "{n} archivo está como se grabó."
+msgstr[1] "{n} archivos están como se grabaron."
+
+#: src/sessions.rs
+msgid ""
+"Send this number by another way, so that whoever receives the file can check "
+"that it did not change."
+msgstr ""
+"Enviar este número por otra vía, para que quien reciba el archivo pueda "
+"comprobar que no cambió."
+
+#: src/sessions.rs
+msgid "There is nothing here."
+msgstr "No hay nada aquí."
+
+#: src/sessions.rs
+#, rust-format
+msgid ""
+"It is damaged or comes from a later version, and was left as it is: {reason}"
+msgstr ""
+"Está dañada o es de una versión posterior, y se dejó como está: {reason}"
+
+#: src/sessions.rs
+msgid ""
+"It was interrupted. Every complete record was kept, and the last write can "
+"be unknown."
+msgstr ""
+"Se interrumpió. Se conservaron todos los registros completos, y el resultado "
+"de la última escritura puede ser desconocido."
+
+#: src/sessions.rs
+#, rust-format
+msgid "Data is missing: {reasons}."
+msgstr "Faltan datos: {reasons}."
+
+#: src/sessions.rs
+msgid "State"
+msgstr "Estado"
+
+#: src/sessions.rs
+msgid "Started"
+msgstr "Inicio"
+
+#: src/sessions.rs
+msgid "Duration"
+msgstr "Duración"
+
+#: src/sessions.rs
+msgid "None"
+msgstr "Ninguno"
+
+#: src/sessions.rs
+msgid "Bridges"
+msgstr "Puentes"
+
+#: src/sessions.rs
+msgid "Buses"
+msgstr "Buses"
+
+#: src/sessions.rs
+msgid "Operations"
+msgstr "Operaciones"
+
+#: src/sessions.rs
+#, rust-format
+msgid "{all}, {failed} with a failure or unknown"
+msgstr "{all}, {failed} con falla o resultado desconocido"
+
+#: src/sessions.rs
+msgid "Losses"
+msgstr "Pérdidas"
+
+#: src/sessions.rs
+#, rust-format
+msgid "{n} bytes of incomplete records"
+msgstr "{n} bytes de registros incompletos"
+
+#: src/sessions.rs
+msgid "Discarded"
+msgstr "Descartado"
+
+#: src/sessions.rs
+msgid "Number"
+msgstr "Número"
+
+#: src/sessions.rs
+#, rust-format
+msgid "({n} bytes)"
+msgstr "({n} bytes)"
+
+#: src/sessions.rs
+msgid "About to write"
+msgstr "A punto de escribir"
+
+#: src/sessions.rs
+msgid "received"
+msgstr "recibido"
+
+#: src/sessions.rs
+msgid "reception errors"
+msgstr "errores de recepción"
+
+#: src/sessions.rs
+msgid "Some bytes before this are wrong."
+msgstr "Algunos bytes anteriores son incorrectos."
+
+#: src/sessions.rs
+msgid "missing data"
+msgstr "faltan datos"
+
+#: src/sessions.rs
+msgid "sent"
+msgstr "enviado"
+
+#: src/sessions.rs
+msgid "done"
+msgstr "hecho"
+
+#: src/sessions.rs
+msgid "unknown: it may have happened or not"
+msgstr "desconocido: pudo haber ocurrido o no"
+
+#: src/sessions.rs
+msgid "failed"
+msgstr "falló"
+
+#: src/text.rs
+msgid "Interpres is not running"
+msgstr "Interpres no está en marcha"
+
+#: src/text.rs
+msgid "Start the Interpres service. Glossa connects by itself."
+msgstr "Iniciar el servicio Interpres. Glossa se conecta sola."
+
+#: src/text.rs
+msgid "Glossa and Interpres have different versions"
+msgstr "Glossa e Interpres tienen versiones distintas"
+
+#: src/text.rs
+msgid "Update both and restart the Interpres service."
+msgstr "Actualizar los dos y reiniciar el servicio Interpres."
+
+#: src/text.rs
+msgid "Not allowed"
+msgstr "No permitido"
+
+#: src/text.rs
+msgid "Try again and accept the confirmation, or ask the administrator."
+msgstr ""
+"Volver a intentarlo y aceptar la confirmación, o consultar al administrador."
+
+#: src/text.rs
+msgid "The bus is not there"
+msgstr "El bus no está"
+
+#: src/text.rs
+msgid "Connect the bridge again and check its cable."
+msgstr "Volver a conectar el puente y revisar su cable."
+
+#: src/text.rs
+msgid "Glossa does not have the bus any more"
+msgstr "Glossa ya no tiene el bus"
+
+#: src/text.rs
+msgid "Go back and open the bus again."
+msgstr "Volver atrás y abrir el bus otra vez."
+
+#: src/text.rs
+msgid "Something else is using it"
+msgstr "Otra cosa lo está usando"
+
+#: src/text.rs
+msgid ""
+"Close the other program or disconnect the other equipment. The details say "
+"what it is."
+msgstr ""
+"Cerrar el otro programa o desconectar el otro equipo. Los detalles dicen "
+"cuál es."
+
+#: src/text.rs
+msgid "The bus is stuck"
+msgstr "El bus está trabado"
+
+#: src/text.rs
+msgid "Free its lines, or disconnect the bridge and connect it again."
+msgstr "Liberar sus líneas, o desconectar el puente y volver a conectarlo."
+
+#: src/text.rs
+msgid "This cannot be done here"
+msgstr "Aquí no se puede hacer"
+
+#: src/text.rs
+msgid "Nothing was sent. The details say what the limit is."
+msgstr "No se envió nada. Los detalles dicen cuál es el límite."
+
+#: src/text.rs
+msgid "No response observed"
+msgstr "No se observó respuesta"
+
+#: src/text.rs
+msgid ""
+"Check the address, the power and the wiring. The device is not necessarily "
+"faulty."
+msgstr ""
+"Revisar la dirección, la alimentación y el cableado. El dispositivo no está "
+"necesariamente dañado."
+
+#: src/text.rs
+msgid "It took too long, so the outcome is unknown"
+msgstr "Tardó demasiado, así que el resultado es desconocido"
+
+#: src/text.rs
+msgid ""
+"Check the state of the device before you repeat it. Nothing is repeated by "
+"itself."
+msgstr ""
+"Comprobar el estado del dispositivo antes de repetirlo. Nada se repite solo."
+
+#: src/text.rs
+msgid "The bridge was disconnected"
+msgstr "El puente se desconectó"
+
+#: src/text.rs
+msgid ""
+"What was being done is not confirmed. Connect the bridge again and check its "
+"cable."
+msgstr ""
+"Lo que se estaba haciendo no está confirmado. Volver a conectar el puente y "
+"revisar su cable."
+
+#: src/text.rs
+msgid "The session could not be recorded"
+msgstr "No se pudo registrar la sesión"
+
+#: src/text.rs
+msgid "Free some disk space. The details say whether something was sent."
+msgstr "Liberar espacio en el disco. Los detalles dicen si se envió algo."
+
+#: src/text.rs
+msgid "Another session is open"
+msgstr "Hay otra sesión abierta"
+
+#: src/text.rs
+msgid "Close it first."
+msgstr "Cerrarla primero."
+
+#: src/text.rs
+msgid "The voltage of the circuit is missing"
+msgstr "Falta la tensión del circuito"
+
+#: src/text.rs
+msgid "Measure it and declare it. Nothing was sent."
+msgstr "Medirla y declararla. No se envió nada."
+
+#: src/text.rs
+msgid "This needs its own confirmation"
+msgstr "Esto necesita su propia confirmación"
+
+#: src/text.rs
+msgid "Read the details before you confirm it. Nothing was sent."
+msgstr "Leer los detalles antes de confirmarlo. No se envió nada."
+
+#: src/text.rs
+msgid "The bus or the device failed"
+msgstr "Falló el bus o el dispositivo"
+
+#: src/text.rs
+msgid ""
+"Check the wiring and the connection of the bridge. The details say what "
+"happened."
+msgstr ""
+"Revisar el cableado y la conexión del puente. Los detalles dicen qué pasó."
+
+#: src/text.rs
+msgid "Something unexpected failed"
+msgstr "Falló algo inesperado"
+
+#: src/text.rs
+msgid "Try again. If it repeats, report it with the details."
+msgstr "Volver a intentarlo. Si se repite, informarlo con los detalles."
+
+#: src/text.rs
+msgid "Analog inputs"
+msgstr "Entradas analógicas"
+
+#: src/text.rs
+msgid "Serial port"
+msgstr "Puerto serie"
+
+#: src/text.rs
+msgid "Sensors and memories on a board"
+msgstr "Sensores y memorias de una placa"
+
+#: src/text.rs
+msgid "Relays, buttons and other on and off signals"
+msgstr "Relés, botones y otras señales de encendido y apagado"
+
+#: src/text.rs
+msgid "Voltages of a sensor"
+msgstr "Tensiones de un sensor"
+
+#: src/text.rs
+msgid "Boot consoles, scales and other text devices"
+msgstr "Consolas de arranque, balanzas y otros equipos de texto"
+
+#: src/text.rs
+msgid "Vehicles and agricultural machinery, only listening"
+msgstr "Vehículos y maquinaria agrícola, solo escucha"
+
+#: src/text.rs
+msgid "Meters, inverters and PLCs over RS-485"
+msgstr "Medidores, variadores y PLC por RS-485"
+
+#: src/text.rs
+msgid "Flash memories"
+msgstr "Memorias flash"
+
+#: src/text.rs
+msgid "Connect an MCP2221 or a CP2112."
+msgstr "Conectar un MCP2221 o un CP2112."
+
+#: src/text.rs
+msgid "Connect an MCP2221."
+msgstr "Conectar un MCP2221."
+
+#: src/text.rs
+msgid ""
+"Connect a serial adapter with an FTDI, CP210x, CH340 or MaxLinear chip, or "
+"an MCP2221."
+msgstr ""
+"Conectar un adaptador serie con chip FTDI, CP210x, CH340 o MaxLinear, o un "
+"MCP2221."
+
+#: src/text.rs
+msgid "Connect a CAN adapter with candleLight or CANnectivity firmware."
+msgstr "Conectar un adaptador CAN con firmware candleLight o CANnectivity."
+
+#: src/text.rs
+msgid ""
+"Connect an RS-485 adapter with an FTDI, CP210x, CH340 or MaxLinear chip."
+msgstr "Conectar un adaptador RS-485 con chip FTDI, CP210x, CH340 o MaxLinear."
+
+#: src/text.rs
+msgid "This version does not support any SPI bridge yet."
+msgstr "Esta versión todavía no admite ningún puente SPI."
+
+#: src/text.rs
+#, rust-format
+msgid "{declared} declared, not measured"
+msgstr "{declared} declarada, sin medir"
+
+#: src/text.rs
+#, rust-format
+msgid "{declared} declared, {measured} measured"
+msgstr "{declared} declarada, {measured} medida"
+
+#: src/text.rs
+#, rust-format
+msgid ""
+"{declared} declared, but the bridge measures {measured}. Check the circuit "
+"before you write."
+msgstr ""
+"{declared} declarada, pero el puente mide {measured}. Revisar el circuito "
+"antes de escribir."
+
+#: src/uart.rs
+msgid "Find the speed"
+msgstr "Buscar la velocidad"
+
+#: src/uart.rs
+msgid "Possible speeds"
+msgstr "Velocidades posibles"
+
+#: src/uart.rs
+msgid ""
+"They are proposals. Choose one, and check that what arrives makes sense."
+msgstr ""
+"Son propuestas. Hay que elegir una y comprobar que lo que llega tiene "
+"sentido."
+
+#: src/uart.rs
+msgid "Enable sending…"
+msgstr "Activar el envío…"
+
+#: src/uart.rs
+msgid "Text to send"
+msgstr "Texto a enviar"
+
+#: src/uart.rs
+msgid "Bytes"
+msgstr "Bytes"
+
+#: src/uart.rs
+msgid "Send"
+msgstr "Enviar"
+
+#: src/uart.rs
+msgid ""
+"An RS-232 line destroys a 3.3 V or 5 V adapter, and Glossa cannot see which "
+"one it is. Measure the idle line against GND first: a negative voltage means "
+"RS-232."
+msgstr ""
+"Una línea RS-232 destruye un adaptador de 3.3 V o 5 V, y Glossa no puede ver "
+"cuál es. Medir antes la línea en reposo contra GND: una tensión negativa "
+"indica RS-232."
+
+#: src/uart.rs
+msgid ""
+"Listening and finding the speed send nothing. To find it, the device must be "
+"sending: if it only does so when it starts, restart it meanwhile."
+msgstr ""
+"Escuchar y buscar la velocidad no envían nada. Para encontrarla, el "
+"dispositivo debe estar enviando: si solo lo hace al arrancar, reiniciarlo "
+"mientras tanto."
+
+#: src/uart.rs
+msgid "Text"
+msgstr "Texto"
+
+#: src/uart.rs
+msgid "Hexadecimal"
+msgstr "Hexadecimal"
+
+#: src/uart.rs
+msgid "Line ending"
+msgstr "Fin de línea"
+
+#: src/uart.rs
+msgid "What is sent after the text"
+msgstr "Lo que se envía después del texto"
+
+#: src/uart.rs
+msgid "This bridge does not report reception errors, so there may be some."
+msgstr ""
+"Este puente no informa de errores de recepción, así que puede haberlos."
+
+#: src/uart.rs
+msgid "Reception ended"
+msgstr "La recepción terminó"
+
+#: src/uart.rs
+#, rust-format
+msgid "Listening at the usual speeds. It can take {n} seconds…"
+msgstr "Escuchando a las velocidades habituales. Puede tardar {n} segundos…"
+
+#: src/uart.rs
+msgid "Use"
+msgstr "Usar"
+
+#: src/uart.rs
+#, rust-format
+msgid "Will send: {bytes}"
+msgstr "Se enviará: {bytes}"
+
+#: src/uart.rs
+msgid "Nothing to send."
+msgstr "Nada que enviar."
+
+#: src/uart.rs
+msgid ""
+"Nothing arrived at any speed. Check that the device is sending, its TX and "
+"GND, and search again."
+msgstr ""
+"No llegó nada a ninguna velocidad. Revisar que el dispositivo esté enviando, "
+"su TX y GND, y buscar otra vez."
+
+#: src/uart.rs
+msgid "The evidence is not enough to prefer one speed."
+msgstr "Los indicios no alcanzan para preferir una velocidad."
+
+#: src/uart.rs
+#, rust-format
+msgid "The most likely speed is {baud}."
+msgstr "La velocidad más probable es {baud}."
+
+#: src/uart.rs
+#, rust-format
+msgid "The bridge does not accept these speeds: {speeds}"
+msgstr "El puente no acepta estas velocidades: {speeds}"
+
+#: src/widgets.rs
+msgid "The same in a terminal"
+msgstr "Lo mismo en una terminal"
+
+#: src/widgets.rs
+msgid "Copy the command"
+msgstr "Copiar el comando"
+
+#: src/window.rs
+#, rust-format
+msgid "Active outputs. {lines}"
+msgstr "Salidas activas. {lines}"
+
+#: src/window.rs
+#, rust-format
+msgid "There is no connection, so these outputs may still be active. {lines}"
+msgstr "No hay conexión, así que estas salidas pueden seguir activas. {lines}"
+
+#: src/window.rs
+msgid "Close"
+msgstr "Cerrar"
+
+#: src/window.rs
+msgid "Diagnosis of buses through USB bridges, with Interpres."
+msgstr "Diagnóstico de buses con puentes USB, mediante Interpres."
+
+#: src/ui/bus_page.blp
+msgid "Declare…"
+msgstr "Declarar…"
+
+#: src/ui/bus_page.blp
+msgid "Say which voltage the circuit has"
+msgstr "Indicar qué tensión tiene el circuito"
+
+#: src/ui/error_view.blp
+msgid "Technical details"
+msgstr "Detalles técnicos"
+
+#: src/ui/home.blp
+msgid "No equipment connected"
+msgstr "No hay equipos conectados"
+
+#: src/ui/home.blp
+msgid "Connect a USB bridge. It appears here by itself."
+msgstr "Conectar un puente USB. Aparece aquí solo."
+
+#: src/ui/home.blp
+msgid "Choose by protocol"
+msgstr "Elegir por protocolo"
+
+#: src/ui/home.blp src/ui/protocols.blp
+msgid "What do you want to connect to?"
+msgstr "¿Qué se quiere conectar?"
+
+#: src/ui/home.blp
+msgid "Everything that was recorded"
+msgstr "Todo lo que se grabó"
+
+#: src/ui/home.blp
+msgid "Repeat the same operations"
+msgstr "Repetir las mismas operaciones"
+
+#: src/ui/log.blp
+msgid "Pause the view"
+msgstr "Pausar la vista"
+
+#: src/ui/log.blp
+msgid "Search in these rows"
+msgstr "Buscar en estas filas"
+
+#: src/ui/log.blp
+msgid "Copy the chosen row"
+msgstr "Copiar la fila elegida"
+
+#: src/ui/log.blp
+msgid "Text or bytes"
+msgstr "Texto o bytes"
+
+#: src/ui/log.blp
+msgid "Live activity"
+msgstr "Actividad en vivo"
+
+#: src/ui/protocols.blp
+msgid "Protocols"
+msgstr "Protocolos"
+
+#: src/ui/window.blp
+msgid "Release all"
+msgstr "Liberar todas"
+
+#: src/ui/window.blp
+msgid "Main menu"
+msgstr "Menú principal"
+
+#: src/ui/window.blp
+msgid "Nothing is open"
+msgstr "No hay nada abierto"
+
+#: src/ui/window.blp
+msgid "Choose a bus of your equipment, or look for one by protocol."
+msgstr "Elegir un bus de los equipos, o buscar uno por protocolo."
+
+#: src/ui/window.blp
+msgid "About Glossa"
+msgstr "Acerca de Glossa"

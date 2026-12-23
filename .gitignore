@@ -3,3 +3,6 @@
 
 /target/
 **/*.rs.bk
+
+# The source documents stay on this computer only.
+/docs/pdfs/

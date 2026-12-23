@@ -3,13 +3,22 @@
 
 //! API types, version and client library shared by every Interpres client.
 
+mod chip;
 mod client;
+pub mod command;
 mod error;
+pub mod package;
+pub mod report;
+mod run;
+pub mod script;
+pub mod session;
 mod stream;
 mod types;
 
+pub use chip::{ChipValues, read_chip};
 pub use client::{Client, Watch};
 pub use error::{ApiError, ErrorCode};
+pub use run::{Answer, run_command};
 pub use stream::{
     LiveStream, Losses, MAX_DATA, MAX_PACKET, ReceptionErrors, STREAM_VERSION, StreamKind,
     StreamRecord, decode_packet,
@@ -19,8 +28,9 @@ pub use types::{
     CanStatistics, Capabilities, ChangeKind, ExportedSession, FlagState, FlagStatus, GpioDirection,
     GpioLine, I2cData, I2cMessage, I2cMethod, I2cProbeFailure, I2cReadRequest, I2cScan,
     I2cTransferRequest, Limit, LimitSource, ModbusData, ModbusRequest, RS232_MV, RS485_MV,
-    SessionInfo, SessionState, TimeSource, UartCandidate, UartDetection, UartParity, UartPort,
-    UartSettings, Version, VoltageCheck,
+    RecordFilter, SessionFilter, SessionInfo, SessionNotes, SessionState, SessionSummary,
+    TimeSource, UartCandidate, UartDetection, UartParity, UartPort, UartSettings, Version,
+    VoltageCheck,
 };
 
 /// D-Bus name of the daemon.

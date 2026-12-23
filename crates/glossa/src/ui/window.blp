@@ -1,0 +1,78 @@
+// SPDX-FileCopyrightText: 2026 German Martinez
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using Gtk 4.0;
+using Adw 1;
+
+template $GlossaWindow: Adw.ApplicationWindow {
+  title: "Glossa";
+  default-width: 1000;
+  default-height: 700;
+  width-request: 340;
+  height-request: 294;
+
+  Adw.Breakpoint {
+    condition ("max-width: 640sp")
+
+    setters {
+      split.collapsed: true;
+    }
+  }
+
+  content: Adw.ToolbarView {
+    [bottom]
+    Adw.Banner outputs {
+      button-label: _("Release all");
+    }
+
+    content: Adw.NavigationSplitView split {
+      min-sidebar-width: 300;
+      max-sidebar-width: 380;
+      sidebar-width-fraction: 0.36;
+
+      sidebar: Adw.NavigationPage {
+        title: _("Equipment");
+        tag: "home";
+
+        child: Adw.ToolbarView {
+          [top]
+          Adw.HeaderBar {
+            [end]
+            Gtk.MenuButton {
+              icon-name: "open-menu-symbolic";
+              tooltip-text: _("Main menu");
+              primary: true;
+              menu-model: main_menu;
+            }
+          }
+
+          content: $GlossaHome home {};
+        };
+      };
+
+      content: Adw.NavigationPage {
+        title: "Glossa";
+        tag: "nothing";
+
+        child: Adw.ToolbarView {
+          [top]
+          Adw.HeaderBar {
+            show-title: false;
+          }
+
+          content: Adw.StatusPage {
+            icon-name: "network-wired-symbolic";
+            title: _("Nothing is open");
+            description: _("Choose a bus of your equipment, or look for one by protocol.");
+          };
+        };
+      };
+    };
+  };
+}
+
+menu main_menu {
+  section {
+    item (_("About Glossa"), "win.about")
+  }
+}

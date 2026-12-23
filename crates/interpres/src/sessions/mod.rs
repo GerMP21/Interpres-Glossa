@@ -4,7 +4,9 @@
 //! Faithful record of every operation.
 
 pub mod export;
-pub mod format;
+pub mod index;
+
+pub use interpres_api::session as format;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -16,7 +18,7 @@ use std::{
 };
 
 use format::{Line, METADATA, Metadata, Outcome, Record, Request, Status, TRANSACTIONS, WRITES};
-use interpres_api::{ReceptionErrors, SessionInfo, SessionState};
+use interpres_api::{ReceptionErrors, SessionInfo, SessionNotes, SessionState};
 use interpres_proto::can::{Frame, candump_line};
 use jiff::{Timestamp, ZonedDateTime, tz::TimeZone};
 use serde_json::Value;
@@ -161,16 +163,7 @@ impl Recorder {
     ///
     /// Fails if it does not exist, is open or cannot be read.
     pub fn finished(&self, id: &str) -> io::Result<PathBuf> {
-        // The identifier is compared, and never used as a path.
-        let directory = directories(&self.root)?
-            .into_iter()
-            .find(|directory| directory.file_name().is_some_and(|name| name == id))
-            .ok_or_else(|| {
-                io::Error::new(
-                    io::ErrorKind::NotFound,
-                    "there is no session with that name",
-                )
-            })?;
+        let directory = directory(&self.root, id)?;
         let open = self.current() == Some(id)
             || format::read_metadata(&directory)?.state == SessionState::Open;
         if open {
@@ -178,6 +171,35 @@ impl Recorder {
             return Err(io::Error::new(io::ErrorKind::ResourceBusy, message));
         }
         Ok(directory)
+    }
+
+    /// Where the sessions are.
+    #[must_use]
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Replaces what the user added to a session. Nothing that was recorded changes.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it does not exist, cannot be read or cannot be stored.
+    pub fn annotate(&mut self, id: &str, name: &str, text: &str) -> io::Result<SessionNotes> {
+        let notes = SessionNotes {
+            name: name.into(),
+            text: text.into(),
+            edited: format::timestamp(&ZonedDateTime::now()),
+        };
+        let directory = directory(&self.root, id)?;
+        let mut metadata = format::read_metadata(&directory)?;
+        metadata.notes = Some(notes.clone());
+        write_metadata(&directory, &metadata)?;
+        if let Some(session) = &mut self.current
+            && session.metadata.id == id
+        {
+            session.metadata.notes = Some(notes.clone());
+        }
+        Ok(notes)
     }
 
     /// The current session, or an automatic one. An operation must call this
@@ -397,6 +419,7 @@ impl Session {
             operations: 0,
             losses: 0,
             discarded_bytes: 0,
+            notes: None,
             files: BTreeMap::new(),
         };
         let created = write_metadata(&directory, &metadata).and_then(|()| {
@@ -471,6 +494,16 @@ fn info(metadata: &Metadata) -> SessionInfo {
         operations: metadata.operations,
         losses: metadata.losses,
     }
+}
+
+/// Finds a session. The identifier is compared, and never used as a path.
+fn directory(root: &Path, id: &str) -> io::Result<PathBuf> {
+    let mut all = directories(root)?.into_iter();
+    all.find(|directory| directory.file_name().is_some_and(|name| name == id))
+        .ok_or_else(|| {
+            let message = "there is no session with that name";
+            io::Error::new(io::ErrorKind::NotFound, message)
+        })
 }
 
 fn directories(root: &Path) -> io::Result<Vec<PathBuf>> {

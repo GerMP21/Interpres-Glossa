@@ -14,11 +14,16 @@ mod modbus;
 mod output;
 mod package;
 mod profile;
+mod script;
 mod shell;
 mod traffic;
 mod uart;
 
-use std::{env, path::PathBuf, process};
+use std::{
+    env,
+    path::{Path, PathBuf},
+    process,
+};
 
 use agent::Agent;
 use clap::{Parser, Subcommand};
@@ -78,6 +83,9 @@ enum Command {
     /// Open, close and list the sessions that record every operation.
     #[command(subcommand)]
     Session(Session),
+    /// Repeat the operations of a file.
+    #[command(subcommand)]
+    Script(script::Command),
 }
 
 #[derive(Subcommand)]
@@ -96,6 +104,8 @@ enum Session {
         #[arg(short, long, value_name = "FILE")]
         output: Option<PathBuf>,
     },
+    /// Write a report for a client, in one HTML file, about a finished session.
+    Report(package::ReportArguments),
     /// Check that an exported file did not change. Nothing is extracted.
     Verify { file: PathBuf },
 }
@@ -137,7 +147,11 @@ async fn execute(command: &Command, json: bool) -> Result<Report, ApiError> {
         Command::Modbus(command) if !command.needs_daemon() => {
             return modbus::execute(None, command, json).await;
         }
+        Command::Script(script::Command::Check { file }) => return script::check(file, json),
         Command::Session(Session::Verify { file }) => return package::verify(file),
+        Command::Session(Session::Report(arguments)) if package::is_file(arguments) => {
+            return package::report(Path::new(arguments.session()), arguments);
+        }
         _ => {}
     }
     let client = Client::connect().await?;
@@ -161,6 +175,10 @@ async fn execute(command: &Command, json: bool) -> Result<Report, ApiError> {
         Command::Modbus(command) => {
             return modbus::execute(Some(&client), command, json).await;
         }
+        Command::Script(script::Command::Run { file, bus, yes }) => {
+            return script::run(&client, file, bus, *yes, json).await;
+        }
+        Command::Script(script::Command::Check { file }) => return script::check(file, json),
         Command::Session(Session::Open { name }) => {
             Report::Sessions(vec![client.open_session(name).await?], "")
         }
@@ -170,6 +188,9 @@ async fn execute(command: &Command, json: bool) -> Result<Report, ApiError> {
         }
         Command::Session(Session::Export { id, output }) => {
             return package::export(&client, id.as_deref(), output.as_deref()).await;
+        }
+        Command::Session(Session::Report(arguments)) => {
+            package::report_session(&client, arguments).await?
         }
         Command::Session(Session::Verify { file }) => return package::verify(file),
         Command::Session(Session::List) => {

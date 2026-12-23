@@ -1,0 +1,1202 @@
+// SPDX-FileCopyrightText: 2026 German Martinez
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Turns an exported session into a report for a client: one HTML file that needs
+//! nothing else. It says what was recorded, without conclusions of its own.
+//!
+//! Everything in a session can come from hostile equipment, so nothing reaches the
+//! file without `escape`.
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt::Write as _,
+    io,
+    path::Path,
+};
+
+use interpres_proto::{
+    modbus::crc,
+    profiles::{PROFILES, Profile},
+};
+use jiff::Timestamp;
+use serde_json::Value;
+
+use crate::{
+    AdcReading, RS232_MV, RS485_MV, SessionState,
+    package::{self, Contents},
+    session::{Line, Outcome, Record, Request, Status},
+};
+
+/// Most rows of each table. The package has everything.
+const ROWS: usize = 300;
+/// Most bytes of the text of each serial port.
+const TEXT: usize = 4000;
+/// Most bytes of a record.
+const BYTES: usize = 48;
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Language {
+    #[default]
+    English,
+    Spanish,
+}
+
+impl Language {
+    fn pick(self, english: &'static str, spanish: &'static str) -> &'static str {
+        match self {
+            Self::English => english,
+            Self::Spanish => spanish,
+        }
+    }
+}
+
+/// A part that the technician can leave out. The report says so. Failures and
+/// missing data are always in it.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum Section {
+    Configuration,
+    Measurements,
+    Received,
+    Writes,
+    Records,
+}
+
+impl Section {
+    pub const ALL: [Self; 5] = [
+        Self::Configuration,
+        Self::Measurements,
+        Self::Received,
+        Self::Writes,
+        Self::Records,
+    ];
+
+    /// Name for commands.
+    #[must_use]
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Configuration => "configuration",
+            Self::Measurements => "measurements",
+            Self::Received => "received",
+            Self::Writes => "writes",
+            Self::Records => "records",
+        }
+    }
+
+    fn title(self, language: Language) -> &'static str {
+        match self {
+            Self::Configuration => language.pick("Configuration", "Configuración"),
+            Self::Measurements => language.pick("Measured values", "Valores medidos"),
+            Self::Received => language.pick("Received text", "Texto recibido"),
+            Self::Writes => language.pick("Writes", "Escrituras"),
+            Self::Records => language.pick("Records", "Registros"),
+        }
+    }
+}
+
+/// What the technician adds.
+#[derive(Clone, Debug, Default)]
+pub struct Options {
+    pub language: Language,
+    pub technician: String,
+    pub client: String,
+    pub equipment: String,
+    /// `#12` leads to that record.
+    pub comments: String,
+    pub excluded: BTreeSet<Section>,
+}
+
+/// Writes the report of an exported session.
+///
+/// # Errors
+///
+/// Fails if the package cannot be read or was altered.
+pub fn generate(package: &Path, options: &Options) -> io::Result<String> {
+    let mut data = Collected::new(&options.comments);
+    let contents = package::read(package, |line| data.add(line))?;
+    let now = jiff::ZonedDateTime::now().strftime("%Y-%m-%d").to_string();
+    Ok(Writer {
+        options,
+        data: &data,
+        contents: &contents,
+    }
+    .document(&now))
+}
+
+struct Measurement {
+    name: String,
+    value: String,
+    bus: String,
+    note: &'static str,
+    /// Records that it comes from. The last one is the measurement.
+    records: Vec<u64>,
+}
+
+/// Rows with a limit, and how many there were.
+struct Rows<T> {
+    kept: Vec<T>,
+    total: usize,
+}
+
+impl<T> Default for Rows<T> {
+    fn default() -> Self {
+        Self {
+            kept: Vec::new(),
+            total: 0,
+        }
+    }
+}
+
+impl<T> Rows<T> {
+    fn push(&mut self, row: T) -> bool {
+        self.total += 1;
+        let fits = self.kept.len() < ROWS;
+        if fits {
+            self.kept.push(row);
+        }
+        fits
+    }
+}
+
+/// Blocks of a known chip that were read, with their records.
+#[derive(Default)]
+struct Chip {
+    profile: Option<&'static Profile>,
+    blocks: BTreeMap<u8, (Line, Vec<u8>)>,
+}
+
+/// What the report needs from the records, whatever their number.
+#[derive(Default)]
+struct Collected {
+    total: u64,
+    operations: BTreeMap<String, u64>,
+    bridges: BTreeSet<String>,
+    buses: BTreeSet<String>,
+    unknown: u64,
+    failed: u64,
+    failures: Rows<u64>,
+    losses: Rows<(u64, String)>,
+    reception_errors: Rows<u64>,
+    writes: Rows<u64>,
+    /// Requests that only read, but were transmitted.
+    requests: u64,
+    configuration: BTreeSet<(String, String, String)>,
+    measurements: Rows<Measurement>,
+    /// Start of what each port received, its size and its first record.
+    received: BTreeMap<String, (Vec<u8>, usize, u64)>,
+    chips: BTreeMap<(String, u16), Chip>,
+    /// Records that something refers to.
+    shown: BTreeMap<u64, Line>,
+    mentioned: BTreeSet<u64>,
+}
+
+impl Collected {
+    fn new(comments: &str) -> Self {
+        Self {
+            mentioned: mentions(comments).map(|(_, _, seq)| seq).collect(),
+            ..Self::default()
+        }
+    }
+
+    fn add(&mut self, line: Line) {
+        self.total += 1;
+        let seq = line.seq;
+        let mut shown = self.mentioned.contains(&seq);
+        match &line.record {
+            Record::Intent(request) => self.uses(&request.bus, &request.bridge),
+            Record::Operation {
+                intent,
+                request,
+                outcome,
+            } => {
+                self.uses(&request.bus, &request.bridge);
+                *self
+                    .operations
+                    .entry(request.operation.clone())
+                    .or_default() += 1;
+                match outcome.result {
+                    Status::Ok => {
+                        for measurement in self.measure(&line, request, outcome) {
+                            let records = measurement.records.clone();
+                            if self.measurements.push(measurement) {
+                                shown |= records.contains(&seq);
+                            }
+                        }
+                    }
+                    Status::Error => {
+                        self.failed += 1;
+                        shown |= self.failures.push(seq);
+                    }
+                    Status::Unknown => {
+                        self.unknown += 1;
+                        shown |= self.failures.push(seq);
+                    }
+                }
+                if request.operation == "modbus.read" {
+                    self.requests += 1;
+                } else if intent.is_some() {
+                    shown |= self.writes.push(seq);
+                }
+                self.configure(request);
+            }
+            Record::Data { bus, read, .. } => {
+                self.uses(bus, bus.split('/').next().unwrap_or_default());
+                let bytes = unhex(read);
+                let entry = self
+                    .received
+                    .entry(bus.clone())
+                    .or_insert((Vec::new(), 0, seq));
+                entry.1 += bytes.len();
+                let room = TEXT.saturating_sub(entry.0.len());
+                entry.0.extend(bytes.iter().take(room));
+            }
+            Record::ReceptionErrors { .. } => shown |= self.reception_errors.push(seq),
+            Record::Loss { reason, .. } => shown |= self.losses.push((seq, reason.clone())),
+        }
+        if shown {
+            self.shown.insert(seq, line);
+        }
+    }
+
+    fn uses(&mut self, bus: &str, bridge: &str) {
+        for (known, new) in [(&mut self.buses, bus), (&mut self.bridges, bridge)] {
+            if !new.is_empty() && !known.contains(new) {
+                known.insert(new.into());
+            }
+        }
+    }
+
+    fn configure(&mut self, request: &Request) {
+        let settings = match &request.parameters {
+            Value::Object(settings) if request.operation.ends_with(".monitor") => settings
+                .iter()
+                .map(|(name, value)| format!("{name} = {}", plain(value)))
+                .collect::<Vec<_>>()
+                .join(", "),
+            _ => String::new(),
+        };
+        for (what, value) in [
+            (request.operation.clone(), settings),
+            (
+                String::new(),
+                request.voltage_mv.map(level).unwrap_or_default(),
+            ),
+        ] {
+            if !value.is_empty() && self.configuration.len() < ROWS {
+                self.configuration
+                    .insert((request.bus.clone(), what, value));
+            }
+        }
+    }
+
+    /// The values with a meaning that an operation gave.
+    fn measure(&mut self, line: &Line, request: &Request, outcome: &Outcome) -> Vec<Measurement> {
+        let one = |name: String, value: String, note| Measurement {
+            name,
+            value,
+            bus: request.bus.clone(),
+            note,
+            records: vec![line.seq],
+        };
+        match request.operation.as_str() {
+            "adc.read" => {
+                let reading = serde_json::from_value::<AdcReading>(outcome.details.clone());
+                let Ok(reading) = reading else {
+                    return Vec::new();
+                };
+                let name = format!("ADC {}", reading.channel);
+                let value = if reading.scale_known {
+                    format!("{:.3} V", reading.millivolts / 1000.0)
+                } else {
+                    format!("{} / {}", reading.raw, reading.max_raw)
+                };
+                let note = if reading.saturated { "saturated" } else { "" };
+                vec![one(name, value, note)]
+            }
+            "gpio.read" => {
+                let line = outcome.details.get("line").and_then(Value::as_u64);
+                let high = outcome.details.get("high").and_then(Value::as_bool);
+                match (line, high) {
+                    (Some(line), Some(high)) => {
+                        let value = u8::from(high).to_string();
+                        vec![one(format!("GPIO {line}"), value, "")]
+                    }
+                    _ => Vec::new(),
+                }
+            }
+            "modbus.read" => {
+                let values = modbus_values(request, outcome);
+                let device = request.address.unwrap_or_default();
+                values
+                    .into_iter()
+                    .map(|(name, value)| one(format!("Modbus {device} · {name}"), value, "raw"))
+                    .collect()
+            }
+            "i2c.read" => self.chip(line, request, outcome),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Calculates the values of a known chip once all its blocks were read.
+    fn chip(&mut self, line: &Line, request: &Request, outcome: &Outcome) -> Vec<Measurement> {
+        let (Some(address), &[register]) = (request.address, &unhex(&request.written)[..]) else {
+            return Vec::new();
+        };
+        let read = unhex(&outcome.read);
+        let chip = self.chips.entry((request.bus.clone(), address));
+        let chip = chip.or_default();
+        let identified = PROFILES
+            .into_iter()
+            .find(|p| p.identity.register == register && read == [p.identity.value]);
+        if identified.is_some() {
+            *chip = Chip {
+                profile: identified,
+                ..Chip::default()
+            };
+            return Vec::new();
+        }
+        let Some(profile) = chip.profile else {
+            return Vec::new();
+        };
+        let known = |register, length| {
+            let mut blocks = profile.blocks.iter();
+            blocks.any(|b| b.register == register && usize::from(b.length) == length)
+        };
+        if !known(register, read.len()) {
+            return Vec::new();
+        }
+        chip.blocks.insert(register, (line.clone(), read));
+        if chip.blocks.len() < profile.blocks.len() {
+            return Vec::new();
+        }
+        let blocks = std::mem::take(&mut chip.blocks);
+        let bytes: Vec<_> = profile
+            .blocks
+            .iter()
+            .map(|block| blocks[&block.register].1.clone())
+            .collect();
+        let mut records: Vec<_> = blocks.values().map(|(line, _)| line.seq).collect();
+        records.sort_unstable();
+        let quantities = profile.values(&bytes).unwrap_or_default();
+        if !quantities.is_empty() && self.measurements.kept.len() < ROWS {
+            let lines = blocks.into_values().map(|(line, _)| (line.seq, line));
+            self.shown.extend(lines);
+        }
+        quantities
+            .into_iter()
+            .filter_map(|quantity| {
+                let note = if quantity.out_of_range() {
+                    "out of range"
+                } else {
+                    ""
+                };
+                Some(Measurement {
+                    name: format!("{} · {}", profile.title, quantity.name),
+                    value: format!("{:.2} {}", quantity.value?, quantity.unit),
+                    bus: format!("{} 0x{address:02X}", request.bus),
+                    note,
+                    records: records.clone(),
+                })
+            })
+            .collect()
+    }
+}
+
+/// What each Modbus function reads.
+const KINDS: [&str; 4] = [
+    "coil",
+    "discrete input",
+    "holding register",
+    "input register",
+];
+
+/// The registers or bits of a Modbus answer, only if it is whole and correct.
+fn modbus_values(request: &Request, outcome: &Outcome) -> Vec<(String, String)> {
+    let number = |name| request.parameters.get(name).and_then(Value::as_u64);
+    let frame = unhex(&outcome.read);
+    let (Some(start), Some(count), Some((content, end))) = (
+        number("start"),
+        number("count"),
+        frame.split_last_chunk::<2>(),
+    ) else {
+        return Vec::new();
+    };
+    let [_, function @ 1..=4, length, data @ ..] = content else {
+        return Vec::new();
+    };
+    if crc(content) != *end
+        || usize::from(*length) != data.len()
+        || number("function") != Some((*function).into())
+    {
+        return Vec::new();
+    }
+    match function {
+        1 | 2 => (start..start + count)
+            .zip(
+                data.iter()
+                    .flat_map(|byte| (0..8).map(move |bit| byte >> bit & 1)),
+            )
+            .map(|(at, bit)| {
+                (
+                    format!("{} {at}", KINDS[usize::from(*function - 1)]),
+                    bit.to_string(),
+                )
+            })
+            .collect(),
+        _ => (start..start + count)
+            .zip(data.as_chunks::<2>().0)
+            .map(|(at, bytes)| {
+                (
+                    format!("{} {at}", KINDS[usize::from(*function - 1)]),
+                    u16::from_be_bytes(*bytes).to_string(),
+                )
+            })
+            .collect(),
+    }
+}
+
+/// Each `#12` in a text: where it starts, where it ends and its number.
+fn mentions(text: &str) -> impl Iterator<Item = (usize, usize, u64)> {
+    text.match_indices('#').filter_map(move |(at, _)| {
+        let digits = text[at + 1..]
+            .bytes()
+            .take_while(u8::is_ascii_digit)
+            .count();
+        let end = at + 1 + digits;
+        Some((at, end, text[at + 1..end].parse().ok()?))
+    })
+}
+
+fn unhex(text: &str) -> Vec<u8> {
+    let digit = |byte: u8| char::from(byte).to_digit(16);
+    let pair = |pair: &[u8; 2]| Some((digit(pair[0])? * 16 + digit(pair[1])?) as u8);
+    text.as_bytes()
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map_while(pair)
+        .collect()
+}
+
+fn plain(value: &Value) -> String {
+    match value {
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
+    }
+}
+
+fn level(millivolts: u32) -> String {
+    match millivolts {
+        RS232_MV => "RS-232".into(),
+        RS485_MV => "RS-485".into(),
+        millivolts => format!("{}\u{a0}V", f64::from(millivolts) / 1000.0),
+    }
+}
+
+/// Text that a browser cannot take for anything else, not even for an order to
+/// change the direction of the line.
+fn escape(text: &str) -> String {
+    let mut safe = String::with_capacity(text.len());
+    for character in text.chars() {
+        match character {
+            '&' => safe.push_str("&amp;"),
+            '<' => safe.push_str("&lt;"),
+            '>' => safe.push_str("&gt;"),
+            '"' => safe.push_str("&quot;"),
+            '\'' => safe.push_str("&#39;"),
+            '\n' => safe.push('\n'),
+            '\u{0}'..='\u{1f}' => {
+                safe.extend(char::from_u32(0x2400 + u32::from(character)));
+            }
+            '\u{7f}'..='\u{9f}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{2028}'..='\u{202e}'
+            | '\u{2060}'..='\u{206f}'
+            | '\u{feff}' => {
+                let _ = write!(safe, "\\u{{{:x}}}", u32::from(character));
+            }
+            _ => safe.push(character),
+        }
+    }
+    safe
+}
+
+/// The text of a serial port. Bytes that are not text are written as `\xff`.
+fn text_of(bytes: &[u8]) -> String {
+    let mut text = String::new();
+    for chunk in bytes.utf8_chunks() {
+        text.push_str(chunk.valid());
+        for byte in chunk.invalid() {
+            let _ = write!(text, "\\x{byte:02x}");
+        }
+    }
+    text.replace("\r\n", "\n")
+}
+
+fn hexadecimal(text: &str) -> String {
+    let bytes = unhex(text);
+    let shown: Vec<_> = bytes
+        .iter()
+        .take(BYTES)
+        .map(|byte| format!("{byte:02X}"))
+        .collect();
+    let mut result = shown.join(" ");
+    if bytes.len() > BYTES {
+        let _ = write!(result, " … ({} bytes)", bytes.len());
+    }
+    result
+}
+
+struct Writer<'a> {
+    options: &'a Options,
+    data: &'a Collected,
+    contents: &'a Contents,
+}
+
+impl Writer<'_> {
+    fn t(&self, english: &'static str, spanish: &'static str) -> &'static str {
+        self.options.language.pick(english, spanish)
+    }
+
+    fn has(&self, section: Section) -> bool {
+        !self.options.excluded.contains(&section)
+    }
+
+    fn document(&self, today: &str) -> String {
+        let title = self.t("Diagnostic report", "Informe de diagnóstico");
+        let mut html = format!(
+            "<!DOCTYPE html>\n<html lang=\"{}\">\n<head>\n<meta charset=\"utf-8\">\n<meta \
+             http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src \
+             'unsafe-inline'\">\n<meta name=\"viewport\" content=\"width=device-width\">\n\
+             <title>{title} {}</title>\n<style>\n{}</style>\n</head>\n<body>\n<h1>{title}</h1>\n",
+            self.t("en", "es"),
+            escape(&self.contents.metadata.id),
+            include_str!("report.css")
+        );
+        self.people(&mut html, today);
+        self.summary(&mut html);
+        self.problems(&mut html);
+        self.comments(&mut html);
+        for section in Section::ALL {
+            if !self.has(section) {
+                continue;
+            }
+            let mut content = String::new();
+            match section {
+                Section::Configuration => self.configuration(&mut content),
+                Section::Measurements => self.measurements(&mut content),
+                Section::Received => self.received(&mut content),
+                Section::Writes => self.writes(&mut content),
+                Section::Records => self.records(&mut content),
+            }
+            if !content.is_empty() {
+                let title = section.title(self.options.language);
+                let _ = write!(html, "<h2>{title}</h2>\n{content}");
+            }
+        }
+        self.integrity(&mut html);
+        html.push_str("</body>\n</html>\n");
+        html
+    }
+
+    fn facts(&self, html: &mut String, facts: &[(&str, String)]) {
+        html.push_str("<table class=\"facts\">\n");
+        for (name, value) in facts.iter().filter(|(_, value)| !value.trim().is_empty()) {
+            let value = escape(value);
+            let _ = writeln!(
+                html,
+                "<tr><th scope=\"row\">{name}</th><td>{value}</td></tr>"
+            );
+        }
+        html.push_str("</table>\n");
+    }
+
+    fn head(&self, html: &mut String, titles: &[&str]) {
+        html.push_str("<table>\n<thead><tr>");
+        for title in titles {
+            let _ = write!(html, "<th scope=\"col\">{title}</th>");
+        }
+        html.push_str("</tr></thead>\n");
+    }
+
+    fn people(&self, html: &mut String, today: &str) {
+        let options = self.options;
+        self.facts(
+            html,
+            &[
+                (self.t("Client", "Cliente"), options.client.clone()),
+                (self.t("Equipment", "Equipo"), options.equipment.clone()),
+                (self.t("Technician", "Técnico"), options.technician.clone()),
+                (
+                    self.t("Date of the report", "Fecha del informe"),
+                    today.into(),
+                ),
+            ],
+        );
+    }
+
+    fn summary(&self, html: &mut String) {
+        let (metadata, data) = (&self.contents.metadata, self.data);
+        let _ = writeln!(html, "<h2>{}</h2>", self.t("Summary", "Resumen"));
+        let list = |set: &BTreeSet<String>| match set.len() {
+            0 => self.t("None", "Ninguno").to_owned(),
+            _ => set.iter().cloned().collect::<Vec<_>>().join(", "),
+        };
+        let kinds = data
+            .operations
+            .iter()
+            .map(|(name, count)| format!("{name} × {count}"));
+        let kinds = kinds.collect::<Vec<_>>().join(", ");
+        let operations: u64 = data.operations.values().sum();
+        let mut facts = vec![
+            (self.t("Session", "Sesión"), self.session_name()),
+            (self.t("Start", "Inicio"), readable(&metadata.started)),
+            (
+                self.t("End", "Fin"),
+                metadata.ended.as_deref().map(readable).unwrap_or_default(),
+            ),
+            (self.t("Duration", "Duración"), self.duration()),
+            (
+                self.t("Time zone", "Zona horaria"),
+                metadata.time_zone.clone(),
+            ),
+            (self.t("Bridges", "Puentes"), list(&data.bridges)),
+            (self.t("Buses", "Buses"), list(&data.buses)),
+            (
+                self.t("Operations", "Operaciones"),
+                if kinds.is_empty() {
+                    "0".into()
+                } else {
+                    format!("{operations} ({kinds})")
+                },
+            ),
+            (
+                self.t("Writes", "Escrituras"),
+                data.writes.total.to_string(),
+            ),
+            (
+                self.t(
+                    "Modbus read requests sent",
+                    "Pedidos de lectura Modbus enviados",
+                ),
+                match data.requests {
+                    0 => String::new(),
+                    count => count.to_string(),
+                },
+            ),
+            (self.t("Failed", "Con falla"), data.failed.to_string()),
+            (
+                self.t("Result unknown", "Con resultado desconocido"),
+                data.unknown.to_string(),
+            ),
+            (self.t("Losses", "Pérdidas"), data.losses.total.to_string()),
+        ];
+        for (name, frames) in &self.contents.frames {
+            facts.push((
+                self.t("CAN frames", "Tramas CAN"),
+                format!("{} · {frames}", name.trim_end_matches(".log")),
+            ));
+        }
+        self.facts(html, &facts);
+    }
+
+    fn session_name(&self) -> String {
+        let metadata = &self.contents.metadata;
+        let notes = metadata.notes.as_ref().map_or("", |notes| &notes.name);
+        let name = if notes.trim().is_empty() {
+            &metadata.name
+        } else {
+            notes
+        };
+        if name.trim().is_empty() {
+            metadata.id.clone()
+        } else {
+            format!("{name} ({})", metadata.id)
+        }
+    }
+
+    fn duration(&self) -> String {
+        let metadata = &self.contents.metadata;
+        let time = |text: &str| text.parse::<Timestamp>().ok();
+        let seconds = metadata.ended.as_deref().and_then(time).and_then(|end| {
+            let start = time(&metadata.started)?;
+            u64::try_from((end.as_millisecond() - start.as_millisecond()) / 1000).ok()
+        });
+        seconds.map_or(String::new(), |seconds| {
+            let (hours, minutes) = (seconds / 3600, seconds / 60 % 60);
+            format!("{hours} h {minutes} min {} s", seconds % 60)
+        })
+    }
+
+    /// A link to a record, if it is in this file.
+    fn reference(&self, seq: u64) -> String {
+        if self.has(Section::Records) && self.data.shown.contains_key(&seq) {
+            format!("<a href=\"#r{seq}\">#{seq}</a>")
+        } else {
+            format!("#{seq}")
+        }
+    }
+
+    fn references(&self, records: &[u64]) -> String {
+        let records: Vec<_> = records.iter().map(|seq| self.reference(*seq)).collect();
+        records.join(" ")
+    }
+
+    /// Says that a table does not have every row.
+    fn rest<T>(&self, html: &mut String, rows: &Rows<T>) {
+        if rows.total > rows.kept.len() {
+            let _ = writeln!(
+                html,
+                "<p class=\"small\">{} {} {} {}.</p>",
+                self.t("These are the first", "Estos son los primeros"),
+                rows.kept.len(),
+                self.t("of", "de"),
+                rows.total
+            );
+        }
+    }
+
+    fn problems(&self, html: &mut String) {
+        let data = self.data;
+        let interrupted = self.contents.metadata.state == SessionState::Interrupted;
+        let title = self.t("Failures and missing data", "Fallas y datos faltantes");
+        let _ = writeln!(html, "<h2>{title}</h2>");
+        let none = data.failures.total + data.losses.total + data.reception_errors.total == 0;
+        if none && !interrupted {
+            let text = self.t(
+                "No operation failed and no loss was recorded.",
+                "Ninguna operación falló y no se registraron pérdidas.",
+            );
+            let _ = writeln!(html, "<p>{text}</p>");
+            return;
+        }
+        html.push_str("<div class=\"warning\">\n");
+        if interrupted {
+            let text = self.t(
+                "The recording was interrupted. Every complete record was kept.",
+                "La grabación se interrumpió. Se conservaron todos los registros completos.",
+            );
+            let _ = writeln!(html, "<p>{text}</p>");
+        }
+        for (seq, reason) in &data.losses.kept {
+            let _ = writeln!(
+                html,
+                "<p>{}: {} ({})</p>",
+                self.t("Data is missing", "Faltan datos"),
+                escape(&self.loss(reason)),
+                self.reference(*seq)
+            );
+        }
+        for seq in &data.reception_errors.kept {
+            let _ = writeln!(
+                html,
+                "<p>{} ({})</p>",
+                self.t(
+                    "A serial port reported reception errors, so some bytes are wrong",
+                    "Un puerto serie informó errores de recepción, así que hay bytes incorrectos",
+                ),
+                self.reference(*seq)
+            );
+        }
+        html.push_str("</div>\n");
+        self.rest(html, &data.losses);
+        self.rest(html, &data.reception_errors);
+        self.operations(html, &data.failures);
+    }
+
+    fn loss(&self, reason: &str) -> String {
+        match reason {
+            "bridge_disconnected" => {
+                self.t("the bridge was disconnected", "se desconectó el puente")
+            }
+            "daemon_stopped" => self.t(
+                "the program stopped suddenly",
+                "el programa se detuvo de golpe",
+            ),
+            "output_state_unknown" => self.t(
+                "it is unknown how some outputs were left",
+                "no se sabe cómo quedaron algunas salidas",
+            ),
+            "overrun" => self.t(
+                "the computer did not read a port in time",
+                "la computadora no leyó un puerto a tiempo",
+            ),
+            "adapter_overrun" => self.t(
+                "the adapter received more than it could deliver",
+                "el adaptador recibió más de lo que podía entregar",
+            ),
+            "disk_too_slow" => self.t("the disk was too slow", "el disco fue demasiado lento"),
+            other => return other.into(),
+        }
+        .into()
+    }
+
+    fn comments(&self, html: &mut String) {
+        let options = self.options;
+        let notes = self.contents.metadata.notes.as_ref();
+        let texts = [
+            options.comments.as_str(),
+            notes.map_or("", |notes| notes.text.as_str()),
+        ];
+        if texts.iter().all(|text| text.trim().is_empty()) {
+            return;
+        }
+        let title = self.t("Comments of the technician", "Comentarios del técnico");
+        let _ = writeln!(html, "<h2>{title}</h2>\n<div class=\"person\">");
+        for text in texts.iter().filter(|text| !text.trim().is_empty()) {
+            let _ = writeln!(html, "<p class=\"text\">{}</p>", self.linked(text.trim()));
+        }
+        let author = if options.technician.trim().is_empty() {
+            self.t("the technician", "el técnico").to_owned()
+        } else {
+            escape(options.technician.trim())
+        };
+        let _ = writeln!(
+            html,
+            "<p class=\"small\">{} {author}. {}</p>\n</div>",
+            self.t("Written by", "Escrito por"),
+            self.t(
+                "It is an opinion of that person, and not data of the tool.",
+                "Es una opinión de esa persona, y no un dato de la herramienta."
+            )
+        );
+    }
+
+    /// Escapes a text and links its mentions of records.
+    fn linked(&self, text: &str) -> String {
+        let (mut html, mut done) = (String::new(), 0);
+        for (start, end, seq) in mentions(text) {
+            html.push_str(&escape(&text[done..start]));
+            if self.data.shown.contains_key(&seq) {
+                html.push_str(&self.reference(seq));
+            } else {
+                html.push_str(&escape(&text[start..end]));
+            }
+            done = end;
+        }
+        html + &escape(&text[done..])
+    }
+
+    fn configuration(&self, html: &mut String) {
+        if self.data.configuration.is_empty() {
+            return;
+        }
+        self.head(
+            html,
+            &["Bus", self.t("What", "Qué"), self.t("Value", "Valor")],
+        );
+        for (bus, what, value) in &self.data.configuration {
+            let what = match what.as_str() {
+                "" => self.t(
+                    "Level declared by the technician",
+                    "Nivel declarado por el técnico",
+                ),
+                other => other,
+            };
+            let _ = writeln!(
+                html,
+                "<tr><td>{}</td><td>{}</td><td>{}</td></tr>",
+                escape(bus),
+                escape(what),
+                escape(value)
+            );
+        }
+        html.push_str("</table>\n");
+    }
+
+    fn measurements(&self, html: &mut String) {
+        let rows = &self.data.measurements;
+        if rows.kept.is_empty() {
+            return;
+        }
+        self.head(
+            html,
+            &[
+                self.t("What", "Qué"),
+                self.t("Value", "Valor"),
+                "Bus",
+                self.t("Record", "Registro"),
+            ],
+        );
+        for row in &rows.kept {
+            let note = match row.note {
+                "saturated" => self.t(
+                    " (end of the range: it may be higher)",
+                    " (fin de escala: puede ser mayor)",
+                ),
+                "out of range" => self.t(
+                    " (outside what the chip can measure)",
+                    " (fuera de lo que el chip puede medir)",
+                ),
+                "raw" => self.t(" (raw)", " (sin interpretar)"),
+                _ => "",
+            };
+            let _ = writeln!(
+                html,
+                "<tr><td>{}</td><td class=\"number\">{}{note}</td><td>{}</td><td>{}</td></tr>",
+                escape(&self.quantity(&row.name)),
+                escape(&row.value),
+                escape(&row.bus),
+                self.references(&row.records)
+            );
+        }
+        html.push_str("</table>\n");
+        self.rest(html, rows);
+    }
+
+    fn quantity(&self, name: &str) -> String {
+        let spanish = |name: &str| {
+            match name {
+                "Temperature" => "Temperatura",
+                "Pressure" => "Presión",
+                "Humidity" => "Humedad",
+                _ => return None,
+            }
+            .into()
+        };
+        match (self.options.language, name.rsplit_once(" · ")) {
+            (Language::Spanish, Some((device, register))) if device.starts_with("Modbus") => {
+                let register = register
+                    .replace("coil", "bobina")
+                    .replace("discrete input", "entrada discreta")
+                    .replace("holding register", "registro de retención")
+                    .replace("input register", "registro de entrada");
+                format!("{device} · {register}")
+            }
+            (Language::Spanish, Some((chip, quantity))) => {
+                let translated: Option<&str> = spanish(quantity);
+                format!("{chip} · {}", translated.unwrap_or(quantity))
+            }
+            _ => name.into(),
+        }
+    }
+
+    fn received(&self, html: &mut String) {
+        for (bus, (bytes, total, first)) in &self.data.received {
+            let _ = writeln!(
+                html,
+                "<p>{} · {total} bytes · {} #{first}</p>\n<pre>{}</pre>",
+                escape(bus),
+                self.t("from record", "desde el registro"),
+                escape(&text_of(bytes))
+            );
+            if *total > bytes.len() {
+                let text = self.t(
+                    "This is only the start. The session has all of it.",
+                    "Este es solo el comienzo. La sesión tiene todo.",
+                );
+                let _ = writeln!(html, "<p class=\"small\">{text}</p>");
+            }
+        }
+    }
+
+    fn writes(&self, html: &mut String) {
+        if self.data.writes.total == 0 {
+            let text = self.t(
+                "Nothing was written to the equipment.",
+                "No se escribió nada en el equipo.",
+            );
+            let _ = writeln!(html, "<p>{text}</p>");
+            return;
+        }
+        self.operations(html, &self.data.writes);
+    }
+
+    /// A table with the operations of some records.
+    fn operations(&self, html: &mut String, rows: &Rows<u64>) {
+        if rows.kept.is_empty() {
+            return;
+        }
+        self.head(
+            html,
+            &[
+                self.t("Record", "Registro"),
+                self.t("Time", "Hora"),
+                self.t("Operation", "Operación"),
+                self.t("Result", "Resultado"),
+            ],
+        );
+        for line in rows.kept.iter().filter_map(|seq| self.data.shown.get(seq)) {
+            if let Record::Operation {
+                request, outcome, ..
+            } = &line.record
+            {
+                let _ = writeln!(
+                    html,
+                    "<tr><td class=\"key\">{}</td><td class=\"key\">{}</td><td>{}</td><td>{}</td></tr>",
+                    self.reference(line.seq),
+                    escape(time(&line.time)),
+                    self.asked(request),
+                    self.result(outcome)
+                );
+            }
+        }
+        html.push_str("</table>\n");
+        self.rest(html, rows);
+    }
+
+    fn asked(&self, request: &Request) -> String {
+        let mut text = format!("{} · {}", request.operation, request.bus);
+        if let Some(address) = request.address {
+            let _ = write!(text, " · 0x{address:02X}");
+        }
+        if let Some(millivolts) = request.voltage_mv {
+            let _ = write!(text, " · {}", level(millivolts));
+        }
+        let mut html = escape(&text);
+        if !request.written.is_empty() {
+            let bytes = escape(&hexadecimal(&request.written));
+            let _ = write!(html, "<br><span class=\"bytes\">→ {bytes}</span>");
+        }
+        html
+    }
+
+    fn result(&self, outcome: &Outcome) -> String {
+        match outcome.result {
+            Status::Ok if outcome.read.is_empty() => self.t("Done", "Hecho").into(),
+            Status::Ok => format!(
+                "<span class=\"bytes\">← {}</span>",
+                escape(&hexadecimal(&outcome.read))
+            ),
+            Status::Unknown => self
+                .t(
+                    "<b>Unknown</b>: it may have happened or not",
+                    "<b>Desconocido</b>: pudo haber ocurrido o no",
+                )
+                .into(),
+            Status::Error => {
+                let message = outcome.error.as_ref().map_or("", |error| &error.message);
+                format!("<b>{}</b>: {}", self.t("Failed", "Falló"), escape(message))
+            }
+        }
+    }
+
+    fn records(&self, html: &mut String) {
+        let data = self.data;
+        let _ = writeln!(
+            html,
+            "<p class=\"small\">{} {} {} {}.</p>",
+            self.t(
+                "The records that this report refers to. The session has",
+                "Los registros a los que se refiere este informe. La sesión tiene"
+            ),
+            data.total,
+            self.t("in total, and here there are", "en total, y aquí hay"),
+            data.shown.len()
+        );
+        if data.shown.is_empty() {
+            return;
+        }
+        self.head(
+            html,
+            &[
+                self.t("Record", "Registro"),
+                self.t("Time", "Hora"),
+                self.t("Content", "Contenido"),
+                self.t("Result", "Resultado"),
+            ],
+        );
+        for line in data.shown.values() {
+            let (what, result) = match &line.record {
+                Record::Intent(request) => (
+                    self.asked(request),
+                    self.t("About to write", "A punto de escribir").into(),
+                ),
+                Record::Operation {
+                    request, outcome, ..
+                } => (self.asked(request), self.result(outcome)),
+                Record::Data { bus, read, .. } => (
+                    format!("{} · {}", self.t("Received", "Recibido"), escape(bus)),
+                    format!("<span class=\"bytes\">{}</span>", hexadecimal(read)),
+                ),
+                Record::ReceptionErrors { bus, totals } => (
+                    format!(
+                        "{} · {}",
+                        self.t("Reception errors", "Errores de recepción"),
+                        escape(bus)
+                    ),
+                    escape(&serde_json::to_string(totals).unwrap_or_default()),
+                ),
+                Record::Loss {
+                    source,
+                    reason,
+                    amount,
+                } => (
+                    format!(
+                        "{} {}",
+                        self.t("Missing data", "Datos faltantes"),
+                        escape(source.as_deref().unwrap_or_default())
+                    ),
+                    escape(&format!(
+                        "{} ({})",
+                        self.loss(reason),
+                        amount.map_or("?".into(), |amount| amount.to_string())
+                    )),
+                ),
+            };
+            let _ = writeln!(
+                html,
+                "<tr id=\"r{0}\"><td class=\"key\">#{0}</td><td class=\"key\">{1}</td><td>{what}</td><td>{result}</td></tr>",
+                line.seq,
+                escape(time(&line.time))
+            );
+        }
+        html.push_str("</table>\n");
+    }
+
+    fn integrity(&self, html: &mut String) {
+        let title = self.t("Where this comes from", "De dónde sale esto");
+        let _ = writeln!(html, "<h2>{title}</h2>");
+        if !self.options.excluded.is_empty() {
+            let excluded = self.options.excluded.iter();
+            let names: Vec<_> = excluded.map(|s| s.title(self.options.language)).collect();
+            let _ = writeln!(
+                html,
+                "<p><b>{}: {}.</b></p>",
+                self.t(
+                    "The technician left these parts out",
+                    "El técnico dejó afuera estas partes"
+                ),
+                names.join(", ")
+            );
+        }
+        self.facts(
+            html,
+            &[
+                (
+                    self.t("Session", "Sesión"),
+                    self.contents.metadata.id.clone(),
+                ),
+                (
+                    self.t("SHA-256 of its file", "SHA-256 de su archivo"),
+                    self.contents.hash.clone(),
+                ),
+                (
+                    self.t("Recorded with", "Grabada con"),
+                    format!("Interpres {}", self.contents.metadata.program_version),
+                ),
+            ],
+        );
+        let text = self.t(
+            "Each number with # is a record of the session. Whoever has its file can check that \
+             it did not change with `sha256sum`, and look for the record. That proves the \
+             integrity of the file, and not who made it. The messages of errors stay in English, \
+             as they were recorded.",
+            "Cada número con # es un registro de la sesión. Quien tenga su archivo puede comprobar \
+             con `sha256sum` que no cambió, y buscar el registro. Eso prueba la integridad del \
+             archivo, y no quién lo hizo. Los mensajes de error quedan en inglés, como se grabaron.",
+        );
+        let _ = writeln!(html, "<p class=\"small\">{}</p>", escape(text));
+    }
+}
+
+/// `2026-12-23 09:30:00 -03:00`, which is read in the same way everywhere.
+fn readable(time: &str) -> String {
+    match (time.get(..10), time.get(11..19), time.get(26..)) {
+        (Some(day), Some(clock), Some(offset)) => format!("{day} {clock} {offset}"),
+        _ => time.into(),
+    }
+}
+
+fn time(time: &str) -> &str {
+    time.get(11..23).unwrap_or(time)
+}

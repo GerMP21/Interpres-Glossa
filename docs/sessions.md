@@ -30,6 +30,16 @@ losses = 1
 discarded_bytes = 0
 ```
 
+What you add later, in Glossa, goes in its own table, with its date. Nothing that was recorded changes.
+
+```toml
+
+[notes]
+name = "Bomba 2"
+text = "Cable cambiado"
+edited = "2026-12-24T08:00:00.000000-03:00"
+```
+
 `format` is the version of all the files. A program that finds a later version says so and leaves the session alone.
 
 | State | Meaning |
@@ -85,6 +95,10 @@ One line for each write, with its result. It only exists if something was writte
 
 `#2` is the number of its `intent` line in `transacciones.jsonl`. The voltage is the one that the user declared. After a crash, Interpres adds the writes that were missing, as `unknown`.
 
+## `index.json`
+
+It is next to the sessions, and makes looking for one fast. It has nothing of its own: delete it and Interpres makes it again from the files.
+
 ## Export a session
 
 ```console
@@ -113,6 +127,26 @@ sed -n 's/^"\(.*\)" = "\([0-9a-f]\{64\}\)"$/\2  \1/p' sesion.toml | sha256sum -c
 ```
 
 These commands do not have the limits of `session verify`. Extract a file that you do not trust in an empty directory.
+
+## Report for a client
+
+A report is one HTML file that any browser opens, prints or saves as PDF. It has everything inside and loads nothing from the network.
+
+```console
+$ interpres-cli session report 20261223-093000 --technician "Ana Pérez" --client "Client A" --equipment "Pump 2" --comments "The temperature is normal, see #4."
+```
+
+It also accepts an exported file instead of an identifier, and then it does not need the daemon. In Glossa, open the session and press **Report for a client…**, which also has a preview.
+
+- **It does not diagnose.** It shows what was recorded: summary, failures, missing data, configuration, measured values, received text and writes.
+- **Each value leads to its record.** `#4` is the record with `seq` 4 in `transacciones.jsonl`. The report also has the SHA-256 of the exported file. While the notes do not change, exporting the session again gives the same file.
+- **Your conclusions and notes are apart**, under your name, as an opinion.
+- `--language es` writes it in Spanish. The messages of errors stay in English, as they were recorded.
+- `--exclude` leaves out `configuration`, `measurements`, `received`, `writes` or `records`, and can be repeated. The report says what was left out. Failures and missing data are always in it.
+- Long sessions have up to 300 rows of each kind, and the first 4,000 bytes of each serial port. The report says when there is more.
+- Values of known chips appear if the session has their identifier, calibration and measurement. Modbus registers appear as raw numbers, and only from complete answers.
+
+Read it before you send it: it can have passwords and other data of the client.
 
 ## What is guaranteed
 
