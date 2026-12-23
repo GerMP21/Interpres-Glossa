@@ -1,0 +1,12 @@
+device 1 asked: read holding registers 0 to 1
+device 1 0 to 1 = 2300 500
+device 2 asked: read input registers 10
+device 2 10 = 65436
+device 3 asked: read coils 0 to 9
+device 3 0 to 9 = 1 0 1 0 0 0 0 0 0 1
+device 1 asked: write a register 5
+device 1 wrote 5
+device 2 asked: read holding registers 256
+device 2 refused to read holding registers: it does not have this address (exception 2)
+device 9 asked: read holding registers 0
+device 9 no response observed to: read holding registers 0

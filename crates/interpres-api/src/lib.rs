@@ -5,11 +5,23 @@
 
 mod client;
 mod error;
+mod stream;
 mod types;
 
-pub use client::Client;
+pub use client::{Client, Watch};
 pub use error::{ApiError, ErrorCode};
-pub use types::{Bus, Capabilities, FlagState, FlagStatus, Version};
+pub use stream::{
+    LiveStream, Losses, MAX_DATA, MAX_PACKET, ReceptionErrors, STREAM_VERSION, StreamKind,
+    StreamRecord, decode_packet,
+};
+pub use types::{
+    AdcReading, Bridge, BridgeChange, Bus, BusState, BusStatus, CanActivity, CanPort,
+    CanStatistics, Capabilities, ChangeKind, ExportedSession, FlagState, FlagStatus, GpioDirection,
+    GpioLine, I2cData, I2cMessage, I2cMethod, I2cProbeFailure, I2cReadRequest, I2cScan,
+    I2cTransferRequest, Limit, LimitSource, ModbusData, ModbusRequest, RS232_MV, RS485_MV,
+    SessionInfo, SessionState, TimeSource, UartCandidate, UartDetection, UartParity, UartPort,
+    UartSettings, Version, VoltageCheck,
+};
 
 /// D-Bus name of the daemon.
 ///
@@ -24,6 +36,6 @@ pub const DAEMON_INTERFACE: &str = "eco.interpres.Daemon";
 
 /// Version of this API, independent from the program version.
 ///
-/// The major part changes when existing clients would stop working, which
-/// includes any change to the fields of a type sent over D-Bus.
+/// From the first release, the major part changes when existing clients would stop
+/// working, which includes any change to the fields of a type sent over D-Bus.
 pub const API_VERSION: Version = Version { major: 1, minor: 0 };

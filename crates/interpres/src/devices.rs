@@ -1,0 +1,315 @@
+// SPDX-FileCopyrightText: 2026 German Martinez
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Second barrier, after file permissions: a node is accepted only if it hangs
+//! from a known USB bridge.
+
+use std::{
+    fmt,
+    fs::{self, File, OpenOptions},
+    io,
+    os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt},
+    path::{Path, PathBuf},
+};
+
+use rustix::fs::{OFlags, major, minor};
+
+use crate::bridges::{self, Bridge, Protocol};
+
+/// Why a node cannot be used.
+#[derive(Debug, Eq, PartialEq)]
+pub enum Refusal {
+    /// It does not hang from a USB device, so it belongs to the computer.
+    Internal,
+    /// Its USB device is not in the bridge table.
+    UnknownBridge { vendor: u16, product: u16 },
+    /// The bridge is known, but not for this protocol.
+    UnexpectedProtocol(&'static str),
+    /// Its information could not be read. It may have been disconnected.
+    Unreadable(String),
+}
+
+impl fmt::Display for Refusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Internal => write!(f, "it is an internal bus of this computer"),
+            Self::UnknownBridge { vendor, product } => {
+                write!(
+                    f,
+                    "the USB device {vendor:04x}:{product:04x} is not supported"
+                )
+            }
+            Self::UnexpectedProtocol(name) => write!(f, "{name} should not offer this bus"),
+            Self::Unreadable(error) => write!(f, "its information could not be read: {error}"),
+        }
+    }
+}
+
+/// A node that passed the check. There is no other way to obtain one, so code
+/// that needs a `Node` cannot reach an internal bus.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Node {
+    name: String,
+    protocol: Protocol,
+    bridge: &'static Bridge,
+    usb: PathBuf,
+    sysfs: PathBuf,
+}
+
+impl Node {
+    /// Checks a node listed by sysfs.
+    ///
+    /// # Errors
+    ///
+    /// Explains why the node cannot be used.
+    pub fn check(protocol: Protocol, entry: &Path) -> Result<Self, Refusal> {
+        let unreadable = |error: io::Error| Refusal::Unreadable(error.to_string());
+        let sysfs = fs::canonicalize(entry).map_err(unreadable)?;
+        // The closest USB device decides: a hub further up means nothing.
+        let usb = sysfs
+            .ancestors()
+            .find(|path| path.join("idVendor").is_file() && path.join("idProduct").is_file())
+            .ok_or(Refusal::Internal)?;
+        let vendor = read_id(&usb.join("idVendor")).map_err(unreadable)?;
+        let product = read_id(&usb.join("idProduct")).map_err(unreadable)?;
+        let bridge =
+            bridges::find(vendor, product).ok_or(Refusal::UnknownBridge { vendor, product })?;
+        if !bridge.protocols.contains(&protocol) {
+            return Err(Refusal::UnexpectedProtocol(bridge.name));
+        }
+        let name = entry
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or_else(|| Refusal::Unreadable("its name is not text".into()))?;
+        Ok(Self {
+            name: name.into(),
+            protocol,
+            bridge,
+            usb: usb.into(),
+            sysfs: sysfs.clone(),
+        })
+    }
+
+    /// Kernel name, such as `i2c-9`. It can change after reconnecting.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    #[must_use]
+    pub fn protocol(&self) -> Protocol {
+        self.protocol
+    }
+
+    #[must_use]
+    pub fn bridge(&self) -> &'static Bridge {
+        self.bridge
+    }
+
+    /// Sysfs directory of the node.
+    #[must_use]
+    pub fn sysfs(&self) -> &Path {
+        &self.sysfs
+    }
+
+    /// Sysfs directory of the USB device.
+    #[must_use]
+    pub fn usb(&self) -> &Path {
+        &self.usb
+    }
+
+    /// Opens the device node, making sure it is still the one that was checked.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it cannot be opened or if its number now belongs to another device.
+    pub fn open(&self) -> io::Result<File> {
+        self.open_in(Path::new("/dev"), true)
+    }
+
+    /// The same, without permission to write.
+    ///
+    /// # Errors
+    ///
+    /// The same as [`Self::open`].
+    pub fn open_to_read(&self) -> io::Result<File> {
+        self.open_in(Path::new("/dev"), false)
+    }
+
+    fn open_in(&self, dev: &Path, write: bool) -> io::Result<File> {
+        let file = OpenOptions::new()
+            .read(true)
+            .write(write)
+            .custom_flags((OFlags::NOFOLLOW | OFlags::NOCTTY | OFlags::NONBLOCK).bits() as i32)
+            .open(dev.join(&self.name))?;
+        // Kernel numbers are reused, so the node may have changed since the check.
+        let metadata = file.metadata()?;
+        let number = format!("{}:{}", major(metadata.rdev()), minor(metadata.rdev()));
+        let expected = fs::read_to_string(self.sysfs.join("dev"))?;
+        if !metadata.file_type().is_char_device() || number != expected.trim() {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("{} now belongs to another device", self.name),
+            ));
+        }
+        Ok(file)
+    }
+}
+
+fn read_id(path: &Path) -> io::Result<u16> {
+    let text = fs::read_to_string(path)?;
+    u16::from_str_radix(text.trim(), 16)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+}
+
+/// Lists the usable nodes. `sysfs` is `/sys` except in tests.
+#[must_use]
+pub fn scan(sysfs: &Path) -> Vec<Node> {
+    let mut nodes = Vec::new();
+    for protocol in Protocol::ALL {
+        let (directory, prefixes) = protocol.sysfs();
+        // Missing when the kernel has no driver of that kind loaded.
+        let Ok(entries) = fs::read_dir(sysfs.join(directory)) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let known = name
+                .to_str()
+                .is_some_and(|name| prefixes.iter().any(|prefix| name.starts_with(prefix)));
+            if known && let Ok(node) = Node::check(protocol, &entry.path()) {
+                nodes.push(node);
+            }
+        }
+    }
+    nodes.sort_by(|a, b| (&a.usb, a.protocol, &a.name).cmp(&(&b.usb, b.protocol, &b.name)));
+    nodes
+}
+
+#[cfg(test)]
+mod tests {
+    use interpres_testing::Sysfs;
+
+    use super::*;
+
+    fn i2c(tree: &Sysfs, path: &str) -> PathBuf {
+        tree.node(Protocol::I2c.sysfs().0, path)
+    }
+
+    #[test]
+    fn known_bridges_are_accepted() {
+        let tree = Sysfs::new();
+        tree.plug_mcp2221("1-2", None, 8);
+        tree.plug_cp2112("1-3", None, 9);
+        let nodes = scan(tree.path());
+        let found: Vec<_> = nodes
+            .iter()
+            .map(|node| (node.bridge().name, node.name()))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("MCP2221", "i2c-8"),
+                ("MCP2221", "gpiochip8"),
+                ("MCP2221", "iio:device8"),
+                ("MCP2221", "ttyACM8"),
+                ("CP2112", "i2c-9"),
+                ("CP2112", "gpiochip9"),
+            ]
+        );
+        assert!(nodes[0].usb().ends_with("usb1/1-2"));
+    }
+
+    #[test]
+    fn internal_and_simulated_buses_are_refused() {
+        let tree = Sysfs::new();
+        for path in [
+            // The buses of the reference computer.
+            "devices/pci0000:00/0000:00:1f.4/i2c-7/i2c-dev/i2c-7",
+            "devices/pci0000:00/0000:00:15.0/i2c_designware.0/i2c-0/i2c-dev/i2c-0",
+            "devices/pci0000:00/0000:00:02.0/i2c-1/i2c-dev/i2c-1",
+            "devices/pci0000:00/0000:00:02.0/drm/card1/card1-eDP-1/i2c-4/i2c-dev/i2c-4",
+            // What `i2c-stub` creates.
+            "devices/virtual/i2c-10/i2c-dev/i2c-10",
+        ] {
+            let entry = i2c(&tree, path);
+            assert_eq!(Node::check(Protocol::I2c, &entry), Err(Refusal::Internal));
+        }
+        let vcan = tree.node(Protocol::Can.sysfs().0, "devices/virtual/net/vcan0");
+        assert_eq!(Node::check(Protocol::Can, &vcan), Err(Refusal::Internal));
+        assert_eq!(scan(tree.path()), []);
+    }
+
+    #[test]
+    fn other_usb_devices_are_refused() {
+        let tree = Sysfs::new();
+        let usb = tree.plug("1-2", "04d8", "ffff", None);
+        let entry = i2c(&tree, &format!("{usb}/i2c-8/i2c-dev/i2c-8"));
+        assert_eq!(
+            Node::check(Protocol::I2c, &entry),
+            Err(Refusal::UnknownBridge {
+                vendor: 0x04d8,
+                product: 0xffff
+            })
+        );
+        // A known serial cable cannot offer I2C.
+        let usb = tree.plug("1-3", "0403", "6001", None);
+        let entry = i2c(&tree, &format!("{usb}/i2c-9/i2c-dev/i2c-9"));
+        assert_eq!(
+            Node::check(Protocol::I2c, &entry),
+            Err(Refusal::UnexpectedProtocol("FTDI serial"))
+        );
+    }
+
+    #[test]
+    fn a_device_behind_a_known_bridge_is_judged_by_itself() {
+        let tree = Sysfs::new();
+        tree.plug("1-2", "04d8", "00dd", None);
+        let inner = tree.plug("1-2/1-2.1", "aaaa", "bbbb", None);
+        let entry = i2c(&tree, &format!("{inner}/i2c-8/i2c-dev/i2c-8"));
+        assert!(matches!(
+            Node::check(Protocol::I2c, &entry),
+            Err(Refusal::UnknownBridge { .. })
+        ));
+    }
+
+    #[test]
+    fn a_node_that_changed_owner_is_not_opened() {
+        let tree = Sysfs::new();
+        let usb = tree.plug("1-2", "04d8", "00dd", None);
+        // `/dev/null` is 1:3 and `/dev/zero` is 1:5, so no hardware is involved.
+        let entry = i2c(&tree, &format!("{usb}/i2c-dev/null"));
+        let node = Node::check(Protocol::I2c, &entry).expect("the bridge is known");
+        assert!(node.open_in(Path::new("/dev"), true).is_ok());
+
+        fs::write(node.sysfs.join("dev"), "89:9\n").expect("it is written");
+        let error = node
+            .open_in(Path::new("/dev"), true)
+            .expect_err("it changed");
+        assert!(error.to_string().contains("another device"));
+    }
+
+    /// Reads names and links only: no bus is opened.
+    #[test]
+    fn nothing_internal_to_this_computer_is_accepted() {
+        for node in scan(Path::new("/sys")) {
+            assert!(bridges::BRIDGES.contains(node.bridge()));
+            assert!(node.usb().join("idVendor").is_file());
+        }
+        for entry in fs::read_dir("/sys/bus/i2c/devices")
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let path = fs::canonicalize(entry.path()).expect("the link is valid");
+            if !path.to_string_lossy().contains("/usb") {
+                assert_eq!(
+                    Node::check(Protocol::I2c, &entry.path()),
+                    Err(Refusal::Internal),
+                    "{}",
+                    path.display()
+                );
+            }
+        }
+    }
+}

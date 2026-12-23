@@ -3,7 +3,7 @@
 ## 1. Preparation
 
 - [ ] 1.1 Write the parts list and wiring in `tests/bench/README.md`; verify each connection unpowered.
-- [ ] 1.2 Implement the bench script; verify with simulators that it detects a wrong result.
+- [x] 1.2 Implement the bench script; verify with simulators that it detects a wrong result.
 
 ## 2. Hardware
 

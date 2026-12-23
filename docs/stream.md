@@ -1,0 +1,80 @@
+<!--
+SPDX-FileCopyrightText: 2026 German Martinez
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# Live data
+
+D-Bus cannot carry thousands of messages per second. While a bus is being captured, `Subscribe` of the `eco.interpres.Stream` interface returns a Unix socket (`SOCK_SEQPACKET`) with what arrives. Rust programs can use `Client::subscribe`.
+
+- Any number of programs, up to 16 per bus, can watch the same capture. Only the one that acquired the bus controls it.
+- The socket is only for reading. Closing it ends the subscription.
+- **A program that reads slowly loses the oldest records and is told how many.** Each one has 4 MiB of queue in the daemon. It never delays the capture, the session or other programs.
+- The session is recorded separately, so what a program loses is still in the session.
+
+## Format
+
+Each packet has one or more complete records, up to 64 KiB in total. Numbers are little-endian.
+
+| Field | Size |
+|---|---|
+| Type | 4 bytes |
+| Length of the content | 4 bytes |
+| Content | The length above |
+
+| Type | Name | Content |
+|---|---|---|
+| 1 | Hello | `IPRS`, major version (2), minor version (2), kind of data (4), bus as UTF-8 |
+| 2 | Data | Sequence number (8), nanoseconds since 1970 (8), data |
+| 3 | Loss | Records that this program lost (8), records that the daemon lost (8), whether the daemon also lost an unknown amount (1) |
+| 4 | End | Reason as UTF-8. Nothing follows. |
+| 5 | Errors | Reception errors of a serial port since it was opened: framing, parity, breaks and overruns (8 each). Some bytes before it are wrong. |
+
+| Kind of data | Meaning |
+|---|---|
+| 1 | Bytes as they arrived. A record is not a message: it can hold a part of one or several. |
+| 2 | One CAN frame per record: its identifier (4), its length (1) and its data (0 to 8). In the identifier, bit 31 means extended, bit 30 a remote request, which has no data, and bit 29 a report of an error, as in `linux/can.h`. |
+
+- The first record is always Hello. **Close the stream if you do not know its major version.**
+- Skip types that you do not know, and ignore bytes after the fields that you do: a minor version can add them.
+- Loss has totals since you subscribed (for this program) and since the capture started (for the daemon). It comes before the first record after the gap. The sequence numbers skip what this program lost.
+
+## Example
+
+This script decodes a packet without using any code of Interpres:
+
+```python
+import struct, sys
+
+packet = bytes.fromhex(sys.argv[1])
+while packet:
+    kind, length = struct.unpack_from("<II", packet)
+    content, packet = packet[8:8 + length], packet[8 + length:]
+    if kind == 1:
+        magic, major, minor, data = struct.unpack_from("<4sHHI", content)
+        print("hello", magic.decode(), f"{major}.{minor}", data, content[12:].decode())
+    elif kind == 2:
+        print("data", *struct.unpack_from("<QQ", content), content[16:].hex())
+    elif kind == 3:
+        print("loss", *struct.unpack_from("<QQ?", content))
+    elif kind == 4:
+        print("end", content.decode())
+    elif kind == 5:
+        print("errors", *struct.unpack_from("<QQQQ", content))
+```
+
+With this packet:
+
+```text
+010000001800000049505253010000000200000063616e2d303030312f63616e02000000130000000700000000000000150d160b64de83180001ff03000000110000000c0000000000000003000000000000000105000000200000000400000000000000030000000000000002000000000000000100000000000000040000000700000073746f70706564
+```
+
+It prints:
+
+```text
+hello IPRS 1.0 2 can-0001/can
+data 7 1766500000123456789 0001ff
+loss 12 3 True
+errors 4 3 2 1
+end stopped
+```

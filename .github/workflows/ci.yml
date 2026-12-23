@@ -39,4 +39,4 @@ jobs:
       # because it has no `just`.
       - run: tests/docker/run tests/docker/check-isolation
       - run: tests/docker/run tests/docker/check-service
-      - run: tests/docker/run cargo test --locked --offline
+      - run: tests/docker/run cargo test --locked --offline -- --include-ignored

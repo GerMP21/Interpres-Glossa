@@ -22,6 +22,9 @@ sed "s|/usr/bin/interpres|$program|" packaging/systemd/interpres.service > "$wor
 systemd-analyze verify --man=no "$work/interpres.service"
 grep -x 'Restart=on-failure' "$work/interpres.service"
 
+echo "== udev rules"
+udevadm verify --resolve-names=never packaging/udev/70-interpres.rules
+
 echo "== system user"
 systemd-sysusers --dry-run packaging/sysusers/interpres.conf
 
@@ -30,7 +33,7 @@ echo "== documented commands"
     read -r DBUS_SYSTEM_BUS_ADDRESS
     export DBUS_SYSTEM_BUS_ADDRESS
 } < <(dbus-daemon --session --fork --print-address)
-"$program" --flags packaging/config/flags.toml 2> "$work/log" &
+"$program" --flags packaging/config/flags.toml --sessions "$work/sessions" 2> "$work/log" &
 daemon=$!
 for _ in {1..50}; do
     grep -q ready "$work/log" && break

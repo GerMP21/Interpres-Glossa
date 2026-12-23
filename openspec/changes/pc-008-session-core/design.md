@@ -34,4 +34,4 @@ Clients fetch data through the API, which allows `ProtectHome`.
 
 ## Risks / Trade-offs
 
-- [Long sessions use a lot of disk] → Warn below a free-space margin and never delete sessions automatically.
+- [Long sessions use a lot of disk] → Reject writes with less than 1 MiB free, and never delete sessions automatically. Showing the free space is left to `pc-209-glossa-sessions`.

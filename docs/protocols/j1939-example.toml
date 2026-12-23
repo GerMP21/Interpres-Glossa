@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Example of a table for `interpres-cli j1939 --table`. The numbers are invented.
+
+[sources]
+manual = "Workshop manual of the machine, page 12"
+
+# A parameter of the manufacturer.
+[[parameter]]
+spn = 520192
+name = "Hopper level"
+pgn = 65280
+byte = 3
+length = 1
+resolution = 0.4
+unit = "%"
+sources = ["manual"]
+
+# Replaces one that Interpres already knows, and Interpres says so.
+[[parameter]]
+spn = 190
+name = "Engine speed, from the manual"
+pgn = 61444
+byte = 4
+length = 2
+resolution = 0.125
+unit = "rpm"
+sources = ["manual"]

@@ -1,0 +1,15 @@
+150 frames in 10.0 s
+Nobody knows whether this recording lost frames: its session is not next to it.
+
+Address    Frames    Silent s  Name
+     00       147         0.0  engine, agriculture and forestry, manufacturer 341, serial 7
+     26         2         7.5  virtual terminal, agriculture and forestry, manufacturer 341, serial 1
+     80         1        10.0  task controller, agriculture and forestry, manufacturer 341, serial 2
+
+Addresses announced
+    0.000000  00: engine, agriculture and forestry, manufacturer 341, serial 7
+    0.020000  26: virtual terminal, agriculture and forestry, manufacturer 341, serial 1
+    0.040000  80: task controller, agriculture and forestry, manufacturer 341, serial 2
+
+Requests with no response observed in 1.25 s
+    2.500000  26 asked 80 for PGN 65253: no response observed. The recording could have lost it

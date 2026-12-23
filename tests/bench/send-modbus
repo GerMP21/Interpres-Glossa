@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Plays traffic/network.txt on a serial port of the bench. It SENDS, so use it only
+# on an isolated bench, with an adapter that Interpres does not manage.
+#
+#   tests/bench/send-modbus /dev/ttyUSB1 [SPEED]
+
+set -euo pipefail
+
+port=${1:?usage: tests/bench/send-modbus PORT [SPEED]}
+speed=${2:-9600}
+
+exec 3<> "$port"
+stty -F "$port" "$speed" raw -echo cs8 -parenb -cstopb clocal
+while read -r silence frame; do
+    [[ $silence == '#'* ]] && continue
+    sleep "$(printf '%d.%03d' $((silence / 1000)) $((silence % 1000)))"
+    # The frame becomes \x01\x03..., in a single write.
+    # The shell alone does this in different ways, depending on its version.
+    # shellcheck disable=SC2001
+    printf '%b' "$(sed 's/../\\x&/g' <<< "$frame")" >&3
+done < "$(dirname "$0")/traffic/network.txt"

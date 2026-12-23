@@ -14,14 +14,56 @@ pub enum ErrorCode {
     DaemonUnavailable,
     /// The daemon uses another major API version.
     IncompatibleVersion,
+    /// The user may not do this.
+    PermissionDenied,
+    /// The bus does not exist.
+    UnknownBus,
+    /// The client operated a bus that it does not have.
+    NotAcquired,
+    /// Another client or program uses the bus.
+    Busy,
+    /// The bus still runs an operation that timed out.
+    Degraded,
+    /// The bridge cannot do what was requested. Nothing was sent.
+    Unsupported,
+    /// No device answered.
+    NoResponse,
+    /// There was no result in time. The outcome is unknown.
+    Timeout,
+    /// The bridge was disconnected.
+    Disconnected,
+    /// The operation could not be recorded in the session.
+    NotRecorded,
+    /// A session with a name is already open.
+    SessionOpen,
+    /// The voltage of the circuit was not declared. Nothing was sent.
+    VoltageRequired,
+    /// The write needs its own confirmation. Nothing was sent.
+    ConfirmationRequired,
+    /// The kernel reported another failure.
+    BusFailure,
     /// Any failure without a more specific code.
     Internal,
 }
 
 impl ErrorCode {
-    const ALL: [Self; 3] = [
+    pub const ALL: [Self; 17] = [
         Self::DaemonUnavailable,
         Self::IncompatibleVersion,
+        Self::PermissionDenied,
+        Self::UnknownBus,
+        Self::NotAcquired,
+        Self::Busy,
+        Self::Degraded,
+        Self::Unsupported,
+        Self::NoResponse,
+        Self::Timeout,
+        Self::Disconnected,
+        Self::NotRecorded,
+        Self::SessionOpen,
+        Self::VoltageRequired,
+        Self::ConfirmationRequired,
+        Self::BusFailure,
         Self::Internal,
     ];
 
@@ -31,6 +73,20 @@ impl ErrorCode {
         match self {
             Self::DaemonUnavailable => "daemon_unavailable",
             Self::IncompatibleVersion => "incompatible_version",
+            Self::PermissionDenied => "permission_denied",
+            Self::UnknownBus => "unknown_bus",
+            Self::NotAcquired => "not_acquired",
+            Self::Busy => "busy",
+            Self::Degraded => "degraded",
+            Self::Unsupported => "unsupported",
+            Self::NoResponse => "no_response",
+            Self::Timeout => "timeout",
+            Self::Disconnected => "disconnected",
+            Self::NotRecorded => "not_recorded",
+            Self::SessionOpen => "session_open",
+            Self::VoltageRequired => "voltage_required",
+            Self::ConfirmationRequired => "confirmation_required",
+            Self::BusFailure => "bus_failure",
             Self::Internal => "internal",
         }
     }
@@ -41,6 +97,20 @@ impl ErrorCode {
         match self {
             Self::DaemonUnavailable => "eco.interpres.Error.DaemonUnavailable",
             Self::IncompatibleVersion => "eco.interpres.Error.IncompatibleVersion",
+            Self::PermissionDenied => "eco.interpres.Error.PermissionDenied",
+            Self::UnknownBus => "eco.interpres.Error.UnknownBus",
+            Self::NotAcquired => "eco.interpres.Error.NotAcquired",
+            Self::Busy => "eco.interpres.Error.Busy",
+            Self::Degraded => "eco.interpres.Error.Degraded",
+            Self::Unsupported => "eco.interpres.Error.Unsupported",
+            Self::NoResponse => "eco.interpres.Error.NoResponse",
+            Self::Timeout => "eco.interpres.Error.Timeout",
+            Self::Disconnected => "eco.interpres.Error.Disconnected",
+            Self::NotRecorded => "eco.interpres.Error.NotRecorded",
+            Self::SessionOpen => "eco.interpres.Error.SessionOpen",
+            Self::VoltageRequired => "eco.interpres.Error.VoltageRequired",
+            Self::ConfirmationRequired => "eco.interpres.Error.ConfirmationRequired",
+            Self::BusFailure => "eco.interpres.Error.BusFailure",
             Self::Internal => "eco.interpres.Error.Internal",
         }
     }
@@ -55,6 +125,8 @@ pub struct ApiError {
     pub message: String,
     /// What the user can do about it.
     pub action: String,
+    /// The kernel's error number, if it comes from the kernel.
+    pub errno: Option<i32>,
 }
 
 impl ApiError {
@@ -64,6 +136,7 @@ impl ApiError {
             bus: None,
             message: message.into(),
             action: action.into(),
+            errno: None,
         }
     }
 
@@ -85,7 +158,7 @@ impl fmt::Display for ApiError {
 
 impl std::error::Error for ApiError {}
 
-// The body is (message, bus, action), with an empty bus when there is none.
+// The body is (message, bus, action, errno), with an empty bus or 0 for none.
 // D-Bus tools show the first string as the error's description.
 impl DBusError for ApiError {
     fn create_reply(&self, call: &Header<'_>) -> zbus::Result<Message> {
@@ -93,6 +166,7 @@ impl DBusError for ApiError {
             &self.message,
             self.bus.as_deref().unwrap_or_default(),
             &self.action,
+            self.errno.unwrap_or_default(),
         ))
     }
 
@@ -112,8 +186,8 @@ impl From<zbus::Error> for ApiError {
                 .into_iter()
                 .find(|code| code.dbus_name() == name.as_str());
             if let Some(code) = code
-                && let Ok((message, bus, action)) =
-                    reply.body().deserialize::<(String, String, String)>()
+                && let Ok((message, bus, action, errno)) =
+                    reply.body().deserialize::<(String, String, String, i32)>()
             {
                 let bus = (!bus.is_empty()).then_some(bus);
                 return Self {
@@ -121,6 +195,7 @@ impl From<zbus::Error> for ApiError {
                     bus,
                     message,
                     action,
+                    errno: (errno != 0).then_some(errno),
                 };
             }
         }
@@ -139,7 +214,7 @@ impl From<zbus::Error> for ApiError {
             return Self::new(
                 ErrorCode::DaemonUnavailable,
                 format!("The Interpres daemon did not answer: {error}"),
-                "Check it with `systemctl status interpres`.",
+                "Start it with `sudo systemctl start interpres`.",
             );
         }
         Self::new(
@@ -167,7 +242,8 @@ mod tests {
         for code in ErrorCode::ALL {
             let error = ApiError::new(code, "No answer from 0x76", "Check the wiring.");
             assert_eq!(over_dbus(&error), error);
-            let error = error.on_bus("i2c0");
+            let mut error = error.on_bus("i2c0");
+            error.errno = Some(121);
             assert_eq!(over_dbus(&error), error);
         }
     }
@@ -178,6 +254,18 @@ mod tests {
             let name = code.dbus_name();
             assert!(ErrorName::try_from(name).is_ok(), "{name}");
             assert!(name.starts_with(&format!("{}.Error.", crate::BUS_NAME)));
+        }
+    }
+
+    #[test]
+    fn the_document_lists_every_error() {
+        let document = include_str!("../../../docs/errors.md");
+        for code in ErrorCode::ALL {
+            let row = format!("| `{}` | `{}` |", code.as_str(), code.dbus_name());
+            assert!(
+                document.contains(&row),
+                "missing from docs/errors.md: {row}"
+            );
         }
     }
 

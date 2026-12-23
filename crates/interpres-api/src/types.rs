@@ -41,8 +41,397 @@ pub struct Capabilities {
 /// A bus the daemon offers.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct Bus {
+    /// Stable identifier, such as `mcp2221-usb1-2/i2c`.
     pub id: String,
     pub protocol: String,
+    /// Kernel name, which can change after reconnecting.
+    pub node: String,
+}
+
+/// A connected USB bridge.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct Bridge {
+    pub id: String,
+    pub model: String,
+    /// USB vendor and product, such as `04d8:00dd`.
+    pub usb_id: String,
+    /// Empty if the bridge has none.
+    pub serial: String,
+    /// USB port, such as `1-2`.
+    pub port: String,
+    pub buses: Vec<Bus>,
+    pub limits: Vec<Limit>,
+}
+
+/// Something a bridge can or cannot do, and how we know.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct Limit {
+    pub name: String,
+    pub value: String,
+    pub source: LimitSource,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+#[zbus(signature = "s")]
+pub enum LimitSource {
+    /// The kernel driver imposes it.
+    Driver,
+    /// The manufacturer states it.
+    Datasheet,
+    /// Our bench measured it.
+    Measured,
+    /// Nobody has measured it yet.
+    Unmeasured,
+}
+
+/// Whether a bus can be used, and who uses it.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct BusStatus {
+    pub bus: String,
+    pub state: BusState,
+    /// Program that has the bus, such as `interpres-cli (PID 1234)`, or empty.
+    pub client: String,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+#[zbus(signature = "s")]
+pub enum BusState {
+    Free,
+    InUse,
+    /// An operation that timed out is still blocked in the kernel.
+    Degraded,
+}
+
+/// What a scan of an I2C bus found. An address that is in no list did not answer.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct I2cScan {
+    pub present: Vec<u8>,
+    /// A kernel driver uses them, so they were not probed.
+    pub used_by_kernel: Vec<u8>,
+    pub failed: Vec<I2cProbeFailure>,
+    /// The scan ended before reaching them.
+    pub untested: Vec<u8>,
+    /// Probed by reading a byte. The rest received a quick write.
+    pub probed_by_reading: Vec<u8>,
+    /// What the user must know to understand the result.
+    pub notes: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct I2cProbeFailure {
+    pub address: u8,
+    /// The kernel's error number, or 0.
+    pub errno: i32,
+    pub message: String,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct I2cReadRequest {
+    pub address: u8,
+    pub register: u16,
+    /// Size of the register's number: 1, 2, or 0 to read without choosing one.
+    pub register_bytes: u8,
+    pub length: u32,
+    /// Required clock, or 0 for the bridge's own.
+    pub clock_hz: u32,
+}
+
+/// Messages for one device, sent without releasing the bus in between.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct I2cTransferRequest {
+    pub address: u8,
+    pub messages: Vec<I2cMessage>,
+    /// Required clock, or 0 for the bridge's own.
+    pub clock_hz: u32,
+    /// The user accepts that the device may be a memory.
+    pub memory_confirmed: bool,
+}
+
+/// Either bytes to write or a number of bytes to read.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct I2cMessage {
+    pub data: Vec<u8>,
+    pub read_length: u32,
+}
+
+impl I2cMessage {
+    #[must_use]
+    pub fn write(data: impl Into<Vec<u8>>) -> Self {
+        Self {
+            data: data.into(),
+            read_length: 0,
+        }
+    }
+
+    #[must_use]
+    pub fn read(length: u32) -> Self {
+        Self {
+            data: Vec::new(),
+            read_length: length,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct I2cData {
+    pub data: Vec<u8>,
+    pub method: I2cMethod,
+}
+
+/// Which of the kernel's interfaces was used.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+#[zbus(signature = "s")]
+pub enum I2cMethod {
+    Raw,
+    Smbus,
+}
+
+/// A line of a GPIO chip.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct GpioLine {
+    pub line: u32,
+    /// Name given by the driver, or empty.
+    pub name: String,
+    pub direction: GpioDirection,
+    /// Program or driver that uses it, or empty.
+    pub used_by: String,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+#[zbus(signature = "s")]
+pub enum GpioDirection {
+    Input,
+    Output,
+}
+
+/// An analog reading and where its volts come from.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, Type)]
+pub struct AdcReading {
+    pub channel: u32,
+    pub raw: u32,
+    pub max_raw: u32,
+    /// Without a scale, `scale_mv` and `millivolts` mean nothing.
+    pub scale_known: bool,
+    pub scale_mv: f64,
+    pub millivolts: f64,
+    pub reference: String,
+    pub saturated: bool,
+    /// What the user must know to understand the reading.
+    pub notes: Vec<String>,
+}
+
+/// What `DeclareVoltage` takes for lines with RS-232 levels, whose real voltage is
+/// anywhere from 3 V to 15 V with both signs.
+pub const RS232_MV: u32 = 12_000;
+
+/// The same for RS-485, whose two wires have no single voltage. It is not a number
+/// of millivolts.
+pub const RS485_MV: u32 = 485;
+
+/// What to read from a Modbus device.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct ModbusRequest {
+    /// From 1 to 247.
+    pub device: u8,
+    /// 1 for coils, 2 for discrete inputs, 3 for holding registers or 4 for input
+    /// registers. The daemon refuses any other.
+    pub function: u8,
+    /// First address, with the number that travels on the network.
+    pub start: u16,
+    pub count: u16,
+    /// How long the device may take to answer.
+    pub wait_ms: u32,
+}
+
+/// What a Modbus device answered. Only one of them has values.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct ModbusData {
+    pub registers: Vec<u16>,
+    pub bits: Vec<bool>,
+}
+
+/// How to understand a serial line.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct UartSettings {
+    pub baud: u32,
+    pub data_bits: u8,
+    pub parity: UartParity,
+    pub stop_bits: u8,
+}
+
+impl UartSettings {
+    /// The usual short form, such as `8N1`.
+    #[must_use]
+    pub fn format(&self) -> String {
+        let parity = match self.parity {
+            UartParity::None => 'N',
+            UartParity::Even => 'E',
+            UartParity::Odd => 'O',
+        };
+        format!("{}{parity}{}", self.data_bits, self.stop_bits)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+#[zbus(signature = "s")]
+pub enum UartParity {
+    None,
+    Even,
+    Odd,
+}
+
+/// An open serial port.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct UartPort {
+    /// What the driver applied, which can differ slightly from the request.
+    pub baud: u32,
+    /// Whether the driver counts reception errors.
+    pub errors_available: bool,
+    /// Whether DTR and RTS were deactivated. Otherwise the port has none.
+    pub lines_inactive: bool,
+}
+
+/// What listening at several speeds suggests.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, Type)]
+pub struct UartDetection {
+    /// The speed to try, or 0 if the evidence is not enough.
+    pub baud: u32,
+    /// Speeds where something arrived, from the most likely.
+    pub candidates: Vec<UartCandidate>,
+    /// Speeds that the driver does not accept.
+    pub refused: Vec<u32>,
+}
+
+/// A possible speed of a serial line.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, Type)]
+pub struct UartCandidate {
+    pub baud: u32,
+    /// From 0 to 1. It orders the candidates, and is not a probability.
+    pub confidence: f64,
+    /// Such as `8N1`.
+    pub format: String,
+    pub evidence: Vec<String>,
+    /// The first bytes that arrived, without the parity bit if there is one.
+    pub sample: Vec<u8>,
+}
+
+/// The declared voltage of a circuit against the measured one.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct VoltageCheck {
+    pub declared_mv: u32,
+    /// 0 if the bridge cannot measure it.
+    pub measured_mv: u32,
+    /// What the user must check, or empty.
+    pub warning: String,
+}
+
+/// A session that was written to the file of the user.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct ExportedSession {
+    /// SHA-256 of the whole file, in hexadecimal.
+    pub hash: String,
+    pub size: u64,
+}
+
+/// Summary of a recorded session.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct SessionInfo {
+    pub id: String,
+    /// What the user called it. For an unreadable session, the reason.
+    pub name: String,
+    pub state: SessionState,
+    pub started: String,
+    /// Empty while it is open.
+    pub ended: String,
+    pub operations: u64,
+    pub losses: u64,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+#[zbus(signature = "s")]
+pub enum SessionState {
+    Open,
+    Closed,
+    /// The daemon stopped suddenly. Every complete record was kept.
+    Interrupted,
+    /// It is damaged or comes from a later version.
+    Unreadable,
+}
+
+/// A change in the connected bridges.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct BridgeChange {
+    pub kind: ChangeKind,
+    pub bridge: Bridge,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+#[zbus(signature = "s")]
+pub enum ChangeKind {
+    Connected,
+    /// Its list of buses changed.
+    Changed,
+    Disconnected,
+}
+
+/// Which clock gives the time of what arrives.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+#[zbus(signature = "s")]
+pub enum TimeSource {
+    /// The adapter measures the intervals, and the computer gives the date.
+    Adapter,
+    System,
+}
+
+/// A CAN interface in listen-only mode.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct CanPort {
+    /// Name of the kernel, such as `can0`. The recording uses it.
+    pub interface: String,
+    /// Bits per second that the adapter uses.
+    pub bitrate: u32,
+    pub time_source: TimeSource,
+    /// What the user must know, the first time in each session.
+    pub reminder: String,
+}
+
+/// What was received on a CAN bus since the capture started.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct CanStatistics {
+    /// Without counting the reports of errors.
+    pub frames: u64,
+    pub errors: u64,
+    /// Frames that the kernel discarded.
+    pub lost: u64,
+    /// Frames of identifiers that did not fit in `ids`.
+    pub unlisted: u64,
+    pub time_source: TimeSource,
+    pub ids: Vec<CanActivity>,
+}
+
+/// Activity of one identifier.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct CanActivity {
+    pub id: u32,
+    /// Whether the identifier has 29 bits.
+    pub extended: bool,
+    pub count: u64,
+    /// Average, or 0 with a single frame.
+    pub period_us: u64,
+    /// Time since the last frame.
+    pub age_us: u64,
+    /// Whether the last frame was a remote request.
+    pub remote: bool,
+    /// Data of the last frame.
+    pub data: Vec<u8>,
 }
 
 /// A feature flag and its effective state.
@@ -73,8 +462,9 @@ mod tests {
             api_version: Version { major: 1, minor: 2 },
             program_version: "0.1.0".into(),
             buses: vec![Bus {
-                id: "i2c0".into(),
+                id: "cp2112-usb1-3/i2c".into(),
                 protocol: "i2c".into(),
+                node: "i2c-8".into(),
             }],
             flags: vec![FlagStatus {
                 name: "ch347".into(),
@@ -100,7 +490,7 @@ mod tests {
             serde_json::json!({
                 "api_version": { "major": 1, "minor": 2 },
                 "program_version": "0.1.0",
-                "buses": [{ "id": "i2c0", "protocol": "i2c" }],
+                "buses": [{ "id": "cp2112-usb1-3/i2c", "protocol": "i2c", "node": "i2c-8" }],
                 "flags": [{ "name": "ch347", "state": "not_compiled" }],
             })
         );

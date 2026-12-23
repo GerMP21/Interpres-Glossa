@@ -1,0 +1,830 @@
+// SPDX-FileCopyrightText: 2026 German Martinez
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Simulated devices, only for tests. Release builds reject them.
+
+use std::{
+    collections::{BTreeMap, BTreeSet, VecDeque},
+    fs::{File, OpenOptions},
+    io::{self, Read as _, Write as _},
+    os::unix::fs::OpenOptionsExt,
+    path::PathBuf,
+    sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
+    thread,
+    time::{Duration, Instant},
+};
+
+use interpres_api::{GpioDirection, GpioLine, ReceptionErrors, TimeSource, UartPort, UartSettings};
+use interpres_proto::can::parse_candump;
+use rustix::{
+    event::PollFlags,
+    fs::OFlags,
+    io::Errno,
+    pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt},
+};
+
+use crate::{
+    adc::{self, Sample},
+    authorization::WritePermit,
+    bridges::Bridge,
+    can, gpio,
+    hardware::Adapters,
+    i2c::{Adapter, Functions, Probe},
+    uart,
+};
+
+#[derive(Default)]
+struct I2cState {
+    /// Memory of each device.
+    devices: BTreeMap<u8, Vec<u8>>,
+    used_by_kernel: Option<u8>,
+    functions: std::ffi::c_ulong,
+    failure: Option<Errno>,
+    /// Register whose reads fail.
+    broken_register: Option<u8>,
+    block_limit: Option<usize>,
+    log: Vec<String>,
+}
+
+/// An I2C bus that answers like the driver of the bridge it is connected to.
+#[derive(Clone)]
+pub struct I2cBus(Arc<Mutex<I2cState>>);
+
+impl Default for I2cBus {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl I2cBus {
+    /// A working bus without devices.
+    #[must_use]
+    pub fn new() -> Self {
+        let state = I2cState {
+            functions: Functions::RAW
+                | Functions::QUICK
+                | Functions::READ_BYTE
+                | Functions::READ_BLOCK
+                | Functions::WRITE_BLOCK,
+            ..I2cState::default()
+        };
+        Self(Arc::new(Mutex::new(state)))
+    }
+
+    fn state(&self) -> MutexGuard<'_, I2cState> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Connects a device with the given values from each register onwards.
+    pub fn add(&self, address: u8, registers: &[(u16, &[u8])]) {
+        let mut memory = vec![0; 0x1_0000];
+        for (register, values) in registers {
+            let start = usize::from(*register);
+            memory[start..start + values.len()].copy_from_slice(values);
+        }
+        self.state().devices.insert(address, memory);
+    }
+
+    /// Makes every operation fail, or work again.
+    pub fn fail_with(&self, failure: Option<Errno>) {
+        self.state().failure = failure;
+    }
+
+    /// Makes the reads that start at a register fail.
+    pub fn break_register(&self, register: u8) {
+        self.state().broken_register = Some(register);
+    }
+
+    pub fn set_functions(&self, functions: std::ffi::c_ulong) {
+        self.state().functions = functions;
+    }
+
+    pub fn set_used_by_kernel(&self, address: u8) {
+        self.state().used_by_kernel = Some(address);
+    }
+
+    /// Makes SMBus blocks end early.
+    pub fn truncate_blocks(&self, length: usize) {
+        self.state().block_limit = Some(length);
+    }
+
+    /// Everything that reached the bus.
+    #[must_use]
+    pub fn log(&self) -> Vec<String> {
+        self.state().log.clone()
+    }
+
+    /// The bus as seen through a bridge.
+    #[must_use]
+    pub fn adapter(&self, bridge: &Bridge) -> Box<dyn Adapter> {
+        Box::new(I2cAdapter {
+            bus: self.clone(),
+            no_answer: bridge.no_answer.unwrap_or(Errno::NXIO),
+        })
+    }
+
+    /// Uses this bus for every bridge of a daemon.
+    #[must_use]
+    pub fn adapters(&self) -> Adapters {
+        adapters(self, &GpioChip::new(4), &AdcInput::default())
+    }
+}
+
+/// Uses the same simulated devices for every bridge of a daemon.
+#[must_use]
+pub fn adapters(i2c: &I2cBus, chip: &GpioChip, input: &AdcInput) -> Adapters {
+    let (i2c, chip, input) = (i2c.clone(), chip.clone(), input.clone());
+    Adapters {
+        i2c: Arc::new(move |node| i2c.adapter(node.bridge())),
+        gpio: Arc::new(move |_| chip.adapter()),
+        adc: Arc::new(move |_| Box::new(input.clone())),
+        uart: Arc::new(|_| Box::new(NoSerial)),
+        can: Arc::new(|_| Box::new(CanBus::new())),
+        target_voltage: Arc::new(|_| None),
+    }
+}
+
+struct I2cAdapter {
+    bus: I2cBus,
+    no_answer: Errno,
+}
+
+impl I2cAdapter {
+    fn device<T>(
+        &self,
+        address: u8,
+        entry: String,
+        action: impl FnOnce(&mut Vec<u8>) -> T,
+    ) -> io::Result<T> {
+        let mut state = self.bus.state();
+        state.log.push(entry);
+        if let Some(failure) = state.failure {
+            return Err(failure.into());
+        }
+        if state.used_by_kernel == Some(address) {
+            return Err(Errno::BUSY.into());
+        }
+        let device = state.devices.get_mut(&address);
+        Ok(action(device.ok_or(self.no_answer)?))
+    }
+}
+
+/// Like a chip with 8-bit registers: the first byte chooses one.
+fn store(memory: &mut [u8], written: &[u8], data: &mut [u8]) {
+    let start = usize::from(written[0]);
+    memory[start..start + written.len() - 1].copy_from_slice(&written[1..]);
+    let end = start + written.len() - 1;
+    data.copy_from_slice(&memory[end..end + data.len()]);
+}
+
+impl Adapter for I2cAdapter {
+    fn functions(&mut self) -> io::Result<Functions> {
+        Ok(Functions(self.bus.state().functions))
+    }
+
+    fn probe(&mut self, address: u8, probe: Probe) -> io::Result<()> {
+        self.device(address, format!("{probe:?} {address:02x}"), |_| ())
+    }
+
+    fn read(&mut self, address: u8, register: &[u8], data: &mut [u8]) -> io::Result<()> {
+        let entry = format!("read {address:02x} {register:02x?} {}", data.len());
+        let broken = self.bus.state().broken_register;
+        if broken.is_some() && register.first().copied() == broken {
+            return Err(Errno::REMOTEIO.into());
+        }
+        let start = register
+            .iter()
+            .fold(0, |start, byte| start << 8 | usize::from(*byte));
+        self.device(address, entry, |memory| {
+            for (offset, byte) in data.iter_mut().enumerate() {
+                *byte = memory[(start + offset) % memory.len()];
+            }
+        })
+    }
+
+    fn write(
+        &mut self,
+        address: u8,
+        written: &[u8],
+        data: &mut [u8],
+        _permit: &WritePermit,
+    ) -> io::Result<()> {
+        let entry = format!("write {address:02x} {written:02x?} {}", data.len());
+        self.device(address, entry, |memory| store(memory, written, data))
+    }
+
+    fn write_block(
+        &mut self,
+        address: u8,
+        register: u8,
+        written: &[u8],
+        _permit: &WritePermit,
+    ) -> io::Result<()> {
+        let entry = format!("write_block {address:02x} {register:02x} {written:02x?}");
+        let whole = [&[register], written].concat();
+        self.device(address, entry, |memory| store(memory, &whole, &mut []))
+    }
+
+    fn read_block(&mut self, address: u8, register: u8, length: u8) -> io::Result<Vec<u8>> {
+        let mut data = vec![0; length.into()];
+        self.read(address, &[register], &mut data)?;
+        data.truncate(self.bus.state().block_limit.unwrap_or(usize::MAX));
+        Ok(data)
+    }
+}
+
+#[derive(Clone, Default)]
+struct Line {
+    output: bool,
+    /// Level that something outside gives to an input.
+    outside: bool,
+    /// Level that something outside forces on an output.
+    forced: Option<bool>,
+    driven: bool,
+    other_function: bool,
+    release_fails: bool,
+}
+
+/// A chip with GPIO lines. Like the real ones, a line stays as it was left.
+#[derive(Clone)]
+pub struct GpioChip(Arc<Mutex<Vec<Line>>>);
+
+impl GpioChip {
+    /// A chip whose lines are low inputs.
+    #[must_use]
+    pub fn new(lines: usize) -> Self {
+        Self(Arc::new(Mutex::new(vec![Line::default(); lines])))
+    }
+
+    fn lines(&self) -> MutexGuard<'_, Vec<Line>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Gives a level to an input.
+    pub fn drive(&self, line: usize, high: bool) {
+        self.lines()[line].outside = high;
+    }
+
+    /// Forces a level even against an output.
+    pub fn force(&self, line: usize, high: bool) {
+        self.lines()[line].forced = Some(high);
+    }
+
+    pub fn set_other_function(&self, line: usize) {
+        self.lines()[line].other_function = true;
+    }
+
+    pub fn fail_release(&self, line: usize) {
+        self.lines()[line].release_fails = true;
+    }
+
+    /// Lines that are outputs at this moment.
+    #[must_use]
+    pub fn outputs(&self) -> Vec<usize> {
+        let lines = self.lines();
+        (0..lines.len()).filter(|n| lines[*n].output).collect()
+    }
+
+    #[must_use]
+    pub fn adapter(&self) -> Box<dyn gpio::Adapter> {
+        Box::new(GpioAdapter {
+            chip: self.clone(),
+            outputs: BTreeSet::new(),
+        })
+    }
+}
+
+struct GpioAdapter {
+    chip: GpioChip,
+    outputs: BTreeSet<u32>,
+}
+
+impl GpioAdapter {
+    fn line<T>(&self, line: u32, action: impl FnOnce(&mut Line) -> T) -> io::Result<T> {
+        let mut lines = self.chip.lines();
+        let line = lines.get_mut(line as usize).ok_or(Errno::INVAL)?;
+        if line.other_function {
+            return Err(Errno::NOENT.into());
+        }
+        Ok(action(line))
+    }
+}
+
+impl gpio::Adapter for GpioAdapter {
+    fn lines(&mut self) -> io::Result<Vec<GpioLine>> {
+        let lines = self.chip.lines();
+        let describe = |(number, line): (u32, &Line)| GpioLine {
+            line: number,
+            name: format!("GP{number}"),
+            direction: if line.output {
+                GpioDirection::Output
+            } else {
+                GpioDirection::Input
+            },
+            used_by: if self.outputs.contains(&number) {
+                "interpres".into()
+            } else {
+                String::new()
+            },
+        };
+        Ok((0..).zip(lines.iter()).map(describe).collect())
+    }
+
+    fn get(&mut self, line: u32) -> io::Result<bool> {
+        self.line(line, |line| match line.forced {
+            Some(level) => level,
+            None if line.output => line.driven,
+            None => line.outside,
+        })
+    }
+
+    fn set(&mut self, line: u32, high: bool, _permit: &WritePermit) -> io::Result<()> {
+        self.line(line, |line| {
+            line.output = true;
+            line.driven = high;
+        })?;
+        self.outputs.insert(line);
+        Ok(())
+    }
+
+    fn outputs(&self) -> Vec<u32> {
+        self.outputs.iter().copied().collect()
+    }
+
+    fn release(&mut self, line: u32) -> io::Result<()> {
+        self.line(line, |line| {
+            if line.release_fails {
+                return Err(io::Error::from(Errno::IO));
+            }
+            line.output = false;
+            Ok(())
+        })??;
+        self.outputs.remove(&line);
+        Ok(())
+    }
+}
+
+/// Analog channels with fixed samples.
+#[derive(Clone, Default)]
+pub struct AdcInput(Arc<Mutex<BTreeMap<u32, Sample>>>);
+
+impl AdcInput {
+    pub fn set(&self, channel: u32, raw: u32, scale: Option<f64>) {
+        let mut channels = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        channels.insert(channel, Sample { raw, scale });
+    }
+}
+
+impl adc::Adapter for AdcInput {
+    fn sample(&mut self, channel: u32) -> io::Result<Sample> {
+        let channels = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(*channels.get(&channel).ok_or(Errno::NOENT)?)
+    }
+}
+
+#[derive(Default)]
+struct SerialState {
+    max_baud: Option<u32>,
+    errors: Option<ReceptionErrors>,
+    greeting: Vec<u8>,
+    answer: Option<(Vec<u8>, Vec<u8>)>,
+    /// What a receiver gets at each speed.
+    by_speed: BTreeMap<u32, (Vec<u8>, ReceptionErrors)>,
+    baud: u32,
+    /// Whether the port was opened without permission to write.
+    only_listens: bool,
+}
+
+/// A device at the other end of a serial cable, made with a pseudoterminal. The
+/// kernel interface is real; the electrical errors are not.
+#[derive(Clone)]
+pub struct SerialLine {
+    device: Arc<File>,
+    path: PathBuf,
+    state: Arc<Mutex<SerialState>>,
+}
+
+impl Default for SerialLine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SerialLine {
+    /// # Panics
+    ///
+    /// Panics if the system cannot create a pseudoterminal.
+    #[must_use]
+    pub fn new() -> Self {
+        let flags = OpenptFlags::RDWR | OpenptFlags::NOCTTY | OpenptFlags::CLOEXEC;
+        let device = openpt(flags).expect("a pseudoterminal is created");
+        grantpt(&device).expect("it is ours");
+        unlockpt(&device).expect("it is unlocked");
+        let path = ptsname(&device, Vec::new()).expect("it has a name");
+        Self {
+            device: Arc::new(device.into()),
+            path: path.into_string().expect("it is text").into(),
+            state: Arc::default(),
+        }
+    }
+
+    fn state(&self) -> MutexGuard<'_, SerialState> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Makes the driver use this speed when a higher one is requested.
+    pub fn limit_speed(&self, baud: u32) {
+        self.state().max_baud = Some(baud);
+    }
+
+    /// Makes the driver count errors.
+    pub fn set_errors(&self, errors: ReceptionErrors) {
+        self.state().errors = Some(errors);
+    }
+
+    /// Sends something once, when the port is opened.
+    pub fn greet(&self, bytes: &[u8]) {
+        self.state().greeting = bytes.into();
+    }
+
+    /// Gives other bytes at a speed, again and again, instead of what is sent.
+    pub fn at_speed(&self, baud: u32, bytes: Vec<u8>, errors: ReceptionErrors) {
+        self.state().by_speed.insert(baud, (bytes, errors));
+    }
+
+    /// Answers a transmission.
+    pub fn answer(&self, question: &[u8], answer: &[u8]) {
+        self.state().answer = Some((question.into(), answer.into()));
+    }
+
+    /// Sends bytes from the device.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the pseudoterminal fails.
+    pub fn send(&self, bytes: &[u8]) {
+        (&*self.device).write_all(bytes).expect("it accepts them");
+    }
+
+    /// Whether the port was opened without permission to write the last time.
+    #[must_use]
+    pub fn was_opened_to_listen(&self) -> bool {
+        self.state().only_listens
+    }
+
+    /// Takes what the device already received.
+    #[must_use]
+    pub fn pending(&self) -> Vec<u8> {
+        self.take(Duration::ZERO)
+    }
+
+    /// Waits until the device receives so many bytes.
+    ///
+    /// # Panics
+    ///
+    /// Panics if they take too long.
+    #[must_use]
+    pub fn received(&self, count: usize) -> Vec<u8> {
+        let start = Instant::now();
+        let mut all = Vec::new();
+        while all.len() < count {
+            assert!(start.elapsed() < Duration::from_secs(10), "{all:02x?}");
+            all.extend(self.take(Duration::from_millis(20)));
+        }
+        all
+    }
+
+    fn take(&self, limit: Duration) -> Vec<u8> {
+        if !uart::wait(&self.device, PollFlags::IN, limit).unwrap_or_default() {
+            return Vec::new();
+        }
+        let mut buffer = vec![0; 4096];
+        // It fails when nobody has the other end open.
+        let received = (&*self.device).read(&mut buffer).unwrap_or_default();
+        buffer.truncate(received);
+        buffer
+    }
+
+    #[must_use]
+    pub fn adapter(&self) -> Box<dyn uart::Adapter> {
+        Box::new(SerialAdapter(self.clone()))
+    }
+}
+
+struct SerialAdapter(SerialLine);
+
+impl SerialAdapter {
+    fn file(&self, settings: &UartSettings, write: bool) -> io::Result<File> {
+        let line = &self.0;
+        let file = OpenOptions::new()
+            .read(true)
+            .write(write)
+            .custom_flags((OFlags::NOCTTY | OFlags::NONBLOCK).bits() as i32)
+            .open(&line.path)?;
+        let mut state = line.state();
+        if let Some(baud) = state.max_baud {
+            let baud = baud.min(settings.baud);
+            uart::check(settings, &UartSettings { baud, ..*settings })?;
+        }
+        state.only_listens = !write;
+        Ok(file)
+    }
+
+    /// Finishes what both ways to open have in common.
+    fn opened(
+        &self,
+        settings: &UartSettings,
+        port: &mut UartPort,
+        receiver: Box<dyn uart::Receiver>,
+    ) -> Box<dyn uart::Receiver> {
+        let line = &self.0;
+        port.errors_available = line.state().errors.is_some();
+        line.state().baud = settings.baud;
+        let greeting = std::mem::take(&mut line.state().greeting);
+        line.send(&greeting);
+        // This does not keep the device connected.
+        Box::new(SerialReceiver {
+            inner: receiver,
+            state: Arc::clone(&line.state),
+        })
+    }
+}
+
+impl uart::Adapter for SerialAdapter {
+    fn open_to_listen(&mut self, settings: &UartSettings) -> io::Result<uart::Started> {
+        let mut started = uart::open_to_listen(self.file(settings, false)?, settings)?;
+        started.receiver = self.opened(settings, &mut started.port, started.receiver);
+        Ok(started)
+    }
+
+    fn open(&mut self, settings: &UartSettings) -> io::Result<uart::Opened> {
+        let mut opened = uart::open(self.file(settings, true)?, settings)?;
+        opened.receiver = self.opened(settings, &mut opened.port, opened.receiver);
+        let line = &self.0;
+        opened.transmitter = Box::new(SerialTransmitter {
+            inner: opened.transmitter,
+            device: Arc::downgrade(&line.device),
+            state: Arc::clone(&line.state),
+        });
+        Ok(opened)
+    }
+}
+
+struct SerialReceiver {
+    inner: Box<dyn uart::Receiver>,
+    state: Arc<Mutex<SerialState>>,
+}
+
+impl uart::Receiver for SerialReceiver {
+    fn receive(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        if state.by_speed.is_empty() {
+            drop(state);
+            return self.inner.receive(buffer);
+        }
+        let bytes = state
+            .by_speed
+            .get(&state.baud)
+            .map(|(bytes, _)| bytes.clone());
+        drop(state);
+        thread::sleep(Duration::from_millis(20));
+        let bytes = bytes.unwrap_or_default();
+        let length = bytes.len().min(buffer.len());
+        buffer[..length].copy_from_slice(&bytes[..length]);
+        Ok(length)
+    }
+
+    fn errors(&mut self) -> io::Result<Option<ReceptionErrors>> {
+        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let here = state.by_speed.get(&state.baud).map(|(_, errors)| *errors);
+        Ok(here.or(state.errors))
+    }
+
+    fn change_speed(&mut self, baud: u32) -> io::Result<()> {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        if state.max_baud.is_some_and(|max| baud > max) {
+            return Err(io::Error::new(io::ErrorKind::Unsupported, "too fast"));
+        }
+        state.baud = baud;
+        self.inner.change_speed(baud)
+    }
+}
+
+struct SerialTransmitter {
+    inner: Box<dyn uart::Transmitter>,
+    device: Weak<File>,
+    state: Arc<Mutex<SerialState>>,
+}
+
+impl uart::Transmitter for SerialTransmitter {
+    fn send(&mut self, data: &[u8], limit: Duration, permit: &WritePermit) -> io::Result<()> {
+        self.inner.send(data, limit, permit)?;
+        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((question, answer)) = &state.answer
+            && question == data
+            && let Some(device) = self.device.upgrade()
+        {
+            (&*device).write_all(answer)?;
+        }
+        Ok(())
+    }
+}
+
+/// For the tests that do not use serial ports.
+struct NoSerial;
+
+impl uart::Adapter for NoSerial {
+    fn open(&mut self, _: &UartSettings) -> io::Result<uart::Opened> {
+        Err(Errno::NODEV.into())
+    }
+
+    fn open_to_listen(&mut self, _: &UartSettings) -> io::Result<uart::Started> {
+        Err(Errno::NODEV.into())
+    }
+}
+
+#[derive(Default)]
+struct CanState {
+    kernel: can::State,
+    announced: Option<bool>,
+    ignores_mode: bool,
+    forced_bitrate: Option<u32>,
+    adapter_clock: bool,
+    frames: VecDeque<can::Received>,
+    lost: u64,
+    log: Vec<String>,
+}
+
+/// A CAN interface that answers like the kernel. It cannot receive anything from
+/// the program that listens.
+#[derive(Clone)]
+pub struct CanBus(Arc<Mutex<CanState>>);
+
+impl Default for CanBus {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl CanBus {
+    /// An adapter with a listen-only mode, and a silent bus.
+    #[must_use]
+    pub fn new() -> Self {
+        Self(Arc::new(Mutex::new(CanState {
+            announced: Some(true),
+            ..CanState::default()
+        })))
+    }
+
+    fn state(&self) -> MutexGuard<'_, CanState> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    #[must_use]
+    pub fn interface(&self) -> Arc<dyn can::Interface> {
+        Arc::new(self.clone())
+    }
+
+    /// Adapters with this bus as their only CAN interface.
+    #[must_use]
+    pub fn adapters(&self) -> Adapters {
+        let bus = self.clone();
+        Adapters {
+            can: Arc::new(move |_| Box::new(bus.clone())),
+            ..I2cBus::new().adapters()
+        }
+    }
+
+    /// What the driver says about the listen-only mode.
+    pub fn announce(&self, listen_only: Option<bool>) {
+        self.state().announced = listen_only;
+    }
+
+    /// Makes the driver accept the mode without applying it.
+    pub fn ignore_the_mode(&self) {
+        self.state().ignores_mode = true;
+    }
+
+    /// Makes the controller use this speed whatever is requested.
+    pub fn force_bitrate(&self, bitrate: u32) {
+        self.state().forced_bitrate = Some(bitrate);
+    }
+
+    /// What another program could do.
+    pub fn leave_up_in_normal_mode(&self) {
+        let mut state = self.state();
+        state.kernel.up = true;
+        state.kernel.listen_only = false;
+    }
+
+    pub fn use_adapter_clock(&self) {
+        self.state().adapter_clock = true;
+    }
+
+    /// Puts a frame on the bus, as `candump` writes it.
+    pub fn send(&self, frame: &str) {
+        self.send_at(frame, 0);
+    }
+
+    /// The same, with the time of the adapter's clock.
+    ///
+    /// # Panics
+    ///
+    /// Panics if it is not a frame.
+    pub fn send_at(&self, frame: &str, adapter_ns: u64) {
+        let line = format!("(0.000000) can0 {frame}");
+        let (_, _, frame) = parse_candump(&line).expect("it is a frame");
+        self.state().frames.push_back(can::Received {
+            frame,
+            system_ns: can::now_ns(),
+            adapter_ns: (adapter_ns != 0).then_some(adapter_ns),
+        });
+    }
+
+    /// Makes the kernel discard frames.
+    pub fn lose(&self, frames: u64) {
+        self.state().lost += frames;
+    }
+
+    #[must_use]
+    pub fn is_up(&self) -> bool {
+        self.state().kernel.up
+    }
+
+    /// Requests to the kernel, in order.
+    #[must_use]
+    pub fn log(&self) -> Vec<String> {
+        self.state().log.clone()
+    }
+}
+
+impl can::Interface for CanBus {
+    fn state(&self) -> io::Result<can::State> {
+        let mut state = CanBus::state(self);
+        state.log.push("state".into());
+        Ok(can::State {
+            announces_listen_only: state.announced,
+            ..state.kernel
+        })
+    }
+
+    fn configure(&self, bitrate: u32) -> io::Result<()> {
+        let mut state = CanBus::state(self);
+        state.log.push(format!("configure {bitrate}"));
+        if state.kernel.up {
+            return Err(Errno::BUSY.into());
+        }
+        state.kernel.listen_only = !state.ignores_mode;
+        state.kernel.bitrate = Some(state.forced_bitrate.unwrap_or(bitrate));
+        Ok(())
+    }
+
+    fn bring_up(&self) -> io::Result<()> {
+        let mut state = CanBus::state(self);
+        state.log.push("up".into());
+        state.kernel.up = true;
+        Ok(())
+    }
+
+    fn bring_down(&self) -> io::Result<()> {
+        let mut state = CanBus::state(self);
+        state.log.push("down".into());
+        state.kernel.up = false;
+        Ok(())
+    }
+
+    fn receiver(&self) -> io::Result<Box<dyn can::Receiver>> {
+        CanBus::state(self).log.push("receive".into());
+        Ok(Box::new(self.clone()))
+    }
+}
+
+impl can::Receiver for CanBus {
+    fn receive(&mut self, wait: Duration) -> io::Result<Option<can::Received>> {
+        let end = Instant::now() + wait;
+        loop {
+            let mut state = self.state();
+            if !state.kernel.up {
+                return Err(Errno::NETDOWN.into());
+            }
+            let received = state.frames.pop_front();
+            if received.is_some() || Instant::now() >= end {
+                return Ok(received);
+            }
+            drop(state);
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    fn lost(&mut self) -> u64 {
+        std::mem::take(&mut self.state().lost)
+    }
+
+    fn time_source(&self) -> TimeSource {
+        if self.state().adapter_clock {
+            TimeSource::Adapter
+        } else {
+            TimeSource::System
+        }
+    }
+}

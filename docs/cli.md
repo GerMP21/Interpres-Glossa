@@ -1,0 +1,67 @@
+<!--
+SPDX-FileCopyrightText: 2026 German Martinez
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# Command line
+
+The program is provisionally called `interpres-cli`. It never opens hardware itself: every command goes through the daemon.
+
+| Command | Result |
+|---|---|
+| `interpres-cli status` | Whether the daemon is running and compatible |
+| `interpres-cli capabilities` | Versions, buses and feature flags |
+| `interpres-cli bridges` | Connected [bridges](bridges.md) with their buses and limits |
+| `interpres-cli watch` | Bridges as they are connected and disconnected, until interrupted |
+| `interpres-cli i2c scan BUS` | Looks for [I2C](protocols/i2c.md) devices |
+| `interpres-cli i2c read BUS ADDRESS` | Reads from an I2C device |
+| `interpres-cli i2c write BUS ADDRESS BYTES` | Writes to an I2C device, after a [confirmation](security.md) |
+| `interpres-cli i2c profile BUS ADDRESS CHIP` | Shows the values of a [known chip](chip-profiles.md) |
+| `interpres-cli interactive [BUS]` | Works line by line with a [short syntax](cli-syntax.md) |
+| `interpres-cli gpio list BUS` | Describes the [GPIO](protocols/gpio.md) lines |
+| `interpres-cli gpio get BUS LINE` | Reads a line |
+| `interpres-cli gpio set BUS LINE high\|low` | Makes a line an output until the command ends |
+| `interpres-cli gpio watch BUS LINE --every MS` | Reads a line periodically and shows its changes |
+| `interpres-cli adc read BUS CHANNEL` | Measures a [voltage](protocols/adc.md) |
+| `interpres-cli uart detect BUS` | Looks for the speed of a [serial port](protocols/uart.md) by listening |
+| `interpres-cli uart monitor BUS --baud N` | Shows what a serial port receives |
+| `interpres-cli uart send BUS DATA --baud N` | Sends something, after a [confirmation](security.md) |
+| `interpres-cli can monitor BUS --bitrate N` | Shows the frames of a [CAN](protocols/can.md) bus, without sending |
+| `interpres-cli can stats BUS --bitrate N` | Shows the activity of each identifier |
+| `interpres-cli j1939 monitor BUS` | Shows the parameters and faults of [J1939](protocols/j1939.md) devices |
+| `interpres-cli j1939 table` | Lists the known J1939 parameters and their documents |
+| `interpres-cli isobus nodes BUS` | Shows who is heard on an [ISOBUS](protocols/j1939.md#who-is-on-the-isobus) network |
+| `interpres-cli modbus sniff BUS --baud N` | Shows the traffic of a [Modbus RTU](protocols/modbus.md) network, without sending |
+| `interpres-cli modbus read BUS TABLE START [COUNT] --baud N --device N` | Reads from a [Modbus RTU](protocols/modbus.md#read) device, which **sends requests** |
+| `interpres-cli session open NAME` | Starts a [session](sessions.md) with a name |
+| `interpres-cli session close` | Closes the current session |
+| `interpres-cli session list` | Sessions from the newest |
+| `interpres-cli session export [ID]` | Saves a session in [one file](sessions.md#export-a-session) |
+| `interpres-cli session verify FILE` | Checks that an exported file did not change |
+
+Results go to standard output and messages to standard error.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Success |
+| 1 | Unexpected failure |
+| 2 | Invalid command, argument or request |
+| 3 | The daemon is stopped, unreachable or incompatible |
+| 4 | Permission denied |
+| 5 | The bus or the device failed |
+
+## JSON
+
+With `--json`, standard output holds a single JSON object. `watch` and `interactive` write one object per line instead. `schema` is the version of this format.
+
+```json
+{"schema":1,"result":{"running":true,"api_version":{"major":1,"minor":0},"program_version":"0.1.0-dev"}}
+```
+
+A failure has `error` instead of `result`. `bus` is `null` when no bus is involved, and `errno` is `null` unless the kernel failed. The codes are listed in [Errors](errors.md), plus `usage` for an invalid command.
+
+```json
+{"schema":1,"error":{"code":"usage","bus":null,"message":"error: unrecognized subcommand 'explode'","action":"Run it with `--help` to see the valid commands.","errno":null}}
+```

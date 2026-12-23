@@ -23,6 +23,6 @@ None.
 
 ## Impact
 
-- Adds the serial engine with `serialport` and `tokio-serial`, without their `libudev` feature.
+- Adds the serial engine over `rustix`, which is already a dependency. The udev rules tell ModemManager to ignore the supported adapters.
 - Depends on: pc-010, pc-101
 - PRD references: RF-12, RF-15, CU-04

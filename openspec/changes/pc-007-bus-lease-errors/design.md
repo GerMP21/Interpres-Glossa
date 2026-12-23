@@ -24,6 +24,10 @@ It serializes by construction. A `spawn_blocking` task per operation was rejecte
 
 The kernel call is still running, so the bus accepts nothing more until it returns or the bridge is removed. A late result is logged, never delivered as success.
 
+### Each bridge says how it reports silence
+
+The MCP2221 driver returns `ENXIO` when no device answers. The CP2112 driver returns `ETIMEDOUT` for silence and for a stuck bus alike. The bridge table records both cases, and the error never claims to tell them apart when the driver does not.
+
 ### Tie the lease to the D-Bus connection
 
 The bus is released when the client's name vanishes, with no custom heartbeat.

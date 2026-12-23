@@ -23,6 +23,6 @@ None.
 
 ## Impact
 
-- Adds rules in `packaging/udev/`, a `modules-load.d` file and a validation module in the daemon.
+- Adds rules in `packaging/udev/`, a dependency of the systemd unit and a validation module in the daemon.
 - Depends on: pc-003
 - PRD references: SEG-02, SEG-21, PRU-23

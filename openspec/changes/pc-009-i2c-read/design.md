@@ -28,6 +28,14 @@ Read one byte at 0x30-0x37 and 0x50-0x5F and use quick write elsewhere, as `i2cd
 
 A combined read sends the register number but is classed as a read. The documentation says so.
 
+### Open the node for each operation
+
+The kernel's `i2c_del_adapter` waits until nobody has the node open. A daemon that kept it open would block the removal of an unplugged bridge.
+
+### An empty scan on a CP2112 is inconclusive
+
+Its driver reports silence and a stuck bus with the same error. If no address answers, the result says that both are possible instead of an empty list or a bus failure.
+
 ## Risks / Trade-offs
 
 - [Some chips change state when read] → Document it and never repeat reads automatically.

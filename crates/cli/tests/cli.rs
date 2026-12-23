@@ -1,0 +1,1416 @@
+// SPDX-FileCopyrightText: 2026 German Martinez
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Runs the real program against the daemon's service on a private bus.
+
+use std::{
+    io::{BufRead, BufReader, Read as _, Write as _},
+    process::{Command, Output, Stdio},
+    sync::Arc,
+};
+
+use interpres::{
+    flags,
+    hardware::{Adapters, Hardware},
+    operations::Operator,
+    service::Service,
+    sessions::Recorder,
+    sim::{AdcInput, CanBus, GpioChip, I2cBus, SerialLine, adapters},
+};
+use interpres_api::ReceptionErrors;
+use interpres_proto::modbus;
+use interpres_testing::{Answer, Bus, Polkit, Process, Sysfs, misread};
+use serde_json::{Value, json};
+use tokio::sync::mpsc::{self, Sender};
+use zbus::connection;
+
+/// Runs the daemon's service with a fake device tree. Dropping the sender stops it.
+async fn serve(bus: &Bus, sysfs: &Sysfs) -> Sender<()> {
+    serve_with(bus, sysfs, &I2cBus::new()).await.0
+}
+
+async fn serve_with(bus: &Bus, sysfs: &Sysfs, i2c: &I2cBus) -> (Sender<()>, Polkit) {
+    serve_adapters(bus, sysfs, i2c.adapters()).await
+}
+
+async fn serve_adapters(bus: &Bus, sysfs: &Sysfs, adapters: Adapters) -> (Sender<()>, Polkit) {
+    serve_flags(bus, sysfs, adapters, "").await
+}
+
+async fn serve_flags(
+    bus: &Bus,
+    sysfs: &Sysfs,
+    adapters: Adapters,
+    flags: &str,
+) -> (Sender<()>, Polkit) {
+    let polkit = Polkit::start(bus).await;
+    let path = bus.directory().join("flags.toml");
+    std::fs::write(&path, flags).expect("the flags are written");
+    let flags = flags::load(&path).expect("they are valid");
+    let (sender, changes) = mpsc::channel(1);
+    let hardware = Hardware {
+        sysfs: sysfs.path().into(),
+        changes,
+        adapters,
+    };
+    let recorder = Recorder::new(bus.directory().join("sessions")).expect("it works");
+    let builder = connection::Builder::address(bus.address());
+    let service = Service::start(builder, flags, hardware, Operator::new(recorder))
+        .await
+        .expect("the service starts");
+    tokio::spawn(service.run());
+    (sender, polkit)
+}
+
+/// The example of the datasheet, in a chip that is asleep.
+fn add_bme280(i2c: &I2cBus, address: u8, identity: u8) {
+    let calibration = [
+        0x70, 0x6b, 0x43, 0x67, 0x18, 0xfc, 0x7d, 0x8e, 0x43, 0xd6, 0xd0, 0x0b, 0x27, 0x0b, 0x8c,
+        0x00, 0xf9, 0xff, 0x8c, 0x3c, 0xf8, 0xc6, 0x70, 0x17, 0x00, 0x4b,
+    ];
+    i2c.add(
+        address,
+        &[
+            (0xd0, &[identity]),
+            (0x88, &calibration),
+            (0xe1, &[0x72, 0x01, 0x00, 0x13, 0x29, 0x03, 0x1e]),
+            (0xf7, &[0x65, 0x5a, 0xc0, 0x7e, 0xed, 0x00, 0x6d, 0x60]),
+        ],
+    );
+}
+
+/// Runs the program with lines as its input.
+async fn cli_with_lines(address: &str, arguments: &[&str], lines: &str) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_interpres-cli"));
+    command
+        .args(arguments)
+        .env("DBUS_SYSTEM_BUS_ADDRESS", address);
+    with_lines(command, lines).await
+}
+
+async fn with_lines(mut command: Command, lines: &str) -> Output {
+    command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let lines = lines.to_owned();
+    let run = move || {
+        let mut child = command.spawn().expect("the program runs");
+        let mut input = child.stdin.take().expect("it is piped");
+        input.write_all(lines.as_bytes()).expect("it reads");
+        drop(input);
+        child.wait_with_output().expect("it ends")
+    };
+    tokio::task::spawn_blocking(run)
+        .await
+        .expect("it does not panic")
+}
+
+async fn cli(address: &str, arguments: &[&str]) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_interpres-cli"));
+    command
+        .args(arguments)
+        .env("DBUS_SYSTEM_BUS_ADDRESS", address);
+    // The service runs in this process, so it must not be blocked.
+    tokio::task::spawn_blocking(move || command.output().expect("the program runs"))
+        .await
+        .expect("it does not panic")
+}
+
+fn stdout(output: &Output) -> &str {
+    std::str::from_utf8(&output.stdout).expect("it is text")
+}
+
+fn stderr(output: &Output) -> &str {
+    std::str::from_utf8(&output.stderr).expect("it is text")
+}
+
+fn parse(output: &Output) -> Value {
+    serde_json::from_str(stdout(output)).expect("standard output is JSON")
+}
+
+#[tokio::test]
+async fn a_running_daemon_is_reported() {
+    let bus = Bus::start_for_current_user();
+    let _service = serve(&bus, &Sysfs::new()).await;
+    let version = env!("CARGO_PKG_VERSION");
+
+    let output = cli(bus.address(), &["status"]).await;
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        stdout(&output),
+        format!("Interpres {version} is running (API 1.0)\n")
+    );
+
+    let output = cli(bus.address(), &["status", "--json"]).await;
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        parse(&output),
+        json!({ "schema": 1, "result": {
+            "running": true,
+            "api_version": { "major": 1, "minor": 0 },
+            "program_version": version,
+        }})
+    );
+
+    let output = cli(bus.address(), &["--json", "capabilities"]).await;
+    let value = parse(&output);
+    assert_eq!(value["schema"], 1);
+    assert_eq!(value["result"]["buses"], json!([]));
+    assert_eq!(value["result"]["flags"][3]["name"], "ch347");
+
+    let output = cli(bus.address(), &["capabilities"]).await;
+    assert!(stdout(&output).contains("Buses\n  none\n"));
+    assert!(stdout(&output).contains("net_api         not in this program\n"));
+}
+
+#[tokio::test]
+async fn a_stopped_daemon_has_its_own_code_and_advice() {
+    let bus = Bus::start_for_current_user();
+    let output = cli(bus.address(), &["status"]).await;
+    assert_eq!(output.status.code(), Some(3));
+    assert_eq!(stdout(&output), "");
+    assert!(stderr(&output).contains("systemctl start interpres"));
+
+    let output = cli(bus.address(), &["status", "--json"]).await;
+    assert_eq!(output.status.code(), Some(3));
+    let error = &parse(&output)["error"];
+    assert_eq!(error["code"], "daemon_unavailable");
+    assert_eq!(error["bus"], Value::Null);
+    assert!(error["message"].is_string() && error["action"].is_string());
+}
+
+#[tokio::test]
+async fn an_unreachable_bus_is_a_connection_error() {
+    let output = cli("unix:path=/nonexistent/bus", &["status"]).await;
+    assert_eq!(output.status.code(), Some(3), "{}", stderr(&output));
+}
+
+#[tokio::test]
+async fn invalid_commands_never_contact_the_daemon() {
+    // Contacting this address would end with the connection code.
+    let address = "unix:path=/nonexistent/bus";
+    for arguments in [&["explode"][..], &[], &["status", "--wrong"]] {
+        let output = cli(address, arguments).await;
+        assert_eq!(output.status.code(), Some(2), "{arguments:?}");
+        assert_eq!(stdout(&output), "");
+    }
+    let output = cli(address, &["explode", "--json"]).await;
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(parse(&output)["error"]["code"], "usage");
+}
+
+#[tokio::test]
+async fn help_lists_the_exit_codes() {
+    let output = cli("", &["--help"]).await;
+    assert_eq!(output.status.code(), Some(0));
+    assert!(stdout(&output).contains("Exit codes:\n  0  Success\n"));
+}
+
+#[tokio::test]
+async fn bridges_are_listed_with_buses_and_limits() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_mcp2221("1-2", None, 8);
+    let _service = serve(&bus, &sysfs).await;
+
+    let output = cli(bus.address(), &["bridges"]).await;
+    let text = stdout(&output);
+    assert!(text.starts_with("mcp2221-usb1-2\n  MCP2221, USB 04d8:00dd on port 1-2\n"));
+    assert!(text.contains("mcp2221-usb1-2/i2c"), "{text}");
+    assert!(text.contains("400 kHz, fixed (driver)"), "{text}");
+    assert!(text.contains("unmeasured\n"), "{text}");
+
+    let output = cli(bus.address(), &["bridges", "--json"]).await;
+    let bridge = &parse(&output)["result"][0];
+    assert_eq!(bridge["buses"][0]["node"], "i2c-8");
+    assert_eq!(bridge["limits"][0]["source"], "driver");
+
+    let output = cli(bus.address(), &["capabilities", "--json"]).await;
+    assert_eq!(parse(&output)["result"]["buses"][3]["protocol"], "uart");
+}
+
+#[tokio::test]
+async fn watch_shows_changes_and_ends_with_the_daemon() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_mcp2221("1-2", None, 8);
+    let service = serve(&bus, &sysfs).await;
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_interpres-cli"))
+        .args(["watch", "--json"])
+        .env("DBUS_SYSTEM_BUS_ADDRESS", bus.address())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("the program runs");
+    let stdout = BufReader::new(child.stdout.take().expect("it is captured"));
+    let mut process = Process(child);
+    let (sender, mut lines) = mpsc::unbounded_channel();
+    std::thread::spawn(move || {
+        for line in stdout.lines() {
+            let _ = sender.send(line.expect("it is text"));
+        }
+    });
+    let mut next = async || {
+        let line = lines.recv().await.expect("there is another line");
+        let value: Value = serde_json::from_str(&line).expect("each line is JSON");
+        let change = &value["result"];
+        (change["kind"].clone(), change["bridge"]["id"].clone())
+    };
+    assert_eq!(next().await, (json!("connected"), json!("mcp2221-usb1-2")));
+
+    sysfs.plug_cp2112("1-3", None, 9);
+    service.send(()).await.expect("the service runs");
+    assert_eq!(next().await, (json!("connected"), json!("cp2112-usb1-3")));
+
+    sysfs.unplug("1-3");
+    service.send(()).await.expect("the service runs");
+    assert_eq!(
+        next().await,
+        (json!("disconnected"), json!("cp2112-usb1-3"))
+    );
+
+    drop(service);
+    let status = tokio::task::spawn_blocking(move || process.0.wait())
+        .await
+        .expect("it does not panic")
+        .expect("its state is known");
+    assert_eq!(status.code(), Some(3));
+}
+
+#[tokio::test]
+async fn sessions_are_opened_listed_and_closed() {
+    let bus = Bus::start_for_current_user();
+    let _service = serve(&bus, &Sysfs::new()).await;
+    let run = async |arguments: &[&str]| cli(bus.address(), arguments).await;
+
+    assert_eq!(stdout(&run(&["session", "list"]).await), "No sessions\n");
+    let output = run(&["session", "close"]).await;
+    assert_eq!(stdout(&output), "No session was open\n");
+    let output = run(&["session", "open", "Client A"]).await;
+    assert!(stdout(&output).contains("open"), "{}", stdout(&output));
+    assert!(stdout(&output).contains("Client A"));
+    let output = run(&["session", "open", "Client B"]).await;
+    assert_eq!(output.status.code(), Some(2));
+    let output = run(&["session", "close", "--json"]).await;
+    assert_eq!(parse(&output)["result"][0]["state"], "closed");
+    let output = run(&["session", "list", "--json"]).await;
+    assert_eq!(parse(&output)["result"][0]["name"], "Client A");
+}
+
+/// Commands of a document with the output that it shows for each one.
+fn documented(document: &str) -> Vec<(Vec<&str>, &str)> {
+    document
+        .split("```console\n$ interpres-cli ")
+        .skip(1)
+        .map(|rest| {
+            let (example, _) = rest.split_once("```").expect("the block ends");
+            let (command, output) = example.split_once('\n').expect("it shows an output");
+            (command.split(' ').collect(), output)
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn the_documents_show_the_real_output() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_mcp2221("1-2", Some("0001"), 8);
+    let (i2c, chip, adc) = (I2cBus::new(), GpioChip::new(4), AdcInput::default());
+    add_bme280(&i2c, 0x76, 0x60);
+    adc.set(0, 731, Some(2.0));
+    adc.set(1, 731, Some(1.0));
+    let line = SerialLine::new();
+    line.greet(b"ST,+00012.5 kg\r\n");
+    line.answer(b"version\r", b"U-Boot 2024.01\r\n");
+    let mut adapters = adapters(&i2c, &chip, &adc);
+    adapters.uart = Arc::new(move |_| line.adapter());
+    let _service = serve_adapters(&bus, &sysfs, adapters).await;
+
+    for (document, count) in [
+        (include_str!("../../../docs/protocols/i2c.md"), 5),
+        (include_str!("../../../docs/protocols/gpio.md"), 3),
+        (include_str!("../../../docs/protocols/adc.md"), 3),
+        (include_str!("../../../docs/protocols/uart.md"), 2),
+    ] {
+        let examples = documented(document);
+        assert_eq!(examples.len(), count);
+        for (arguments, expected) in examples {
+            let output = cli(bus.address(), &arguments).await;
+            let error = stderr(&output);
+            assert_eq!(stdout(&output), expected, "{arguments:?} {error}");
+        }
+    }
+    assert!(chip.outputs().is_empty());
+}
+
+#[tokio::test]
+async fn i2c_results_and_errors_are_available_as_json() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_mcp2221("1-2", Some("0001"), 8);
+    let i2c = I2cBus::new();
+    i2c.add(0x50, &[(0x0102, &[0xab])]);
+    let _service = serve_with(&bus, &sysfs, &i2c).await;
+    let name = "mcp2221-0001/i2c";
+    let run = async |arguments: &[&str]| cli(bus.address(), arguments).await;
+
+    let output = run(&["i2c", "scan", name, "--json"]).await;
+    assert_eq!(parse(&output)["result"]["present"], json!([0x50]));
+    let wide = [
+        "i2c", "read", name, "80", "-r", "0x0102", "--wide", "--json",
+    ];
+    let result = &parse(&run(&wide).await)["result"];
+    assert_eq!(*result, json!({ "data": "ab", "method": "raw" }));
+
+    let output = run(&["i2c", "read", name, "0x20", "--json"]).await;
+    assert_eq!(output.status.code(), Some(5));
+    assert_eq!(parse(&output)["error"]["code"], "no_response");
+    let output = run(&["i2c", "read", name, "0x20", "-n", "9000"]).await;
+    assert_eq!(output.status.code(), Some(2));
+    let output = run(&["i2c", "read", name, "0x176"]).await;
+    assert_eq!(output.status.code(), Some(2));
+    let output = run(&["i2c", "scan", "i2c-0"]).await;
+    assert!(
+        stderr(&output).contains("no such bus"),
+        "{}",
+        stderr(&output)
+    );
+}
+
+#[tokio::test]
+async fn i2c_writes_explain_what_is_missing() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_mcp2221("1-2", Some("0001"), 8);
+    let i2c = I2cBus::new();
+    i2c.add(0x50, &[]);
+    let (_service, polkit) = serve_with(&bus, &sysfs, &i2c).await;
+    let write = async |more: &[&str]| {
+        let command = [
+            "i2c",
+            "write",
+            "mcp2221-0001/i2c",
+            "0x50",
+            "-r",
+            "1",
+            "0xab",
+        ];
+        cli(bus.address(), &[&command, more].concat()).await
+    };
+
+    let output = write(&["--memory"]).await;
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("--voltage 3.3"),
+        "{}",
+        stderr(&output)
+    );
+    let output = write(&["--voltage", "3.3"]).await;
+    assert_eq!(output.status.code(), Some(2));
+    assert!(stderr(&output).contains("--memory"), "{}", stderr(&output));
+    polkit.answer(Answer::NoAgent);
+    let output = write(&["--voltage", "3.3", "--memory"]).await;
+    assert_eq!(output.status.code(), Some(4));
+    assert_eq!(i2c.log(), Vec::<String>::new());
+
+    polkit.answer(Answer::Allow);
+    let output = write(&["--voltage", "5", "--memory", "--verify", "--json"]).await;
+    let expected = json!({ "written": "ab", "verified": true });
+    assert_eq!(parse(&output)["result"], expected);
+    assert_eq!(i2c.log().len(), 2);
+}
+
+/// `script` gives the program a terminal, and `pkttyagent` is the real one.
+#[tokio::test]
+async fn a_text_agent_is_registered_in_a_terminal() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_mcp2221("1-2", Some("0001"), 8);
+    let i2c = I2cBus::new();
+    i2c.add(0x76, &[]);
+    let (_service, polkit) = serve_with(&bus, &sysfs, &i2c).await;
+    let command = format!(
+        "{} i2c write mcp2221-0001/i2c 0x76 0xf4 --voltage 3.3",
+        env!("CARGO_BIN_EXE_interpres-cli")
+    );
+    let mut script = Command::new("script");
+    script
+        .args(["--quiet", "--return", "--command", &command, "/dev/null"])
+        .env("DBUS_SYSTEM_BUS_ADDRESS", bus.address())
+        // `script` would use the account's shell, which may not allow logins.
+        .env("SHELL", "/bin/sh")
+        .stdin(Stdio::null());
+    let output = tokio::task::spawn_blocking(move || script.output().expect("it runs"))
+        .await
+        .expect("it does not panic");
+    assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+    assert_eq!(polkit.agents(), 1);
+}
+
+#[tokio::test]
+async fn gpio_and_adc_results_are_available_as_json() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_mcp2221("1-2", Some("0001"), 8);
+    let (chip, adc) = (GpioChip::new(4), AdcInput::default());
+    chip.drive(1, true);
+    adc.set(0, 1023, None);
+    let _service = serve_adapters(&bus, &sysfs, adapters(&I2cBus::new(), &chip, &adc)).await;
+    let gpio = "mcp2221-0001/gpio";
+    let run = async |arguments: &[&str]| cli(bus.address(), arguments).await;
+
+    let output = run(&["gpio", "list", gpio, "--json"]).await;
+    assert_eq!(parse(&output)["result"][3]["direction"], "input");
+    let output = run(&["gpio", "get", gpio, "1", "--json"]).await;
+    assert_eq!(parse(&output)["result"], json!({ "line": 1, "high": true }));
+    let set = [
+        "gpio",
+        "set",
+        gpio,
+        "0",
+        "high",
+        "--voltage",
+        "5",
+        "--hold",
+        "0",
+        "--json",
+    ];
+    let output = run(&set).await;
+    let states: Vec<Value> = stdout(&output)
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("each line is JSON"))
+        .collect();
+    assert_eq!(states[0]["result"]["state"], "output");
+    assert_eq!(states[1]["result"]["state"], "input");
+    let output = run(&["gpio", "watch", gpio, "1"]).await;
+    assert_eq!(output.status.code(), Some(2));
+    assert!(stderr(&output).contains("--every"), "{}", stderr(&output));
+
+    let output = run(&["adc", "read", "mcp2221-0001/adc", "0", "--json"]).await;
+    let reading = &parse(&output)["result"];
+    assert_eq!(
+        (&reading["raw"], &reading["saturated"]),
+        (&json!(1023), &json!(true))
+    );
+    assert_eq!(
+        (&reading["millivolts"], &reading["scale_mv"]),
+        (&Value::Null, &Value::Null)
+    );
+}
+
+#[tokio::test]
+async fn the_interactive_document_shows_the_real_output() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_mcp2221("1-2", Some("0001"), 8);
+    let i2c = I2cBus::new();
+    add_bme280(&i2c, 0x76, 0x60);
+    let _service = serve_with(&bus, &sysfs, &i2c).await;
+
+    let document = include_str!("../../../docs/cli-syntax.md");
+    let session = document.split("```console\n").nth(1).expect("it exists");
+    let session = session.split("```").next().expect("it ends");
+    let (mut lines, mut expected) = (String::new(), String::new());
+    for line in session.lines() {
+        match line.split_once("> ") {
+            Some((_, entered)) => lines += &format!("{entered}\n"),
+            None => expected += &format!("{line}\n"),
+        }
+    }
+    let arguments = ["interactive", "mcp2221-0001/i2c"];
+    let output = cli_with_lines(bus.address(), &arguments, &lines).await;
+    assert_eq!(stdout(&output), expected, "{}", stderr(&output));
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[tokio::test]
+async fn interactive_failures_send_nothing_and_do_not_end_it() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_mcp2221("1-2", Some("0001"), 8);
+    let i2c = I2cBus::new();
+    add_bme280(&i2c, 0x76, 0x60);
+    let (_service, polkit) = serve_with(&bus, &sysfs, &i2c).await;
+    let run = async |lines: &str| {
+        let arguments = ["interactive", "mcp2221-0001/i2c"];
+        cli_with_lines(bus.address(), &arguments, lines).await
+    };
+
+    let output = run("[0x76 0x00\n[0xEC r:1]\n[0x76 0xf4 0x27]\n").await;
+    assert_eq!(output.status.code(), Some(2));
+    let errors = stderr(&output);
+    assert!(
+        errors.contains("  [0x76 0x00\n            ^ `]` is missing"),
+        "{errors}"
+    );
+    assert!(errors.contains("7-bit equivalent is 0x76"), "{errors}");
+    assert!(errors.contains("voltage"), "{errors}");
+    assert_eq!(i2c.log(), Vec::<String>::new());
+
+    polkit.answer(Answer::Decline);
+    let output = run("voltage 3.3\n[0x76 0xf4 0x27]\n[0x76 0xf4 0x27 r]\n[0x76 0xf4 r]\n").await;
+    assert_eq!(output.status.code(), Some(4));
+    assert_eq!(stdout(&output), "00\n");
+    assert_eq!(i2c.log().len(), 1);
+
+    // Without a bus, a failure does not leave the previous one in use.
+    let output = run("use mcp2221-0001/spi\n[0x76 0xf4 r]\nhelp\n").await;
+    assert!(stderr(&output).contains("needs an i2c bus"));
+    assert!(stdout(&output).contains("use BUS"));
+    assert_eq!(i2c.log().len(), 1);
+}
+
+#[tokio::test]
+async fn a_chip_is_identified_before_showing_values() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_mcp2221("1-2", Some("0001"), 8);
+    let i2c = I2cBus::new();
+    add_bme280(&i2c, 0x76, 0x60);
+    add_bme280(&i2c, 0x77, 0x58);
+    let (_service, polkit) = serve_with(&bus, &sysfs, &i2c).await;
+    let run = async |address: &str, more: &[&str]| {
+        let arguments = ["i2c", "profile", "mcp2221-0001/i2c", address, "bme280"];
+        cli(bus.address(), &[&arguments, more].concat()).await
+    };
+
+    let output = run("0x77", &["--voltage", "3.3"]).await;
+    assert_eq!(output.status.code(), Some(2));
+    assert!(stderr(&output).contains("BMP280, which has no humidity"));
+    assert_eq!((stdout(&output), i2c.log().len()), ("", 1));
+
+    // It is asleep, so it needs a write that is explained first.
+    let output = run("0x76", &[]).await;
+    assert_eq!(output.status.code(), Some(2));
+    assert!(stderr(&output).contains("[0x76 0xf2 0x01 0xf4 0x25] takes one measurement"));
+    assert_eq!(polkit.confirmations().len(), 0);
+    let output = run("0x76", &["--voltage", "3.3", "--json"]).await;
+    assert_eq!(polkit.confirmations().len(), 1);
+    let result = &parse(&output)["result"];
+    let value = result["quantities"][0]["value"]
+        .as_f64()
+        .expect("it was measured");
+    assert!((value - 25.08).abs() < 0.005);
+    assert_eq!(result["registers"][2]["data"], "655ac07eed006d60");
+
+    i2c.break_register(0x88);
+    let output = run("0x76", &["--voltage", "3.3"]).await;
+    assert_eq!((output.status.code(), stdout(&output)), (Some(5), ""));
+    let error = stderr(&output);
+    assert!(error.contains("calibration at register 0x88"), "{error}");
+}
+
+/// `script` gives the program a terminal, so the line editor is the real one.
+#[tokio::test]
+async fn the_interactive_mode_works_in_a_terminal() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_mcp2221("1-2", Some("0001"), 8);
+    let i2c = I2cBus::new();
+    add_bme280(&i2c, 0x76, 0x60);
+    let _service = serve_with(&bus, &sysfs, &i2c).await;
+    let program = env!("CARGO_BIN_EXE_interpres-cli");
+    let command = format!("{program} interactive mcp2221-0001/i2c");
+    // `timeout` ends the output, so a failure cannot leave this test waiting.
+    let mut script = Command::new("timeout");
+    script
+        .args(["--foreground", "30", "script", "--quiet", "--return"])
+        .args(["--command", &command, "/dev/null"])
+        .env("DBUS_SYSTEM_BUS_ADDRESS", bus.address())
+        .env("SHELL", "/bin/sh")
+        .env("TERM", "xterm")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped());
+    let run = move || {
+        let mut child = script.spawn().expect("it runs");
+        let mut input = child.stdin.take().expect("it is piped");
+        let mut output = child.stdout.take().expect("it is piped");
+        let mut unread = String::new();
+        // What must appear, and what is typed then. Tab completes `quit`.
+        for (expected, typed) in [
+            ("i2c> ", "[0x76 0xd0 r]\r"),
+            ("\n60\r\n", ""),
+            ("i2c> ", "[0x76\r"),
+            ("^ `]` is missing", ""),
+            ("i2c> ", "qu\t"),
+            ("quit", "\r"),
+        ] {
+            let end = loop {
+                if let Some(start) = unread.find(expected) {
+                    break start + expected.len();
+                }
+                let mut bytes = [0; 4096];
+                let length = output.read(&mut bytes).expect("it writes");
+                assert!(length > 0, "no {expected:?} in {unread:?}");
+                unread += &String::from_utf8_lossy(&bytes[..length]);
+            };
+            unread.drain(..end);
+            input.write_all(typed.as_bytes()).expect("it reads");
+        }
+        // Closing the input would end the program by itself.
+        let status = child.wait().expect("it ends");
+        drop(input);
+        status
+    };
+    let status = tokio::task::spawn_blocking(run)
+        .await
+        .expect("it shows what is expected");
+    assert_eq!(status.code(), Some(0));
+}
+
+#[tokio::test]
+async fn serial_ports_are_available_as_json() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_mcp2221("1-2", Some("0001"), 8);
+    let line = SerialLine::new();
+    let mut adapters = I2cBus::new().adapters();
+    let port = line.clone();
+    adapters.uart = Arc::new(move |_| port.adapter());
+    let (_service, polkit) = serve_adapters(&bus, &sysfs, adapters).await;
+    let port = ["mcp2221-0001/uart0", "--baud", "9600", "--json"];
+
+    line.greet(b"\x1b\xff");
+    let monitor = [&["uart", "monitor", "--seconds", "0.5"][..], &port].concat();
+    let output = cli(bus.address(), &monitor).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines: Vec<Value> = stdout(&output)
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("each line is JSON"))
+        .collect();
+    assert_eq!(lines[0]["result"]["port"]["baud"], 9600);
+    assert_eq!(lines[0]["result"]["port"]["errors_available"], false);
+    assert_eq!(lines[1]["result"]["data"], "1bff");
+    assert!(polkit.confirmations().is_empty() && line.pending().is_empty());
+
+    let options = ["02 ff", "--bytes", "--seconds", "0.1"];
+    let send = [&["uart", "send"][..], &port, &options].concat();
+    let output = cli(bus.address(), &send).await;
+    assert_eq!(output.status.code(), Some(2));
+    assert!(stdout(&output).contains(r#""code":"voltage_required""#));
+    let output = cli(
+        bus.address(),
+        &[&send[..], &["--voltage", "rs232"]].concat(),
+    )
+    .await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(line.received(2), b"\x02\xff");
+}
+
+/// Runs the bench script against simulated devices, with the answers of a person.
+async fn bench(bus: &Bus, answers: &str) -> Output {
+    let mut command = Command::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/bench/m0"));
+    command
+        .args(["mcp2221-0001", "i2c", "gpio", "adc", "unplug"])
+        .env("INTERPRES_CLI", env!("CARGO_BIN_EXE_interpres-cli"))
+        .env("INTERPRES_BENCH_RESULTS", bus.directory().join("results"))
+        .env("DBUS_SYSTEM_BUS_ADDRESS", bus.address());
+    with_lines(command, answers).await
+}
+
+#[tokio::test]
+async fn the_bench_script_detects_wrong_results() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_mcp2221("1-2", Some("0001"), 8);
+    let (i2c, chip, adc) = (I2cBus::new(), GpioChip::new(4), AdcInput::default());
+    add_bme280(&i2c, 0x76, 0x60);
+    adc.set(0, 731, Some(1.0));
+    let _service = serve_adapters(&bus, &sysfs, adapters(&i2c, &chip, &adc)).await;
+
+    // The bridge disappears once the script reads without end.
+    let unplug = |i2c: I2cBus| async move {
+        let reads = |i2c: &I2cBus| {
+            let log = i2c.log();
+            log.iter().filter(|l| l.starts_with("read 76 [d0]")).count()
+        };
+        let enough = reads(&i2c) + 8;
+        while reads(&i2c) < enough {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        i2c.fail_with(Some(rustix::io::Errno::NODEV));
+    };
+    let unplugged = tokio::spawn(unplug(i2c.clone()));
+    let output = bench(&bus, "\n25\n\ny\n5.04\n3.6\n\n").await;
+    let text = stdout(&output);
+    assert_eq!(output.status.code(), Some(0), "{text}{}", stderr(&output));
+    assert_eq!(text.matches("\nok ").count(), 10, "{text}");
+    unplugged.await.expect("it does not panic");
+
+    // Another chip, a wrong thermometer, a dead LED and a wrong multimeter.
+    i2c.fail_with(None);
+    add_bme280(&i2c, 0x76, 0x58);
+    let unplugged = tokio::spawn(unplug(i2c));
+    let output = bench(&bus, "\n\nn\n5.04\n1.2\n\n").await;
+    let text = stdout(&output);
+    assert_eq!(output.status.code(), Some(1), "{text}");
+    for wrong in ["identity", "temperature", "LED or relay", "ADC"] {
+        let found = text
+            .lines()
+            .any(|l| l.starts_with("FAIL") && l.contains(wrong));
+        assert!(found, "{wrong}: {text}");
+    }
+    unplugged.await.expect("it does not panic");
+    let results = std::fs::read_dir(bus.directory().join("results")).expect("it exists");
+    assert_eq!(results.count(), 2);
+}
+
+#[tokio::test]
+async fn a_detected_speed_is_shown_with_its_evidence() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_mcp2221("1-2", Some("0001"), 8);
+    let line = SerialLine::new();
+    let mut adapters = I2cBus::new().adapters();
+    let port = line.clone();
+    adapters.uart = Arc::new(move |_| port.adapter());
+    let _service = serve_adapters(&bus, &sysfs, adapters).await;
+    let detect = |options: &'static [&'static str]| {
+        [&["uart", "detect", "mcp2221-0001/uart0"][..], options].concat()
+    };
+
+    let output = cli(
+        bus.address(),
+        &detect(&["--speeds", "9600", "--seconds", "1"]),
+    )
+    .await;
+    assert!(
+        stdout(&output).starts_with("No traffic."),
+        "{}",
+        stderr(&output)
+    );
+
+    let sent = b"ST,+00012.5 kg\r\n".repeat(8);
+    for speed in [9600, 19_200, 38_400] {
+        let (bytes, framing) = misread(&sent, 9600, speed);
+        let errors = ReceptionErrors {
+            framing,
+            ..ReceptionErrors::default()
+        };
+        line.at_speed(speed, bytes, errors);
+    }
+    let output = cli(bus.address(), &detect(&["--speeds", "38400,9600,19200"])).await;
+    let text = stdout(&output);
+    let first =
+        "Probably 9600 baud, 8N1. Check that the text makes sense.\n   9600 8N1  1.00  100 %";
+    assert!(text.starts_with(first), "{text}");
+    assert!(
+        text.contains("Received at 9600 baud:\n  ST,+00012.5 kg\n"),
+        "{text}"
+    );
+
+    // Without the right speed there is nothing to choose.
+    let output = cli(
+        bus.address(),
+        &detect(&["--speeds", "38400,19200", "--seconds", "2"]),
+    )
+    .await;
+    assert!(
+        stdout(&output).starts_with("The speed could not be decided."),
+        "{}",
+        stdout(&output)
+    );
+    let output = cli(
+        bus.address(),
+        &detect(&["--speeds", "19200", "--seconds", "1", "--json"]),
+    )
+    .await;
+    assert_eq!(parse(&output)["result"]["baud"], Value::Null);
+    assert_eq!(parse(&output)["result"]["traffic"], true);
+    assert!(line.pending().is_empty());
+}
+
+#[tokio::test]
+async fn can_traffic_is_shown_filtered_and_summarized() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_can("1-3", Some("0001"), 0);
+    let can = CanBus::new();
+    let _service = serve_flags(&bus, &sysfs, can.adapters(), "can_listen = true").await;
+    let run = async |arguments: &[&str]| {
+        for frame in [
+            "123#0102",
+            "18FEF100#FF",
+            "20000008#0000040000000000",
+            "123#0304",
+        ] {
+            can.send(frame);
+        }
+        let start = [
+            "can",
+            arguments[0],
+            "candlelight-0001/can0",
+            "--bitrate",
+            "250000",
+        ];
+        cli(bus.address(), &[&start, &arguments[1..]].concat()).await
+    };
+    let time = ["--seconds", "0.5"];
+
+    let output = run(&[&["monitor"], &time[..]].concat()).await;
+    let text = stdout(&output);
+    let shown: Vec<_> = text.lines().map(|line| line[14..].trim_start()).collect();
+    assert_eq!(
+        shown,
+        ["123  [2]  01 02", "18FEF100  [1]  FF", "123  [2]  03 04"],
+        "{text}"
+    );
+    let notes = stderr(&output);
+    assert!(
+        notes.contains("safety: On machinery") && notes.contains("wrong speed"),
+        "{notes}"
+    );
+
+    let output = run(&[&["monitor", "--id", "18FEF100", "--json"], &time[..]].concat()).await;
+    let lines: Vec<Value> = stdout(&output)
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("it is JSON"))
+        .collect();
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert_eq!(lines[0]["result"]["id"], 0x18fe_f100);
+    assert!(lines[1]["result"]["error"].is_string());
+
+    let output = run(&[&["stats"], &time[..]].concat()).await;
+    let text = stdout(&output);
+    assert!(
+        text.contains("     123         2") && text.contains("03 04"),
+        "{text}"
+    );
+    assert!(text.ends_with("3 frames, 0 lost, 1 errors\n"), "{text}");
+    let output = run(&[&["stats", "--json"], &time[..]].concat()).await;
+    assert_eq!(parse(&output)["result"]["ids"][1]["data"], "ff");
+
+    // PRU-21: there is no command to send.
+    let output = cli(bus.address(), &["can", "send", "candlelight-0001/can0"]).await;
+    assert_eq!(output.status.code(), Some(2));
+    assert!(!can.is_up());
+}
+
+/// An engine that says its speed, a DM1 with three faults in packets, and a
+/// terminal that asks for the hours without a response.
+const MACHINE: [&str; 13] = [
+    "0CF00400#F07D87681300F087",
+    "18EEFF26#0100A02A001D00A0",
+    "18FEEE00#82FFFFFFFFFFFFFF",
+    "0CF00400#FFFFFFFFFFFFFFFF",
+    "18ECFF00#200E0002FFCAFE00",
+    "18EBFF00#0104FF6E00000364",
+    "18EBFF00#02000101BE00047F",
+    "18FF1200#0102",
+    "18EA0026#E5FE00",
+    "18ECFF00#201A0004FFCAFE00",
+    "18EBFF00#0104FF6E00000364",
+    "18EBFF00#03000101BE00047F",
+    "18EBFF00#04000101BE00047F",
+];
+
+/// Without the times, which are different in each run.
+fn without_times(text: &str) -> Vec<String> {
+    text.lines().map(|line| line[12..].to_owned()).collect()
+}
+
+/// The recordings that a daemon wrote.
+fn recordings(bus: &Bus) -> Vec<std::path::PathBuf> {
+    let sessions = std::fs::read_dir(bus.directory().join("sessions")).expect("it exists");
+    sessions
+        .map(|session| session.expect("it exists").path().join("can0.log"))
+        .filter(|path| path.exists())
+        .collect()
+}
+
+#[tokio::test]
+async fn j1939_is_the_same_live_and_in_a_recording() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_can("1-3", Some("0001"), 0);
+    let can = CanBus::new();
+    let _service = serve_flags(&bus, &sysfs, can.adapters(), "can_listen = true").await;
+    MACHINE.iter().for_each(|frame| can.send(frame));
+    let start = ["j1939", "monitor"];
+    let port = ["candlelight-0001/can0", "--seconds", "1"];
+    let output = cli(bus.address(), &[&start[..], &port].concat()).await;
+    let live = stdout(&output);
+    let expected = [
+        "  00     61444   Driver's demand engine torque (SPN 512): 0 %  (not verified)",
+        "  00     61444   Actual engine torque (SPN 513): 10 %",
+        "  00     61444   Engine speed (SPN 190): 621.0 rpm",
+        "  26     60928   unknown: 01 00 A0 2A 00 1D 00 A0",
+        "  00     65262   Engine coolant temperature (SPN 110): 90 °C",
+        "  00     65262   Engine fuel temperature (SPN 174): not available  (not verified)",
+        "  00     65262   Engine oil temperature (SPN 175): not available",
+        "  00     61444   Driver's demand engine torque (SPN 512): not available  (not verified)",
+        "  00     61444   Actual engine torque (SPN 513): not available",
+        "  00     61444   Engine speed (SPN 190): not available",
+        "  00     65226   3 active faults, amber warning lamp on",
+        "  00     65226     SPN 110 FMI 0: Engine coolant temperature, above normal (most severe), \
+         3 times",
+        "  00     65226     SPN 100 FMI 1: Engine oil pressure, below normal (most severe), once",
+        "  00     65226     SPN 190 FMI 4: Engine speed, voltage below normal",
+        "  00     65298   unknown: 01 02",
+        "  26 00  59904   unknown: E5 FE 00",
+        "  00     65226   incomplete: some packets were not heard, packet 2 of 4 is missing",
+    ];
+    let normal = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let shown: Vec<_> = without_times(live).iter().map(|l| normal(l)).collect();
+    let expected: Vec<_> = expected.iter().map(|line| normal(line)).collect();
+    assert_eq!(shown, expected, "{live}\n{}", stderr(&output));
+
+    // A recording does not need the daemon.
+    let files = recordings(&bus);
+    let [file] = &files[..] else {
+        panic!("{files:?}");
+    };
+    let file = file.to_str().expect("it is text");
+    let recorded = [&start[..], &["--file", file]].concat();
+    let output = cli("unix:path=/nonexistent", &recorded).await;
+    assert_eq!(stdout(&output), live);
+    assert_eq!(stderr(&output), "");
+
+    let json = [&recorded[..], &["--json", "--pgn", "65226"]].concat();
+    let output = cli("unix:path=/nonexistent", &json).await;
+    let lines: Vec<Value> = stdout(&output)
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("it is JSON"))
+        .collect();
+    assert_eq!(lines.len(), 2);
+    let faults = &lines[0]["result"]["faults"];
+    assert_eq!(faults["lamps"]["amber_warning"], "on");
+    assert_eq!(faults["list"][2]["occurrences"], Value::Null);
+    let incomplete = &lines[1]["result"]["incomplete"];
+    assert_eq!(incomplete["missing_packets"], json!([2]));
+}
+
+#[tokio::test]
+async fn j1939_tables_say_what_they_replace() {
+    let directory = tempfile();
+    let log = directory.join("other.log");
+    let line = "(1700000000.000000) can1 0CF00400#F07D876813\n";
+    std::fs::write(&log, line.repeat(3)).expect("it is written");
+    let table = directory.join("table.toml");
+    let text = include_str!("../../../docs/protocols/j1939-example.toml");
+    std::fs::write(&table, text).expect("it is written");
+    let (log, table) = (log.to_str().expect("text"), table.to_str().expect("text"));
+    let run = async |arguments: &[&str]| cli("unix:path=/nonexistent", arguments).await;
+
+    // The example of the documentation loads, and has a conflict on purpose.
+    let output = run(&["j1939", "table", "--table", table]).await;
+    assert!(stdout(&output).contains("Hopper level, in %"));
+    let notes = stderr(&output);
+    assert!(
+        notes.contains("SPN 190 of PGN 61444 is defined twice. Using the one of \"Workshop"),
+        "{notes}"
+    );
+    let monitor = ["j1939", "monitor", "--file", log, "--table", table];
+    let output = run(&[&monitor[..], &["--changes", "--json"]].concat()).await;
+    let text = stdout(&output);
+    assert_eq!(text.lines().count(), 1, "only the first one is new");
+    let speed = &parse(&output)["result"]["parameters"][2];
+    assert_eq!(speed["name"], "Engine speed, from the manual");
+    assert_eq!(
+        speed["sources"][0],
+        "Workshop manual of the machine, page 12"
+    );
+    // Nobody knows what another program lost.
+    assert!(
+        stderr(&output).contains("Nobody knows"),
+        "{}",
+        stderr(&output)
+    );
+
+    for (wrong, reason) in [
+        ("[sources]\n[[parameter]]\nspn = 1", "missing field"),
+        ("nothing", "expected"),
+    ] {
+        std::fs::write(table, wrong).expect("it is written");
+        let output = run(&monitor).await;
+        assert_eq!(output.status.code(), Some(2));
+        assert!(stderr(&output).contains(reason), "{}", stderr(&output));
+    }
+    std::fs::write(log, "not a recording\n").expect("it is written");
+    let output = run(&monitor[..4]).await;
+    assert_ne!(output.status.code(), Some(0));
+    assert!(stderr(&output).contains("line 1 is not a CAN frame"));
+    std::fs::remove_dir_all(directory).expect("it exists");
+}
+
+/// A directory for the files of a test, which removes it.
+fn tempfile() -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("interpres-j1939-{}", std::process::id()));
+    std::fs::create_dir_all(&path).expect("it can be created");
+    path
+}
+
+#[tokio::test]
+async fn isobus_shows_who_is_heard() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_can("1-3", Some("0001"), 0);
+    let can = CanBus::new();
+    let _service = serve_flags(&bus, &sysfs, can.adapters(), "can_listen = true").await;
+    let run = async |lost: u64| {
+        MACHINE.iter().for_each(|frame| can.send(frame));
+        can.lose(lost);
+        let arguments = [
+            "isobus",
+            "nodes",
+            "candlelight-0001/can0",
+            "--seconds",
+            "1",
+            "--wait",
+            "0.3",
+        ];
+        cli(bus.address(), &arguments).await
+    };
+    let output = run(0).await;
+    let live = stdout(&output);
+    let file = recordings(&bus).pop().expect("there is one");
+    let file = file.to_str().expect("it is text");
+    let recorded = ["isobus", "nodes", "--file", file, "--wait", "0.3"];
+    let again = cli("unix:path=/nonexistent", &recorded).await;
+    // The duration depends on when each one stopped.
+    let stable = |text: &str| -> Vec<String> {
+        let lines = text.lines().skip(1);
+        lines
+            .map(|line| match line.split_once("  unknown") {
+                Some((start, _)) => start[..18].into(),
+                None if line.starts_with("     ") && !line.contains(':') => line[..18].into(),
+                None => line.into(),
+            })
+            .collect()
+    };
+    assert_eq!(stable(stdout(&again)), stable(live));
+    let terminal = "virtual terminal, agriculture and forestry, manufacturer 341, serial 1";
+    assert!(live.starts_with("13 frames in "), "{live}");
+    assert!(live.contains(&format!(" 26: {terminal}\n")), "{live}");
+    assert!(live.contains("     00        11  "), "{live}");
+    assert!(live.contains("  unknown\n"), "{live}");
+    let request = "26 asked 00 for PGN 65253: no response observed";
+    assert!(live.contains(&format!("{request}\n")), "{live}");
+
+    let output = cli(
+        "unix:path=/nonexistent",
+        &[&recorded[..], &["--json"]].concat(),
+    )
+    .await;
+    let result = &parse(&output)["result"];
+    assert_eq!(result["nodes"][0]["name"], Value::Null);
+    assert_eq!(result["nodes"][1]["name"]["function"], 29);
+    assert_eq!(result["lost"]["frames"], 0);
+
+    // The losses are next to the silence that they could explain.
+    let output = run(7).await;
+    let live = stdout(&output);
+    assert!(live.contains("7 frames were lost.\n"), "{live}");
+    assert!(
+        live.contains(&format!("{request}. Frames were lost then")),
+        "{live}"
+    );
+}
+
+#[tokio::test]
+async fn modbus_traffic_is_understood_without_sending() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_mcp2221("1-2", None, 8);
+    let line = SerialLine::new();
+    let mut fake = I2cBus::new().adapters();
+    let port = line.clone();
+    fake.uart = Arc::new(move |_| port.adapter());
+    let _service = serve_flags(&bus, &sysfs, fake, "modbus_read = true").await;
+    let frame = |content: &[u8]| [content, &modbus::crc(content)].concat();
+    let ask = frame(&[5, 3, 0, 100, 0, 2]);
+    let mut wrong = frame(&[5, 3, 4, 0, 1, 0, 1]);
+    wrong[3] ^= 0x10;
+    // Everything together, as an adapter can deliver it.
+    let traffic = [
+        ask.clone(),
+        frame(&[5, 3, 4, 0, 250, 0xff, 0x9c]),
+        frame(&[6, 1, 0, 0, 0, 3]),
+        frame(&[6, 0x81, 2]),
+        ask.clone(),
+        wrong.clone(),
+        frame(&[7, 4, 0, 0, 0, 1]),
+    ];
+    line.greet(&traffic.concat());
+    let sniff = ["modbus", "sniff"];
+    let port = ["mcp2221-usb1-2/uart0", "--baud", "9600", "--seconds", "2"];
+    let output = cli(bus.address(), &[&sniff[..], &port].concat()).await;
+    let live = stdout(&output);
+    let shown: Vec<_> = live
+        .lines()
+        .take(9)
+        .map(|line| {
+            let words: Vec<_> = line[12..].split_whitespace().collect();
+            words.join(" ")
+        })
+        .collect();
+    let invalid: Vec<_> = wrong.iter().map(|byte| format!("{byte:02X}")).collect();
+    assert_eq!(
+        shown,
+        [
+            "device 5 asked: read holding registers 100 to 101",
+            "device 5 100 to 101 = 250 65436",
+            "device 6 asked: read coils 0 to 2",
+            "device 6 refused to read coils: it does not have this address (exception 2)",
+            "device 5 asked: read holding registers 100 to 101",
+            &format!("invalid: {}", invalid.join(" ")),
+            "device 5 no response observed to: read holding registers 100 to 101. Something wrong \
+             was heard meanwhile, which could be the response",
+            "device 7 asked: read input registers 0",
+            "device 7 no response observed to: read input registers 0",
+        ],
+        "{live}"
+    );
+    let end = "6 frames, 1 groups of bytes without a valid frame, 2 requests with no response";
+    assert!(live.contains(end), "{live}");
+    assert!(line.was_opened_to_listen());
+    assert!(line.pending().is_empty(), "something was sent");
+
+    let session = std::fs::read_dir(bus.directory().join("sessions")).expect("it exists");
+    let path = session.last().expect("there is one").expect("ok").path();
+    let file = path.join("transacciones.jsonl");
+    let file = file.to_str().expect("it is text");
+    let recorded = [&sniff[..], &["--file", file]].concat();
+    let output = cli("unix:path=/nonexistent", &recorded).await;
+    assert_eq!(stdout(&output), live, "{}", stderr(&output));
+    let output = cli(
+        "unix:path=/nonexistent",
+        &[&recorded[..], &["--json"]].concat(),
+    )
+    .await;
+    let lines: Vec<Value> = stdout(&output)
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("it is JSON"))
+        .collect();
+    assert_eq!(lines[1]["result"]["data"]["registers"], json!([250, 65436]));
+    assert_eq!(lines[6]["result"]["doubtful"], true);
+    assert_eq!(lines[9]["result"]["summary"]["invalid"], 1);
+}
+
+#[tokio::test]
+async fn a_session_is_exported_verified_and_opened_without_interpres() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_can("1-3", Some("0001"), 0);
+    let can = CanBus::new();
+    let _service = serve_flags(&bus, &sysfs, can.adapters(), "can_listen = true").await;
+    let run = async |arguments: &[&str]| cli(bus.address(), arguments).await;
+    run(&["session", "open", "Client A"]).await;
+    can.send("123#0102");
+    let monitor = [
+        "can",
+        "monitor",
+        "candlelight-0001/can0",
+        "--bitrate",
+        "250000",
+    ];
+    run(&[&monitor[..], &["--seconds", "0.5"]].concat()).await;
+    let open = parse(&run(&["session", "list", "--json"]).await)["result"][0]["id"].clone();
+    let id = open.as_str().expect("it is text");
+    let package = bus.directory().join("package.tar.zst");
+    let package = package.to_str().expect("it is text");
+
+    // It is still open.
+    let export = ["session", "export", id, "--output", package];
+    let output = run(&export).await;
+    assert_ne!(output.status.code(), Some(0));
+    assert!(
+        stderr(&output).contains("session close"),
+        "{}",
+        stderr(&output)
+    );
+    assert!(!std::path::Path::new(package).exists());
+
+    run(&["session", "close"]).await;
+    let output = run(&["session", "export", "--output", package, "--json"]).await;
+    assert!(stderr(&output).contains("passwords"), "{}", stderr(&output));
+    let hash = parse(&output)["result"]["sha256"].clone();
+    let details = std::fs::metadata(package).expect("it exists");
+    assert_eq!(details.permissions().mode() & 0o777, 0o600);
+    assert_eq!(parse(&output)["result"]["size"], details.len());
+    // An existing file is not replaced.
+    assert_ne!(run(&export).await.status.code(), Some(0));
+    assert_eq!(std::fs::metadata(package).expect("ok").len(), details.len());
+
+    let verify = ["session", "verify", package];
+    let output = cli("unix:path=/nonexistent", &verify).await;
+    assert!(
+        stdout(&output).contains("not who made it"),
+        "{}",
+        stderr(&output)
+    );
+    let output = cli(
+        "unix:path=/nonexistent",
+        &[&verify[..], &["--json"]].concat(),
+    )
+    .await;
+    assert_eq!(parse(&output)["result"]["sha256"], hash);
+    let files = &parse(&output)["result"]["files"];
+    assert_eq!(*files, json!(["can0.log", "transacciones.jsonl"]));
+
+    // The commands of `docs/sessions.md`.
+    let shell = |script: &str| {
+        let output = Command::new("sh")
+            .args(["-ec", script])
+            .current_dir(bus.directory())
+            .env("LC_ALL", "C")
+            .env("ID", id)
+            .output()
+            .expect("there is a shell");
+        String::from_utf8_lossy(&[output.stdout, output.stderr].concat()).into_owned()
+    };
+    let by_hand = "sha256sum package.tar.zst; tar --zstd -xf package.tar.zst; cd $ID; \
+                   sed -n 's/^\"\\(.*\\)\" = \"\\([0-9a-f]\\{64\\}\\)\"$/\\2  \\1/p' sesion.toml \
+                   | sha256sum -c";
+    let text = shell(by_hand);
+    assert!(text.contains(hash.as_str().expect("it is text")), "{text}");
+    let good = "can0.log: OK\ntransacciones.jsonl: OK\n";
+    assert!(text.ends_with(good), "{text}");
+    let log = shell("cat $ID/can0.log");
+    assert!(log.ends_with("can0 123#0102\n"), "{log}");
+
+    // One byte is enough.
+    shell(
+        "sed -i s/0102/0103/ $ID/can0.log; tar --zstd -cf package.tar.zst $ID/sesion.toml \
+           $ID/transacciones.jsonl $ID/can0.log",
+    );
+    let output = cli("unix:path=/nonexistent", &verify).await;
+    assert_ne!(output.status.code(), Some(0));
+    let text = stderr(&output);
+    assert!(
+        text.contains("The package was altered: can0.log changed"),
+        "{text}"
+    );
+}
+
+/// The traffic that the bench uses, with the results that a person compares.
+#[tokio::test]
+async fn the_traffic_of_the_bench_has_its_known_results() {
+    let traffic = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/bench/traffic");
+    let read = |name: &str| std::fs::read_to_string(format!("{traffic}/{name}")).expect("exists");
+    let log = format!("{traffic}/machine.log");
+    let nobody = "unix:path=/nonexistent";
+    let output = cli(nobody, &["j1939", "monitor", "--file", &log, "--changes"]).await;
+    assert_eq!(stdout(&output), read("machine-j1939.txt"));
+    let output = cli(nobody, &["isobus", "nodes", "--file", &log]).await;
+    assert_eq!(stdout(&output), read("machine-isobus.txt"));
+
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_mcp2221("1-2", None, 8);
+    let line = SerialLine::new();
+    let mut fake = I2cBus::new().adapters();
+    let port = line.clone();
+    fake.uart = Arc::new(move |_| port.adapter());
+    let _service = serve_flags(&bus, &sysfs, fake, "modbus_read = true").await;
+    let network = read("network.txt");
+    let frames = network.lines().filter(|line| !line.starts_with('#'));
+    let bytes: Vec<u8> = frames
+        .filter_map(|line| line.split(' ').nth(1))
+        .flat_map(|frame| (0..frame.len()).step_by(2).map(|at| &frame[at..at + 2]))
+        .map(|byte| u8::from_str_radix(byte, 16).expect("it is hexadecimal"))
+        .collect();
+    line.greet(&bytes);
+    let sniff = ["modbus", "sniff", "mcp2221-usb1-2/uart0", "--baud", "9600"];
+    let output = cli(bus.address(), &[&sniff[..], &["--seconds", "2"]].concat()).await;
+    let shown: String = stdout(&output)
+        .lines()
+        .take_while(|line| !line.is_empty())
+        .map(|line| line[12..].split_whitespace().collect::<Vec<_>>().join(" ") + "\n")
+        .collect();
+    assert_eq!(shown, read("network-modbus.txt"));
+}
+
+#[tokio::test]
+async fn modbus_registers_are_read_with_a_map_or_directly() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_mcp2221("1-2", None, 8);
+    let line = SerialLine::new();
+    let mut fake = I2cBus::new().adapters();
+    let port = line.clone();
+    fake.uart = Arc::new(move |_| port.adapter());
+    let _service = serve_flags(&bus, &sysfs, fake, "modbus_read = true").await;
+    let device = std::thread::spawn({
+        let line = line.clone();
+        move || {
+            let frame = |content: &[u8]| [content, &modbus::crc(content)].concat();
+            for answer in [
+                // The groups of the example: a coil, holding and input registers.
+                frame(&[5, 1, 1, 1]),
+                frame(&[5, 3, 2, 0x08, 0xfc]),
+                frame(&[5, 3, 4, 0, 1, 0, 2]),
+                frame(&[5, 4, 2, 0xff, 0x9c]),
+                frame(&[5, 3, 4, 0, 250, 0xff, 0x9c]),
+                frame(&[5, 0x83, 2]),
+            ] {
+                while line.pending().is_empty() {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                line.send(&answer);
+            }
+        }
+    });
+    let read = ["modbus", "read", "mcp2221-usb1-2/uart0", "--baud", "9600"];
+    let read = [&read[..], &["--device", "5"]].concat();
+    let level = ["--voltage", "rs485"];
+    let map = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/protocols/modbus-example.toml"
+    );
+
+    let output = cli(bus.address(), &[&read[..], &["holding", "100"]].concat()).await;
+    assert!(stderr(&output).contains("--voltage"), "{}", stderr(&output));
+
+    let output = cli(
+        bus.address(),
+        &[&read[..], &level, &["--map", map]].concat(),
+    )
+    .await;
+    let notes = stderr(&output);
+    assert!(notes.contains("sends requests"), "{notes}");
+    let words = |line: &str| line.split_whitespace().collect::<Vec<_>>().join(" ");
+    let shown: Vec<_> = stdout(&output).lines().map(words).collect();
+    assert_eq!(
+        shown,
+        [
+            "Running on",
+            "Battery voltage 230.0 V",
+            "Energy 131.073 kWh",
+            "Temperature -10.0 °C"
+        ],
+        "{notes}"
+    );
+
+    let direct = [&read[..], &level, &["holding", "100", "2", "--json"]].concat();
+    let output = cli(bus.address(), &direct).await;
+    let result = &parse(&output)["result"];
+    assert_eq!(result["registers"], json!([250, 65436]));
+    assert_eq!(result["start"], 100);
+
+    let output = cli(
+        bus.address(),
+        &[&read[..], &level, &["holding", "9"]].concat(),
+    )
+    .await;
+    assert_eq!(output.status.code(), Some(5));
+    assert!(
+        stderr(&output).contains("exception 2"),
+        "{}",
+        stderr(&output)
+    );
+    device.join().expect("every request arrived once");
+    assert!(line.pending().is_empty());
+
+    // Not even the syntax allows a write.
+    let output = cli(
+        bus.address(),
+        &[&read[..], &level, &["write", "9"]].concat(),
+    )
+    .await;
+    assert_eq!(output.status.code(), Some(2));
+}

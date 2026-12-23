@@ -24,6 +24,14 @@ Try the possible lengths for each function and accept the CRC. Timing is used on
 
 The passive path opens the tty read-only, so a mistake elsewhere cannot send data.
 
+### The daemon delivers bytes and the client decodes
+
+The capture is the one of a serial port, with the port opened read-only. The session keeps every byte, so a recording can be decoded again without the daemon.
+
+### Context decides between a request and a response
+
+A frame with both forms is a response if it matches the pending request, and a request if the previous frames were understood. Otherwise it is ambiguous.
+
 ## Risks / Trade-offs
 
 - [A random CRC match] → Require consistent length, function and context, and mark isolated cases as ambiguous.

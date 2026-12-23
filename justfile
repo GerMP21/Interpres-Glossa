@@ -9,7 +9,7 @@ default:
     @just --list
 
 # Run every check, fastest first.
-check: fmt reuse deny audit clippy test
+check: fmt reuse deny audit clippy no-sim-release test
 
 # Check formatting.
 fmt:
@@ -31,6 +31,12 @@ audit:
 clippy:
     nice -n 19 cargo clippy --workspace --all-targets --locked -- -D warnings
 
+# Check that a release build with simulated devices is impossible.
+no-sim-release:
+    ! nice -n 19 cargo check --quiet --release --locked -p interpres --features sim 2>/dev/null
+    nice -n 19 cargo check --quiet --release --locked -p interpres
+    nice -n 19 cargo check --quiet --release --locked -p interpres --no-default-features
+
 # Run the tests of the whole workspace.
 test:
     nice -n 19 cargo test --workspace --locked
@@ -39,4 +45,4 @@ test:
 docker-test:
     tests/docker/run tests/docker/check-isolation
     tests/docker/run tests/docker/check-service
-    tests/docker/run cargo test --locked --offline
+    tests/docker/run cargo test --locked --offline -- --include-ignored

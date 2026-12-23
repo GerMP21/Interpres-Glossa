@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 German Martinez
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Interpres</vendor>
+
+  <!-- The daemon remembers write confirmations, so none is kept by polkit.
+       The owner is needed to ask with details without being root. -->
+  <action id="eco.interpres.read">
+    <description>Read from hardware buses</description>
+    <description xml:lang="es">Leer de los buses de hardware</description>
+    <message>Authentication is required to read from hardware buses</message>
+    <message xml:lang="es">Se necesita autenticación para leer de los buses de hardware</message>
+    <defaults>
+      <allow_any>auth_self_keep</allow_any>
+      <allow_inactive>yes</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:interpres</annotate>
+  </action>
+
+  <action id="eco.interpres.write">
+    <description>Write to hardware buses</description>
+    <description xml:lang="es">Escribir en los buses de hardware</description>
+    <message>$(client) wants to write to $(bus), which can change or damage the circuit</message>
+    <message xml:lang="es">$(client) quiere escribir en $(bus), lo que puede cambiar o dañar el circuito</message>
+    <defaults>
+      <allow_any>auth_self</allow_any>
+      <allow_inactive>auth_self</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:interpres</annotate>
+  </action>
+
+  <action id="eco.interpres.modbus-read">
+    <description>Send Modbus requests to read</description>
+    <description xml:lang="es">Enviar pedidos de lectura Modbus</description>
+    <message>$(client) wants to send Modbus requests on $(bus). Nobody was heard, but a slow PLC could still be there: check that this network has no other master</message>
+    <message xml:lang="es">$(client) quiere enviar pedidos Modbus por $(bus). No se escuchó a nadie, pero podría haber un PLC lento: comprobá que esta red no tenga otro maestro</message>
+    <defaults>
+      <allow_any>auth_self</allow_any>
+      <allow_inactive>auth_self</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:interpres</annotate>
+  </action>
+</policyconfig>

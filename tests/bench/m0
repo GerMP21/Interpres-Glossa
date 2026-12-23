@@ -1,0 +1,172 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Guided acceptance of one bridge (PRD milestone M0). Read README.md first.
+#
+#   tests/bench/m0 BRIDGE [i2c] [gpio] [adc] [unplug]
+#
+# Without tests, it runs the ones that the bridge can do. Every result goes to a
+# new file, failures included.
+
+# The tests are called by name, at the end.
+# shellcheck disable=SC2329
+set -euo pipefail
+
+cli=${INTERPRES_CLI:-interpres-cli}
+results=${INTERPRES_BENCH_RESULTS:-$(dirname "$0")/results}
+address=${BME280_ADDRESS:-0x76}
+failed=0
+
+bridge=${1:?usage: tests/bench/m0 BRIDGE [i2c] [gpio] [adc] [unplug]}
+shift
+if [ $# -eq 0 ]; then
+    set -- i2c gpio adc unplug
+    [[ $bridge == cp2112* ]] && set -- i2c gpio unplug
+fi
+
+mkdir -p "$results"
+report=$(mktemp "$results/$(date +%Y%m%d-%H%M%S)-m0-$bridge-XXXX.txt")
+chmod 644 "$report"
+
+say() { printf '%s\n' "$*" | tee -a "$report"; }
+ok() { say "ok    $*"; }
+fail() {
+    say "FAIL  $*"
+    failed=1
+}
+
+# ask QUESTION: puts the answer in $answer, and in the report.
+ask() {
+    printf '%s ' "$1"
+    read -r answer || { echo; fail "no answer to: $1"; exit 1; }
+    # Without a terminal, nobody ends the line.
+    [ -t 0 ] || echo
+    printf 'asked %s %s\n' "$1" "$answer" >> "$report"
+}
+
+confirm() {
+    ask "$2 [y/n]"
+    if [[ $answer == y ]]; then ok "$1"; else fail "$1"; fi
+}
+
+# run ARGUMENTS: puts what the program shows in $output and its code in $code.
+run() {
+    code=0
+    output=$("$cli" "$@" 2>&1) || code=$?
+    { echo "\$ interpres-cli $*"; echo "$output"; echo "(exit code $code)"; } >> "$report"
+}
+
+is_number() { [[ $1 =~ ^-?[0-9]+(\.[0-9]+)?$ ]]; }
+
+# near A B LIMIT: whether two numbers differ by LIMIT at most.
+near() { awk -v a="$1" -v b="$2" -v l="$3" 'BEGIN { d = a - b; exit !(d <= l && -d <= l) }'; }
+
+test_i2c() {
+    local bus=$bridge/i2c measured
+    ask "Connect the BME280 as in README.md, at 3.3 V. Press Enter when it is ready."
+    run i2c scan "$bus"
+    if [ "$code" = 0 ] && grep -qE "^[0-7]0:.* ${address#0x}( |$)" <<< "$output"; then
+        ok "the scan finds $address"
+    else
+        fail "the scan does not find $address (exit code $code)"
+    fi
+    run i2c read "$bus" "$address" --register 0xd0
+    if [ "$output" = 60 ]; then
+        ok "the identity is that of a BME280"
+    else
+        fail "the identity is not that of a BME280: $output"
+    fi
+    run i2c profile "$bus" "$address" bme280 --voltage 3.3
+    measured=$(awk '$1 == "Temperature" { print $2 }' <<< "$output")
+    if ! is_number "$measured"; then
+        fail "there is no temperature (exit code $code)"
+        return
+    fi
+    ask "Temperature of a thermometer next to it, in °C:"
+    # The sensor heats itself, and a common thermometer is not better than 1 °C.
+    if is_number "$answer" && near "$measured" "$answer" 3; then
+        ok "the temperature is plausible: $measured °C against $answer °C"
+    else
+        fail "the temperature is not plausible: $measured °C against $answer °C"
+    fi
+}
+
+test_gpio() {
+    local bus=$bridge/gpio
+    ask "Connect the LED or relay to line 0 as in README.md. Press Enter when it is ready."
+    run gpio set "$bus" 0 high --voltage 3.3 --hold 3
+    if [ "$code" = 0 ]; then
+        ok "line 0 was high for 3 seconds"
+    else
+        fail "line 0 could not be controlled (exit code $code)"
+    fi
+    confirm "the LED or relay followed line 0" "Did it turn on for 3 seconds and then off?"
+}
+
+test_adc() {
+    local bus=$bridge/adc measured
+    ask "Supply of the MCP2221 measured with the multimeter, in volts:"
+    run adc read "$bus" 0 --reference "$answer"
+    measured=$(awk '$2 == "V" { print $1; exit }' <<< "$output")
+    if ! is_number "$measured"; then
+        fail "there is no voltage (exit code $code)"
+        return
+    fi
+    ask "Voltage of the ADC pin measured with the multimeter, in volts:"
+    if is_number "$answer" && near "$measured" "$answer" 0.2; then
+        ok "the ADC is plausible: $measured V against $answer V"
+    else
+        fail "the ADC is not plausible: $measured V against $answer V"
+    fi
+}
+
+test_unplug() {
+    local bus=$bridge/i2c end
+    ask "Press Enter, and then unplug the bridge within 60 seconds."
+    end=$((SECONDS + 60))
+    code=0
+    while [ "$code" = 0 ] && [ "$SECONDS" -lt "$end" ]; do
+        run i2c read "$bus" "$address" --register 0xd0
+    done
+    case $code in
+        0) fail "nothing happened in 60 seconds" ;;
+        # The bus no longer exists, or it failed during the read.
+        2 | 5) ok "the read ended with an error: $output" ;;
+        *) fail "the read ended with exit code $code: $output" ;;
+    esac
+    run status
+    if [ "$code" = 0 ]; then
+        ok "the daemon still runs"
+    else
+        fail "the daemon does not answer (exit code $code)"
+    fi
+    run session list
+    if [ "$code" = 0 ] && [ -n "$output" ]; then
+        ok "the sessions can be read"
+    else
+        fail "the sessions cannot be read (exit code $code)"
+    fi
+}
+
+say "M0 acceptance of $bridge"
+say "Date      $(date --iso-8601=seconds)"
+say "Kernel    $(uname -r)"
+run status
+say "Program   $output"
+run bridges
+if [ "$code" = 0 ] && grep -qx "$bridge" <<< "$output"; then
+    ok "the bridge is listed"
+else
+    fail "the bridge is not listed (exit code $code)"
+    say "Report: $report"
+    exit 1
+fi
+for test in "$@"; do
+    case $test in
+        i2c | gpio | adc | unplug) "test_$test" ;;
+        *) fail "there is no test called $test" ;;
+    esac
+done
+say "Report: $report"
+exit "$failed"

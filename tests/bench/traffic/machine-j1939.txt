@@ -1,0 +1,37 @@
+    0.000000  00     60928   unknown: 07 00 A0 2A 00 00 00 A0
+    0.020000  26     60928   unknown: 01 00 A0 2A 00 1D 00 A0
+    0.040000  80     60928   unknown: 02 00 A0 2A 00 82 00 A0
+    0.100000  00     61444   Driver's demand engine torque (SPN 512): 20 %  (not verified)
+    0.100000  00     61444   Actual engine torque (SPN 513): 12 %
+    0.100000  00     61444   Engine speed (SPN 190): 800.0 rpm
+    0.130000  00     65262   Engine coolant temperature (SPN 110): 85 °C
+    0.130000  00     65262   Engine fuel temperature (SPN 174): not available  (not verified)
+    0.130000  00     65262   Engine oil temperature (SPN 175): 95.00 °C
+    0.140000  00     65263   Engine fuel delivery pressure (SPN 94): not available  (not verified)
+    0.140000  00     65263   Engine oil level (SPN 98): not available  (not verified)
+    0.140000  00     65263   Engine oil pressure (SPN 100): 400 kPa
+    0.140000  00     65263   Engine coolant level (SPN 111): not available  (not verified)
+    0.150000  00     65271   Battery potential (SPN 168): not available  (not verified)
+    0.150000  00     65271   Key switch battery potential (SPN 158): 27.60 V
+    0.400000  00     65226   no active faults
+    2.500000  26 80  59904   unknown: E5 FE 00
+    3.000000  00     65298   unknown: 01 02 03 04 05 06 07 08
+    3.100000  00     61444   Driver's demand engine torque (SPN 512): 20 %  (not verified)
+    3.100000  00     61444   Actual engine torque (SPN 513): 55 %
+    3.100000  00     61444   Engine speed (SPN 190): 1500.0 rpm
+    5.000000  00     65253   Engine total hours (SPN 247): 1234.50 h
+    6.130000  00     65262   Engine coolant temperature (SPN 110): 108 °C
+    6.130000  00     65262   Engine fuel temperature (SPN 174): not available  (not verified)
+    6.130000  00     65262   Engine oil temperature (SPN 175): 95.00 °C
+    6.400000  00     65226   1 active fault, amber warning lamp on
+    6.400000  00     65226     SPN 110 FMI 0: Engine coolant temperature, above normal (most severe), once
+    7.100000  00     61444   Driver's demand engine torque (SPN 512): 20 %  (not verified)
+    7.100000  00     61444   Actual engine torque (SPN 513): 55 %
+    7.100000  00     61444   Engine speed (SPN 190): 2100.0 rpm
+    8.140000  00     65263   Engine fuel delivery pressure (SPN 94): not available  (not verified)
+    8.140000  00     65263   Engine oil level (SPN 98): not available  (not verified)
+    8.140000  00     65263   Engine oil pressure (SPN 100): 60 kPa
+    8.140000  00     65263   Engine coolant level (SPN 111): not available  (not verified)
+    8.500000  00     65226   2 active faults, red stop lamp on, amber warning lamp on
+    8.500000  00     65226     SPN 110 FMI 0: Engine coolant temperature, above normal (most severe), 2 times
+    8.500000  00     65226     SPN 100 FMI 1: Engine oil pressure, below normal (most severe), once

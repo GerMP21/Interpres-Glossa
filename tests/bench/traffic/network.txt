@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Milliseconds of silence, and the frame that follows with its CRC.
+0 010300000002c40b
+40 01030408fc01f43874
+200 0204000a000111fb
+40 020402ff9cbca9
+200 03010000000abdef
+40 030102050242ad
+200 010600050032181e
+40 010600050032181e
+200 02030100000185c5
+40 02830230f1
+200 0903000000018542

@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Checks that the interpres user cannot reach the internal I2C buses of this
+# computer (PRU-23). It reads owners and permissions, and never opens a bus.
+
+set -euo pipefail
+shopt -s nullglob
+
+failed=0
+checked=0
+for node in /dev/i2c-*; do
+    name=${node#/dev/}
+    path=$(readlink -f "/sys/class/i2c-dev/$name")
+    [[ $path == */usb* ]] && continue
+    checked=$((checked + 1))
+    permissions=$(stat --format '%U:%G %a' "$node")
+    if [[ $permissions == *interpres* || $permissions != *0 ]]; then
+        echo "FAIL  $name ($(< "/sys/bus/i2c/devices/$name/name")): $permissions"
+        failed=1
+    else
+        echo "ok    $name ($(< "/sys/bus/i2c/devices/$name/name")): $permissions"
+    fi
+done
+# Group membership could also open the door.
+if groups=$(id -nG interpres 2>/dev/null) && [[ $groups != interpres ]]; then
+    echo "FAIL  the interpres user has extra groups: $groups"
+    failed=1
+fi
+[ "$checked" -gt 0 ] || echo "no internal I2C nodes exist now, so nothing can reach them"
+exit "$failed"

@@ -42,6 +42,8 @@ options=(
     --user "$(id -u):$(id -g)"
     --cap-drop ALL --security-opt no-new-privileges
     --read-only --tmpfs "/tmp:exec,mode=1777"
+    # For the tests of a full disk.
+    --tmpfs "/small:size=4m,mode=1777"
     --cpus "${DOCKER_CPUS:-1}" --cpu-shares 128
     --memory "${DOCKER_MEMORY:-1500m}" --memory-swap "${DOCKER_MEMORY:-1500m}"
     --pids-limit 1024

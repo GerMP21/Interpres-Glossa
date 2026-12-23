@@ -1,0 +1,129 @@
+<!--
+SPDX-FileCopyrightText: 2026 German Martinez
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# Bench
+
+Tests with real hardware. They need the packages installed and the daemon running, and they are the only ones that prove that a bridge works.
+
+| Script | What it checks |
+|---|---|
+| `m0 BRIDGE` | I2C, GPIO, ADC and unplugging, for one bridge |
+| `send-modbus PORT` | Nothing: it plays Modbus traffic with known results, for M1. **It sends.** |
+| `check-internal-buses` | That the `interpres` user cannot reach the internal I2C buses (PRU-23). It opens nothing. |
+
+## Parts for M0
+
+- MCP2221A and CP2112 boards, both with 3.3 V lines
+- BME280 module that works at 3.3 V
+- Two 4.7 kΩ resistors, if the module has no pull-ups
+- LED with a 1 kΩ resistor, or a relay module with a transistor or optocoupler input
+- 10 kΩ potentiometer, for the ADC
+- Multimeter and thermometer
+
+## Connections
+
+Make them **with the USB cable disconnected**, and check each one with the multimeter before connecting it.
+
+### BME280
+
+| BME280 | Bridge |
+|---|---|
+| VCC | 3.3 V |
+| GND | GND |
+| SCL | SCL, with 4.7 kΩ to 3.3 V if the module has no pull-up |
+| SDA | SDA, with 4.7 kΩ to 3.3 V if the module has no pull-up |
+
+- Some boards have a jumper that chooses 5 V. **Measure the supply first: 5 V destroys a bare BME280.**
+- Address 0x76 or 0x77 depends on its SDO pin. For 0x77, use `BME280_ADDRESS=0x77 tests/bench/m0 ...`.
+
+### LED or relay
+
+```text
+line 0 --[ 1 kOhm ]--|>|-- GND             LED
+
+line 0 --+-- IN of the relay module        relay
+         |
+      [ 10 kOhm ]
+         |
+        GND
+```
+
+**Never connect a relay coil to the bridge.** A module has the transistor, the diode and its own supply. Switch nothing dangerous: this test only needs to hear the relay.
+
+Line 0 is GP0 on the MCP2221 and GPIO.0 on the CP2112. It must be configured as GPIO.
+
+### ADC, only MCP2221
+
+Connect the ends of the potentiometer to 3.3 V and GND, and its middle to the first pin that is configured as analog. Set it to about half. The ADC must be configured to use the supply as its reference. Otherwise, the comparison fails.
+
+## Run it
+
+```bash
+interpres-cli session open "M0 bench"
+interpres-cli bridges                      # shows the name of the bridge
+tests/bench/m0 mcp2221-0001
+tests/bench/m0 cp2112-usb1-3
+interpres-cli session close
+```
+
+The script asks for each connection and measurement, compares the results and ends with code 1 if something failed. To repeat a part, add its name: `tests/bench/m0 mcp2221-0001 adc`.
+
+Each run writes a new file in `tests/bench/results/`, with the date, the kernel, the versions and everything that the program showed. **Keep the failed ones too.** If a bridge fails, repeat with another unit of the same model before blaming the software: there are many counterfeits.
+
+The accepted differences, 3 °C and 0.2 V, only detect gross mistakes. They say nothing about accuracy, which stays `unmeasured` until `pc-903`.
+
+## M1: serial, CAN and Modbus
+
+**Never do this on real machinery.** The bench needs devices that send, which Interpres does not do. Use another computer for them, or adapters that Interpres does not manage.
+
+### Parts
+
+- USB-CAN adapter to test, with an accessible TX line between its controller and its transceiver
+- Another CAN adapter that can send, and a second node that acknowledges
+- Two USB to RS-485 adapters with isolation
+- Logic analyzer, used with PulseView
+- Two 120 Ω resistors for each bus
+
+### Before connecting
+
+1. With everything off, measure between CAN H and CAN L: **60 Ω**, which are both terminations in parallel. 120 Ω means that one is missing, and 40 Ω that there is one too many. RS-485 is the same between A and B.
+2. Check that no supply is above the maximum of the adapters.
+3. Connect the analyzer to the TX line of the adapter to test, and its GND. The bus alone does not show which node sent something.
+
+### PRU-20: nothing is sent
+
+1. **Positive control.** On the other computer, use the adapter to test in normal mode, without Interpres, and send frames from the other node. The analyzer must see the pulses of the acknowledgment on TX. Without this, silence proves nothing: it could be a loose wire.
+2. Connect the adapter to Interpres and run `interpres-cli can monitor BUS --bitrate 250000 --seconds 600` with traffic. TX must not have a single edge in ten minutes.
+
+If it has one, the adapter is not accepted and the release is blocked. There are no exceptions.
+
+### Known traffic
+
+`traffic/machine.log` has ten seconds of an invented tractor whose engine overheats. On the computer that sends, with [can-utils](https://github.com/linux-can/can-utils):
+
+```bash
+canplayer -I tests/bench/traffic/machine.log can0=can0
+```
+
+| Command of Interpres | Must show |
+|---|---|
+| `j1939 monitor BUS --changes` | `traffic/machine-j1939.txt` |
+| `isobus nodes BUS --seconds 15` | `traffic/machine-isobus.txt` |
+| `modbus sniff BUS --baud 9600`, while the other adapter runs `send-modbus` | `traffic/network-modbus.txt` |
+
+The times are different, and so are the notes about lost frames. The tests of the project also check these files, with simulated buses.
+
+### CU-07 and PRU-21: Modbus reading
+
+Reading sends, so use only the isolated bench. On the other computer, a simulator of a Modbus device answers through its adapter.
+
+1. `interpres-cli modbus read BUS holding 0 2 --baud 9600 --device 1 --voltage rs485` must show the values of the simulator, after 10 seconds and your password.
+2. Run `send-modbus` in a loop while Interpres listens for those 10 seconds. The reading must be refused with `busy`, and the analyzer must not see anything on the TX of its adapter.
+3. Read a map of many registers and start `send-modbus` meanwhile. The reading must stop with `busy`.
+4. Ask the daemon for function 6. It must answer `unsupported`, and nothing may appear on TX:
+
+```bash
+busctl call eco.interpres /eco/interpres eco.interpres.Modbus Read "s(yyqqu)" BUS 1 6 0 1 1000
+```

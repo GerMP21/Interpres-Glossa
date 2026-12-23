@@ -21,9 +21,10 @@ The first user is Germán, who will use it for paid diagnostic work. Results mus
 
 ## Current state
 
-- `pc-001-workspace-licensing` is implemented: workspace, licensing, `just check` and decision records. Glossa and the CLI are stubs that exit with an error.
-- `pc-002-docker-test-harness` is implemented: `just docker-test` and the CI workflow. `tests/vm/` holds an unfinished draft for `pc-900`.
-- `pc-003-daemon-dbus-skeleton` is implemented: the daemon answers version and capabilities on D-Bus (`docs/api.md`), with no buses yet. New flags add a Cargo feature in `crates/interpres/src/flags.rs`.
+- Stage 0 (`pc-001` to `pc-016`) and stage 1 (`pc-101` to `pc-111`) are implemented as far as possible without hardware. Glossa is still a stub.
+- **Nothing has been accepted on real hardware.** Tests use fake buses and pseudoterminals. Unticked tasks in `pc-010`, `pc-012`, `pc-016` and `pc-111` need the bench or Germán; see `tests/bench/README.md`.
+- `tests/vm/` holds an unfinished draft for `pc-900`.
+- New flags add a Cargo feature in `crates/interpres/src/flags.rs`. The D-Bus API is in `docs/api.md`.
 - Commands and paths marked *(planned)* do not exist until their change is implemented. Check before relying on them.
 - Use `openspec list` for live progress.
 
@@ -83,14 +84,16 @@ network ---+    (sole owner)
 | `crates/interpres-proto` | Parsers and decoders, no I/O | GPL-3.0-or-later |
 | `crates/glossa` | GTK app, outside `default-members` | GPL-3.0-or-later |
 | `crates/cli` | CLI | GPL-3.0-or-later |
+| `crates/testing` | Fakes for the tests: D-Bus, polkit, sysfs | GPL-3.0-or-later |
 | `kernel/` | CH347 module and patches | GPL-2.0-only |
 | `packaging/` | systemd, udev, polkit, D-Bus, PKGBUILD | That of the target repository |
 | `tests/docker` | Isolated container tests | GPL-3.0-or-later |
-| `tests/vm` *(draft)*, `tests/bench` *(planned)* | Kernel interface and hardware tests | GPL-3.0-or-later |
+| `tests/bench` | Guided hardware tests, and traffic with known results | GPL-3.0-or-later |
+| `tests/vm` *(draft)* | Kernel interface tests | GPL-3.0-or-later |
 
 ### Main libraries
 
-`zbus`, `zbus_polkit`, `tokio`, `i2cdev`, `spidev`, `gpiocdev`, `serialport` and `tokio-serial` (without `libudev`), `socketcan`, `bluer`, `axum`, `jsonrpsee`, `gtk4`, `libadwaita`. Check current documentation before using an API; versions in the research date from 2026-12-23. Keep young crates behind our own interfaces.
+`zbus`, `zbus_polkit`, `tokio`, `i2cdev`, `spidev`, `gpiocdev`, `rustix` (serial ports), `socketcan` with `nix`, `tar`, `zstd`, `sha2`, `bluer`, `axum`, `jsonrpsee`, `gtk4`, `libadwaita`. Check current documentation before using an API; versions in the research date from 2026-12-23. Keep young crates behind our own interfaces.
 
 ## Licensing
 
@@ -227,9 +230,9 @@ A fake bus does not prove that a kernel call is correct: those checks are listed
 
 ## Decisions
 
-**Made by Germán (December 22 and 23):** Rust daemon; GTK4 and libadwaita app; the two licenses above; development on this PC first, then OnePlus 6 with Nura; MCP2221, CP2112, CH347 (experimental) and USB-CAN bridges; FT232H later; `.sr` only for the logic analyzer, candump for CAN and JSON Lines for bridges; logic analyzer as the declared exception; machinery is listen-only; all project writing in English.
+**Made by Germán (December 22 and 23):** Rust daemon; GTK4 and libadwaita app; the two licenses above; development on this PC first, then OnePlus 6 with Nura; MCP2221, CP2112, CH347 (experimental) and USB-CAN bridges; FT232H later; `.sr` only for the logic analyzer, candump for CAN and JSON Lines for bridges; logic analyzer as the declared exception; machinery is listen-only; active Modbus reading with functions 01 to 04, after listening and explicit confirmation; all project writing in English.
 
-**Still open:** CI host, D-Bus name, CLI name, active Modbus reading, CH341A, BLE traffic capture, remote assistance scope, documentation license, contribution terms and trademark search. The proposals use defaults listed in `docs/roadmap-pc.md`; confirm each before the change that needs it.
+**Still open:** CI host, D-Bus name, CLI name, CH341A, BLE traffic capture, remote assistance scope, documentation license, contribution terms and trademark search. The proposals use defaults listed in `docs/roadmap-pc.md`; confirm each before the change that needs it.
 
 **Do not publish** the repository, packages or anything under the names Interpres or Glossa until the trademark search is done and Germán approves.
 

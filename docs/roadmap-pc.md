@@ -140,12 +140,13 @@ No USB bridge was connected to the PC on 2026-12-23.
 
 The proposals use the default shown. Germán has not confirmed them, except where noted.
 
+Decided by Germán on 2026-12-23: active Modbus reading is allowed, with functions 01 to 04 only, after listening for at least 10 seconds and with explicit confirmation (`pc-109`).
+
 | Decision | Default in the proposals | Needed before |
 |---|---|---|
 | CI host | GitHub; the repository is already there, private until the trademark search | `pc-002` |
 | D-Bus name | `eco.interpres`, provisional | `pc-901` |
 | CLI name | `interpres-cli`, provisional | `pc-901` |
-| Active Modbus reading | Allowed after listening for another master and explicit confirmation | `pc-109` |
 | CH341A as second SPI path | Included, optional | `pc-302` |
 | BLE traffic format | btsnoop capture left out of `pc-501`; the specification lists BLE traffic capture | before closing `pc-501` |
 | Remote assistance | View only | `pc-504` |

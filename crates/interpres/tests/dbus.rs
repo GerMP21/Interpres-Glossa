@@ -8,7 +8,7 @@ use std::{
     fs,
     io::{BufRead, BufReader, Read},
     path::Path,
-    process::{Child, Command, Output, Stdio},
+    process::{Command, Output, Stdio},
     sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -21,125 +21,39 @@ use interpres_api::{
     API_VERSION, BUS_NAME, Capabilities, Client, DAEMON_INTERFACE, ErrorCode, FlagState,
     OBJECT_PATH, Version,
 };
-use tempfile::TempDir;
-use zbus::{Connection, connection, interface};
+use interpres_testing::{Bus, POLICY, Process};
+use zbus::{connection, interface};
 
-const POLICY: &str = include_str!("../../../packaging/dbus/eco.interpres.conf");
 const FLAGS: &str = include_str!("../../../packaging/config/flags.toml");
 const DEADLINE: Duration = Duration::from_secs(20);
 
-/// Stops the process when the test ends, even if it fails.
-struct Process(Child);
-
-impl Drop for Process {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
+fn flags_file(bus: &Bus, text: &str) -> String {
+    let path = bus.directory().join("flags.toml");
+    fs::write(&path, text).expect("the flags are written");
+    path.display().to_string()
 }
 
-struct Bus {
-    address: String,
-    directory: TempDir,
-    _daemon: Process,
+fn command(bus: &Bus, flags: &str) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_interpres"));
+    command
+        .args(["--flags", flags, "--sessions"])
+        .arg(bus.directory().join("sessions"))
+        .env("DBUS_SYSTEM_BUS_ADDRESS", bus.address())
+        .stderr(Stdio::piped());
+    command
 }
 
-impl Bus {
-    /// Starts a bus where `owner` replaces the `interpres` user in the policy.
-    fn start(owner: &str) -> Self {
-        let directory = tempfile::tempdir().expect("a temporary directory");
-        let policy = POLICY.replace("user=\"interpres\"", &format!("user=\"{owner}\""));
-        assert!(policy.contains(&format!("user=\"{owner}\"")));
-        fs::write(directory.path().join("policy.conf"), policy).expect("the policy is written");
-        // The same default rules as a system bus: nobody owns names or sends
-        // method calls unless a policy allows it.
-        let config = format!(
-            r#"<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
- "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
-<busconfig>
-  <type>system</type>
-  <listen>unix:path={}/bus</listen>
-  <auth>EXTERNAL</auth>
-  <policy context="default">
-    <allow user="*"/>
-    <deny own="*"/>
-    <deny send_type="method_call"/>
-    <allow send_type="signal"/>
-    <allow send_requested_reply="true" send_type="method_return"/>
-    <allow send_requested_reply="true" send_type="error"/>
-    <allow receive_type="method_call"/>
-    <allow receive_type="method_return"/>
-    <allow receive_type="error"/>
-    <allow receive_type="signal"/>
-    <allow send_destination="org.freedesktop.DBus"/>
-  </policy>
-  <include>policy.conf</include>
-</busconfig>"#,
-            directory.path().display()
-        );
-        let config_path = directory.path().join("bus.conf");
-        fs::write(&config_path, config).expect("the bus configuration is written");
-
-        let mut daemon = Command::new("dbus-daemon")
-            .arg("--nofork")
-            .arg("--print-address")
-            .arg(format!("--config-file={}", config_path.display()))
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("dbus-daemon is installed");
-        let stdout = daemon.stdout.take().expect("its output is captured");
-        let daemon = Process(daemon);
-        let mut address = String::new();
-        BufReader::new(stdout)
-            .read_line(&mut address)
-            .expect("dbus-daemon prints its address");
-        assert!(!address.trim().is_empty(), "dbus-daemon did not start");
-        Self {
-            address: address.trim().into(),
-            directory,
-            _daemon: daemon,
-        }
-    }
-
-    /// Starts a bus where the current user may own the daemon's name.
-    fn start_for_current_user() -> Self {
-        Self::start(&rustix::process::getuid().as_raw().to_string())
-    }
-
-    fn flags_file(&self, text: &str) -> String {
-        let path = self.directory.path().join("flags.toml");
-        fs::write(&path, text).expect("the flags are written");
-        path.display().to_string()
-    }
-
-    fn command(&self, flags: &str) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_interpres"));
-        command
-            .args(["--flags", flags])
-            .env("DBUS_SYSTEM_BUS_ADDRESS", &self.address)
-            .stderr(Stdio::piped());
-        command
-    }
-
-    /// Starts the daemon and waits until it is ready.
-    fn daemon(&self, flags: &str) -> Process {
-        let mut child = self.command(flags).spawn().expect("the daemon starts");
-        let stderr = child.stderr.take().expect("its output is captured");
-        let process = Process(child);
-        let mut line = String::new();
-        BufReader::new(stderr)
-            .read_line(&mut line)
-            .expect("the daemon prints a line");
-        assert_eq!(line.trim(), "interpres: ready");
-        process
-    }
-
-    async fn connect(&self) -> Connection {
-        connection::Builder::address(self.address.as_str())
-            .build()
-            .await
-            .expect("the bus accepts clients")
-    }
+/// Starts the daemon and waits until it is ready.
+fn daemon(bus: &Bus, flags: &str) -> Process {
+    let mut child = command(bus, flags).spawn().expect("the daemon starts");
+    let stderr = child.stderr.take().expect("its output is captured");
+    let process = Process(child);
+    let mut line = String::new();
+    BufReader::new(stderr)
+        .read_line(&mut line)
+        .expect("the daemon prints a line");
+    assert_eq!(line.trim(), "interpres: ready");
+    process
 }
 
 /// Waits for a daemon that must stop by itself.
@@ -172,7 +86,7 @@ fn state(capabilities: &Capabilities, name: &str) -> FlagState {
 #[tokio::test]
 async fn reports_versions_no_buses_and_every_flag() {
     let bus = Bus::start_for_current_user();
-    let _daemon = bus.daemon("/nonexistent/flags.toml");
+    let _daemon = daemon(&bus, "/nonexistent/flags.toml");
     let client = Client::with_connection(&bus.connect().await)
         .await
         .expect("the versions match");
@@ -187,19 +101,19 @@ async fn reports_versions_no_buses_and_every_flag() {
 #[tokio::test]
 async fn enabling_a_flag_that_was_not_compiled_has_no_effect() {
     let bus = Bus::start_for_current_user();
-    let _daemon = bus.daemon(&bus.flags_file("can_listen = true"));
+    let _daemon = daemon(&bus, &flags_file(&bus, "net_api = true"));
     let client = Client::with_connection(&bus.connect().await)
         .await
         .expect("the versions match");
     let capabilities = client.capabilities().await.expect("the daemon answers");
-    assert_eq!(state(&capabilities, "can_listen"), FlagState::NotCompiled);
+    assert_eq!(state(&capabilities, "net_api"), FlagState::NotCompiled);
 }
 
 #[test]
 fn an_unknown_flag_stops_the_daemon() {
     let bus = Bus::start_for_current_user();
-    let flags = bus.flags_file("machinery_tx = true");
-    let output = finish(bus.command(&flags));
+    let flags = flags_file(&bus, "machinery_tx = true");
+    let output = finish(command(&bus, &flags));
     let error = String::from_utf8_lossy(&output.stderr);
     assert!(!output.status.success());
     assert!(error.contains("`machinery_tx`"), "{error}");
@@ -210,7 +124,7 @@ fn an_unknown_flag_stops_the_daemon() {
 fn another_user_cannot_take_the_name() {
     // Root exists everywhere, and the tests never run as root.
     let bus = Bus::start("root");
-    let output = finish(bus.command(&bus.flags_file("")));
+    let output = finish(command(&bus, &flags_file(&bus, "")));
     let error = String::from_utf8_lossy(&output.stderr);
     assert!(!output.status.success());
     assert!(error.contains("cannot publish the service"), "{error}");
@@ -219,15 +133,15 @@ fn another_user_cannot_take_the_name() {
 #[test]
 fn a_second_daemon_is_refused() {
     let bus = Bus::start_for_current_user();
-    let flags = bus.flags_file("");
-    let _daemon = bus.daemon(&flags);
-    assert!(!finish(bus.command(&flags)).status.success());
+    let flags = flags_file(&bus, "");
+    let _daemon = daemon(&bus, &flags);
+    assert!(!finish(command(&bus, &flags)).status.success());
 }
 
 #[test]
 fn losing_the_bus_is_a_failure() {
     let bus = Bus::start_for_current_user();
-    let mut daemon = bus.daemon(&bus.flags_file(""));
+    let mut daemon = daemon(&bus, &flags_file(&bus, ""));
     drop(bus);
     let started = Instant::now();
     let status = loop {
@@ -246,7 +160,7 @@ fn losing_the_bus_is_a_failure() {
 #[tokio::test]
 async fn opens_no_network_socket() {
     let bus = Bus::start_for_current_user();
-    let daemon = bus.daemon(&bus.flags_file(""));
+    let daemon = daemon(&bus, &flags_file(&bus, ""));
     let client = Client::with_connection(&bus.connect().await)
         .await
         .expect("the versions match");
@@ -268,6 +182,12 @@ async fn opens_no_network_socket() {
         .lines()
         .filter_map(|line| line.split_whitespace().nth(6))
         .collect();
+    // Notices of connected devices come from the kernel.
+    let netlink = fs::read_to_string(process.join("net/netlink")).expect("the table is visible");
+    let netlink = netlink
+        .lines()
+        .filter_map(|line| line.split_whitespace().nth(9));
+    let unix: HashSet<&str> = unix.into_iter().chain(netlink).collect();
     for socket in &sockets {
         assert!(
             unix.contains(socket.as_str()),
@@ -310,7 +230,7 @@ async fn another_major_version_is_refused_before_any_operation() {
     let daemon = FutureDaemon {
         other_calls: Arc::clone(&other_calls),
     };
-    let _server = connection::Builder::address(bus.address.as_str())
+    let _server = connection::Builder::address(bus.address())
         .serve_at(OBJECT_PATH, daemon)
         .name(BUS_NAME)
         .build()
@@ -334,7 +254,7 @@ async fn another_major_version_is_refused_before_any_operation() {
 async fn names_agree() {
     // The real daemon answers under the constants...
     let bus = Bus::start_for_current_user();
-    let _daemon = bus.daemon(&bus.flags_file(FLAGS));
+    let _daemon = daemon(&bus, &flags_file(&bus, FLAGS));
     let reply = bus
         .connect()
         .await
@@ -369,5 +289,5 @@ fn packaged_flags_document_every_default() {
         .collect();
     assert_eq!(documented.lines().count(), 7);
     let bus = Bus::start_for_current_user();
-    drop(bus.daemon(&bus.flags_file(&documented)));
+    drop(daemon(&bus, &flags_file(&bus, &documented)));
 }

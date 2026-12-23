@@ -9,12 +9,38 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+default = ["can-listen", "modbus"]
+# Listening to CAN. There is no feature to send, on purpose.
+can-listen = ["dep:nix", "dep:socketcan"]
+# Listening to Modbus RTU.
+modbus = []
+# Simulated devices for tests. Release builds reject it.
+sim = ["can-listen", "modbus"]
+
 [dependencies]
+futures-util.workspace = true
+gpiocdev-uapi.workspace = true
+gpiocdev.workspace = true
+i2cdev.workspace = true
 interpres-api.workspace = true
+interpres-proto.workspace = true
+jiff.workspace = true
+nix = { workspace = true, optional = true }
 rustix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+socketcan = { workspace = true, optional = true }
+tar.workspace = true
 tokio.workspace = true
 toml.workspace = true
 zbus.workspace = true
+zbus_polkit.workspace = true
+zstd.workspace = true
 
 [dev-dependencies]
-tempfile = "3"
+# Itself, so that only its tests have simulated devices.
+interpres = { path = ".", features = ["sim"] }
+interpres-testing.workspace = true
+tempfile.workspace = true

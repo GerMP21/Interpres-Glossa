@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Registers of an invented inverter. Copy it and write those of your device, from its
+# manual. `register` is the number that travels on the network, from 0.
+
+source = "Invented example. Write here the manual and its page"
+
+[[value]]
+name = "Running"
+table = "coils"        # coils, discrete, holding or input
+register = 0
+type = "bit"
+
+[[value]]
+name = "Battery voltage"
+table = "holding"
+register = 100
+type = "u16"           # u16, i16, u32, i32 or f32
+scale = 0.1
+unit = "V"
+
+[[value]]
+name = "Energy"
+table = "holding"
+register = 200
+type = "u32"
+order = "low_first"    # or high_first. Only for 32 bits, and the manual must say it
+scale = 0.001
+unit = "kWh"
+
+[[value]]
+name = "Temperature"
+table = "input"
+register = 7
+type = "i16"
+scale = 0.1
+offset = 0
+unit = "°C"

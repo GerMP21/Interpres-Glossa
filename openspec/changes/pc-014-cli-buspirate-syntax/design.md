@@ -26,7 +26,7 @@ An error at the end cannot leave a half-finished transfer.
 
 ### Distinguish register selection from writes
 
-Address, register and read counts as a read; any other sequence with data requires authorization.
+Address, one register byte and read counts as a read; any other sequence with data requires authorization. Two bytes before a read are ambiguous: a chip with 8-bit registers would store the second one.
 
 ## Risks / Trade-offs
 

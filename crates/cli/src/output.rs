@@ -1,0 +1,672 @@
+// SPDX-FileCopyrightText: 2026 German Martinez
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Results as text or JSON, and exit codes.
+
+use std::{
+    fmt::Write as _,
+    io::{self, Write as _},
+};
+
+use interpres_api::{
+    AdcReading, ApiError, Bridge, BridgeChange, Capabilities, ChangeKind, ErrorCode, FlagState,
+    GpioDirection, GpioLine, I2cData, I2cMethod, I2cScan, LimitSource, SessionInfo, SessionState,
+    Version,
+};
+use interpres_proto::{profiles::Quantity, syntax::SyntaxError};
+use serde::Serialize;
+use serde_json::json;
+
+use crate::profile::ChipValues;
+
+/// Version of the JSON output. It grows when a field changes or disappears.
+const SCHEMA: u32 = 1;
+
+/// How the program ended. The values are part of the public interface.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Exit {
+    Success = 0,
+    Internal = 1,
+    Usage = 2,
+    Connection = 3,
+    Permission = 4,
+    Bus = 5,
+}
+
+const EXIT_CODES: [(Exit, &str); 6] = [
+    (Exit::Success, "Success"),
+    (Exit::Internal, "Unexpected failure"),
+    (Exit::Usage, "Invalid command, argument or request"),
+    (
+        Exit::Connection,
+        "The daemon is stopped, unreachable or incompatible",
+    ),
+    (Exit::Permission, "Permission denied"),
+    (Exit::Bus, "The bus or the device failed"),
+];
+
+impl From<ErrorCode> for Exit {
+    fn from(code: ErrorCode) -> Self {
+        match code {
+            ErrorCode::DaemonUnavailable | ErrorCode::IncompatibleVersion => Self::Connection,
+            ErrorCode::PermissionDenied => Self::Permission,
+            ErrorCode::UnknownBus
+            | ErrorCode::NotAcquired
+            | ErrorCode::Unsupported
+            | ErrorCode::VoltageRequired
+            | ErrorCode::ConfirmationRequired
+            | ErrorCode::SessionOpen => Self::Usage,
+            ErrorCode::Busy
+            | ErrorCode::Degraded
+            | ErrorCode::NoResponse
+            | ErrorCode::Timeout
+            | ErrorCode::Disconnected
+            | ErrorCode::BusFailure => Self::Bus,
+            ErrorCode::NotRecorded | ErrorCode::Internal => Self::Internal,
+        }
+    }
+}
+
+pub fn exit_codes_help() -> String {
+    let mut help = String::from("Exit codes:\n");
+    for (code, meaning) in EXIT_CODES {
+        let _ = writeln!(help, "  {}  {meaning}", code as i32);
+    }
+    help
+}
+
+/// The result of a command.
+#[derive(Debug)]
+pub enum Report {
+    Status(Capabilities),
+    Capabilities(Capabilities),
+    Bridges(Vec<Bridge>),
+    Change(BridgeChange),
+    I2cScan(I2cScan),
+    GpioLines(Vec<GpioLine>),
+    GpioLevel {
+        line: u32,
+        high: bool,
+    },
+    /// An output that lasts as long as the command.
+    GpioHeld {
+        line: u32,
+        high: bool,
+    },
+    GpioReleased {
+        line: u32,
+    },
+    Adc(AdcReading),
+    I2cData(I2cData),
+    I2cWrite {
+        address: u8,
+        register: Option<u16>,
+        data: Vec<u8>,
+        verified: bool,
+    },
+    /// Sessions, and what to say if there are none.
+    Sessions(Vec<SessionInfo>, &'static str),
+    /// The values of a known chip.
+    Chip(ChipValues),
+    /// A part of a stream, in both forms.
+    Live {
+        json: serde_json::Value,
+        text: String,
+    },
+    /// Everything was already printed.
+    Nothing,
+    /// Everything was already printed, failures included.
+    Ended(Exit),
+}
+
+#[derive(Serialize)]
+struct Status<'a> {
+    running: bool,
+    api_version: Version,
+    program_version: &'a str,
+}
+
+#[derive(Serialize)]
+struct Data {
+    /// Hexadecimal, as in the session files.
+    data: String,
+    method: I2cMethod,
+}
+
+#[derive(Serialize)]
+struct Written {
+    written: String,
+    verified: bool,
+}
+
+/// An analog reading, with `null` for what is not known.
+#[derive(Serialize)]
+struct Reading<'a> {
+    channel: u32,
+    raw: u32,
+    max_raw: u32,
+    scale_mv: Option<f64>,
+    millivolts: Option<f64>,
+    reference: &'a str,
+    saturated: bool,
+    notes: &'a [String],
+}
+
+#[derive(Serialize)]
+struct Success<T> {
+    schema: u32,
+    result: T,
+}
+
+#[derive(Serialize)]
+struct Failure<'a> {
+    schema: u32,
+    error: ErrorBody<'a>,
+}
+
+#[derive(Serialize)]
+struct ErrorBody<'a> {
+    code: &'a str,
+    bus: Option<&'a str>,
+    message: &'a str,
+    action: &'a str,
+    errno: Option<i32>,
+}
+
+impl Report {
+    fn json(&self) -> serde_json::Result<String> {
+        match self {
+            Self::Status(capabilities) => to_line(&Success {
+                schema: SCHEMA,
+                result: Status {
+                    running: true,
+                    api_version: capabilities.api_version,
+                    program_version: &capabilities.program_version,
+                },
+            }),
+            Self::Capabilities(result) => success(result),
+            Self::Bridges(result) => success(result),
+            Self::Change(result) => success(result),
+            Self::I2cScan(result) => success(result),
+            Self::GpioLines(result) => success(result),
+            Self::GpioLevel { line, high } => success(&json!({ "line": line, "high": high })),
+            Self::GpioHeld { line, high } => {
+                success(&json!({ "line": line, "high": high, "state": "output" }))
+            }
+            Self::GpioReleased { line } => success(&json!({ "line": line, "state": "input" })),
+            Self::Adc(reading) => success(&Reading {
+                channel: reading.channel,
+                raw: reading.raw,
+                max_raw: reading.max_raw,
+                scale_mv: reading.scale_known.then_some(reading.scale_mv),
+                millivolts: reading.scale_known.then_some(reading.millivolts),
+                reference: &reading.reference,
+                saturated: reading.saturated,
+                notes: &reading.notes,
+            }),
+            Self::I2cData(result) => success(&Data {
+                data: hex(&result.data),
+                method: result.method,
+            }),
+            Self::I2cWrite { data, verified, .. } => success(&Written {
+                written: hex(data),
+                verified: *verified,
+            }),
+            Self::Sessions(result, _) => success(result),
+            Self::Chip(chip) => success(&chip_json(chip)),
+            Self::Live { json, .. } => success(json),
+            Self::Nothing | Self::Ended(_) => Ok(String::new()),
+        }
+    }
+
+    fn text(&self) -> String {
+        match self {
+            Self::Status(capabilities) => format!(
+                "Interpres {} is running (API {})\n",
+                capabilities.program_version, capabilities.api_version
+            ),
+            Self::Capabilities(capabilities) => {
+                let mut text = format!(
+                    "Program  {}\nAPI      {}\n\nBuses\n",
+                    capabilities.program_version, capabilities.api_version
+                );
+                if capabilities.buses.is_empty() {
+                    text.push_str("  none\n");
+                }
+                for bus in &capabilities.buses {
+                    let _ = writeln!(text, "  {}", bus.id);
+                }
+                text.push_str("\nFlags\n");
+                for flag in &capabilities.flags {
+                    let state = match flag.state {
+                        FlagState::On => "on",
+                        FlagState::Off => "off",
+                        FlagState::NotCompiled => "not in this program",
+                    };
+                    let _ = writeln!(text, "  {:<16}{state}", flag.name);
+                }
+                text
+            }
+            Self::Bridges(bridges) if bridges.is_empty() => "No bridges connected\n".into(),
+            Self::Bridges(bridges) => {
+                let texts: Vec<_> = bridges.iter().map(bridge_text).collect();
+                texts.join("\n")
+            }
+            Self::Change(change) => {
+                let kind = match change.kind {
+                    ChangeKind::Connected => "connected",
+                    ChangeKind::Changed => "changed",
+                    ChangeKind::Disconnected => "disconnected",
+                };
+                let buses: Vec<_> = change
+                    .bridge
+                    .buses
+                    .iter()
+                    .map(|bus| bus.protocol.as_str())
+                    .collect();
+                format!("{kind:<13}{}  {}\n", change.bridge.id, buses.join(" "))
+            }
+            Self::I2cScan(scan) => scan_text(scan),
+            Self::GpioLines(lines) => lines_text(lines),
+            Self::GpioLevel { line, high } => format!("Line {line} is {}.\n", level(*high)),
+            Self::GpioHeld { line, high } => format!(
+                "Line {line} is {}. It becomes an input when this command ends.\n",
+                level(*high)
+            ),
+            Self::GpioReleased { line } => format!("Line {line} is an input again.\n"),
+            Self::Adc(reading) => adc_text(reading),
+            Self::I2cData(result) => bytes_text(&result.data),
+            Self::I2cWrite {
+                address,
+                register,
+                data,
+                verified,
+            } => {
+                let unit = if data.len() == 1 { "byte" } else { "bytes" };
+                let mut text = format!("Wrote {} {unit} to 0x{address:02x}", data.len());
+                if let Some(register) = register {
+                    let _ = write!(text, ", register 0x{register:02x}");
+                }
+                text.push('.');
+                if *verified {
+                    text.push_str(" The device returned the same when read.");
+                }
+                text.push('\n');
+                text
+            }
+            Self::Sessions(sessions, none) if sessions.is_empty() => format!("{none}\n"),
+            Self::Sessions(sessions, _) => sessions.iter().map(session_text).collect(),
+            Self::Chip(chip) => chip_text(chip),
+            Self::Live { text, .. } => text.clone(),
+            Self::Nothing | Self::Ended(_) => String::new(),
+        }
+    }
+}
+
+/// A table with the same layout as `i2cdetect`, which technicians know.
+fn scan_text(scan: &I2cScan) -> String {
+    let mut text = String::from("     0  1  2  3  4  5  6  7  8  9  a  b  c  d  e  f\n");
+    for row in 0..8_u8 {
+        let _ = write!(text, "{row}0:");
+        for address in row * 16..row * 16 + 16 {
+            let mark = match address {
+                0..=0x07 => "  ".into(),
+                0x78.. => break,
+                _ if scan.present.contains(&address) => format!("{address:02x}"),
+                _ if scan.used_by_kernel.contains(&address) => "UU".into(),
+                _ if scan.untested.contains(&address) => "??".into(),
+                _ if scan.failed.iter().any(|f| f.address == address) => "!!".into(),
+                _ => "--".into(),
+            };
+            let _ = write!(text, " {mark}");
+        }
+        text.push('\n');
+    }
+    for failure in &scan.failed {
+        let _ = writeln!(text, "0x{:02x}: {}", failure.address, failure.message);
+    }
+    let _ = writeln!(
+        text,
+        "{} addresses were probed by reading a byte, and the rest with a quick write.",
+        scan.probed_by_reading.len()
+    );
+    for note in &scan.notes {
+        let _ = writeln!(text, "{note}");
+    }
+    text
+}
+
+fn level(high: bool) -> &'static str {
+    if high { "high" } else { "low" }
+}
+
+fn lines_text(lines: &[GpioLine]) -> String {
+    let mut text = String::from("Line  Direction  Used by  Name\n");
+    for line in lines {
+        let direction = match line.direction {
+            GpioDirection::Input => "input",
+            GpioDirection::Output => "output",
+        };
+        let used_by = if line.used_by.is_empty() {
+            "-"
+        } else {
+            &line.used_by
+        };
+        let row = format!("{:<6}{direction:<11}{used_by:<9}{}", line.line, line.name);
+        let _ = writeln!(text, "{}", row.trim_end());
+    }
+    text
+}
+
+fn adc_text(reading: &AdcReading) -> String {
+    let mut text = if reading.scale_known {
+        format!(
+            "{:.3} V (raw {} of {}, reference {})\n",
+            reading.millivolts / 1000.0,
+            reading.raw,
+            reading.max_raw,
+            reading.reference
+        )
+    } else {
+        format!(
+            "Raw {} of {}, reference {}\n",
+            reading.raw, reading.max_raw, reading.reference
+        )
+    };
+    for note in &reading.notes {
+        let _ = writeln!(text, "{note}");
+    }
+    text
+}
+
+fn quantity_note(quantity: &Quantity) -> &'static str {
+    match quantity.value {
+        None => "not measured by the chip",
+        Some(_) if quantity.out_of_range() => "outside the range of the chip",
+        Some(_) => "",
+    }
+}
+
+fn chip_json(chip: &ChipValues) -> serde_json::Value {
+    let quantities = chip.quantities.iter().map(|quantity| {
+        json!({
+            "name": quantity.name,
+            "unit": quantity.unit,
+            "value": quantity.value,
+            "source": quantity.source,
+            "note": quantity_note(quantity),
+        })
+    });
+    let blocks = chip.profile.blocks.iter().zip(&chip.blocks);
+    let registers = blocks.map(|(block, data)| {
+        json!({ "name": block.name, "register": block.register, "data": hex(data) })
+    });
+    json!({
+        "chip": chip.profile.name,
+        "address": chip.address,
+        "quantities": quantities.collect::<Vec<_>>(),
+        "registers": registers.collect::<Vec<_>>(),
+    })
+}
+
+fn chip_text(chip: &ChipValues) -> String {
+    let mut text = format!("{} at 0x{:02x}\n", chip.profile.title, chip.address);
+    for quantity in &chip.quantities {
+        let value = quantity
+            .value
+            .map_or("-".into(), |value| format!("{value:.2}"));
+        let _ = write!(
+            text,
+            "  {:<13}{value:>8} {:<5}from {}",
+            quantity.name, quantity.unit, quantity.source
+        );
+        let note = quantity_note(quantity);
+        if !note.is_empty() {
+            let _ = write!(text, " ({note})");
+        }
+        text.push('\n');
+    }
+    text.push_str("Bytes\n");
+    for (block, data) in chip.profile.blocks.iter().zip(&chip.blocks) {
+        for (row, bytes) in data.chunks(16).enumerate() {
+            let register = usize::from(block.register) + 16 * row;
+            let _ = write!(text, "  0x{register:02x}  {}", bytes_text(bytes));
+        }
+    }
+    text
+}
+
+pub fn hex(data: &[u8]) -> String {
+    data.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn bytes_text(data: &[u8]) -> String {
+    let mut text = String::new();
+    for line in data.chunks(16) {
+        let bytes: Vec<_> = line.iter().map(|byte| format!("{byte:02x}")).collect();
+        let _ = writeln!(text, "{}", bytes.join(" "));
+    }
+    text
+}
+
+fn session_text(session: &SessionInfo) -> String {
+    let state = match session.state {
+        SessionState::Open => "open",
+        SessionState::Closed => "closed",
+        SessionState::Interrupted => "interrupted",
+        SessionState::Unreadable => "unreadable",
+    };
+    let mut text = format!("{:<20}{state:<13}", session.id);
+    let _ = write!(text, "{:>6} operations", session.operations);
+    if session.losses > 0 {
+        let _ = write!(text, ", {} losses", session.losses);
+    }
+    if !session.name.is_empty() {
+        let _ = write!(text, "  {}", session.name);
+    }
+    text.push('\n');
+    text
+}
+
+fn bridge_text(bridge: &Bridge) -> String {
+    let mut text = format!(
+        "{}\n  {}, USB {} on port {}",
+        bridge.id, bridge.model, bridge.usb_id, bridge.port
+    );
+    if !bridge.serial.is_empty() {
+        let _ = write!(text, ", serial {}", bridge.serial);
+    }
+    text.push_str("\n  Buses\n");
+    for bus in &bridge.buses {
+        let _ = writeln!(text, "    {:<34}{}", bus.id, bus.node);
+    }
+    text.push_str("  Limits\n");
+    for limit in &bridge.limits {
+        let source = match limit.source {
+            LimitSource::Driver => " (driver)",
+            LimitSource::Datasheet => " (datasheet)",
+            LimitSource::Measured => " (measured)",
+            LimitSource::Unmeasured => "",
+        };
+        let _ = writeln!(text, "    {:<34}{}{source}", limit.name, limit.value);
+    }
+    text
+}
+
+/// Prints one change on its own line. Returns whether somebody is still reading.
+pub fn print_change(change: BridgeChange, as_json: bool) -> bool {
+    print_now(&Report::Change(change), as_json)
+}
+
+/// Prints a result before the command ends. Returns whether somebody is reading.
+pub fn print_now(report: &Report, as_json: bool) -> bool {
+    let text = if as_json {
+        report.json().unwrap_or_default()
+    } else {
+        report.text()
+    };
+    io::stdout().lock().write_all(text.as_bytes()).is_ok()
+}
+
+fn success(result: &impl Serialize) -> serde_json::Result<String> {
+    to_line(&Success {
+        schema: SCHEMA,
+        result,
+    })
+}
+
+fn to_line(value: &impl Serialize) -> serde_json::Result<String> {
+    serde_json::to_string(value).map(|text| text + "\n")
+}
+
+fn failure(error: &ErrorBody<'_>) -> serde_json::Result<String> {
+    to_line(&Failure {
+        schema: SCHEMA,
+        error: ErrorBody { ..*error },
+    })
+}
+
+/// Writes the result and returns how to exit. Only results go to standard output.
+pub fn finish(result: Result<Report, ApiError>, as_json: bool) -> Exit {
+    let (text, exit) = match &result {
+        Ok(Report::Ended(exit)) => return *exit,
+        Ok(report) if as_json => (report.json(), Exit::Success),
+        Ok(report) => (Ok(report.text()), Exit::Success),
+        Err(error) => {
+            let exit = error.code.into();
+            if !as_json {
+                eprintln!("error: {error}");
+                return exit;
+            }
+            let body = ErrorBody {
+                code: error.code.as_str(),
+                bus: error.bus.as_deref(),
+                message: &error.message,
+                action: &error.action,
+                errno: error.errno,
+            };
+            (failure(&body), exit)
+        }
+    };
+    print(text, exit)
+}
+
+/// Points to the error of a line in the interactive mode.
+pub fn syntax(line: &str, error: &SyntaxError, as_json: bool) -> Exit {
+    if !as_json {
+        let line = line.replace('\t', " ");
+        eprintln!(
+            "  {line}\n  {}^ {}",
+            " ".repeat(error.position),
+            error.message
+        );
+        return Exit::Usage;
+    }
+    let body = ErrorBody {
+        code: "usage",
+        bus: None,
+        message: &error.to_string(),
+        action: "Nothing was sent. Enter `help` to see the commands.",
+        errno: None,
+    };
+    print(failure(&body), Exit::Usage)
+}
+
+/// Reports a command line that could not be understood, or a request for help.
+pub fn usage(error: &clap::Error, as_json: bool) -> Exit {
+    if !error.use_stderr() {
+        return print(Ok(error.to_string()), Exit::Success);
+    }
+    if !as_json {
+        let _ = error.print();
+        return Exit::Usage;
+    }
+    let message = error.to_string();
+    let body = ErrorBody {
+        code: "usage",
+        bus: None,
+        message: message.lines().next().unwrap_or_default(),
+        action: "Run it with `--help` to see the valid commands.",
+        errno: None,
+    };
+    print(failure(&body), Exit::Usage)
+}
+
+fn print(text: serde_json::Result<String>, exit: Exit) -> Exit {
+    let written = text
+        .map_err(io::Error::from)
+        .and_then(|text| io::stdout().lock().write_all(text.as_bytes()));
+    match written {
+        // The reader may leave early, as `head` does.
+        Err(error) if error.kind() != io::ErrorKind::BrokenPipe => {
+            eprintln!("error: could not write the result: {error}");
+            Exit::Internal
+        }
+        _ => exit,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_error_has_its_exit_code() {
+        let codes = ErrorCode::ALL.map(|code| (code.as_str(), Exit::from(code) as i32));
+        assert_eq!(
+            codes,
+            [
+                ("daemon_unavailable", 3),
+                ("incompatible_version", 3),
+                ("permission_denied", 4),
+                ("unknown_bus", 2),
+                ("not_acquired", 2),
+                ("busy", 5),
+                ("degraded", 5),
+                ("unsupported", 2),
+                ("no_response", 5),
+                ("timeout", 5),
+                ("disconnected", 5),
+                ("not_recorded", 1),
+                ("session_open", 2),
+                ("voltage_required", 2),
+                ("confirmation_required", 2),
+                ("bus_failure", 5),
+                ("internal", 1),
+            ]
+        );
+    }
+
+    #[test]
+    fn failures_have_a_stable_json_form() {
+        let body = ErrorBody {
+            code: "bus_failure",
+            bus: Some("i2c0"),
+            message: "No answer",
+            action: "Check the wiring.",
+            errno: Some(121),
+        };
+        assert_eq!(
+            failure(&body).expect("it serializes"),
+            concat!(
+                r#"{"schema":1,"error":{"code":"bus_failure","bus":"i2c0","#,
+                r#""message":"No answer","action":"Check the wiring.","errno":121}}"#,
+                "\n"
+            )
+        );
+    }
+
+    #[test]
+    fn the_document_lists_the_same_exit_codes() {
+        let document = include_str!("../../../docs/cli.md");
+        let listed: Vec<&str> = document
+            .lines()
+            .filter(|line| {
+                line.strip_prefix("| ")
+                    .is_some_and(|rest| rest.starts_with(|first: char| first.is_ascii_digit()))
+            })
+            .collect();
+        let expected = EXIT_CODES.map(|(code, meaning)| format!("| {} | {meaning} |", code as i32));
+        assert_eq!(listed, expected);
+    }
+}

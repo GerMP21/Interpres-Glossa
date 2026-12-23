@@ -1,6 +1,6 @@
 # Architecture decision records
 
-Decisions taken by Germán before development started. The PRD and the MVP specification are the Spanish PDFs in the repository root. Open questions are in the [roadmap](../roadmap-pc.md#open-decisions).
+Decisions taken by Germán. The PRD and the MVP specification are the Spanish PDFs in the repository root. Open questions are in the [roadmap](../roadmap-pc.md#open-decisions).
 
 | ADR | Decision | Date |
 |---|---|---|
@@ -13,5 +13,6 @@ Decisions taken by Germán before development started. The PRD and the MVP speci
 | [0007](0007-the-logic-analyzer-is-the-only-exception-to-kernel-access.md) | The logic analyzer is the only exception to kernel access | 2026-12-23 |
 | [0008](0008-machinery-buses-are-listen-only.md) | Machinery buses are listen only | 2026-12-22 |
 | [0009](0009-paid-services-come-before-selling-the-product.md) | Paid services come before selling the product | 2026-12-23 |
+| [0010](0010-modbus-reading-is-allowed-with-limits.md) | Modbus reading is allowed, with limits | 2026-12-23 |
 
 To add one, copy the structure of an existing record and use the next number. Do not rewrite an accepted record: add a new one that replaces it.

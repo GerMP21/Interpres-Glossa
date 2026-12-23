@@ -3,14 +3,17 @@
 
 //! Interpres daemon.
 
-mod flags;
-mod service;
-
 use std::{env, path::PathBuf, process::ExitCode};
 
+use interpres::{
+    flags, hardware::Hardware, operations::Operator, service::Service, sessions::Recorder,
+};
+use interpres_api::FlagStatus;
 use tokio::signal::unix::{SignalKind, signal};
+use zbus::connection;
 
-const USAGE: &str = "usage: interpres [--flags FILE]";
+const USAGE: &str = "usage: interpres [--flags FILE] [--sessions DIRECTORY]";
+const DEFAULT_SESSIONS: &str = "/var/lib/interpres/sessions";
 
 fn main() -> ExitCode {
     match run() {
@@ -27,12 +30,15 @@ fn run() -> Result<(), String> {
         rustix::process::getuid().is_root(),
         rustix::process::geteuid().is_root(),
     )?;
-    let flags = flags::load(&flags_path(env::args().skip(1))?)?;
+    let options = Options::parse(env::args().skip(1))?;
+    let flags = flags::load(&options.flags)?;
+    let recorder = Recorder::new(&options.sessions)
+        .map_err(|error| format!("cannot use {}: {error}", options.sessions.display()))?;
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .map_err(|error| format!("cannot start the runtime: {error}"))?
-        .block_on(serve(flags))
+        .block_on(serve(flags, Operator::new(recorder)))
 }
 
 fn refuse_root(real: bool, effective: bool) -> Result<(), String> {
@@ -42,30 +48,58 @@ fn refuse_root(real: bool, effective: bool) -> Result<(), String> {
     Ok(())
 }
 
-fn flags_path(mut args: impl Iterator<Item = String>) -> Result<PathBuf, String> {
-    match (args.next().as_deref(), args.next(), args.next()) {
-        (None, _, _) => Ok(flags::DEFAULT_PATH.into()),
-        (Some("--flags"), Some(path), None) => Ok(path.into()),
-        _ => Err(USAGE.into()),
+#[derive(Debug, Eq, PartialEq)]
+struct Options {
+    flags: PathBuf,
+    sessions: PathBuf,
+}
+
+impl Options {
+    fn parse(mut args: impl Iterator<Item = String>) -> Result<Self, String> {
+        let mut options = Self {
+            flags: flags::DEFAULT_PATH.into(),
+            sessions: DEFAULT_SESSIONS.into(),
+        };
+        while let Some(name) = args.next() {
+            let target = match name.as_str() {
+                "--flags" => &mut options.flags,
+                "--sessions" => &mut options.sessions,
+                _ => return Err(USAGE.into()),
+            };
+            *target = args.next().ok_or(USAGE)?.into();
+        }
+        Ok(options)
     }
 }
 
-async fn serve(flags: Vec<interpres_api::FlagStatus>) -> Result<(), String> {
+async fn serve(flags: Vec<FlagStatus>, operator: Operator) -> Result<(), String> {
     let listen = |kind| signal(kind).map_err(|error| format!("cannot handle signals: {error}"));
     let mut terminate = listen(SignalKind::terminate())?;
     let mut interrupt = listen(SignalKind::interrupt())?;
 
-    let connection = service::serve(flags)
-        .await
-        .map_err(|error| format!("cannot publish the service on the system bus: {error}"))?;
+    let hardware =
+        Hardware::system().map_err(|error| format!("cannot listen for devices: {error}"))?;
+    let service = Service::start(
+        connection::Builder::system(),
+        flags,
+        hardware,
+        operator.clone(),
+    )
+    .await
+    .map_err(|error| format!("cannot publish the service on the system bus: {error}"))?;
+    let stopper = service.stopper();
     eprintln!("interpres: ready");
 
-    tokio::select! {
+    let result = tokio::select! {
         _ = terminate.recv() => Ok(()),
         _ = interrupt.recv() => Ok(()),
         // Failing lets systemd start the daemon again.
-        () = connection.closed() => Err("lost the connection to the system bus".into()),
-    }
+        result = service.run() => result,
+    };
+    stopper.stop().await;
+    let closed = operator.recorder(Recorder::close).await;
+    closed.map_err(|error| format!("cannot close the session: {error}"))?;
+    result
 }
 
 #[cfg(test)]
@@ -82,12 +116,16 @@ mod tests {
     }
 
     #[test]
-    fn arguments_choose_the_flags_file() {
-        let path = |args: &[&str]| flags_path(args.iter().map(ToString::to_string));
-        assert_eq!(path(&[]), Ok(flags::DEFAULT_PATH.into()));
-        assert_eq!(path(&["--flags", "a.toml"]), Ok("a.toml".into()));
-        assert!(path(&["--flags"]).is_err());
-        assert!(path(&["--flags", "a", "b"]).is_err());
-        assert!(path(&["other"]).is_err());
+    fn arguments_choose_the_files() {
+        let parse = |args: &[&str]| Options::parse(args.iter().map(ToString::to_string));
+        let options = parse(&[]).expect("the defaults are valid");
+        assert_eq!(options.flags, PathBuf::from(flags::DEFAULT_PATH));
+        assert_eq!(options.sessions, PathBuf::from(DEFAULT_SESSIONS));
+        let options = parse(&["--sessions", "b", "--flags", "a"]).expect("valid");
+        assert_eq!(options.flags, PathBuf::from("a"));
+        assert_eq!(options.sessions, PathBuf::from("b"));
+        for invalid in [&["--flags"][..], &["--flags", "a", "b"], &["other"]] {
+            assert_eq!(parse(invalid), Err(USAGE.into()));
+        }
     }
 }

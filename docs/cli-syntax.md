@@ -1,0 +1,70 @@
+<!--
+SPDX-FileCopyrightText: 2026 German Martinez
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# Interactive mode
+
+```bash
+interpres-cli interactive mcp2221-0001/i2c
+```
+
+The bus is optional: `use BUS` takes one later. `help` lists the commands of the current bus, Tab completes them and the arrows repeat earlier lines.
+
+```console
+mcp2221-0001/i2c> [0x76 0xd0 r:1]
+60
+mcp2221-0001/i2c> voltage 3.3
+mcp2221-0001/i2c> [0x76 0xf4 0x27]
+Wrote 2 bytes to 0x76.
+mcp2221-0001/i2c> [0x76 0xf4 r:1]
+27
+mcp2221-0001/i2c> use mcp2221-0001/gpio
+mcp2221-0001/gpio> get 0
+Line 0 is low.
+mcp2221-0001/gpio> quit
+```
+
+## Transfers
+
+The syntax is inspired by the one of the Bus Pirate, but it is not the same.
+
+| Element | Meaning |
+|---|---|
+| `[` | Start |
+| First number | Address of the device, with 7 bits |
+| Other numbers | Bytes to write: `31`, `0x1f` or `0b11111` |
+| `r:N` | Read N bytes. `r` reads one. |
+| `]` | Stop |
+
+| Example | Meaning |
+|---|---|
+| `[0x50 0x00 r:8]` | Read 8 bytes from register 0x00 |
+| `[0x50 r]` | Read one byte from wherever the device is |
+| `[0x76 0xf4 0x27]` | Write 0x27 to register 0xf4 |
+
+A line is checked completely before anything is sent:
+
+| Line | Error |
+|---|---|
+| `[0x50 0x00` | `]` is missing (column 11) |
+| `[0xA0 r:1]` | `0xA0` is not a 7-bit address, which goes up to 0x7f. If it is an 8-bit address, its 7-bit equivalent is 0x50 (column 2) |
+| `[0x50 r:1 0x00]` | Nothing can follow a read except `]` (column 11) |
+
+**Interpres never converts an 8-bit address,** because it could reach another device.
+
+## Reads and writes
+
+**Only a read, or one byte followed by a read, counts as a read.** Everything else is a write, so it needs `voltage` and a [confirmation](security.md).
+
+That includes `[0x76 0xf4 0x27 r:1]`: a chip with 8-bit registers would store the second byte. For a memory with 16-bit addresses, `interpres-cli i2c read --wide` reads without a confirmation.
+
+Writes at 0x50-0x57, where most memories are, need the word `memory` before them: `memory [0x50 0x00 0xff]`.
+
+## Outputs
+
+A line that `set` makes an output returns to input with `release`, when you take another bus and when you leave.
+
+## Without a terminal
+
+Lines can also come from a pipe. **A line that fails does not stop the next ones.** The exit code is that of the first failure.

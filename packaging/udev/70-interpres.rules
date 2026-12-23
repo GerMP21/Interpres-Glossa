@@ -1,0 +1,112 @@
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Generated from crates/interpres/src/bridges.rs. Do not edit. To update it:
+#   cargo run -p interpres --example udev-rules > packaging/udev/70-interpres.rules
+#
+# Gives the interpres group the nodes of known USB bridges, and nothing else.
+# ModemManager must not probe serial ports, since that sends bytes to the circuit.
+
+ACTION=="remove", GOTO="interpres_end"
+SUBSYSTEM!="i2c-dev|gpio|iio|tty", GOTO="interpres_end"
+
+# MCP2221 i2c
+SUBSYSTEM=="i2c-dev", KERNEL=="i2c-*", ATTRS{idVendor}=="04d8", ATTRS{idProduct}=="00dd", GROUP="interpres", MODE="0660"
+
+# MCP2221 gpio
+SUBSYSTEM=="gpio", KERNEL=="gpiochip*", ATTRS{idVendor}=="04d8", ATTRS{idProduct}=="00dd", GROUP="interpres", MODE="0660"
+
+# MCP2221 adc
+SUBSYSTEM=="iio", KERNEL=="iio:device*", ATTRS{idVendor}=="04d8", ATTRS{idProduct}=="00dd", GROUP="interpres", MODE="0660"
+
+# MCP2221 uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="04d8", ATTRS{idProduct}=="00dd", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# CP2112 i2c
+SUBSYSTEM=="i2c-dev", KERNEL=="i2c-*", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea90", GROUP="interpres", MODE="0660"
+
+# CP2112 gpio
+SUBSYSTEM=="gpio", KERNEL=="gpiochip*", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea90", GROUP="interpres", MODE="0660"
+
+# FTDI serial uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6001", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# FTDI serial uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6010", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# FTDI serial uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6011", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# FTDI serial uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6014", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# FTDI serial uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="6015", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# CP210x serial uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# CP210x serial uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea61", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# CP210x serial uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea63", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# CP210x serial uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea70", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# CP210x serial uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea71", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# CP210x serial uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea7a", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# CP210x serial uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea7b", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# CH340 serial uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="5523", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# CH340 serial uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="7522", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# CH340 serial uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="7523", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# CH340 serial uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55d3", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# MaxLinear serial uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="04e2", ATTRS{idProduct}=="1400", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# MaxLinear serial uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="04e2", ATTRS{idProduct}=="1401", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# MaxLinear serial uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="04e2", ATTRS{idProduct}=="1402", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# MaxLinear serial uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="04e2", ATTRS{idProduct}=="1403", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# MaxLinear serial uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="04e2", ATTRS{idProduct}=="1410", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# MaxLinear serial uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="04e2", ATTRS{idProduct}=="1411", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# MaxLinear serial uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="04e2", ATTRS{idProduct}=="1412", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# MaxLinear serial uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="04e2", ATTRS{idProduct}=="1414", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# MaxLinear serial uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="04e2", ATTRS{idProduct}=="1420", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# MaxLinear serial uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="04e2", ATTRS{idProduct}=="1422", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# MaxLinear serial uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="04e2", ATTRS{idProduct}=="1424", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+LABEL="interpres_end"

@@ -24,6 +24,11 @@ The daemon MUST NOT calculate volts if it does not know the scale.
 - **WHEN** the kernel does not expose a scale
 - **THEN** only the raw value is returned with a missing-reference notice
 
+#### Scenario: Ambiguous scale
+
+- **WHEN** the MCP2221 driver reports the scale that it uses for two different references
+- **THEN** only the raw value is returned, unless the user declares the reference
+
 ### Requirement: Range
 
 The daemon SHALL mark readings at the end of the range as possibly saturated.

@@ -21,13 +21,25 @@ struct Definition {
 /// Every flag of the MVP. The change that implements a feature adds its Cargo
 /// feature and replaces `compiled` with `cfg!(feature = "...")`.
 const DEFINITIONS: [Definition; 7] = [
-    define("usb_bridges", true),
+    Definition {
+        name: "usb_bridges",
+        default: true,
+        compiled: true,
+    },
     define("logic_analyzer", true),
     define("ble", true),
     define("ch347", false),
     define("net_api", false),
-    define("can_listen", false),
-    define("modbus_read", false),
+    Definition {
+        name: "can_listen",
+        default: false,
+        compiled: cfg!(feature = "can-listen"),
+    },
+    Definition {
+        name: "modbus_read",
+        default: false,
+        compiled: cfg!(feature = "modbus"),
+    },
 ];
 
 const fn define(name: &'static str, default: bool) -> Definition {
@@ -39,6 +51,10 @@ const fn define(name: &'static str, default: bool) -> Definition {
 }
 
 /// Reads the flags file. A missing file means every default.
+///
+/// # Errors
+///
+/// Fails if the file cannot be read or contains an unknown flag or value.
 pub fn load(path: &Path) -> Result<Vec<FlagStatus>, String> {
     let text = match fs::read_to_string(path) {
         Ok(text) => text,

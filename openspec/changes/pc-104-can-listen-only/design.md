@@ -24,9 +24,17 @@ Controller mode and a receive-only wrapper that does not expose the library's wr
 
 Accepting the configuration request is not enough; query the active mode before and after bringing it up.
 
-### `vcan` only with the `sim` feature
+### No exception for `vcan`
 
-Release tests assert that it is rejected. Mode negotiation is tested with recorded netlink replies.
+`vcan` announces no modes, so it is refused like any adapter without them, and it does not hang from a USB bridge. There is no exception for tests: they use a fake interface that answers like the kernel. The real netlink exchange is checked in `pc-900`.
+
+### `socketcan` for netlink, and our own reading
+
+The crate reads back the active and the supported modes. It can also send, so only `can/kernel.rs` may use it, it keeps a bare descriptor, and a test reads the code looking for calls that send. Reading uses `recvmsg` from `nix`, because the crate does not give the frames that the kernel discarded.
+
+### Confirm the mode again while listening
+
+Twice per second. The mode cannot change while the interface is up, so another program would have to bring it down first, which also ends the capture.
 
 ### Capability only for the daemon
 

@@ -20,6 +20,11 @@ The daemon SHALL scan the non-reserved 7-bit addresses and distinguish response,
 - **WHEN** every address fails with an error other than NACK
 - **THEN** a bus failure is reported instead of an empty list
 
+#### Scenario: Bridge that cannot tell them apart
+
+- **WHEN** no address answers on a CP2112, whose driver reports silence and a stuck bus alike
+- **THEN** the result states that there may be no devices or the bus may be stuck
+
 ### Requirement: Scan warning
 
 The system SHALL state that scanning generates traffic and can affect some devices.

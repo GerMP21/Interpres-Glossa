@@ -28,7 +28,15 @@ The `sae-j1939-rs` crate is young. The passive subset is small and can be tested
 
 Include only publicly available definitions and record the source of each. Do not copy paid tables.
 
+### Losses make a long message doubtful
+
+If frames were lost while the packets of a message arrived, some of them could belong to the next message. It is shown as incomplete, even if no number is missing. In a recording, the losses come from `transacciones.jsonl`, and everything in the five seconds before each one is doubtful.
+
+### The CLI decodes
+
+The daemon already delivers and records the raw frames, so decoding in the client needs no privileges and works the same with a file, without the daemon.
+
 ## Risks / Trade-offs
 
 - [Manufacturer-specific parameters] → Show PGN and raw bytes as unknown.
-- [A public definition is wrong] → Contrast each one with two sources or mark it unverified.
+- [A public definition is wrong] → Contrast each one with two sources or mark it unverified. The first table comes from published documents of Hatz and Scania engines.

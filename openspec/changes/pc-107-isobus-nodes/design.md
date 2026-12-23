@@ -24,6 +24,10 @@ The same code processes live traffic and files, so a finding can be reproduced l
 
 Use "not observed" instead of "missing" or "broken", because the capture may have started late or lost frames.
 
+### Names from a public implementation
+
+The layout of the 64 bits and the names of the most common functions come from the source of `AgIsoStack++`. The rest of functions and all the manufacturers are shown by number.
+
 ## Risks / Trade-offs
 
 - [Lost frames create false silences] → Show losses next to any unanswered request.

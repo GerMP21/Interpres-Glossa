@@ -1,0 +1,380 @@
+// SPDX-FileCopyrightText: 2026 German Martinez
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Which bridges are connected, as units with stable identifiers.
+
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    fs,
+    path::PathBuf,
+};
+
+use interpres_api::{Bridge, BridgeChange, Bus, ChangeKind};
+
+use crate::{
+    bridges::Protocol,
+    devices::{self, Node},
+};
+
+/// A connection of a USB device. The number changes every time it is plugged in,
+/// even in the same port.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct Connection {
+    usb: PathBuf,
+    number: String,
+}
+
+struct Entry {
+    connection: Connection,
+    bridge: Bridge,
+    nodes: HashMap<String, Node>,
+}
+
+/// The connected bridges.
+pub struct Registry {
+    sysfs: PathBuf,
+    entries: Vec<Entry>,
+}
+
+impl Registry {
+    /// An empty registry. `sysfs` is `/sys` except in tests.
+    #[must_use]
+    pub fn new(sysfs: impl Into<PathBuf>) -> Self {
+        Self {
+            sysfs: sysfs.into(),
+            entries: Vec::new(),
+        }
+    }
+
+    #[must_use]
+    pub fn bridges(&self) -> Vec<Bridge> {
+        let mut bridges: Vec<_> = self
+            .entries
+            .iter()
+            .map(|entry| entry.bridge.clone())
+            .collect();
+        bridges.sort_by(|a, b| a.id.cmp(&b.id));
+        bridges
+    }
+
+    /// The device behind a bus identifier.
+    #[must_use]
+    pub fn node(&self, bus: &str) -> Option<&Node> {
+        self.entries.iter().find_map(|entry| entry.nodes.get(bus))
+    }
+
+    /// Looks at everything again and returns what changed since the last time.
+    pub fn refresh(&mut self) -> Vec<BridgeChange> {
+        let mut found: BTreeMap<Connection, Vec<Node>> = BTreeMap::new();
+        for node in devices::scan(&self.sysfs) {
+            // Missing if it was disconnected during the scan.
+            let Some(number) = attribute(&node, "devnum") else {
+                continue;
+            };
+            let connection = Connection {
+                usb: node.usb().into(),
+                number,
+            };
+            found.entry(connection).or_default().push(node);
+        }
+
+        let mut changes = Vec::new();
+        self.entries.retain(|entry| {
+            let present = found.contains_key(&entry.connection);
+            if !present {
+                changes.push(BridgeChange {
+                    kind: ChangeKind::Disconnected,
+                    bridge: entry.bridge.clone(),
+                });
+            }
+            present
+        });
+
+        for entry in &mut self.entries {
+            let Some(nodes) = found.remove(&entry.connection) else {
+                continue;
+            };
+            let (buses, nodes) = buses(&entry.bridge.id, nodes);
+            if buses != entry.bridge.buses {
+                entry.bridge.buses = buses;
+                entry.nodes = nodes;
+                changes.push(BridgeChange {
+                    kind: ChangeKind::Changed,
+                    bridge: entry.bridge.clone(),
+                });
+            }
+        }
+
+        let ids = self.new_ids(&found);
+        for ((connection, nodes), id) in found.into_iter().zip(ids) {
+            let model = nodes[0].bridge();
+            let port = port(&nodes[0]);
+            let serial = attribute(&nodes[0], "serial").unwrap_or_default();
+            let usb_id = ["idVendor", "idProduct"]
+                .map(|name| attribute(&nodes[0], name).unwrap_or_default())
+                .join(":");
+            let (buses, nodes) = buses(&id, nodes);
+            let bridge = Bridge {
+                id,
+                model: model.name.into(),
+                usb_id,
+                serial,
+                port,
+                buses,
+                limits: model.limits(),
+            };
+            changes.push(BridgeChange {
+                kind: ChangeKind::Connected,
+                bridge: bridge.clone(),
+            });
+            self.entries.push(Entry {
+                connection,
+                bridge,
+                nodes,
+            });
+        }
+        changes
+    }
+
+    /// Serial number if there is one, and the port if not. Some factories repeat
+    /// serial numbers, so a repeated one is combined with the port.
+    fn new_ids(&self, found: &BTreeMap<Connection, Vec<Node>>) -> Vec<String> {
+        let names: Vec<(String, String)> = found
+            .values()
+            .map(|nodes| {
+                let slug = nodes[0].bridge().slug;
+                let port = format!("usb{}", port(&nodes[0]));
+                let serial = simplify(&attribute(&nodes[0], "serial").unwrap_or_default());
+                if serial.is_empty() {
+                    (format!("{slug}-{port}"), format!("{slug}-{port}"))
+                } else {
+                    (
+                        format!("{slug}-{serial}"),
+                        format!("{slug}-{serial}-{port}"),
+                    )
+                }
+            })
+            .collect();
+        names
+            .iter()
+            .map(|(short, long)| {
+                let repeated = names.iter().filter(|(other, _)| other == short).count() > 1
+                    || self.entries.iter().any(|entry| entry.bridge.id == *short);
+                if repeated { long } else { short }.clone()
+            })
+            .collect()
+    }
+}
+
+fn attribute(node: &Node, name: &str) -> Option<String> {
+    let text = fs::read_to_string(node.usb().join(name)).ok()?;
+    Some(text.trim().into())
+}
+
+/// USB port, such as `1-2.4`, which only depends on where it is plugged in.
+fn port(node: &Node) -> String {
+    let name = node.usb().file_name().unwrap_or_default();
+    name.to_string_lossy().into_owned()
+}
+
+/// Keeps what is easy to type: lowercase letters, digits and dashes.
+fn simplify(text: &str) -> String {
+    let text: String = text
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    text.trim_matches('-').into()
+}
+
+fn buses(bridge: &str, nodes: Vec<Node>) -> (Vec<Bus>, HashMap<String, Node>) {
+    let mut used = HashSet::new();
+    let mut buses = Vec::new();
+    let mut by_id = HashMap::new();
+    for node in nodes {
+        let protocol = node.protocol().as_str();
+        let mut id = format!("{bridge}/{protocol}{}", channel(&node));
+        if !used.insert(id.clone()) {
+            // Never seen, but two buses must not share an identifier.
+            id = format!("{id}-{}", node.name());
+        }
+        buses.push(Bus {
+            id: id.clone(),
+            protocol: protocol.into(),
+            node: node.name().into(),
+        });
+        by_id.insert(id, node);
+    }
+    (buses, by_id)
+}
+
+/// Number that tells apart several buses of the same kind in one bridge. It comes
+/// from the hardware, so it does not depend on the order of appearance.
+fn channel(node: &Node) -> String {
+    match node.protocol() {
+        // The USB interface, from a component such as `1-2:1.0`.
+        Protocol::Uart => node
+            .sysfs()
+            .components()
+            .filter_map(|part| part.as_os_str().to_str())
+            .find_map(|part| part.split_once(':')?.1.strip_prefix("1."))
+            .unwrap_or_default()
+            .into(),
+        Protocol::Can => fs::read_to_string(node.sysfs().join("dev_port"))
+            .map_or_else(|_| "0".into(), |port| port.trim().into()),
+        Protocol::I2c | Protocol::Gpio | Protocol::Adc => String::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use interpres_testing::Sysfs;
+
+    use super::*;
+
+    fn summary(changes: &[BridgeChange]) -> Vec<(ChangeKind, &str, usize)> {
+        changes
+            .iter()
+            .map(|change| {
+                (
+                    change.kind,
+                    change.bridge.id.as_str(),
+                    change.bridge.buses.len(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_bridge_is_one_unit_with_all_its_buses() {
+        let sysfs = Sysfs::new();
+        let mut registry = Registry::new(sysfs.path());
+        assert_eq!(registry.refresh(), []);
+
+        sysfs.plug_mcp2221("1-2", None, 8);
+        let changes = registry.refresh();
+        assert_eq!(
+            summary(&changes),
+            [(ChangeKind::Connected, "mcp2221-usb1-2", 4)]
+        );
+        let bridge = &changes[0].bridge;
+        assert_eq!(bridge.usb_id, "04d8:00dd");
+        let ids: Vec<_> = bridge.buses.iter().map(|bus| bus.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            [
+                "mcp2221-usb1-2/i2c",
+                "mcp2221-usb1-2/gpio",
+                "mcp2221-usb1-2/adc",
+                "mcp2221-usb1-2/uart0",
+            ]
+        );
+        assert_eq!(
+            registry.node(ids[0]).expect("the bus exists").name(),
+            "i2c-8"
+        );
+        assert_eq!(registry.refresh(), [], "nothing changed");
+    }
+
+    #[test]
+    fn the_order_of_appearance_does_not_matter() {
+        let nodes = [
+            ("class/i2c-dev", "1-2:1.2/hid/i2c-8/i2c-dev/i2c-8"),
+            ("bus/gpio/devices", "1-2:1.2/hid/gpiochip1"),
+            ("class/tty", "1-2:1.0/tty/ttyACM0"),
+        ];
+        let mut results = Vec::new();
+        for order in [[0, 1, 2], [2, 1, 0], [1, 2, 0]] {
+            let sysfs = Sysfs::new();
+            let usb = sysfs.plug("1-2", "04d8", "00dd", Some("0001"));
+            let mut registry = Registry::new(sysfs.path());
+            let mut kinds = Vec::new();
+            for index in order {
+                let (list, path) = nodes[index];
+                sysfs.node(list, &format!("{usb}/{path}"));
+                kinds.extend(registry.refresh().into_iter().map(|change| change.kind));
+            }
+            use ChangeKind::{Changed, Connected};
+            assert_eq!(kinds, [Connected, Changed, Changed]);
+            results.push(registry.bridges());
+        }
+        assert_eq!(results[0], results[1]);
+        assert_eq!(results[0], results[2]);
+    }
+
+    #[test]
+    fn identical_bridges_are_told_apart() {
+        let sysfs = Sysfs::new();
+        let mut registry = Registry::new(sysfs.path());
+        sysfs.plug_cp2112("1-3", None, 8);
+        sysfs.plug_cp2112("1-4", None, 9);
+        // A factory that repeats serial numbers.
+        sysfs.plug_mcp2221("1-5", Some("0001"), 10);
+        sysfs.plug_mcp2221("1-6", Some("0001"), 11);
+        registry.refresh();
+        let ids: Vec<_> = registry.bridges().into_iter().map(|b| b.id).collect();
+        assert_eq!(
+            ids,
+            [
+                "cp2112-usb1-3",
+                "cp2112-usb1-4",
+                "mcp2221-0001-usb1-5",
+                "mcp2221-0001-usb1-6",
+            ]
+        );
+    }
+
+    #[test]
+    fn an_identifier_never_changes_while_connected() {
+        let sysfs = Sysfs::new();
+        let mut registry = Registry::new(sysfs.path());
+        sysfs.plug_mcp2221("1-5", Some("A 7"), 10);
+        assert_eq!(registry.refresh()[0].bridge.id, "mcp2221-a-7");
+        sysfs.plug_mcp2221("1-6", Some("A 7"), 11);
+        let changes = registry.refresh();
+        assert_eq!(
+            summary(&changes),
+            [(ChangeKind::Connected, "mcp2221-a-7-usb1-6", 4)]
+        );
+    }
+
+    #[test]
+    fn a_quick_replacement_in_the_same_port_is_noticed() {
+        let sysfs = Sysfs::new();
+        let mut registry = Registry::new(sysfs.path());
+        sysfs.plug_mcp2221("1-2", Some("one"), 8);
+        registry.refresh();
+        sysfs.unplug("1-2");
+        sysfs.plug_mcp2221("1-2", Some("one"), 8);
+        let changes = registry.refresh();
+        assert_eq!(
+            summary(&changes),
+            [
+                (ChangeKind::Disconnected, "mcp2221-one", 4),
+                (ChangeKind::Connected, "mcp2221-one", 4),
+            ]
+        );
+    }
+
+    #[test]
+    fn several_channels_have_their_own_number() {
+        let sysfs = Sysfs::new();
+        let usb = sysfs.plug("1-2", "0403", "6010", Some("FT1"));
+        for (interface, tty) in [(0, 1), (1, 0)] {
+            sysfs.node(
+                "class/tty",
+                &format!("{usb}/1-2:1.{interface}/ttyUSB{tty}/tty/ttyUSB{tty}"),
+            );
+        }
+        let mut registry = Registry::new(sysfs.path());
+        registry.refresh();
+        let node = |id| registry.node(id).expect("the bus exists").name();
+        assert_eq!(node("ftdi-ft1/uart0"), "ttyUSB1");
+        assert_eq!(node("ftdi-ft1/uart1"), "ttyUSB0");
+    }
+}
