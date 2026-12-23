@@ -1,0 +1,15 @@
+# Tasks
+
+## 1. Cross-build
+
+- [ ] 1.1 Configure the target and sysroot; verify with `file` that daemon and CLI are aarch64 musl.
+- [ ] 1.2 Run the CLI and unit tests under QEMU; verify they pass.
+
+## 2. Alpine
+
+- [ ] 2.1 Create the Alpine edge container; verify daemon, CLI and test build with Alpine's Rust.
+- [ ] 2.2 Build Glossa in aarch64; verify it starts in a headless compositor.
+
+## 3. Handoff
+
+- [ ] 3.1 Write `docs/phone-handoff.md` with versions, dependencies, kernel options and pending items; verify each point against the PRD and the build results.

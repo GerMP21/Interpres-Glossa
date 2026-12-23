@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+# Glossa is left out so that a plain `cargo build` never compiles GTK.
+default-members = [
+    "crates/interpres",
+    "crates/interpres-api",
+    "crates/interpres-proto",
+    "crates/cli",
+]
+
+[workspace.package]
+version = "0.1.0-dev"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false

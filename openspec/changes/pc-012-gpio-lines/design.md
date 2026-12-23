@@ -1,0 +1,30 @@
+# Design
+
+## Context
+
+`gpio-sim` can test levels and edges. Edge support varies by driver and is checked when the line is opened.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- No active output is left without an owner.
+
+**Non-Goals:**
+
+- PWM and bit-banging.
+
+## Decisions
+
+### Hold the line open in the daemon
+
+The kernel does not guarantee the value after the descriptor closes. `gpio set` can hold it for a time or until interrupted.
+
+### Explicit input before closing
+
+Reconfigure the line, then release it. If the bridge is gone, record that the state is unknown.
+
+## Risks / Trade-offs
+
+- [Returning to input can energize a load in some circuits] → Document the need for a resistor that defines the safe state.
+- [The MCP2221 shares pins with its ADC] → Show the current function; `pc-013` handles joint configuration.

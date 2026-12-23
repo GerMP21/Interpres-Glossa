@@ -1,0 +1,52 @@
+# Spec Delta
+
+## Purpose
+
+Provides the graphical application's adaptive frame, its connection to Interpres and consistent presentation of state and errors.
+
+## ADDED Requirements
+
+### Requirement: Adaptive layout
+
+Glossa SHALL show one column at phone width and two panes at laptop width, without losing the current selection.
+
+#### Scenario: Resize
+
+- **WHEN** the window shrinks from 1200 to 360 pixels with an item open
+- **THEN** the item stays open and everything remains reachable
+
+### Requirement: Touch use
+
+Every action SHALL be possible by touch without a physical keyboard.
+
+#### Scenario: Phone width
+
+- **WHEN** the user navigates at 360 pixels using only the pointer
+- **THEN** every shell control is reachable and nothing requires hover or a shortcut
+
+### Requirement: Daemon state
+
+Glossa SHALL show whether the daemon is unavailable, incompatible or connected, and SHALL reconnect by itself.
+
+#### Scenario: Daemon restarts
+
+- **WHEN** the daemon stops and returns
+- **THEN** Glossa shows the interruption and refreshes its state without restarting
+
+### Requirement: Clear errors
+
+Every error SHALL show what failed, on which bus and what to do, with technical detail one tap away.
+
+#### Scenario: Permission error
+
+- **WHEN** the daemon denies an operation
+- **THEN** the message names the bus and action, and expanding it shows the code
+
+### Requirement: Languages
+
+Glossa SHALL be available in English and Spanish according to the system language.
+
+#### Scenario: Spanish system
+
+- **WHEN** Glossa starts with a Spanish locale
+- **THEN** the interface appears in Spanish

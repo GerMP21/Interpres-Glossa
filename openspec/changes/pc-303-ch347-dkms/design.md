@@ -1,0 +1,40 @@
+# Design
+
+## Context
+
+The running kernel is 7.3.9 built with clang and ThinLTO, and LTS 6.18.68 is also installed. Both have headers. Kernel module signing is enabled but not enforced in the configuration that was read.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- Reproducible build from a pinned commit.
+- Failures are isolated from the work PC.
+
+**Non-Goals:**
+
+- Integrating the bridge into the daemon or submitting the driver to the official kernel.
+
+## Decisions
+
+### Pinned copy with separate patches
+
+Keeps the origin and makes updates reviewable. A submodule was rejected because the build would depend on a third-party server.
+
+### Build with `LLVM=1` when the kernel used clang
+
+The DKMS configuration detects it from the target kernel's configuration, not the running one.
+
+### First load in the VM with USB passthrough
+
+A kernel failure does not take down the work PC. Loading on the PC comes after disconnect tests.
+
+### Kernel code never moves to Interpres
+
+It preserves the boundary between GPL-2.0-only and GPL-3.0-or-later.
+
+## Risks / Trade-offs
+
+- [Little-tested driver] → Review sizes, locks and disconnection before loading; keep the feature experimental and off.
+- [A kernel update breaks the build] → Test every installed kernel and document how to remove the module.
+- [The license is not clear in every file] → Confirm it before copying; if unclear, stop and contact the author.

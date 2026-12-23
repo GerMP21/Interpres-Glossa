@@ -1,0 +1,5 @@
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+/target/
+**/*.rs.bk

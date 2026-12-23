@@ -1,0 +1,12 @@
+# Tasks
+
+## 1. Access
+
+- [ ] 1.1 Implement lease and release; verify with two clients and the abrupt death of one.
+- [ ] 1.2 Implement the per-bus thread and timeout; verify with one simulated bus hanging while another responds.
+
+## 2. Errors
+
+- [ ] 2.1 Validate limits before operating; verify each rejection in the bridge table.
+- [ ] 2.2 Translate errno into errors with suggested actions; verify NACK, timeout, missing device and permission denied.
+- [ ] 2.3 Document errors in `docs/errors.md`; verify every API code appears there.

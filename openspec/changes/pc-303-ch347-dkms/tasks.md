@@ -1,0 +1,21 @@
+# Tasks
+
+## 1. Review
+
+- [ ] 1.1 Check license, origin and pinned commit; verify that every file can be distributed as GPL-2.0-only.
+- [ ] 1.2 Review the driver's memory, size, lock and disconnect handling; record findings and patches with their verification.
+
+## 2. Build
+
+- [ ] 2.1 Create the DKMS configuration; verify the build for 7.3.9 and LTS 6.18.68.
+- [ ] 2.2 Run `sparse` or `smatch` if available and build without warnings; verify and record the result.
+
+## 3. Test
+
+- [ ] 3.1 Pass the USB device to the VM; verify nodes, one hundred loads and unloads, and disconnection during transfer without kernel errors.
+- [ ] 3.2 Run the SPI loop at several speeds; verify data and record where it starts to fail.
+- [ ] 3.3 Load it on the PC and repeat the basic loop; verify `dmesg` has no warnings.
+
+## 4. Documentation
+
+- [ ] 4.1 Write `kernel/ch347/README.md` with installation, removal, patches and origin; verify installation and removal by following it.

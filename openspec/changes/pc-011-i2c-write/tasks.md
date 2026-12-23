@@ -1,0 +1,11 @@
+# Tasks
+
+## 1. Engine
+
+- [ ] 1.1 Implement SMBus and raw writes; verify values in `i2c-stub` and messages in the fake adapter.
+- [ ] 1.2 Add memory confirmation and limits; verify 0x4F, 0x50, 0x57 and 0x58.
+
+## 2. Client
+
+- [ ] 2.1 Add `i2c write` and `--verify`; verify each attempt appears once in `escrituras.log`.
+- [ ] 2.2 Extend `docs/protocols/i2c.md`; verify the write examples in the VM.

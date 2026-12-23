@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+version = 1
+
+# The documentation license is still an open decision.
+[[annotations]]
+path = ["*.pdf", "README.md", "CLAUDE.md", "docs/**", "openspec/**"]
+SPDX-FileCopyrightText = "2026 German Martinez"
+SPDX-License-Identifier = "LicenseRef-NotYetLicensed"
+
+[[annotations]]
+path = "Cargo.lock"
+SPDX-FileCopyrightText = "2026 German Martinez"
+SPDX-License-Identifier = "GPL-3.0-or-later"

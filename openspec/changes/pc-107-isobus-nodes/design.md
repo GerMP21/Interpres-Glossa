@@ -1,0 +1,29 @@
+# Design
+
+## Context
+
+A listen-only node cannot ask who is present. It knows only what it heard since the capture began.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- Separate observation from diagnosis.
+
+**Non-Goals:**
+
+- Virtual terminal, task controller or implement control.
+
+## Decisions
+
+### State derived from recorded frames
+
+The same code processes live traffic and files, so a finding can be reproduced later.
+
+### Cautious language
+
+Use "not observed" instead of "missing" or "broken", because the capture may have started late or lost frames.
+
+## Risks / Trade-offs
+
+- [Lost frames create false silences] → Show losses next to any unanswered request.
