@@ -237,41 +237,42 @@ The prefix says where the work is done: `pc-` this computer, `op6-` the phone, `
 56. `pc-504-net-api-readonly`: Read-only network API (PRU-24, rest of PRU-21)
 57. `pc-505-remote-assist`: Remote viewing (CU-11)
 58. `pc-506-glossa-ble-net`: BLE, WiFi and network screens (CU-08, CU-09)
+59. `pc-507-ble-traffic-capture`: Traffic of one BLE device as btsnoop, through a separate helper
 
 **Stage 9: PC release**
 
-59. `pc-900-vm-kernel-tests`: Kernel interface tests in a disposable VM, postponed from earlier changes
-60. `pc-901-arch-packages`: Arch packages and hardened service
-61. `pc-902-aarch64-musl-build`: aarch64 musl build and phone handoff
-62. `pc-903-bench-measurements`: Measured speeds, 1,000 transactions per bridge
-63. `pc-904-user-docs`: Manuals, references and machinery safety guide
-64. `pc-905-pc-release-candidate`: Signed `0.1.0-rc.1` candidate for PC
-65. `pc-906-library-publication`: Decoders and client library ready for crates.io
+60. `pc-900-vm-kernel-tests`: Kernel interface tests in a disposable VM, postponed from earlier changes
+61. `pc-901-arch-packages`: Arch packages and hardened service
+62. `pc-902-aarch64-musl-build`: aarch64 musl build and phone handoff
+63. `pc-903-bench-measurements`: Measured speeds, 1,000 transactions per bridge
+64. `pc-904-user-docs`: Manuals, references and machinery safety guide
+65. `pc-905-pc-release-candidate`: Signed `0.1.0-rc.1` candidate for PC
+66. `pc-906-library-publication`: Decoders and client library ready for crates.io
 
 **Stage 4: The phone (PRD M4)**
 
-66. `op6-401-first-day`: Whether the phone can be the tool: Nura, USB host, BLE, NFC
-67. `op6-402-kernel-options`: Merge request for Nura and own kernel as a backup
-68. `op6-403-ch347-phone-module`: CH347 module for the phone
-69. `op6-404-alpine-packages`: Alpine packages, systemd and OpenRC, internal buses out of reach
-70. `op6-405-glossa-on-phone`: Fluidity, touch and battery, measured
-71. `op6-406-nfc-read`: Optional (P2): read NFC tags
-72. `op6-407-infrared`: Optional (P2): record and send infrared codes
-73. `op6-408-m4-acceptance`: Complete bench and CU-01 to CU-12 on the phone
+67. `op6-401-first-day`: Whether the phone can be the tool: Nura, USB host, BLE, NFC
+68. `op6-402-kernel-options`: Merge request for Nura and own kernel as a backup
+69. `op6-403-ch347-phone-module`: CH347 module for the phone
+70. `op6-404-alpine-packages`: Alpine packages, systemd and OpenRC, internal buses out of reach
+71. `op6-405-glossa-on-phone`: Fluidity, touch and battery, measured
+72. `op6-406-nfc-read`: Optional (P2): read NFC tags
+73. `op6-407-infrared`: Optional (P2): record and send infrared codes
+74. `op6-408-m4-acceptance`: Complete bench and CU-01 to CU-12 on the phone
 
 **Stage 6: Machinery in the field and version 0.1 (PRD M6)**
 
-74. `field-601-isolated-adapter`: Accepted isolated adapters for CAN and RS-485
-75. `field-602-machine-recording`: Real machine traffic, completely accounted for
-76. `field-603-modbus-equipment`: Real Modbus equipment, listened to and read
-77. `field-604-first-client-work`: A paid job with the phone, and a technician guided remotely
-78. `field-605-release-0-1`: M6 accepted and version 0.1
+75. `field-601-isolated-adapter`: Accepted isolated adapters for CAN and RS-485
+76. `field-602-machine-recording`: Real machine traffic, completely accounted for
+77. `field-603-modbus-equipment`: Real Modbus equipment, listened to and read
+78. `field-604-first-client-work`: A paid job with the phone, and a technician guided remotely
+79. `field-605-release-0-1`: M6 accepted and version 0.1
 
 ## Decisions
 
-**Made by Germán (December 22 and 23):** Rust daemon; GTK4 and libadwaita app; the mixed license, DCO without CLA; development on this PC first, then OnePlus 6 with Nura; MCP2221, CP2112, CH347 (experimental) and USB-CAN bridges; FT232H later; `.sr` only for the logic analyzer, candump for CAN and JSON Lines for bridges; logic analyzer as the declared exception; machinery is listen-only; active Modbus reading with functions 01 to 04, after listening and explicit confirmation; all project writing in English.
+**Made by Germán (December 22 and 23):** Rust daemon; GTK4 and libadwaita app; the mixed license, DCO without CLA; development on this PC first, then OnePlus 6 with Nura; MCP2221, CP2112, CH347 (experimental) and USB-CAN bridges; FT232H later; `.sr` only for the logic analyzer, candump for CAN and JSON Lines for bridges; logic analyzer as the declared exception; machinery is listen-only; active Modbus reading with functions 01 to 04, after listening and explicit confirmation; reports, scripts and session files in the GPL crate `interpres-common`; both libraries on crates.io only after the trademark search; BLE traffic capture; all project writing in English.
 
-**Still open:** crate for reports and scripts, publishing on crates.io, D-Bus name, CLI name, CH341A, BLE traffic capture, remote assistance scope, license of the rest of the documentation, phone hub, field adapter, test machines and trademark search. The proposals use defaults listed in `docs/roadmap.md`; confirm each before the change that needs it.
+**Still open:** D-Bus name, CLI name, CH341A, remote assistance scope, license of the rest of the documentation, phone hub, field adapter, test machines and trademark search. The proposals use defaults listed in `docs/roadmap.md`; confirm each before the change that needs it.
 
 **Do not publish** the repository, packages or anything under the names Interpres or Glossa until the trademark search is done and Germán approves.
 

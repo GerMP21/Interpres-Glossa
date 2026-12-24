@@ -4,6 +4,7 @@
 
 - [ ] 1.1 Settle D-Bus, executable and package names with Germán; verify a single constant generates them all.
 - [ ] 1.2 Write the PKGBUILDs; verify with `namcap`, a build in a clean chroot and that each package installs the texts of its own licenses.
+- [ ] 1.3 Package the BLE capture helper with its own user and service; verify that it has only `CAP_NET_RAW`, and the daemon only `CAP_NET_ADMIN`.
 
 ## 2. Service
 

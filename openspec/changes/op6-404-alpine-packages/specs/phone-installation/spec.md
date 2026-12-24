@@ -35,9 +35,9 @@ The daemon MUST NOT have access to any internal bus of the phone.
 
 ### Requirement: Safe defaults
 
-`can_listen`, `modbus_read`, `ch347`, `net_api`, `nfc` and `ir` MUST be off after installing.
+`can_listen`, `modbus_read`, `ch347`, `net_api`, `ble_capture`, `nfc` and `ir` MUST be off after installing.
 
 #### Scenario: New installation
 
 - **WHEN** the flags are read after installing
-- **THEN** all six are off
+- **THEN** all seven are off

@@ -13,7 +13,7 @@ This PC has an active Intel Bluetooth radio and BlueZ 5.88. Subscribing writes a
 **Non-Goals:**
 
 - Writing characteristics, pairing with keys or acting as a peripheral.
-- Saving HCI traffic as btsnoop. The specification includes it in the BLE flow and the PRD leaves it to be confirmed. Reading HCI traffic apparently needs `CAP_NET_RAW`, which would break the rule that the daemon only has `CAP_NET_ADMIN`. Germán decides before this change is closed.
+- Saving HCI traffic as btsnoop, which is `pc-507`.
 
 ## Decisions
 

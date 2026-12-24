@@ -31,6 +31,14 @@ jobs:
       - run: >
           docker run --rm --env CARGO_BUILD_JOBS=4 --user "$(id -u):$(id -g)" --volume "$PWD:/src"
           --volume "$RUNNER_TEMP/passwd:/etc/passwd:ro" interpres-check just check
+      # What a screen looked like when it is not like its reference picture.
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots
+          path: target/tmp/screenshots
+          if-no-files-found: ignore
+          retention-days: 7
 
   docker-test:
     runs-on: ubuntu-latest

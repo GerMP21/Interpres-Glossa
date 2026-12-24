@@ -153,6 +153,8 @@ fn run(name: &str, language: &str, directory: &Path) -> bool {
         .env("XDG_CACHE_HOME", home.join("cache"))
         .env("LC_ALL", language)
         .env("LANGUAGE", "")
+        // The pictures have local times.
+        .env("TZ", "America/Montevideo")
         .spawn()
         .expect("it can run itself");
     wait(&mut child)

@@ -208,9 +208,22 @@ fn tour(bench: &Bench, user: &User, look: &dyn Fn(&str)) {
     user.back();
 }
 
+/// They fade some time after the window changes its size, so whether they are in a
+/// picture would depend on the speed of the computer.
+fn hide_scrollbars() {
+    let style = gtk::CssProvider::new();
+    style.load_from_string("scrollbar { opacity: 0; }");
+    gtk::style_context_add_provider_for_display(
+        &gdk::Display::default().expect("there is a display"),
+        &style,
+        gtk::STYLE_PROVIDER_PRIORITY_USER,
+    );
+}
+
 fn pictures() {
     let bench = bench();
     let user = User::start(&bench.equipment, 360);
+    hide_scrollbars();
     let language = gettext("Sessions").to_lowercase();
     let differences = RefCell::new(Vec::new());
     let compares = same_environment();

@@ -27,7 +27,7 @@ Each library follows semantic versioning on its own. The API version stays separ
 
 ### Publishing is a separate step
 
-It waits for the trademark search, the lawyer's answer about J1939 and ISOBUS documents, and Germán's explicit approval.
+Confirmed by Germán on 2026-12-23. It waits for the trademark search, the lawyer's answer about J1939 and ISOBUS documents, and Germán's explicit approval.
 
 ## Risks / Trade-offs
 

@@ -28,7 +28,7 @@ The audit of 2026-12-23 found no mention of sigrok or Wireshark in the decoders,
 
 ### A sixth crate, which the PRD does not list
 
-The PRD names five crates and does not say where reports, scripts and session files go. In the client they would let anybody close the report generator, and in the daemon the clients could not use them. Default proposed to Germán, not confirmed.
+The PRD names five crates and does not say where reports, scripts and session files go. In the client they would let anybody close the report generator, and in the daemon the clients could not use them. Confirmed by Germán on 2026-12-23.
 
 ### Decoders come only from specifications
 

@@ -11,3 +11,4 @@
 - [ ] 2.1 Write the OpenRC script and its capability; verify start, failure and stop under each init system.
 - [ ] 2.2 Check internal buses by permissions only, without opening any; verify the list with Germán and automate it as the phone's PRU-23.
 - [ ] 2.3 Write `docs/installation-phone.md`; verify by following it on a clean image.
+- [ ] 2.4 Package the BLE capture helper for each init system; verify its single capability, or leave the function out where that is not possible.

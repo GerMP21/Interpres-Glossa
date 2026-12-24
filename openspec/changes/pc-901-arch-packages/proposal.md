@@ -24,5 +24,5 @@ None.
 ## Impact
 
 - Completes `packaging/arch/`. Fixes the D-Bus and executable names.
-- Depends on: pc-900, pc-212, pc-213 to pc-216, pc-304, pc-307, pc-309, pc-506
+- Depends on: pc-900, pc-212, pc-213 to pc-216, pc-304, pc-307, pc-309, pc-506, pc-507
 - PRD references: RNF-20, RNF-22, PLT-13, SEG-01, SEG-03

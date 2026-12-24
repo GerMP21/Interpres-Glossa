@@ -1,6 +1,6 @@
 # Roadmap to version 0.1
 
-The implementation order: 78 atomic OpenSpec changes in eight stages, from this CachyOS PC to a real job in the field with the phone. Each has a full plan in `openspec/changes/<name>/`. Check live status with `openspec list`.
+The implementation order: 79 atomic OpenSpec changes in eight stages, from this CachyOS PC to a real job in the field with the phone. Each has a full plan in `openspec/changes/<name>/`. Check live status with `openspec list`.
 
 Reviewed on 2026-12-23 against the four PDFs in `docs/pdfs/`. What changed is at the [end](#changes-of-the-2026-12-23-review).
 
@@ -111,18 +111,19 @@ The table order respects every dependency. Hardware changes can wait while softw
 | 56 | [`pc-504-net-api-readonly`](../openspec/changes/pc-504-net-api-readonly/proposal.md) | Read-only network API (PRU-24, rest of PRU-21) | pc-101, pc-109, pc-110, pc-213, pc-214 |
 | 57 | [`pc-505-remote-assist`](../openspec/changes/pc-505-remote-assist/proposal.md) | Remote viewing (CU-11) | pc-504, pc-207, pc-209 |
 | 58 | [`pc-506-glossa-ble-net`](../openspec/changes/pc-506-glossa-ble-net/proposal.md) | BLE, WiFi and network screens (CU-08, CU-09) | pc-203, pc-204, pc-215, pc-501, pc-502, pc-503 |
+| 59 | [`pc-507-ble-traffic-capture`](../openspec/changes/pc-507-ble-traffic-capture/proposal.md) | Traffic of one BLE device as btsnoop, through a separate helper | pc-501, pc-506, pc-214 |
 
 ## Stage 9: PC release
 
 | # | Change | Delivers | Depends on |
 |---|---|---|---|
-| 59 | [`pc-900-vm-kernel-tests`](../openspec/changes/pc-900-vm-kernel-tests/proposal.md) | Kernel interface tests in a disposable VM, postponed from earlier changes | pc-002, pc-015, pc-107, pc-205, pc-216, pc-501 |
-| 60 | [`pc-901-arch-packages`](../openspec/changes/pc-901-arch-packages/proposal.md) | Arch packages and hardened service | pc-900, pc-212 to pc-216, pc-304, pc-307, pc-309, pc-506 |
-| 61 | [`pc-902-aarch64-musl-build`](../openspec/changes/pc-902-aarch64-musl-build/proposal.md) | aarch64 musl build and phone handoff | pc-506, pc-309 |
-| 62 | [`pc-903-bench-measurements`](../openspec/changes/pc-903-bench-measurements/proposal.md) | Measured speeds, 1,000 transactions per bridge | pc-111, pc-304, pc-305, pc-306, pc-901 |
-| 63 | [`pc-904-user-docs`](../openspec/changes/pc-904-user-docs/proposal.md) | Manuals, references and machinery safety guide | pc-213, pc-901, pc-903 |
-| 64 | [`pc-905-pc-release-candidate`](../openspec/changes/pc-905-pc-release-candidate/proposal.md) | Signed `0.1.0-rc.1` candidate for PC | pc-001 to pc-904, with pc-302 optional |
-| 65 | [`pc-906-library-publication`](../openspec/changes/pc-906-library-publication/proposal.md) | Decoders and client library ready for crates.io | pc-213, pc-307, pc-904, pc-905 |
+| 60 | [`pc-900-vm-kernel-tests`](../openspec/changes/pc-900-vm-kernel-tests/proposal.md) | Kernel interface tests in a disposable VM, postponed from earlier changes | pc-002, pc-015, pc-107, pc-205, pc-216, pc-501 |
+| 61 | [`pc-901-arch-packages`](../openspec/changes/pc-901-arch-packages/proposal.md) | Arch packages and hardened service | pc-900, pc-212 to pc-216, pc-304, pc-307, pc-309, pc-506, pc-507 |
+| 62 | [`pc-902-aarch64-musl-build`](../openspec/changes/pc-902-aarch64-musl-build/proposal.md) | aarch64 musl build and phone handoff | pc-506, pc-309 |
+| 63 | [`pc-903-bench-measurements`](../openspec/changes/pc-903-bench-measurements/proposal.md) | Measured speeds, 1,000 transactions per bridge | pc-111, pc-304, pc-305, pc-306, pc-901 |
+| 64 | [`pc-904-user-docs`](../openspec/changes/pc-904-user-docs/proposal.md) | Manuals, references and machinery safety guide | pc-213, pc-901, pc-903 |
+| 65 | [`pc-905-pc-release-candidate`](../openspec/changes/pc-905-pc-release-candidate/proposal.md) | Signed `0.1.0-rc.1` candidate for PC | pc-001 to pc-904, with pc-302 optional |
+| 66 | [`pc-906-library-publication`](../openspec/changes/pc-906-library-publication/proposal.md) | Decoders and client library ready for crates.io | pc-213, pc-307, pc-904, pc-905 |
 
 ## Stage 4: The phone (PRD M4)
 
@@ -130,24 +131,24 @@ The table order respects every dependency. Hardware changes can wait while softw
 
 | # | Change | Delivers | Depends on |
 |---|---|---|---|
-| 66 | [`op6-401-first-day`](../openspec/changes/op6-401-first-day/proposal.md) | Whether the phone can be the tool: Nura, USB host, BLE, NFC | the phone; no software |
-| 67 | [`op6-402-kernel-options`](../openspec/changes/op6-402-kernel-options/proposal.md) | Merge request for Nura and own kernel as a backup | op6-401 |
-| 68 | [`op6-403-ch347-phone-module`](../openspec/changes/op6-403-ch347-phone-module/proposal.md) | CH347 module for the phone | pc-303, op6-402 |
-| 69 | [`op6-404-alpine-packages`](../openspec/changes/op6-404-alpine-packages/proposal.md) | Alpine packages, systemd and OpenRC, internal buses out of reach | pc-901, pc-902, op6-402, op6-403 |
-| 70 | [`op6-405-glossa-on-phone`](../openspec/changes/op6-405-glossa-on-phone/proposal.md) | Fluidity, touch and battery, measured | op6-404, pc-215, pc-309, pc-506 |
-| 71 | [`op6-406-nfc-read`](../openspec/changes/op6-406-nfc-read/proposal.md) | Optional (P2): read NFC tags | op6-401, op6-402, pc-506 |
-| 72 | [`op6-407-infrared`](../openspec/changes/op6-407-infrared/proposal.md) | Optional (P2): record and send infrared codes | pc-010, pc-506, op6-402 |
-| 73 | [`op6-408-m4-acceptance`](../openspec/changes/op6-408-m4-acceptance/proposal.md) | Complete bench and CU-01 to CU-12 on the phone | op6-403, op6-404, op6-405, pc-903, pc-905 |
+| 67 | [`op6-401-first-day`](../openspec/changes/op6-401-first-day/proposal.md) | Whether the phone can be the tool: Nura, USB host, BLE, NFC | the phone; no software |
+| 68 | [`op6-402-kernel-options`](../openspec/changes/op6-402-kernel-options/proposal.md) | Merge request for Nura and own kernel as a backup | op6-401 |
+| 69 | [`op6-403-ch347-phone-module`](../openspec/changes/op6-403-ch347-phone-module/proposal.md) | CH347 module for the phone | pc-303, op6-402 |
+| 70 | [`op6-404-alpine-packages`](../openspec/changes/op6-404-alpine-packages/proposal.md) | Alpine packages, systemd and OpenRC, internal buses out of reach | pc-901, pc-902, op6-402, op6-403 |
+| 71 | [`op6-405-glossa-on-phone`](../openspec/changes/op6-405-glossa-on-phone/proposal.md) | Fluidity, touch and battery, measured | op6-404, pc-215, pc-309, pc-506 |
+| 72 | [`op6-406-nfc-read`](../openspec/changes/op6-406-nfc-read/proposal.md) | Optional (P2): read NFC tags | op6-401, op6-402, pc-506 |
+| 73 | [`op6-407-infrared`](../openspec/changes/op6-407-infrared/proposal.md) | Optional (P2): record and send infrared codes | pc-010, pc-506, op6-402 |
+| 74 | [`op6-408-m4-acceptance`](../openspec/changes/op6-408-m4-acceptance/proposal.md) | Complete bench and CU-01 to CU-12 on the phone | op6-403, op6-404, op6-405, pc-903, pc-905 |
 
 ## Stage 6: Machinery in the field and version 0.1 (PRD M6)
 
 | # | Change | Delivers | Depends on |
 |---|---|---|---|
-| 74 | [`field-601-isolated-adapter`](../openspec/changes/field-601-isolated-adapter/proposal.md) | Accepted isolated adapters for CAN and RS-485 | pc-111 |
-| 75 | [`field-602-machine-recording`](../openspec/changes/field-602-machine-recording/proposal.md) | Real machine traffic, completely accounted for | field-601, pc-107, pc-207 |
-| 76 | [`field-603-modbus-equipment`](../openspec/changes/field-603-modbus-equipment/proposal.md) | Real Modbus equipment, listened to and read | field-601, pc-109, pc-208 |
-| 77 | [`field-604-first-client-work`](../openspec/changes/field-604-first-client-work/proposal.md) | A paid job with the phone, and a technician guided remotely | op6-408, field-601, pc-210, pc-505, and field-602 or field-603 |
-| 78 | [`field-605-release-0-1`](../openspec/changes/field-605-release-0-1/proposal.md) | M6 accepted and version 0.1 | field-602, field-603, field-604, pc-904, pc-905 |
+| 75 | [`field-601-isolated-adapter`](../openspec/changes/field-601-isolated-adapter/proposal.md) | Accepted isolated adapters for CAN and RS-485 | pc-111 |
+| 76 | [`field-602-machine-recording`](../openspec/changes/field-602-machine-recording/proposal.md) | Real machine traffic, completely accounted for | field-601, pc-107, pc-207 |
+| 77 | [`field-603-modbus-equipment`](../openspec/changes/field-603-modbus-equipment/proposal.md) | Real Modbus equipment, listened to and read | field-601, pc-109, pc-208 |
+| 78 | [`field-604-first-client-work`](../openspec/changes/field-604-first-client-work/proposal.md) | A paid job with the phone, and a technician guided remotely | op6-408, field-601, pc-210, pc-505, and field-602 or field-603 |
+| 79 | [`field-605-release-0-1`](../openspec/changes/field-605-release-0-1/proposal.md) | M6 accepted and version 0.1 | field-602, field-603, field-604, pc-904, pc-905 |
 
 ## Requirements by milestone
 
@@ -199,17 +200,14 @@ No USB bridge was connected to the PC on 2026-12-23.
 
 The proposals use the default shown. Germán has not confirmed them, except where noted.
 
-Decided by Germán on 2026-12-23: active Modbus reading, with functions 01 to 04 only, after listening for at least 10 seconds and with explicit confirmation (`pc-109`); and the mixed license, DCO without CLA, CC-BY-4.0 for the session format and CC0-1.0 for sample data ([ADR 0011](adr/0011-the-tool-is-gpl-and-two-libraries-are-permissive.md)).
+Decided by Germán on 2026-12-23: active Modbus reading, with functions 01 to 04 only, after listening for at least 10 seconds and with explicit confirmation (`pc-109`); and the mixed license, DCO without CLA, CC-BY-4.0 for the session format and CC0-1.0 for sample data ([ADR 0011](adr/0011-the-tool-is-gpl-and-two-libraries-are-permissive.md)). Also: reports, scripts and session files go in the GPL crate `interpres-common` (`pc-213`); the two libraries are published on crates.io, but only after the trademark search (`pc-906`); and BLE traffic is captured (`pc-507`). The separate helper for that capture is a proposal that keeps the daemon's only capability.
 
 | Decision | Default in the proposals | Needed before |
 |---|---|---|
-| Where reports, scripts and session files go | GPL crate `interpres-common` | `pc-213` |
-| Library names and publishing them on crates.io | `interpres-decoders` and `interpres-client`; prepared now, published after the trademark search | `pc-906` |
 | CI host | GitHub; the repository is already there, private until the trademark search | in use |
 | D-Bus name | `eco.interpres`, provisional | `pc-901` |
 | CLI name | `interpres-cli`, provisional | `pc-901` |
 | CH341A as second SPI path | Included, optional | `pc-302` |
-| BLE traffic capture (btsnoop) | Left out: it apparently needs a second capability, against the safety rules | before closing `pc-501` |
 | Remote assistance | View only; the technician chooses the tunnel | `pc-504` |
 | License of the rest of the documentation | Undecided | `pc-904` |
 | Phone unit and USB-C hub | To choose, with two hubs to try | `op6-401` |
@@ -235,7 +233,7 @@ From the licensing document and the PRD. This project gives no legal advice; the
 
 ## Changes of the 2026-12-23 review
 
-- **New for this PC:** `pc-213` (licenses), `pc-214` (complete and published session format), `pc-215` (settings screen), `pc-216` (overcurrent warning) and `pc-906` (libraries).
+- **New for this PC:** `pc-213` (licenses), `pc-214` (complete and published session format), `pc-215` (settings screen), `pc-216` (overcurrent warning) `pc-507` (BLE traffic capture) and `pc-906` (libraries).
 - **New stages:** the phone (`op6-401` to `op6-408`) and the field (`field-601` to `field-605`, before reserved as `campo-6xx`).
 - **Rewritten:** `pc-307` uses our own decoders instead of sigrok's.
 - **Corrected:** `pc-301`, `pc-303`, `pc-305`, `pc-306`, `pc-309`, `pc-501`, `pc-504` to `pc-506` and `pc-900` to `pc-905`.
