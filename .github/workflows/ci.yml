@@ -42,9 +42,14 @@ jobs:
       - run: >
           printf '%s\n' 'root:x:0:0::/root:/usr/bin/nologin'
           "tester:x:$(id -u):$(id -g)::/tmp:/usr/bin/nologin" > "$RUNNER_TEMP/passwd"
+      # Without debug information or incremental data, which nothing here uses,
+      # because with them the build fills the disk of the runner.
       - run: >
           docker run --rm --env CARGO_BUILD_JOBS=4 --env CARGO_TARGET_DIR=/src/target
+          --env CARGO_INCREMENTAL=0 --env CARGO_PROFILE_DEV_DEBUG=0
           --user "$(id -u):$(id -g)" --volume "$PWD:/src" --volume "$RUNNER_TEMP/passwd:/etc/passwd:ro" interpres-check just check
+      - if: always()
+        run: df -h / && du -sh target
       # What a screen looked like when it is not like its reference picture.
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
