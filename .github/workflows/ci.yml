@@ -24,9 +24,13 @@ jobs:
         with:
           persist-credentials: false
       - run: docker build --target check --tag interpres-check tests/docker
+      # D-Bus only accepts users that have a name, as in `tests/docker/run`.
+      - run: >
+          printf '%s\n' 'root:x:0:0::/root:/usr/bin/nologin'
+          "tester:x:$(id -u):$(id -g)::/tmp:/usr/bin/nologin" > "$RUNNER_TEMP/passwd"
       - run: >
           docker run --rm --env CARGO_BUILD_JOBS=4 --user "$(id -u):$(id -g)" --volume "$PWD:/src"
-          interpres-check just check
+          --volume "$RUNNER_TEMP/passwd:/etc/passwd:ro" interpres-check just check
 
   docker-test:
     runs-on: ubuntu-latest
