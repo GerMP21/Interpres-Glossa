@@ -219,7 +219,7 @@ pub struct Equipment {
 /// Whether an operation that had an intent only asked for something.
 #[must_use]
 pub fn is_request(operation: &str) -> bool {
-    operation == "modbus.read"
+    ["modbus.read", "flash.identify", "flash.dump"].contains(&operation)
 }
 
 /// A line of `transacciones.jsonl`.

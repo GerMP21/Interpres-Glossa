@@ -148,6 +148,28 @@ fn whole() -> (TempDir, PathBuf) {
     recorder
         .result(intent, ok(&hex(&answer)))
         .expect("it records");
+    let copy = Request {
+        bus: "ch341a-1/spi".into(),
+        bridge: "ch341a-1".into(),
+        parameters: json!({ "file": "memoria-1.bin" }),
+        ..request("flash.dump", None, "")
+    };
+    let details = json!({
+        "complete": true, "comparison": "different", "valid_bytes": 65536, "sha256": "ab12",
+    });
+    let outcome = Outcome { details, ..ok("") };
+    recorder.operation(copy, outcome).expect("it records");
+    let capture = Request {
+        bus: "fx2-1/logic".into(),
+        bridge: "fx2-1".into(),
+        parameters: json!({
+            "file": "captura-1.sr", "rate_hz": 1, "samples": 9, "channels": ["D0"],
+        }),
+        ..request("logic.capture", None, "")
+    };
+    let details = json!({ "complete": false, "samples": 5, "sha256": "cd34" });
+    let outcome = Outcome { details, ..ok("") };
+    recorder.operation(capture, outcome).expect("it records");
     // A corrupt answer gives no value.
     let mut corrupt = answer;
     corrupt[3] ^= 1;
@@ -189,9 +211,11 @@ fn every_value_leads_to_its_record() {
         "No response observed",
         "3.3\u{a0}V",
         "<th scope=\"row\">Writes</th><td>2</td>",
-        "Modbus read requests sent</th><td>2</td>",
+        "Read requests sent</th><td>3</td>",
         "<a href=\"#r2\">#2</a> <a href=\"#r3\">#3</a> <a href=\"#r4\">#4</a>",
         "baud = 9600, format = 8N1",
+        "memoria-1.bin · UNRELIABLE, two readings were different · 65536 bytes · SHA-256 ab12",
+        "captura-1.sr · INCOMPLETE · 5 samples · SHA-256 cd34",
         "boot ok\nready\\xff",
         "Written by Ana Pérez. It is an opinion of that person",
         "See #999.",

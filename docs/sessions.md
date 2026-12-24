@@ -20,6 +20,8 @@ The [session format](session-format/README.md) defines every file and field, so 
 | `sesion.toml` | Name, dates, versions, computer, bridges with their serial numbers, buses with their last settings, flags, who opened it and how much was written. What you add later in Glossa is apart, in `[notes]`. |
 | `transacciones.jsonl` | Everything that happened, in order, with one JSON object in each line |
 | `escrituras.log` | One line for each write, with its result. It only exists if something was written. |
+| `memoria-1.bin` | A [copy of a flash memory](protocols/spi.md#copy-a-flash-memory). `transacciones.jsonl` says whether it is complete and verified. |
+| `captura-1.sr` | What a [logic analyzer](protocols/logic-analyzer.md) captured. PulseView and `sigrok-cli` open it. |
 | `can0.log` | The frames of a [CAN](protocols/can.md) interface, in the format of `candump`. It only exists if something arrived. |
 
 `interpres-cli session show` says what `sesion.toml` has.

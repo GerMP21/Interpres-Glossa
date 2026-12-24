@@ -2,10 +2,10 @@
 
 ## 1. Memories
 
-- [ ] 1.1 Create preparation and identification; verify known, unknown and no-response chips.
-- [ ] 1.2 Create progress and result; verify all three results and cancellation with the simulator.
+- [x] 1.1 Create preparation and identification; verify known, unknown and no-response chips.
+- [x] 1.2 Create progress and result; verify all three results and cancellation with the simulator.
 
 ## 2. SPI
 
-- [ ] 2.1 Add the SPI console; verify writes and experimental status are identified.
+- [x] 2.1 Add the SPI console; verify writes and experimental status are identified.
 - [ ] 2.2 Add the flow to `docs/glossa.md`; verify CU-03 with test hardware.

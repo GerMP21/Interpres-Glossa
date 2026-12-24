@@ -44,6 +44,64 @@ To write, choose **Write**. Its button has a pencil and another colour. The line
 
 An address has 7 bits, from `08` to `77`. A register with one or two digits is sent as one byte, and with three or four, as two. More about [I2C](protocols/i2c.md).
 
+## SPI
+
+SPI has two parts: a guided copy of a flash memory and a console. A bridge that says **Experimental** was never tested on our bench, so check its results with another tool.
+
+### Copy a flash memory
+
+1. **Turn the equipment off** and disconnect its battery. Look for the voltage of the memory in its datasheet: a 1.8 V memory cannot be used with these bridges.
+2. Place the clip. Pin 1 has a mark.
+3. Press **Identify the memory** and say the voltage that you measured. With some programmers Glossa also asks whether you measured their signals, because they can be of 5 V. The answer is only for that voltage and while the page is open.
+4. Glossa shows the manufacturer, the capacity and where it comes from. If the capacity is not known, choose the one of the datasheet: nobody guesses it.
+5. Press **Copy the memory**. The progress has the bytes and, when there is enough of it, how long the rest takes. The screen can turn off. If you go back, it continues, and the same bus shows it again. If you open something else or close Glossa, the copy ends there.
+
+| Result | What to do |
+|---|---|
+| Verified copy | Two readings were the same |
+| Copy without verification | Copy it again with **Read it twice and compare** |
+| UNRELIABLE copy | Two readings were different. Do not use it. Check the clip and copy it again |
+| PARTIAL copy | Only a part of the memory is in the file |
+
+The file and its SHA-256 are in the [session](#sessions). Every attempt has its own file. Glossa cannot erase or program a memory here. If nothing answers, check the clip, its orientation and the voltage; the memory is not necessarily faulty.
+
+### Console
+
+It sends the bytes that you write and shows what arrives. With **Then read** it keeps the clock working and shows only the bytes of that part. A chip can take any byte as an order to write or erase, so every transfer counts as a write: it needs the voltage and the confirmation. The mode, the clock and the level that selects the chip are in the settings of the bus. More about [SPI](protocols/spi.md).
+
+## Logic analyzer
+
+It records when each line of a circuit is high or low, shows the signals, decodes them and measures times. The [guide of the analyzer](protocols/logic-analyzer.md) says which ones work and how to choose the rate.
+
+1. Connect the GND of the analyzer first, and then its channels. Its inputs are for 3.3 V or 5 V.
+2. Press **Prepare the analyzer**. The first time after connecting it, it receives its firmware, which takes some seconds.
+3. Choose the samples per second, the time and the channels, and press **Capture**. Glossa asks for the voltage of the circuit. You can stop the capture, and what arrived stays.
+4. The signals appear when the capture ends. A filled part means that the signal changes more often than what fits there, even once: zoom in to see it.
+
+| To | By touch | Mouse | Keyboard, on the signals |
+|---|---|---|---|
+| Move | Drag | Drag, or wheel with Shift | Left and right, Home, End |
+| Zoom | Pinch | Wheel with Ctrl | + and −, 0 for all |
+| Place a cursor | Tap | Click | Shift with left and right |
+
+**A** and **B** choose which cursor moves. A tap next to a change of the signal goes to the change. With both cursors, Glossa shows the time between them, and the frequency if that is one period. A capture cannot say more than its rate: the text has the resolution, and between which frequencies the real one is.
+
+**Decode** finds the messages of I2C, SPI or UART. Choose the channel of each line first. The marks are below the signals, each one over its samples:
+
+| Mark | Meaning |
+|---|---|
+| `S`, `Sr`, `P` | Start, repeated start and stop of I2C |
+| `50 W`, `50 R` | Address, and whether it is written or read |
+| `A`, `N` | Acknowledged or not |
+| `9F/EF` | A word of SPI: MOSI/MISO |
+| `…` | A piece of a message that is not whole |
+| Red, with `!` | It has a problem |
+| `?` at the end | Doubtful, because the capture may have started in the middle of a message |
+
+The list has the first 50 problems, and the arrows go through all of them. If the result says **NOT RELIABLE**, capture again with a higher rate.
+
+A capture that says **INCOMPLETE** has no gaps, but it ends before what you asked, and the reason is there. The file `captura-N.sr` is in the [session](#sessions) and has every sample. Glossa shows up to 256 million samples of 8 channels, or 128 million of 16, and says so if there are more.
+
 ## GPIO
 
 Each line shows its direction and its level, as the daemon read them. Press a line to see its options; that changes nothing by itself.

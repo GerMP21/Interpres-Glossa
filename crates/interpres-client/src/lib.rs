@@ -16,12 +16,14 @@ pub use stream::{
 };
 pub use types::{
     AdcReading, Bridge, BridgeChange, Bus, BusState, BusStatus, CanActivity, CanPort,
-    CanStatistics, Capabilities, ChangeKind, ExportedSession, FlagState, FlagStatus, GpioDirection,
-    GpioLine, I2cData, I2cMessage, I2cMethod, I2cProbeFailure, I2cReadRequest, I2cScan,
-    I2cTransferRequest, Limit, LimitSource, ModbusData, ModbusRequest, PowerWarning, RS232_MV,
-    RS485_MV, RecordFilter, SessionFilter, SessionInfo, SessionNotes, SessionState, SessionSummary,
-    TimeSource, UartCandidate, UartDetection, UartParity, UartPort, UartSettings, Version,
-    VoltageCheck,
+    CanStatistics, Capabilities, CapacitySource, ChangeKind, ExportedSession, FlagState,
+    FlagStatus, FlashComparison, FlashDump, FlashDumpRequest, FlashIdentity, FlashProgress,
+    FlashSettings, GpioDirection, GpioLine, I2cData, I2cMessage, I2cMethod, I2cProbeFailure,
+    I2cReadRequest, I2cScan, I2cTransferRequest, Limit, LimitSource, LogicCapture,
+    LogicCaptureRequest, LogicDevice, LogicProgress, ModbusData, ModbusRequest, PowerWarning,
+    RS232_MV, RS485_MV, RecordFilter, SessionFilter, SessionInfo, SessionNotes, SessionState,
+    SessionSummary, SfdpState, SpiData, SpiTransferRequest, TimeSource, UartCandidate,
+    UartDetection, UartParity, UartPort, UartSettings, Version, VoltageCheck,
 };
 
 /// D-Bus name of the daemon.

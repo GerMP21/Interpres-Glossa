@@ -24,8 +24,10 @@ use format::{
     WRITES,
 };
 use interpres_client::{API_VERSION, ReceptionErrors, SessionInfo, SessionNotes, SessionState};
+use interpres_common::capture;
 use interpres_decoders::can::{Frame, candump_line};
 use jiff::{Timestamp, ZonedDateTime, tz::TimeZone};
+use rustix::fs::OFlags;
 use serde_json::Value;
 
 /// Space that must be free before a write, so that its result fits too.
@@ -48,6 +50,8 @@ struct Session {
     dirty: bool,
     /// The same, for what the metadata say about the equipment.
     undescribed: bool,
+    /// Memories that are being copied to it, which must end before it closes.
+    copies: usize,
 }
 
 /// What does not change while the daemon runs.
@@ -137,6 +141,10 @@ impl Recorder {
         let Some(session) = &mut self.current else {
             return Ok(None);
         };
+        if session.copies > 0 {
+            let message = "a copy or a capture is still being stored in it";
+            return Err(io::Error::new(io::ErrorKind::ResourceBusy, message));
+        }
         session.sync()?;
         session.metadata.state = SessionState::Closed;
         session.metadata.ended = Some(format::timestamp(&ZonedDateTime::now()));
@@ -204,6 +212,25 @@ impl Recorder {
         Ok(directory)
     }
 
+    /// A capture of a session, only to read it. The session can be open.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there is no such session or capture, or if it cannot be read.
+    pub fn open_capture(&self, id: &str, name: &str) -> io::Result<File> {
+        let number = name.strip_prefix("captura-");
+        let number = number.and_then(|rest| rest.strip_suffix(".sr"));
+        // Nothing else of the session is given, nor anything outside it.
+        if !number.is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) {
+            let message = "a capture has a name such as captura-1.sr";
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, message));
+        }
+        OpenOptions::new()
+            .read(true)
+            .custom_flags(OFlags::NOFOLLOW.bits() as i32)
+            .open(directory(&self.root, id)?.join(name))
+    }
+
     /// Where the sessions are.
     #[must_use]
     pub fn root(&self) -> &Path {
@@ -245,7 +272,9 @@ impl Recorder {
 
     fn session(&mut self) -> io::Result<&mut Session> {
         let stale = self.current.as_ref().is_some_and(|session| {
-            session.metadata.automatic && session.last_activity.elapsed() > IDLE
+            session.metadata.automatic
+                && session.copies == 0
+                && session.last_activity.elapsed() > IDLE
         });
         if stale {
             self.close()?;
@@ -319,6 +348,82 @@ impl Recorder {
             line,
             request,
         })
+    }
+
+    /// Records that a memory of `size` bytes will be copied, and creates its file. Its
+    /// name is added to the parameters, so it is known even if the program stops.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it cannot be stored or does not fit. Then the bus must not be touched.
+    pub fn copy(&mut self, mut request: Request, size: u64) -> io::Result<(Intent, String, File)> {
+        let directory = self.session()?.directory.clone();
+        let (name, file) = new_file(&directory, "memoria", "bin", size)?;
+        request.parameters["file"] = name.as_str().into();
+        let intent = sync_directory(&directory).and_then(|()| self.intent(request));
+        match intent {
+            Ok(intent) => {
+                if let Some(session) = &mut self.current {
+                    session.copies += 1;
+                }
+                Ok((intent, name, file))
+            }
+            Err(error) => {
+                // It is empty, and nothing says why it is there.
+                let _ = fs::remove_file(directory.join(name));
+                Err(error)
+            }
+        }
+    }
+
+    /// Records how a copy ended, like [`Recorder::result`].
+    ///
+    /// # Errors
+    ///
+    /// Fails if it cannot be stored.
+    pub fn copied(&mut self, intent: Intent, outcome: Outcome) -> io::Result<()> {
+        if let Some(session) = &mut self.current
+            && session.metadata.id == intent.session
+        {
+            session.copies = session.copies.saturating_sub(1);
+        }
+        self.result(intent, outcome)
+    }
+
+    /// Creates the file of a capture of at most `size` bytes. Returns the session, its
+    /// name and the file.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it cannot be created or does not fit.
+    pub fn capture(&mut self, size: u64) -> io::Result<(String, String, File)> {
+        let session = self.session()?;
+        let (name, file) = new_file(&session.directory, "captura", "sr", size)?;
+        sync_directory(&session.directory)?;
+        session.copies += 1;
+        Ok((session.metadata.id.clone(), name, file))
+    }
+
+    /// Records how a capture ended. When this returns it is on the disk. An empty file
+    /// is deleted.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it cannot be stored.
+    pub fn captured(
+        &mut self,
+        request: Request,
+        outcome: Outcome,
+        empty: Option<String>,
+    ) -> io::Result<()> {
+        // Its session is still open, since it cannot be closed meanwhile.
+        let session = self.session()?;
+        session.copies = session.copies.saturating_sub(1);
+        if let Some(name) = empty {
+            fs::remove_file(session.directory.join(name))?;
+        }
+        self.operation(request, outcome)?;
+        self.sync()
     }
 
     /// Records how a write ended. When this returns it is on the disk.
@@ -530,6 +635,7 @@ impl Session {
             next: 1,
             dirty: false,
             undescribed: false,
+            copies: 0,
         })
     }
 
@@ -748,6 +854,55 @@ fn write_metadata(directory: &Path, metadata: &Metadata) -> io::Result<()> {
     sync_directory(directory)
 }
 
+/// Creates the next `name-N.extension` of a session, if `size` bytes fit.
+fn new_file(
+    directory: &Path,
+    name: &str,
+    extension: &str,
+    size: u64,
+) -> io::Result<(String, File)> {
+    let space = rustix::fs::statvfs(directory)?;
+    if space.f_bavail.saturating_mul(space.f_frsize) < size.saturating_add(MARGIN) {
+        let message = format!("there is not enough space for {size} bytes");
+        return Err(io::Error::new(io::ErrorKind::StorageFull, message));
+    }
+    for number in 1_u32.. {
+        let name = format!("{name}-{number}.{extension}");
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .mode(0o640)
+            .open(directory.join(&name));
+        match file {
+            Ok(file) => return Ok((name, file)),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Err(io::Error::other("there are too many files"))
+}
+
+/// Finishes the captures that a crash cut, and returns their names. Every sample that
+/// was whole stays.
+fn repair_captures(directory: &Path) -> io::Result<Vec<String>> {
+    let mut repaired = Vec::new();
+    for entry in fs::read_dir(directory)? {
+        let name = entry?.file_name().to_string_lossy().into_owned();
+        if !name.starts_with("captura-") || !name.ends_with(".sr") {
+            continue;
+        }
+        let path = directory.join(&name);
+        let mut file = OpenOptions::new().read(true).write(true).open(path)?;
+        // One without any description stays as it is, and it is not whole either.
+        if !matches!(capture::repair(&mut file), Ok(None)) {
+            repaired.push(name);
+        }
+    }
+    repaired.sort();
+    Ok(repaired)
+}
+
 /// Completes a session that a crash left open. It never removes a complete line.
 fn recover(directory: &Path) -> io::Result<()> {
     let mut metadata = format::read_metadata(directory)?;
@@ -765,6 +920,7 @@ fn recover(directory: &Path) -> io::Result<()> {
         metadata.discarded_bytes += rest;
     }
     metadata.discarded_bytes += repair_can_logs(directory)?;
+    let captures = repair_captures(directory)?;
 
     let mut pending: Vec<(u64, Request)> = Vec::new();
     let (mut operations, mut losses, mut writes, mut requests) = (0, 0, 0, 0);
@@ -806,6 +962,7 @@ fn recover(directory: &Path) -> io::Result<()> {
         next: lines.len() as u64 + 1,
         dirty: true,
         undescribed: false,
+        copies: 0,
     };
     for (seq, request) in pending {
         let line = session.append(Record::Operation {
@@ -820,6 +977,13 @@ fn recover(directory: &Path) -> io::Result<()> {
             },
         })?;
         lines.push(line);
+    }
+    for name in captures {
+        session.append(Record::Loss {
+            source: Some(name),
+            reason: "capture_cut".into(),
+            amount: None,
+        })?;
     }
     session.append(Record::Loss {
         source: None,

@@ -21,6 +21,8 @@ publish = false
 
 [workspace.dependencies]
 clap = { version = "4.6", features = ["derive"] }
+# Compresses with Rust code, without any C library.
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 futures-util = { version = "0.3", default-features = false }
 interpres = { path = "crates/interpres", version = "0.1.0-dev" }
 interpres-client = { path = "crates/interpres-client", version = "0.1.0-dev" }
@@ -34,10 +36,12 @@ i2cdev = "0.6"
 # Without its optional features, so nothing is stored on disk.
 rustyline = { version = "19", default-features = false }
 jiff = { version = "1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
-rustix = { version = "1", features = ["event", "fs", "net", "process", "pty", "system", "termios"] }
+rustix = { version = "1", features = ["event", "fs", "net", "process", "pty", "system", "termios", "thread"] }
 # Its sockets can send. Only `can/kernel.rs` may use it.
 nix = { version = "0.31", default-features = false, features = ["socket", "uio"] }
 sha2 = { version = "0.11", default-features = false }
+# Only what the kernel offers in `/dev/spidev*`.
+spidev = "0.7"
 socketcan = { version = "4", default-features = false, features = ["netlink"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

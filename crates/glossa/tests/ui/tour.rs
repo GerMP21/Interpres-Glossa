@@ -16,11 +16,13 @@ use glossa::text::gettext;
 use gtk::gdk;
 use interpres::{
     hardware::Adapters,
+    logic::Source,
     sessions::{Environment, Recorder},
-    sim::{AdcInput, CanBus, GpioChip, I2cBus, SerialLine, adapters},
+    sim::{AdcInput, CanBus, GpioChip, I2cBus, SerialLine, SpiBus, adapters},
 };
 use interpres_common::session::{Computer, Outcome, Request, Status};
 use interpres_decoders::modbus::crc;
+use interpres_testing::SIGROK;
 
 use crate::{
     Case, ENGLISH, SPANISH,
@@ -95,10 +97,25 @@ fn bench() -> Bench {
     i2c.add(0x76, &[(0xd0, &[0x58])]);
     let input = AdcInput::default();
     input.set(0, 731, Some(2.0));
+    equipment.sysfs.plug_spi("1-5", Some("0001"), 0, 1);
+    equipment.sysfs.plug_analyzer("1-6", true);
+    let spi = SpiBus::memory(crate::spi::memory(64 * 1024));
+    let samples = equipment.bus.directory().join("samples");
+    let mut signals = crate::logic::traffic();
+    signals.wait(1_000_000);
+    std::fs::write(&samples, &signals.samples).expect("it is written");
+    let driver = format!("x-file:{}", samples.display());
     let (bus, port) = (can.clone(), line.clone());
     let adapters = Adapters {
         can: Arc::new(move |_| Box::new(bus.clone())),
         uart: Arc::new(move |_| port.adapter()),
+        spi: Arc::new(move |_| spi.adapter()),
+        logic: Arc::new(move |_| {
+            Ok(Source {
+                program: SIGROK.into(),
+                driver: driver.clone(),
+            })
+        }),
         ..adapters(&i2c, &GpioChip::new(4), &input)
     };
     equipment.start("can_listen = true\nmodbus_read = true", adapters);
@@ -235,6 +252,29 @@ fn tour(bench: &Bench, user: &User, look: &dyn Fn(&str)) {
     look("settings");
     press("CAN, J1939 and ISOBUS");
     look("settings-flag");
+    user.back();
+
+    user.press("SPI");
+    look("spi");
+    press("Identify the memory");
+    user.press("3.3 V");
+    user.expect("EF 40 13");
+    look("spi-identified");
+    press("Console");
+    look("spi-console");
+    user.back();
+
+    press("Logic analyzer");
+    press("Prepare the analyzer");
+    user.expect("D7");
+    look("logic");
+    press("Capture");
+    user.press("3.3 V");
+    user.expect("captura-1.sr");
+    press("Decode");
+    user.expect("10 ");
+    press("Nobody answered");
+    look("logic-decoded");
     user.back();
 }
 

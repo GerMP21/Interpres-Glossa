@@ -30,3 +30,11 @@ SPDX-License-Identifier = "CC-BY-4.0"
 path = "tests/data/**"
 SPDX-FileCopyrightText = "2026 German Martinez"
 SPDX-License-Identifier = "CC0-1.0"
+
+# Unchanged copy of github.com/aystarik/ch347_vcp. Its files say GPL-2.0, which in
+# the kernel means only that version.
+[[annotations]]
+path = "kernel/ch347/src/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2023 Alexey Starikovskiy <aystarik@gmail.com>"
+SPDX-License-Identifier = "GPL-2.0-only"

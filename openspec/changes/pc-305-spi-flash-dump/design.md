@@ -32,6 +32,18 @@ The JEDEC ID does not always encode capacity. If neither gives it, the user must
 
 Use the dedicated read command when SFDP announces it, to avoid leaving the memory in another mode.
 
+### Valid means that the memory still answers
+
+A clip that moves reads `ff`, the same as an empty memory. After every 64 KB the engine asks for the JEDEC ID again, and stores the block only if it is the same.
+
+### A partial copy is an answer
+
+`Dump` returns the valid bytes and the reason, not an error, so that a client never loses what was read. It is one record in the session: its intent names the file before the first transfer, so a crash leaves a file that is known to be partial.
+
+### What was not found in a document
+
+JESD216 has another form of capacity for more than 256 MB. No document that was read defines it, so the capacity of such a memory must be declared. The known memories are the five whose datasheets were read; any other works through SFDP or `--capacity`.
+
 ## Risks / Trade-offs
 
 - [The target processor is active] → Guide the user to hold it in reset or power it off, and compare readings.

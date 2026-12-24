@@ -7,7 +7,7 @@ use crate::{commands::Command, syntax::I2cTransfer};
 
 use interpres_client::{
     AdcReading, ApiError, Client, GpioLine, I2cData, I2cMessage, I2cReadRequest, I2cScan,
-    I2cTransferRequest, VoltageCheck,
+    I2cTransferRequest, SpiData, SpiTransferRequest, VoltageCheck,
 };
 
 /// What a line gives.
@@ -18,6 +18,7 @@ pub enum Answer {
         address: u8,
         data: Vec<u8>,
     },
+    Spi(SpiAnswer),
     Scan(I2cScan),
     Lines(Vec<GpioLine>),
     Level {
@@ -28,6 +29,34 @@ pub enum Answer {
     Voltage(VoltageCheck),
     /// Every output is an input again.
     Released,
+}
+
+/// What an SPI transfer received, and which part of it was asked for.
+#[derive(Clone, Debug)]
+pub struct SpiAnswer {
+    pub result: SpiData,
+    /// Bytes at the end that were only for reading, or 0 to show everything.
+    pub read_length: usize,
+}
+
+impl SpiAnswer {
+    /// The bytes that matter: what arrived after the command, if it was a read.
+    #[must_use]
+    pub fn asked(&self) -> &[u8] {
+        let data = &self.result.data;
+        match self.read_length {
+            0 => data,
+            length => &data[data.len().saturating_sub(length)..],
+        }
+    }
+
+    /// The only value in all of them, if it is what an unconnected line usually gives.
+    #[must_use]
+    pub fn silence(&self) -> Option<u8> {
+        let asked = self.asked();
+        let first = *asked.first().filter(|byte| [0x00, 0xff].contains(*byte))?;
+        asked.iter().all(|byte| *byte == first).then_some(first)
+    }
 }
 
 /// Runs a command on a bus of this client. `voltage` is what was declared about the
@@ -45,6 +74,20 @@ pub async fn run_command(
     Ok(match command {
         Command::Transfer { transfer, memory } => {
             run_transfer(client, bus, transfer, *memory).await?
+        }
+        Command::Spi {
+            transfer,
+            signals_checked,
+        } => {
+            let request = SpiTransferRequest {
+                data: transfer.data(),
+                signals_checked: *signals_checked,
+                ..SpiTransferRequest::default()
+            };
+            Answer::Spi(SpiAnswer {
+                result: client.spi_transfer(bus, &request).await?,
+                read_length: transfer.read_length as usize,
+            })
         }
         Command::Scan => Answer::Scan(client.i2c_scan(bus).await?),
         Command::List => Answer::Lines(client.gpio_lines(bus).await?),

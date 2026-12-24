@@ -4,6 +4,7 @@
 //! The only way to operate a bus: everything that passes here is recorded.
 
 use std::{
+    fs::File,
     io,
     sync::{Arc, Mutex, PoisonError},
     time::{Duration, Instant},
@@ -17,7 +18,7 @@ use crate::{
     bridges::Bridge,
     failures,
     sessions::{
-        Recorder,
+        Intent, Recorder,
         format::{ErrorRecord, Outcome, Request, Status, hex},
     },
     worker::Worker,
@@ -162,30 +163,11 @@ impl Operator {
         worker: &Worker<D>,
         bridge: &Bridge,
         limit: Duration,
-        mut request: Request,
+        request: Request,
         operation: impl FnOnce(&mut D, &WritePermit) -> io::Result<T> + Send + 'static,
     ) -> Result<T, ApiError> {
         let bus = request.bus.clone();
-        let valid = permit.bus() == bus;
-        request.voltage_mv = Some(permit.voltage_mv());
-        let session = permit.session().to_owned();
-        let intent = self
-            .recorder(move |recorder| {
-                if !valid || recorder.current() != Some(&session) {
-                    return Ok(None);
-                }
-                recorder.intent(request).map(Some)
-            })
-            .await
-            .map_err(|error| not_recorded(&bus, &error, "Nothing was sent"))?;
-        let Some(intent) = intent else {
-            return Err(ApiError::new(
-                ErrorCode::PermissionDenied,
-                "The permission to write ended with its session, so nothing was sent",
-                "Try again and confirm it.",
-            )
-            .on_bus(bus));
-        };
+        let intent = self.intend(&permit, request, Recorder::intent).await?;
         let operation = move |device: &mut D| operation(device, &permit);
         let started = Instant::now();
         let result = worker.run(limit, operation).await;
@@ -201,6 +183,172 @@ impl Operator {
                 )
             })?;
         result
+    }
+}
+
+/// A copy of a memory that is in progress.
+#[derive(Debug)]
+#[must_use = "its result must be recorded"]
+pub struct Copy {
+    pub session: String,
+    /// Name of its file in the session.
+    pub name: String,
+    pub permit: Arc<WritePermit>,
+    bus: String,
+    intent: Intent,
+    started: Instant,
+}
+
+impl Operator {
+    /// Stores the intent of something that needs a permit, with `store`.
+    async fn intend<T: Send + 'static>(
+        &self,
+        permit: &WritePermit,
+        mut request: Request,
+        store: impl FnOnce(&mut Recorder, Request) -> io::Result<T> + Send + 'static,
+    ) -> Result<T, ApiError> {
+        let bus = request.bus.clone();
+        let valid = permit.bus() == bus;
+        request.voltage_mv = Some(permit.voltage_mv());
+        let session = permit.session().to_owned();
+        let stored = self
+            .recorder(move |recorder| {
+                if !valid || recorder.current() != Some(&session) {
+                    return Ok(None);
+                }
+                store(recorder, request).map(Some)
+            })
+            .await
+            .map_err(|error| not_recorded(&bus, &error, "Nothing was sent"))?;
+        stored.ok_or_else(|| {
+            ApiError::new(
+                ErrorCode::PermissionDenied,
+                "The permission to write ended with its session, so nothing was sent",
+                "Try again and confirm it.",
+            )
+            .on_bus(bus)
+        })
+    }
+
+    /// Starts a copy of a memory, once its intent and its empty file are on the disk.
+    /// It is one operation, although it takes many transfers.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it cannot be recorded or does not fit. Then the bus must not be touched.
+    pub async fn start_copy(
+        &self,
+        permit: WritePermit,
+        request: Request,
+        size: u64,
+    ) -> Result<(Copy, File), ApiError> {
+        let bus = request.bus.clone();
+        let store = move |recorder: &mut Recorder, request| recorder.copy(request, size);
+        let (intent, name, file) = self.intend(&permit, request, store).await?;
+        let copy = Copy {
+            session: permit.session().to_owned(),
+            name,
+            permit: Arc::new(permit),
+            bus,
+            intent,
+            started: Instant::now(),
+        };
+        Ok((copy, file))
+    }
+
+    /// Records how a copy ended.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it cannot be stored.
+    pub async fn end_copy(
+        &self,
+        copy: Copy,
+        details: Value,
+        error: Option<&ApiError>,
+    ) -> Result<(), ApiError> {
+        let mut outcome = match error {
+            None => outcome(&Ok(()), copy.started),
+            Some(error) => outcome::<()>(&Err(error.clone()), copy.started),
+        };
+        outcome.details = details;
+        let intent = copy.intent;
+        self.recorder(move |recorder| recorder.copied(intent, outcome))
+            .await
+            .map_err(|error| {
+                let consequence = "The memory was read, but the result was not stored";
+                not_recorded(&copy.bus, &error, consequence)
+            })
+    }
+}
+
+/// A capture of signals that is in progress.
+#[derive(Debug)]
+#[must_use = "its result must be recorded"]
+pub struct Signal {
+    pub session: String,
+    /// Name of its file in the session.
+    pub name: String,
+    request: Request,
+    started: Instant,
+}
+
+impl Signal {
+    #[must_use]
+    pub fn not_stored(&self, error: &io::Error) -> ApiError {
+        not_recorded(&self.request.bus, error, "The capture was not stored")
+    }
+}
+
+impl Operator {
+    /// Starts a capture of at most `size` bytes, with its empty file. It sends nothing
+    /// to the circuit, so it needs no permit.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the file cannot be created or does not fit.
+    pub async fn start_capture(
+        &self,
+        mut request: Request,
+        size: u64,
+    ) -> Result<(Signal, File), ApiError> {
+        let bus = request.bus.clone();
+        let started = self.recorder(move |recorder| recorder.capture(size)).await;
+        let (session, name, file) =
+            started.map_err(|error| not_recorded(&bus, &error, "Nothing was captured"))?;
+        request.parameters["file"] = name.as_str().into();
+        let signal = Signal {
+            session,
+            name,
+            request,
+            started: Instant::now(),
+        };
+        Ok((signal, file))
+    }
+
+    /// Records how a capture ended, and deletes its file if it is `empty`.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it cannot be stored.
+    pub async fn end_capture(
+        &self,
+        signal: Signal,
+        details: Value,
+        error: Option<&ApiError>,
+        empty: bool,
+    ) -> Result<(), ApiError> {
+        let mut outcome = match error {
+            None => outcome(&Ok(()), signal.started),
+            Some(error) => outcome::<()>(&Err(error.clone()), signal.started),
+        };
+        outcome.details = details;
+        let bus = signal.request.bus.clone();
+        let (name, request) = (signal.name, signal.request);
+        let discard = empty.then_some(name);
+        self.recorder(move |recorder| recorder.captured(request, outcome, discard))
+            .await
+            .map_err(|error| not_recorded(&bus, &error, "The result was not stored"))
     }
 }
 

@@ -12,14 +12,15 @@ use std::{
 use interpres::{
     flags,
     hardware::{Adapters, Hardware},
+    logic::Source,
     operations::Operator,
     service::Service,
     sessions::Recorder,
-    sim::{AdcInput, CanBus, GpioChip, I2cBus, SerialLine, adapters},
+    sim::{AdcInput, CanBus, Flash, GpioChip, I2cBus, SerialLine, SpiBus, adapters},
 };
 use interpres_client::ReceptionErrors;
 use interpres_decoders::modbus;
-use interpres_testing::{Answer, Bus, Polkit, Process, Sysfs, misread};
+use interpres_testing::{Answer, Bus, Polkit, Process, SIGROK, Sysfs, misread};
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{self, Sender};
 use zbus::connection;
@@ -607,9 +608,293 @@ async fn interactive_failures_send_nothing_and_do_not_end_it() {
 
     // Without a bus, a failure does not leave the previous one in use.
     let output = run("use mcp2221-0001/spi\n[0x76 0xf4 r]\nhelp\n").await;
-    assert!(stderr(&output).contains("needs an i2c bus"));
+    assert!(stderr(&output).contains("needs an i2c or spi bus"));
     assert!(stdout(&output).contains("use BUS"));
     assert_eq!(i2c.log().len(), 1);
+}
+
+#[tokio::test]
+async fn spi_transfers_are_authorized_and_promise_nothing() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_spi("1-5", Some("0001"), 0, 2);
+    let spi = SpiBus::flash([0xef, 0x40, 0x18], &[0x11, 0x22]);
+    let (_service, polkit) = serve_adapters(&bus, &sysfs, spi.adapters()).await;
+    let run = async |more: &[&str]| {
+        let arguments = ["spi", "transfer", "simulated-0001/spi"];
+        cli(bus.address(), &[&arguments, more].concat()).await
+    };
+
+    let output = run(&["0x9f", "--read", "3"]).await;
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(stderr(&output).contains("--voltage"), "{}", stderr(&output));
+    assert_eq!((polkit.confirmations().len(), spi.log().len()), (0, 0));
+
+    let output = run(&["0x9f", "--read", "3", "--voltage", "3.3"]).await;
+    assert_eq!(
+        stdout(&output),
+        "ef 40 18\n4 bytes transferred. SPI does not tell whether a chip answered.\n"
+    );
+    assert_eq!(polkit.confirmations().len(), 1);
+    assert_eq!(spi.log(), ["mode 0 [9f, ff, ff, ff]"]);
+
+    let clock = ["0x9f", "0", "--voltage", "3.3", "--clock", "10000000"];
+    let output = run(&[&clock[..], &["--json"]].concat()).await;
+    let expected = json!({
+        "data": "ffef",
+        "received": "ffef",
+        "clock": {
+            "requested_hz": 10_000_000, "accepted_hz": 10_000_000, "effective": "unmeasured",
+        },
+    });
+    assert_eq!(parse(&output)["result"], expected);
+
+    // Nothing reaches the bus when it cannot be done, nor when it is declined.
+    let sent = spi.log().len();
+    for (option, reason) in [
+        (["--mode", "1"], "modes 0, 3"),
+        (["--clock", "90000000"], "90 MHz is not available"),
+    ] {
+        let output = run(&[&["0x9f", "--voltage", "3.3"], &option[..]].concat()).await;
+        assert!(stderr(&output).contains(reason), "{}", stderr(&output));
+    }
+    polkit.answer(Answer::Decline);
+    let output = run(&["0x06", "--voltage", "3.3"]).await;
+    assert_eq!(output.status.code(), Some(4));
+    assert_eq!(spi.log().len(), sent);
+
+    polkit.answer(Answer::Allow);
+    let lines = "[0x9f r:3]\nvoltage 3.3\n[0x42 r:2]\n";
+    let arguments = ["interactive", "simulated-0001/spi-cs1"];
+    let output = cli_with_lines(bus.address(), &arguments, lines).await;
+    assert!(stderr(&output).contains("voltage"), "{}", stderr(&output));
+    assert!(
+        stdout(&output).starts_with("ff ff\n"),
+        "{}",
+        stdout(&output)
+    );
+    assert!(stdout(&output).contains("Only 0xff arrived"));
+}
+
+#[tokio::test]
+async fn an_experimental_bridge_warns_before_it_is_used() {
+    let sysfs = Sysfs::new();
+    sysfs.plug_ch347("1-4", true, Some(6));
+    let transfer = [
+        "spi",
+        "transfer",
+        "ch347-usb1-4/spi",
+        "0x9f",
+        "--voltage",
+        "3.3",
+    ];
+    for (flags, buses, notice) in [
+        ("", false, "ch347 = true"),
+        ("ch347 = true", true, "never tested"),
+    ] {
+        let bus = Bus::start_for_current_user();
+        let adapters = SpiBus::joined().adapters();
+        let (_service, _polkit) = serve_flags(&bus, &sysfs, adapters, flags).await;
+        let output = cli(bus.address(), &["bridges"]).await;
+        let text = stdout(&output);
+        assert!(text.contains(notice), "{text}");
+        assert_eq!(text.contains("/spi-cs1"), buses, "{text}");
+        let output = cli(bus.address(), &transfer).await;
+        assert_eq!(output.status.success(), buses, "{}", stderr(&output));
+        assert_eq!(
+            stderr(&output).contains("this bridge is experimental"),
+            buses
+        );
+    }
+}
+
+/// They need no daemon, so there is no bus.
+#[tokio::test]
+async fn the_captures_of_the_guide_are_decoded() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../");
+    let file = |name: &str| format!("{root}tests/data/captures/{name}.sr");
+    let before = std::fs::read(file("i2c")).expect("it exists");
+    let guide = include_str!("../../../docs/protocols/logic-analyzer.md");
+    let mut examples = 0;
+    for example in guide.split("$ interpres-cli logic decode ").skip(1) {
+        let (command, rest) = example.split_once('\n').expect("it has an answer");
+        let (expected, _) = rest.split_once("```").expect("the example ends");
+        let command = command.replace("tests/data", &format!("{root}tests/data"));
+        let arguments: Vec<_> = ["logic", "decode"]
+            .into_iter()
+            .chain(command.split(' '))
+            .collect();
+        let output = cli("unix:path=/nowhere", &arguments).await;
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        assert_eq!(stdout(&output), expected);
+        examples += 1;
+    }
+    assert_eq!(examples, 3);
+
+    let i2c = file("i2c");
+    let decode = ["logic", "decode", &i2c, "i2c", "--scl", "SCL", "--sda"];
+    let output = cli(
+        "unix:path=/nowhere",
+        &[&decode[..], &["SDA", "--json"]].concat(),
+    )
+    .await;
+    let result = &parse(&output)["result"];
+    assert_eq!(result["settings"]["protocol"], "i2c");
+    assert_eq!(result["settings"]["sda"], "SDA");
+    assert_eq!(result["decoder"], 1);
+    assert_eq!(result["sha256"].as_str().map(str::len), Some(64));
+    let last = result["annotations"].as_array().and_then(|all| all.last());
+    assert_eq!(last.expect("there are some")["type"], "stop");
+    assert!(before == std::fs::read(&i2c).expect("it exists"));
+
+    let output = cli("unix:path=/nowhere", &[&decode[..], &["X"]].concat()).await;
+    assert_ne!(output.status.code(), Some(0));
+    assert!(stderr(&output).contains("The capture has SCL, SDA"));
+}
+
+/// The ones of `docs/protocols/logic-analyzer.md`.
+#[tokio::test]
+async fn signals_are_captured_as_in_the_guide() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_analyzer("1-3", true);
+    let analyzer = |driver: &'static str| Adapters {
+        logic: Arc::new(move |_| {
+            Ok(Source {
+                program: SIGROK.into(),
+                driver: driver.into(),
+            })
+        }),
+        ..Adapters::kernel()
+    };
+    let (service, _polkit) = serve_adapters(&bus, &sysfs, analyzer("fx2lafw")).await;
+    let guide = include_str!("../../../docs/protocols/logic-analyzer.md").replace("\n   ", "\n");
+    let mut capture = Vec::new();
+    let mut examples = 0;
+    for example in guide.split("$ interpres-cli ").skip(1) {
+        // These have their own test.
+        if example.starts_with("logic decode") {
+            continue;
+        }
+        let (command, rest) = example.split_once('\n').expect("it has an answer");
+        let (expected, _) = rest.split_once("```").expect("the example ends");
+        let arguments: Vec<_> = command.split(' ').collect();
+        let output = cli(bus.address(), &arguments).await;
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        // The session, the hash and how to take it out change or repeat.
+        let shown = stdout(&output);
+        assert!(
+            shown.starts_with(expected.trim_end_matches("...\n")),
+            "{shown}"
+        );
+        capture = arguments;
+        examples += 1;
+    }
+    assert_eq!(examples, 2);
+    let output = cli(bus.address(), &[&capture[..], &["--json"]].concat()).await;
+    let result = &parse(&output)["result"];
+    assert_eq!(result["complete"], true);
+    assert_eq!(result["samples"], 2_000_000);
+    let output = cli(bus.address(), &[&capture[..], &["--samples", "5"]].concat()).await;
+    assert_eq!(output.status.code(), Some(2));
+
+    // D0 has a signal of 1 kHz, which is 0x55 at 2000 baud.
+    let session = result["session"].as_str().expect("it has one");
+    let decode = ["logic", "decode", "captura-1.sr", "--session", session];
+    let uart = ["uart", "--line", "D0", "--baud", "2000", "--json"];
+    let output = cli(bus.address(), &[&decode[..], &uart].concat()).await;
+    let decoded = &parse(&output)["result"];
+    assert_eq!(decoded["samples"], 2_000_000, "{}", stderr(&output));
+    assert_eq!(decoded["annotations"][5]["value"], 0x55);
+
+    // An incomplete capture is not a success.
+    drop(service);
+    let bus = Bus::start_for_current_user();
+    let (_service, _polkit) = serve_adapters(&bus, &sysfs, analyzer("x-short")).await;
+    let output = cli(bus.address(), &capture).await;
+    assert_eq!(output.status.code(), Some(5));
+    let text = stdout(&output);
+    assert!(
+        text.contains("INCOMPLETE: 1500000 samples are missing"),
+        "{text}"
+    );
+}
+
+/// The one of `docs/protocols/spi.md`.
+#[tokio::test]
+async fn the_loop_of_the_guide_returns_the_same_bytes() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_spi("1-5", Some("0001"), 0, 1);
+    let (_service, _polkit) = serve_adapters(&bus, &sysfs, SpiBus::joined().adapters()).await;
+    let guide = include_str!("../../../docs/protocols/spi.md");
+    let mut examples = 0;
+    for example in guide.split("$ interpres-cli ").skip(1) {
+        let (command, rest) = example.split_once('\n').expect("it has an answer");
+        // The others need a chip.
+        if command.contains("--read") || command.starts_with("flash") {
+            continue;
+        }
+        let (expected, _) = rest.split_once("```").expect("the example ends");
+        let arguments: Vec<_> = command.split(' ').collect();
+        assert_eq!(stdout(&cli(bus.address(), &arguments).await), expected);
+        examples += 1;
+    }
+    assert_eq!(examples, 1);
+}
+
+#[tokio::test]
+async fn a_programmer_that_can_drive_5_v_must_be_measured() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_ch341a("1-3", 0);
+    let spi = SpiBus::flash([0xef, 0x40, 0x18], &[]);
+    let (_service, polkit) = serve_adapters(&bus, &sysfs, spi.adapters()).await;
+    let run = async |more: &[&str]| {
+        let arguments = ["spi", "transfer", "ch341a-usb1-3/spi", "0x9f", "--read"];
+        cli(bus.address(), &[&arguments, more].concat()).await
+    };
+
+    let output = cli(bus.address(), &["bridges"]).await;
+    let bridges = stdout(&output);
+    for text in [
+        "only mode 0",
+        "not adjustable",
+        "960 bytes",
+        "5 V",
+        "unmeasured",
+    ] {
+        assert!(bridges.contains(text), "{text}: {bridges}");
+    }
+
+    let output = run(&["3", "--voltage", "3.3"]).await;
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(stderr(&output).contains("--signals-checked"));
+    assert!(stderr(&output).contains("5 V"));
+    let checked = ["3", "--voltage", "3.3", "--signals-checked"];
+    let output = run(&[&checked[..], &["--mode", "3"]].concat()).await;
+    assert!(stderr(&output).contains("only mode 0"));
+    let output = run(&["960", "--voltage", "3.3", "--signals-checked"]).await;
+    assert!(stderr(&output).contains("at most 960"));
+    assert_eq!((polkit.confirmations().len(), spi.log().len()), (0, 0));
+
+    let output = run(&checked).await;
+    assert!(
+        stdout(&output).starts_with("ef 40 18\n"),
+        "{}",
+        stderr(&output)
+    );
+
+    let lines = "voltage 3.3\n[0x9f r:3]\nchecked [0x9f r:3]\n";
+    let arguments = ["interactive", "ch341a-usb1-3/spi"];
+    let output = cli_with_lines(bus.address(), &arguments, lines).await;
+    assert!(stderr(&output).contains("signals"), "{}", stderr(&output));
+    assert!(
+        stdout(&output).starts_with("ef 40 18\n"),
+        "{}",
+        stdout(&output)
+    );
+    assert_eq!(spi.log().len(), 2);
 }
 
 #[tokio::test]
@@ -1800,4 +2085,59 @@ async fn modbus_registers_are_read_with_a_map_or_directly() {
     )
     .await;
     assert_eq!(output.status.code(), Some(2));
+}
+
+#[tokio::test]
+async fn a_flash_memory_is_identified_and_copied() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_spi("1-5", Some("0001"), 0, 1);
+    let content: Vec<u8> = (0..=255).cycle().take(64 * 1024).collect();
+    let mut memory = Flash {
+        identity: [0xef, 0x40, 0x10],
+        memory: content.clone(),
+        parameters: Flash::parameters(64 * 1024, false),
+        ..Flash::default()
+    };
+    let spi = SpiBus::memory(memory.clone());
+    let (service, _polkit) = serve_adapters(&bus, &sysfs, spi.adapters()).await;
+    let run = async |more: &[&str]| cli(bus.address(), &[&["flash"], more].concat()).await;
+    let place = ["simulated-0001/spi", "--voltage", "3.3"];
+
+    let output = run(&[&["identify"], &place[..]].concat()).await;
+    assert_eq!(
+        stdout(&output),
+        "JEDEC ID      ef 40 10\nManufacturer  Winbond\nMemory        not known\n\
+         Capacity      65536 bytes, the memory says it\n"
+    );
+    let guide = include_str!("../../../docs/protocols/spi.md").replace("\n   ", "\n");
+    let command = "$ interpres-cli flash identify simulated-0001/spi --voltage 3.3\n";
+    assert!(guide.contains(&format!("{command}{}```", stdout(&output))));
+    let output = run(&[&["dump"], &place[..], &["--json"]].concat()).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let dump = &parse(&output)["result"];
+    assert_eq!(dump["complete"], true);
+    assert_eq!(dump["comparison"], "identical");
+    assert_eq!(dump["identity"]["name"], Value::Null);
+    let session = dump["session"].as_str().expect("a session");
+    let directory = bus.directory().join("sessions").join(session);
+    let file = directory.join(dump["file"].as_str().expect("a file"));
+    assert!(std::fs::read(file).expect("it exists") == content);
+    let output = run(&[&["erase"], &place[..]].concat()).await;
+    assert_eq!(output.status.code(), Some(2));
+
+    // An unreliable copy is not a success.
+    drop(service);
+    memory.unstable = Some(16);
+    let bus = Bus::start_for_current_user();
+    let spi = SpiBus::memory(memory);
+    let (_service, _polkit) = serve_adapters(&bus, &sysfs, spi.adapters()).await;
+    let output = cli(bus.address(), &[&["flash", "dump"], &place[..]].concat()).await;
+    assert_eq!(output.status.code(), Some(5));
+    let text = stdout(&output);
+    assert!(
+        text.contains("UNRELIABLE") && text.contains("0x10"),
+        "{text}"
+    );
+    assert!(text.contains("memoria-1.bin"), "{text}");
 }

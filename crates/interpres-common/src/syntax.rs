@@ -33,6 +33,27 @@ impl I2cTransfer {
     }
 }
 
+/// An SPI transfer: bytes to send, and then more that only serve to read.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SpiTransfer {
+    pub written: Vec<u8>,
+    /// Bytes to read after writing, or 0.
+    pub read_length: u32,
+}
+
+impl SpiTransfer {
+    /// Everything that is sent. While it reads, it sends 0xff, as the Bus Pirate does.
+    #[must_use]
+    pub fn data(&self) -> Vec<u8> {
+        let mut data = self.written.clone();
+        data.resize(data.len() + self.read_length as usize, 0xff);
+        data
+    }
+}
+
+/// Longest read of a line. Bridges accept much less.
+const MAX_SPI_READ: u32 = 65_536;
+
 /// What is wrong in a line, and where.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SyntaxError {
@@ -150,6 +171,62 @@ pub fn i2c(line: &str) -> Result<I2cTransfer, SyntaxError> {
     })
 }
 
+/// Parses an SPI transfer, which has no address.
+///
+/// # Errors
+///
+/// Fails with the position of the first thing that is not valid.
+pub fn spi(line: &str) -> Result<SpiTransfer, SyntaxError> {
+    let end = line.trim_end().chars().count();
+    let fail = |position, message: &str| Err(SyntaxError::new(position, message));
+    let mut words = words(line).into_iter();
+    match words.next() {
+        Some((_, word)) if word == "[" => {}
+        Some((position, _)) => return fail(position, "A transfer starts with `[`"),
+        None => return fail(0, "The line is empty"),
+    }
+    let mut written = Vec::new();
+    let mut read_length = 0;
+    loop {
+        let Some((position, word)) = words.next() else {
+            return fail(end, "`]` is missing");
+        };
+        match word.as_str() {
+            "]" => break,
+            "[" => return fail(position, "Only one `[` is allowed"),
+            _ if read_length > 0 => return fail(position, "Nothing can follow a read except `]`"),
+            _ => {}
+        }
+        if let Some(count) = word.strip_prefix('r') {
+            read_length = parse_count(position, count)?;
+            if read_length > MAX_SPI_READ {
+                return fail(position, "No bridge can read so many bytes at once");
+            }
+            continue;
+        }
+        let byte = parse_number(position, &word)?;
+        written.push(
+            u8::try_from(byte).map_err(|_| {
+                SyntaxError::new(position, format!("`{word}` does not fit in a byte"))
+            })?,
+        );
+    }
+    if let Some((position, _)) = words.next() {
+        return fail(
+            position,
+            "Nothing can follow `]`. Write one transfer per line",
+        );
+    }
+    if written.is_empty() && read_length == 0 {
+        let message = "Add bytes to send, or `r:N` to read N bytes";
+        return fail(end.saturating_sub(1), message);
+    }
+    Ok(SpiTransfer {
+        written,
+        read_length,
+    })
+}
+
 /// Splits a line in words with their positions. Brackets are always words.
 fn words(line: &str) -> Vec<(usize, String)> {
     let mut words: Vec<(usize, String)> = Vec::new();
@@ -259,6 +336,32 @@ mod tests {
     }
 
     #[test]
+    fn spi_transfers_have_no_address() {
+        let transfer = spi("[0x9f r:3]").expect("it is valid");
+        assert_eq!(transfer.data(), [0x9f, 0xff, 0xff, 0xff]);
+        let transfer = spi(" [ 0xff 1 0b10 ] ").expect("it is valid");
+        assert_eq!(
+            (transfer.data(), transfer.read_length),
+            (vec![0xff, 1, 2], 0)
+        );
+        for (line, position, message) in [
+            ("", 0, "empty"),
+            ("0x9f", 0, "starts with"),
+            ("[]", 1, "Add bytes"),
+            ("[0x9f r:3", 9, "`]` is missing"),
+            ("[0x9f r:3 0]", 10, "can follow a read"),
+            ("[0x100]", 1, "does not fit"),
+            ("[1 [2]", 3, "Only one `[`"),
+            ("[1] [2]", 4, "one transfer per line"),
+            ("[r:99999]", 1, "so many bytes"),
+        ] {
+            let error = spi(line).expect_err(line);
+            assert_eq!(error.position, position, "{line}: {error}");
+            assert!(error.message.contains(message), "{line}: {error}");
+        }
+    }
+
+    #[test]
     fn only_a_register_and_a_read_count_as_reading() {
         for (line, reads) in [
             ("[0x50 r:1]", true),
@@ -310,8 +413,11 @@ mod tests {
     #[test]
     fn the_guide_is_true() {
         let guide = include_str!("../../../docs/cli-syntax.md");
+        let (general, spi_section) = guide.split_once("\n## SPI\n").expect("it has SPI");
+        let (spi_section, _) = spi_section.split_once("\n## ").expect("more follows");
+        let rows = |text: &'static str| text.lines().filter(|line| line.starts_with("| `["));
         let (mut valid, mut invalid) = (0, 0);
-        for row in guide.lines().filter(|line| line.starts_with("| `[")) {
+        for row in rows(general) {
             let cells: Vec<&str> = row.split('|').map(str::trim).collect();
             let line = cells[1].trim_matches('`');
             if cells[2].contains("(column") {
@@ -322,7 +428,12 @@ mod tests {
                 valid += 1;
             }
         }
-        assert_eq!((valid, invalid), (4, 3));
+        for row in rows(spi_section) {
+            let line = row.split('`').nth(1).expect("it has an example");
+            spi(line).expect(line);
+            valid += 1;
+        }
+        assert_eq!((valid, invalid), (6, 3));
     }
 
     #[test]
@@ -357,6 +468,9 @@ mod tests {
             match i2c(&line) {
                 Ok(transfer) => assert!(transfer.address <= 0x7f, "{line}"),
                 Err(error) => assert!(error.position <= line.chars().count(), "{line}"),
+            }
+            if let Err(error) = spi(&line) {
+                assert!(error.position <= line.chars().count(), "{line}");
             }
         }
     }

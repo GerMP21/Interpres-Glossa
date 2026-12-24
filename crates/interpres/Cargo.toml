@@ -10,13 +10,18 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-default = ["can-listen", "modbus"]
+default = ["can-listen", "ch347", "logic-analyzer", "modbus"]
 # Listening to CAN. There is no feature to send, on purpose.
 can-listen = ["dep:nix", "dep:socketcan"]
+# SPI, I2C and GPIO of the CH347, with a kernel module that is not reviewed by
+# the kernel.
+ch347 = []
+# Captures with `sigrok-cli`, the only hardware that has no driver of the kernel.
+logic-analyzer = []
 # Listening to Modbus RTU.
 modbus = []
 # Simulated devices for tests. Release builds reject it.
-sim = ["can-listen", "modbus"]
+sim = ["can-listen", "ch347", "logic-analyzer", "modbus"]
 
 [dependencies]
 futures-util.workspace = true
@@ -33,6 +38,7 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 socketcan = { workspace = true, optional = true }
+spidev.workspace = true
 tar.workspace = true
 tokio.workspace = true
 toml.workspace = true

@@ -6,17 +6,22 @@
 mod adc;
 mod agent;
 mod can;
+mod decode;
+mod flash;
 mod gpio;
 mod i2c;
 mod isobus;
 mod j1939;
+mod logic;
 mod modbus;
+mod notice;
 mod output;
 mod package;
 mod profile;
 mod script;
 mod shell;
 mod show;
+mod spi;
 mod traffic;
 mod uart;
 
@@ -55,6 +60,15 @@ enum Command {
     /// Find and read I2C devices.
     #[command(subcommand)]
     I2c(i2c::I2c),
+    /// Transfer bytes with SPI devices.
+    #[command(subcommand)]
+    Spi(spi::Spi),
+    /// Identify and copy flash memories, without any way to erase or program them.
+    #[command(subcommand)]
+    Flash(flash::Flash),
+    /// Capture signals with a logic analyzer.
+    #[command(subcommand)]
+    Logic(logic::Logic),
     /// Read and control GPIO lines.
     #[command(subcommand)]
     Gpio(gpio::Gpio),
@@ -154,6 +168,9 @@ async fn execute(command: &Command, json: bool) -> Result<Report, ApiError> {
             return modbus::execute(None, command, json).await;
         }
         Command::Script(script::Command::Check { file }) => return script::check(file, json),
+        Command::Logic(logic::Logic::Decode(arguments)) if arguments.session.is_none() => {
+            return decode::file(arguments);
+        }
         Command::Session(Session::Verify { file }) => return package::verify(file),
         Command::Session(Session::Report(arguments)) if package::is_file(arguments) => {
             return package::report(Path::new(arguments.session()), arguments);
@@ -169,6 +186,9 @@ async fn execute(command: &Command, json: bool) -> Result<Report, ApiError> {
         Command::Bridges => Report::Bridges(client.bridges().await?),
         Command::Watch => return watch(&client, json).await,
         Command::I2c(command) => return i2c::execute(&client, command).await,
+        Command::Spi(command) => return spi::execute(&client, command).await,
+        Command::Flash(command) => return flash::execute(&client, command, json).await,
+        Command::Logic(command) => return logic::execute(&client, command, json).await,
         Command::Gpio(command) => return gpio::execute(&client, command, json).await,
         Command::Interactive { bus } => return shell::run(&client, bus.as_deref(), json).await,
         Command::Adc(command) => return adc::execute(&client, command).await,

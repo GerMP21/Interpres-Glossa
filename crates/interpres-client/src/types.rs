@@ -210,6 +210,214 @@ pub enum I2cMethod {
     Smbus,
 }
 
+/// Bytes to send over SPI. The same number of bytes is received meanwhile.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct SpiTransferRequest {
+    pub data: Vec<u8>,
+    /// From 0 to 3.
+    pub mode: u8,
+    /// Highest clock, or 0 for the bridge's own.
+    pub clock_hz: u32,
+    /// Whether the chip is selected with a high level instead of a low one.
+    pub cs_high: bool,
+    /// The user measured the voltage of the signals. Some bridges need it, because
+    /// they can drive more than the declared voltage.
+    pub signals_checked: bool,
+}
+
+/// What an SPI transfer received. SPI has no acknowledgment, so it does not prove
+/// that a chip answered.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct SpiData {
+    pub data: Vec<u8>,
+    /// The clock of the request, or 0 if it asked for none.
+    pub requested_hz: u32,
+    /// The clock that the driver accepted, or 0 if it does not say.
+    pub accepted_hz: u32,
+    /// What our bench knows about the real clock.
+    pub effective_clock: LimitSource,
+}
+
+/// How to talk to a flash memory.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct FlashSettings {
+    /// Highest clock, or 0 for the bridge's own.
+    pub clock_hz: u32,
+    /// The user measured the voltage of the signals, as in [`SpiTransferRequest`].
+    pub signals_checked: bool,
+}
+
+/// Which flash memory answered.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct FlashIdentity {
+    /// The three bytes of its JEDEC ID.
+    pub jedec_id: Vec<u8>,
+    /// Empty if its code is not known.
+    pub manufacturer: String,
+    /// Empty if the memory is not known, which does not prevent a copy.
+    pub name: String,
+    /// In bytes, or 0 if it is not known.
+    pub capacity: u64,
+    pub capacity_source: CapacitySource,
+    /// What the memory says about itself: `found`, `missing` or `damaged`.
+    pub sfdp: SfdpState,
+    /// Command that reads all of it, or 0 if none is known.
+    pub read_command: u8,
+    /// Whether it was erasing or programming, which something else asked for.
+    pub busy: bool,
+}
+
+/// How the capacity of a memory is known.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+#[zbus(signature = "s")]
+pub enum CapacitySource {
+    /// The memory says it.
+    Sfdp,
+    /// The datasheet of a memory with this identity says it.
+    Datasheet,
+    /// The user declared it.
+    User,
+    Unknown,
+}
+
+/// The parameters that a memory has about itself.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+#[zbus(signature = "s")]
+pub enum SfdpState {
+    Found,
+    Missing,
+    /// It has something that is not valid.
+    Damaged,
+}
+
+/// What to copy of a flash memory.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct FlashDumpRequest {
+    pub settings: FlashSettings,
+    /// Capacity in bytes that the user declares, or 0. It is only for a memory whose
+    /// capacity is not known.
+    pub capacity: u64,
+    /// Read it only once, without a comparison.
+    pub once: bool,
+}
+
+/// What a logic analyzer has.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct LogicDevice {
+    pub model: String,
+    pub channels: Vec<String>,
+    /// Samples per second that it can take, or empty if it can take any in a range.
+    pub rates_hz: Vec<u64>,
+    pub lowest_hz: u64,
+    pub highest_hz: u64,
+    /// Between two rates of the range, or 0 with a list.
+    pub step_hz: u64,
+    /// The program that uses it, with its version.
+    pub program: String,
+}
+
+/// What to capture with a logic analyzer.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct LogicCaptureRequest {
+    /// Names from [`LogicDevice`], or empty for all of them.
+    pub channels: Vec<String>,
+    /// Samples per second.
+    pub rate_hz: u64,
+    pub samples: u64,
+}
+
+/// How far a capture is, in samples.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct LogicProgress {
+    pub requested: u64,
+    pub captured: u64,
+}
+
+/// A capture of a logic analyzer, complete or not.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct LogicCapture {
+    pub session: String,
+    /// Its name in the session, or empty if there are no samples.
+    pub file: String,
+    pub rate_hz: u64,
+    pub channels: Vec<String>,
+    pub requested: u64,
+    /// Samples in the file.
+    pub samples: u64,
+    pub sha256: String,
+    /// Why it ended early, or empty.
+    pub problem: String,
+    pub action: String,
+}
+
+impl LogicCapture {
+    /// Whether it has every sample that was requested.
+    #[must_use]
+    pub fn is_complete(&self) -> bool {
+        self.samples == self.requested
+    }
+}
+
+/// How far a copy is, in bytes.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct FlashProgress {
+    pub capacity: u64,
+    pub read: u64,
+    /// Read again and compared.
+    pub compared: u64,
+}
+
+/// A copy of a flash memory, complete or not.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct FlashDump {
+    pub session: String,
+    /// Its name in the session.
+    pub file: String,
+    pub identity: FlashIdentity,
+    /// In bytes. It can come from the user.
+    pub capacity: u64,
+    pub capacity_source: CapacitySource,
+    /// Bytes in the file. If they are fewer than the capacity, the copy is partial.
+    pub valid_bytes: u64,
+    /// SHA-256 of the file, in hexadecimal.
+    pub sha256: String,
+    pub comparison: FlashComparison,
+    /// Address of the first difference between both readings, if there was one.
+    pub first_difference: u64,
+    pub different_bytes: u64,
+    /// Why it ended early. Empty if it did not.
+    pub problem: String,
+    pub action: String,
+}
+
+impl FlashDump {
+    /// Whether the whole memory is in the file.
+    #[must_use]
+    pub fn is_complete(&self) -> bool {
+        self.valid_bytes == self.capacity
+    }
+
+    /// Whether it is complete and a second reading was the same.
+    #[must_use]
+    pub fn is_verified(&self) -> bool {
+        self.is_complete() && self.comparison == FlashComparison::Identical
+    }
+}
+
+/// The result of reading a memory twice.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+#[zbus(signature = "s")]
+pub enum FlashComparison {
+    Identical,
+    /// The copy is unreliable.
+    Different,
+    /// The second reading was not done, or did not end.
+    NotDone,
+}
+
 /// A line of a GPIO chip.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct GpioLine {

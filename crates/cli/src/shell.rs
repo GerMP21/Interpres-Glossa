@@ -259,7 +259,7 @@ impl Shell<'_> {
                 other => other?,
             }
         }
-        self.client.acquire(bus).await?;
+        crate::notice::acquire(self.client, bus).await?;
         let found = self.buses().await?.into_iter().find(|(id, _)| id == bus);
         let (bus, protocol) = found.ok_or_else(|| {
             let action = "Connect the bridge again.";
@@ -330,7 +330,7 @@ mod tests {
         );
         for (line, protocol, position, message) in [
             ("scan", GPIO, 0, "needs an i2c bus"),
-            ("[0x50 r:1]", None, 0, "needs an i2c bus"),
+            ("[0x50 r:1]", None, 0, "needs an i2c or spi bus"),
             ("  explode", I2C, 2, "not a command"),
             ("set 2", GPIO, 5, "`high` or `low` is missing"),
             ("set 2 on", GPIO, 6, "Use `high`"),

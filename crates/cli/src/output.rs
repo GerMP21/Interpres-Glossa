@@ -9,12 +9,14 @@ use std::{
     path::Path,
 };
 
+use crate::{flash, logic};
 use interpres_client::{
     AdcReading, ApiError, Bridge, BridgeChange, BusState, BusStatus, Capabilities, ChangeKind,
     ErrorCode, FlagState, GpioDirection, GpioLine, I2cData, I2cMethod, I2cScan, LimitSource,
     PowerWarning, RS232_MV, RS485_MV, SessionInfo, SessionState, Version,
 };
-use interpres_common::{Answer, ChipValues, runner::Outcome};
+use interpres_client::{FlashDump, FlashIdentity, LogicCapture, LogicDevice};
+use interpres_common::{Answer, ChipValues, SpiAnswer, runner::Outcome};
 use interpres_common::{
     script::{ScriptError, Step},
     syntax::SyntaxError,
@@ -110,6 +112,11 @@ pub enum Report {
         data: Vec<u8>,
         verified: bool,
     },
+    Spi(SpiAnswer),
+    Flash(FlashIdentity),
+    FlashDump(FlashDump),
+    Logic(LogicDevice),
+    LogicCapture(LogicCapture),
     /// Sessions, and what to say if there are none.
     Sessions(Vec<SessionInfo>, &'static str),
     /// The values of a known chip.
@@ -223,6 +230,19 @@ impl Report {
                 written: hex(data),
                 verified: *verified,
             }),
+            Self::Spi(answer) => success(&json!({
+                "data": hex(answer.asked()),
+                "received": hex(&answer.result.data),
+                "clock": {
+                    "requested_hz": answer.result.requested_hz,
+                    "accepted_hz": answer.result.accepted_hz,
+                    "effective": answer.result.effective_clock,
+                },
+            })),
+            Self::Flash(identity) => success(&identity_json(identity)),
+            Self::FlashDump(dump) => success(&dump_json(dump)),
+            Self::Logic(device) => success(device),
+            Self::LogicCapture(capture) => success(&capture_json(capture)),
             Self::Sessions(result, _) => success(result),
             Self::Chip(chip) => success(&chip_json(chip)),
             Self::Live { json, .. } => success(json),
@@ -312,6 +332,11 @@ impl Report {
                 text.push('\n');
                 text
             }
+            Self::Spi(answer) => spi_text(answer),
+            Self::Flash(identity) => flash::identity_text(identity),
+            Self::FlashDump(dump) => flash::dump_text(dump),
+            Self::Logic(device) => logic::device_text(device),
+            Self::LogicCapture(capture) => logic::capture_text(capture),
             Self::Sessions(sessions, none) if sessions.is_empty() => format!("{none}\n"),
             Self::Sessions(sessions, _) => sessions.iter().map(session_text).collect(),
             Self::Chip(chip) => chip_text(chip),
@@ -332,6 +357,7 @@ impl From<Answer> for Report {
                 data,
                 verified: false,
             },
+            Answer::Spi(answer) => Self::Spi(answer),
             Answer::Scan(scan) => Self::I2cScan(scan),
             Answer::Lines(lines) => Self::GpioLines(lines),
             Answer::Level { line, high } => Self::GpioLevel { line, high },
@@ -541,6 +567,78 @@ fn bytes_text(data: &[u8]) -> String {
     for line in data.chunks(16) {
         let bytes: Vec<_> = line.iter().map(|byte| format!("{byte:02x}")).collect();
         let _ = writeln!(text, "{}", bytes.join(" "));
+    }
+    text
+}
+
+/// With `null` for what is not known.
+fn identity_json(identity: &FlashIdentity) -> serde_json::Value {
+    let known = |text: &str| (!text.is_empty()).then(|| text.to_owned());
+    json!({
+        "jedec_id": hex(&identity.jedec_id),
+        "manufacturer": known(&identity.manufacturer),
+        "name": known(&identity.name),
+        "capacity": (identity.capacity > 0).then_some(identity.capacity),
+        "capacity_source": identity.capacity_source,
+        "sfdp": identity.sfdp,
+        "busy": identity.busy,
+    })
+}
+
+fn dump_json(dump: &FlashDump) -> serde_json::Value {
+    json!({
+        "session": dump.session,
+        "file": dump.file,
+        "identity": identity_json(&dump.identity),
+        "capacity": dump.capacity,
+        "capacity_source": dump.capacity_source,
+        "complete": dump.is_complete(),
+        "valid_bytes": dump.valid_bytes,
+        "sha256": dump.sha256,
+        "comparison": dump.comparison,
+        "first_difference": (dump.different_bytes > 0).then_some(dump.first_difference),
+        "different_bytes": dump.different_bytes,
+        "problem": (!dump.problem.is_empty()).then_some(&dump.problem),
+        "action": (!dump.action.is_empty()).then_some(&dump.action),
+    })
+}
+
+fn capture_json(capture: &LogicCapture) -> serde_json::Value {
+    let known = |text: &str| (!text.is_empty()).then(|| text.to_owned());
+    json!({
+        "session": capture.session,
+        "file": known(&capture.file),
+        "rate_hz": capture.rate_hz,
+        "channels": capture.channels,
+        "complete": capture.is_complete(),
+        "requested": capture.requested,
+        "samples": capture.samples,
+        "sha256": known(&capture.sha256),
+        "problem": known(&capture.problem),
+        "action": known(&capture.action),
+    })
+}
+
+fn spi_text(answer: &SpiAnswer) -> String {
+    let mut text = bytes_text(answer.asked());
+    let total = answer.result.data.len();
+    let unit = if total == 1 { "byte" } else { "bytes" };
+    let _ = write!(text, "{total} {unit} transferred");
+    if answer.result.requested_hz != 0 {
+        let megahertz = |hz: u32| f64::from(hz) / 1e6;
+        let _ = write!(
+            text,
+            ". Clock: {} MHz requested, {} MHz accepted, real one unmeasured",
+            megahertz(answer.result.requested_hz),
+            megahertz(answer.result.accepted_hz)
+        );
+    }
+    text.push_str(". SPI does not tell whether a chip answered.\n");
+    if let Some(byte) = answer.silence() {
+        let _ = writeln!(
+            text,
+            "Only 0x{byte:02x} arrived, which is also what a line without a chip gives."
+        );
     }
     text
 }

@@ -248,6 +248,18 @@ pub fn when_pressed<T: 'static>(
     });
 }
 
+/// Moves the focus to something that has just appeared, which also scrolls to it.
+pub fn focus_new(widget: &impl IsA<gtk::Widget>) {
+    // It has no place until the next time that the window is drawn.
+    widget.add_tick_callback(|widget, _| {
+        if widget.height() == 0 {
+            return glib::ControlFlow::Continue;
+        }
+        widget.grab_focus();
+        glib::ControlFlow::Break
+    });
+}
+
 /// Lets the answers of a dialog use several lines, instead of hiding a part of them.
 pub fn wrap_answers(dialog: &adw::AlertDialog) {
     // Before that the dialog has no buttons.

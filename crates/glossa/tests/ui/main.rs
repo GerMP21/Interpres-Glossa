@@ -12,11 +12,13 @@ mod devices;
 mod gpio;
 mod i2c;
 mod log;
+mod logic;
 mod modbus;
 mod scripts;
 mod sessions;
 mod settings;
 mod shell;
+mod spi;
 mod stage;
 mod tour;
 mod uart;
@@ -51,6 +53,8 @@ fn cases() -> Vec<Case> {
         sessions::CASES,
         settings::CASES,
         i2c::CASES,
+        spi::CASES,
+        logic::CASES,
         log::CASES,
         tour::CASES,
     ]

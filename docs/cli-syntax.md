@@ -63,6 +63,18 @@ That includes `[0x76 0xf4 0x27 r:1]`: a chip with 8-bit registers would store th
 
 Writes at 0x50-0x57, where most memories are, need the word `memory` before them: `memory [0x50 0x00 0xff]`.
 
+## SPI
+
+SPI has no addresses, so all the numbers are bytes to send. There is no `reg16:`, and [every transfer is a write](protocols/spi.md#authorization).
+
+| Line | Meaning |
+|---|---|
+| `[0x9f r:3]` | Select the chip, send 0x9f, read 3 bytes and release it |
+| `[0x05 0xff]` | Send two bytes and show the two that arrive meanwhile |
+| `checked [0x9f r:3]` | The same, once you [measured the signals](protocols/spi.md#ch341a) of a CH341A |
+
+`r:N` sends 0xff while it reads, and only shows those N bytes. It uses mode 0 and the bridge's own clock. For others, use [`spi transfer`](protocols/spi.md).
+
 ## Outputs
 
 A line that `set` makes an output returns to input with `release`, when you take another bus and when you leave.

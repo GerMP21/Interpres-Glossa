@@ -51,7 +51,7 @@ fn protocols() {
     user.expect("Off");
     user.picture("protocols-360");
     user.press("SPI");
-    user.expect("This version does not support any SPI bridge yet.");
+    user.expect("Connect a programmer with a CH341A, or a CH347 with its kernel module.");
     user.press("SPI");
     user.press("CAN, J1939, ISOBUS");
     user.expect("turn on can_listen in /etc/interpres/flags.toml");

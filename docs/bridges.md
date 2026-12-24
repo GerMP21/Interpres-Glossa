@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Bridges
 
-Interpres only uses the USB bridges in this table. It ignores any other device, and never touches the internal buses of the computer.
+Interpres only uses the USB bridges and [logic analyzers](protocols/logic-analyzer.md) in this table. It ignores any other device, and never touches the internal buses of the computer.
 
 | Model | USB identifiers | Buses |
 |---|---|---|
@@ -14,25 +14,45 @@ Interpres only uses the USB bridges in this table. It ignores any other device, 
 | FTDI serial | 0403:6001, 0403:6010, 0403:6011, 0403:6014, 0403:6015 | uart |
 | CP210x serial | 10c4:ea60, 10c4:ea61, 10c4:ea63, 10c4:ea70, 10c4:ea71, 10c4:ea7a, 10c4:ea7b | uart |
 | CH340 serial | 1a86:5523, 1a86:7522, 1a86:7523, 1a86:55d3 | uart |
+| CH341A | 1a86:5512 | spi |
+| CH347T mode 1 | 1a86:55db | spi, i2c, gpio, uart |
+| CH347T mode 3 | 1a86:55dd | i2c, gpio, uart |
 | MaxLinear serial | 04e2:1400, 04e2:1401, 04e2:1402, 04e2:1403, 04e2:1410, 04e2:1411, 04e2:1412, 04e2:1414, 04e2:1420, 04e2:1422, 04e2:1424 | uart |
 | candleLight CAN | 1d50:606f | can |
 | candleLight CAN | 1209:2323 | can |
 | CANnectivity CAN | 1209:ca01 | can |
+| FX2 logic analyzer | 0925:3881 | logic |
+| FX2 logic analyzer | 08a9:0014 | logic |
+| FX2 logic analyzer | 1d50:608c, 1d50:608d | logic |
 
 Being listed only means that the bridge is recognized. Each protocol works once its own change is implemented.
 
 ## I2C limits
 
-Read in the kernel drivers `hid-mcp2221` and `hid-cp2112`. The last column applies to a write followed by a read without releasing the bus. Sizes are in bytes.
+Read in the kernel drivers `hid-mcp2221` and `hid-cp2112`, and in [our module](../kernel/ch347/README.md) for the CH347T. The last column applies to a write followed by a read without releasing the bus. Sizes are in bytes.
 
 | Model | Clock | Longest write | Longest read | Longest write before a read |
 |---|---|---|---|---|
 | MCP2221 | 400 kHz | 8192 | 8192 | 8192 |
 | CP2112 | 100 kHz | 61 | 512 | 16 |
+| CH347T mode 1 | 100 kHz | 62 | 63 | 62 |
+| CH347T mode 3 | 100 kHz | 62 | 63 | 62 |
 
 - The kernel offers no way to change these clocks. **An MCP2221 cannot talk to a device that only supports 100 kHz.**
 - A first-revision CP2112 cannot write and then read without releasing the bus.
 - The MCP2221 may give its pins to the ADC. In that case they cannot be used as GPIO.
+
+## SPI limits
+
+Read in the kernel driver `spi-ch341` and in [our module](../kernel/ch347/README.md). Sizes are in bytes.
+
+| Model | Modes | Clock | Longest transfer without releasing CS |
+|---|---|---|---|
+| CH341A | only mode 0 | not adjustable | 960 |
+| CH347T mode 1 | modes 0, 1, 2, 3 | from 0.46875 MHz to 60 MHz | 4096 |
+
+- **Some CH341A programmers drive 5 V.** [Measure the signals](protocols/spi.md#ch341a) before you connect a chip.
+- A CH341A with its jumper for the serial port is another device, and appears as a CH340.
 
 ## Other limits
 
@@ -46,9 +66,31 @@ Read in the kernel drivers `hid-mcp2221` and `hid-cp2112`. The last column appli
 | FTDI serial | rs485 direction | not controlled; use an adapter that changes it by itself |
 | CP210x serial | rs485 direction | not controlled; use an adapter that changes it by itself |
 | CH340 serial | rs485 direction | not controlled; use an adapter that changes it by itself |
+| CH341A | spi signals | some programmers drive 5 V, which can destroy a 3.3 V chip; measure them first |
+| CH347T mode 1 | i2c transfer | one message, or a write followed by a read |
+| CH347T mode 1 | rs485 direction | not controlled; use an adapter that changes it by itself |
+| CH347T mode 3 | i2c transfer | one message, or a write followed by a read |
+| CH347T mode 3 | spi | not in this mode; mode 1 has it, chosen with pins at power-up |
+| CH347T mode 3 | rs485 direction | not controlled; use an adapter that changes it by itself |
 | MaxLinear serial | rs485 direction | the driver can control it, but Interpres does not; use an adapter that changes it by itself |
 | candleLight CAN | can mode | listen-only, and only if the firmware announces it |
 | CANnectivity CAN | can mode | listen-only, and only if the firmware announces it |
+| FX2 logic analyzer | logic inputs | a circuit of 3.3 V or 5 V; more than that destroys the analyzer |
+| FX2 logic analyzer | logic driver | none in the kernel; sigrok uses its USB directly |
+
+## CH347
+
+**It is experimental: nobody has used one with Interpres yet.** Its serial port works with a driver of the kernel. Everything else needs two things:
+
+1. The [module of this repository](../kernel/ch347/README.md), which the kernel does not include.
+2. `ch347 = true` in `/etc/interpres/flags.toml`, and a restart of the service.
+
+`interpres-cli bridges` and Glossa say which one is missing. Each command warns that the bridge is experimental.
+
+- The CH347T chooses its mode with pins at power-up. Only mode 1 has SPI. Modes 0 and 2 are not recognized.
+- The CH347F is not recognized yet. Its identifier has to be confirmed with one.
+- Without another request, SPI uses the lowest clock. The highest reliable one is unmeasured, and depends on the wires.
+- The clock of I2C is the one of the module, 100 kHz unless somebody changed its parameter `speed`.
 
 ## USB power
 

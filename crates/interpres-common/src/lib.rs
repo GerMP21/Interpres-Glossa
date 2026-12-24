@@ -4,9 +4,11 @@
 //! What the Interpres programs share and does not belong in a library for others:
 //! the short syntax, scripts, session files, packages and reports.
 
+pub mod capture;
 mod chip;
 pub mod command;
 pub mod commands;
+pub mod decode;
 pub mod package;
 pub mod report;
 mod run;
@@ -16,4 +18,4 @@ pub mod session;
 pub mod syntax;
 
 pub use chip::{ChipValues, read_chip};
-pub use run::{Answer, run_command};
+pub use run::{Answer, SpiAnswer, run_command};

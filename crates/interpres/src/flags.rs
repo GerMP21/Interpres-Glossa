@@ -26,9 +26,17 @@ const DEFINITIONS: [Definition; 7] = [
         default: true,
         compiled: true,
     },
-    define("logic_analyzer", true),
+    Definition {
+        name: "logic_analyzer",
+        default: true,
+        compiled: cfg!(feature = "logic-analyzer"),
+    },
     define("ble", true),
-    define("ch347", false),
+    Definition {
+        name: "ch347",
+        default: false,
+        compiled: cfg!(feature = "ch347"),
+    },
     define("net_api", false),
     Definition {
         name: "can_listen",

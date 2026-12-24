@@ -5,7 +5,7 @@
 
 use std::fmt::Write as _;
 
-use interpres_client::{Limit, LimitSource};
+use interpres_client::{Limit, LimitSource, SpiTransferRequest};
 use rustix::io::Errno;
 
 /// A kind of bus, with the kernel interface that carries it.
@@ -16,10 +16,21 @@ pub enum Protocol {
     Adc,
     Uart,
     Can,
+    Spi,
+    /// A logic analyzer, which has no driver in the kernel.
+    Logic,
 }
 
 impl Protocol {
-    pub const ALL: [Self; 5] = [Self::I2c, Self::Gpio, Self::Adc, Self::Uart, Self::Can];
+    pub const ALL: [Self; 7] = [
+        Self::I2c,
+        Self::Gpio,
+        Self::Adc,
+        Self::Uart,
+        Self::Can,
+        Self::Spi,
+        Self::Logic,
+    ];
 
     /// Name used in the API.
     #[must_use]
@@ -30,6 +41,8 @@ impl Protocol {
             Self::Adc => "adc",
             Self::Uart => "uart",
             Self::Can => "can",
+            Self::Spi => "spi",
+            Self::Logic => "logic",
         }
     }
 
@@ -42,6 +55,12 @@ impl Protocol {
             Self::Adc => ("bus/iio/devices", &["iio:device"]),
             Self::Uart => ("class/tty", &["ttyUSB", "ttyACM"]),
             Self::Can => ("class/net", &["can"]),
+            Self::Spi => ("class/spidev", &["spidev"]),
+            // The USB device itself, whose name starts with the number of its bus.
+            Self::Logic => (
+                "bus/usb/devices",
+                &["1", "2", "3", "4", "5", "6", "7", "8", "9"],
+            ),
         }
     }
 
@@ -52,6 +71,8 @@ impl Protocol {
             Self::Gpio => Some("gpio"),
             Self::Adc => Some("iio"),
             Self::Uart => Some("tty"),
+            Self::Spi => Some("spidev"),
+            Self::Logic => Some("usb"),
             Self::Can => None,
         }
     }
@@ -67,6 +88,7 @@ pub struct Bridge {
     pub products: &'static [u16],
     pub protocols: &'static [Protocol],
     pub i2c: Option<I2cLimits>,
+    pub spi: Option<SpiLimits>,
     /// Error its I2C driver returns when no device answers.
     pub no_answer: Option<Errno>,
     /// Whether the driver returns the same error for a stuck bus.
@@ -131,6 +153,86 @@ impl I2cLimits {
     }
 }
 
+/// What a bridge can do on SPI. Every value was read in its kernel driver.
+#[derive(Debug, Eq, PartialEq)]
+pub struct SpiLimits {
+    pub modes: &'static [u8],
+    /// Lowest and highest clock, or none if the driver cannot change it.
+    pub clock_hz: Option<(u32, u32)>,
+    /// Whether a chip can be selected with a high level.
+    pub cs_high: bool,
+    /// Bytes that can be sent without releasing CS.
+    pub max_transfer: usize,
+    /// Bytes that the driver moves in one piece. Longer transfers go in several,
+    /// without releasing CS.
+    pub max_segment: usize,
+}
+
+impl SpiLimits {
+    /// Checks a transfer before CS is activated.
+    ///
+    /// # Errors
+    ///
+    /// Explains the limit that the request exceeds.
+    pub fn check(&self, request: &SpiTransferRequest) -> Result<(), String> {
+        if !self.modes.contains(&request.mode) {
+            return Err(format!(
+                "Mode {} is not available: the bridge has {}",
+                request.mode,
+                self.modes_text()
+            ));
+        }
+        if request.cs_high && !self.cs_high {
+            return Err("The bridge can only select a chip with a low level".into());
+        }
+        match (request.clock_hz, self.clock_hz) {
+            (0, _) => {}
+            (_, None) => {
+                return Err("The driver of this bridge cannot change its clock".into());
+            }
+            (hz, Some((low, high))) if !(low..=high).contains(&hz) => {
+                return Err(format!(
+                    "{} is not available: the clock goes from {} to {}",
+                    megahertz(hz),
+                    megahertz(low),
+                    megahertz(high)
+                ));
+            }
+            _ => {}
+        }
+        if request.data.is_empty() {
+            return Err("The transfer is empty".into());
+        }
+        if request.data.len() > self.max_transfer {
+            return Err(format!(
+                "{} bytes were given, but the bridge sends at most {} without releasing CS",
+                request.data.len(),
+                self.max_transfer
+            ));
+        }
+        Ok(())
+    }
+
+    fn modes_text(&self) -> String {
+        let modes: Vec<_> = self.modes.iter().map(u8::to_string).collect();
+        match &modes[..] {
+            [only] => format!("only mode {only}"),
+            modes => format!("modes {}", modes.join(", ")),
+        }
+    }
+
+    fn clock_text(&self) -> String {
+        match self.clock_hz {
+            Some((low, high)) => format!("from {} to {}", megahertz(low), megahertz(high)),
+            None => "not adjustable".into(),
+        }
+    }
+}
+
+fn megahertz(hz: u32) -> String {
+    format!("{} MHz", f64::from(hz) / 1e6)
+}
+
 impl Bridge {
     /// Limits that are not a number, from the PRD table (RF-02) and the drivers.
     #[must_use]
@@ -143,6 +245,12 @@ impl Bridge {
             limits.push((
                 "gpio and adc",
                 "share four pins, and the ones of the ADC are not GPIO",
+            ));
+        }
+        if self.name == "CH347T mode 3" {
+            limits.push((
+                "spi",
+                "not in this mode; mode 1 has it, chosen with pins at power-up",
             ));
         }
         if self.slug == "ftdi" {
@@ -162,6 +270,22 @@ impl Bridge {
                 },
             ));
         }
+        if self.unsafe_signals() {
+            limits.push((
+                "spi signals",
+                "some programmers drive 5 V, which can destroy a 3.3 V chip; measure them first",
+            ));
+        }
+        if self.protocols.contains(&Protocol::Logic) {
+            limits.push((
+                "logic inputs",
+                "a circuit of 3.3 V or 5 V; more than that destroys the analyzer",
+            ));
+            limits.push((
+                "logic driver",
+                "none in the kernel; sigrok uses its USB directly",
+            ));
+        }
         if self.protocols.contains(&Protocol::Can) {
             limits.push((
                 "can mode",
@@ -169,6 +293,42 @@ impl Bridge {
             ));
         }
         limits
+    }
+
+    /// The flag that enables everything but the serial port, if it is experimental.
+    #[must_use]
+    pub fn experimental_flag(&self) -> Option<&'static str> {
+        (self.slug == "ch347").then_some("ch347")
+    }
+
+    /// What the user must know about an experimental bridge before using it.
+    #[must_use]
+    pub fn experimental_limit(&self, enabled: bool, driven: bool) -> Option<Limit> {
+        let flag = self.experimental_flag()?;
+        let value = if !enabled {
+            format!(
+                "only its serial port is on; to try the rest, write `{flag} = true` in \
+                 /etc/interpres/flags.toml and restart the service"
+            )
+        } else if driven {
+            "never tested on our bench; do not trust its results without another tool".into()
+        } else {
+            "its kernel module is not loaded, so it only has its serial port; see \
+             kernel/ch347/README.md"
+                .into()
+        };
+        Some(Limit {
+            name: "experimental".into(),
+            value,
+            source: LimitSource::Unmeasured,
+        })
+    }
+
+    /// Whether some models drive a voltage that can destroy the circuit, so the user
+    /// must measure it before using them.
+    #[must_use]
+    pub fn unsafe_signals(&self) -> bool {
+        self.slug == "ch341a"
     }
 
     /// Limits as shown to the user. Only the bench can provide a real speed.
@@ -194,6 +354,18 @@ impl Bridge {
                 limits.push(limit(name, format!("{bytes} bytes"), LimitSource::Driver));
             }
         }
+        if let Some(spi) = &self.spi {
+            for (name, value) in [
+                ("spi modes", spi.modes_text()),
+                ("spi clock", spi.clock_text()),
+                (
+                    "spi longest transfer",
+                    format!("{} bytes", spi.max_transfer),
+                ),
+            ] {
+                limits.push(limit(name, value, LimitSource::Driver));
+            }
+        }
         for (name, value) in self.other_limits() {
             limits.push(limit(name, value.into(), LimitSource::Driver));
         }
@@ -208,9 +380,24 @@ impl Bridge {
     }
 }
 
-/// Identifiers taken from the kernel drivers. CH347, CH341A and the logic
-/// analyzer are added by the changes that support them.
-pub const BRIDGES: [Bridge; 9] = [
+/// From the patched modules of `kernel/ch347`, which nobody has loaded yet.
+const CH347_I2C: I2cLimits = I2cLimits {
+    clock_hz: 100_000,
+    max_write: 62,
+    max_read: 63,
+    max_write_before_read: 62,
+};
+const CH347_SPI: SpiLimits = SpiLimits {
+    modes: &[0, 1, 2, 3],
+    clock_hz: Some((468_750, 60_000_000)),
+    cs_high: false,
+    // What `spidev` accepts. The driver divides it without releasing CS.
+    max_transfer: 4096,
+    max_segment: 4096,
+};
+
+/// Identifiers taken from the kernel drivers. The logic analyzer is added by the changes that support them.
+pub const BRIDGES: [Bridge; 15] = [
     Bridge {
         name: "MCP2221",
         slug: "mcp2221",
@@ -224,6 +411,7 @@ pub const BRIDGES: [Bridge; 9] = [
             max_read: 8192,
             max_write_before_read: 8192,
         }),
+        spi: None,
         no_answer: Some(Errno::NXIO),
         no_answer_is_ambiguous: false,
     },
@@ -239,6 +427,7 @@ pub const BRIDGES: [Bridge; 9] = [
             max_read: 512,
             max_write_before_read: 16,
         }),
+        spi: None,
         no_answer: Some(Errno::TIMEDOUT),
         no_answer_is_ambiguous: true,
     },
@@ -249,6 +438,7 @@ pub const BRIDGES: [Bridge; 9] = [
         products: &[0x6001, 0x6010, 0x6011, 0x6014, 0x6015],
         protocols: &[Protocol::Uart],
         i2c: None,
+        spi: None,
         no_answer: None,
         no_answer_is_ambiguous: false,
     },
@@ -259,6 +449,7 @@ pub const BRIDGES: [Bridge; 9] = [
         products: &[0xea60, 0xea61, 0xea63, 0xea70, 0xea71, 0xea7a, 0xea7b],
         protocols: &[Protocol::Uart],
         i2c: None,
+        spi: None,
         no_answer: None,
         no_answer_is_ambiguous: false,
     },
@@ -269,7 +460,53 @@ pub const BRIDGES: [Bridge; 9] = [
         products: &[0x5523, 0x7522, 0x7523, 0x55d3],
         protocols: &[Protocol::Uart],
         i2c: None,
+        spi: None,
         no_answer: None,
+        no_answer_is_ambiguous: false,
+    },
+    // Only the mode for programmers. As a serial port it has another identifier.
+    Bridge {
+        name: "CH341A",
+        slug: "ch341a",
+        vendor: 0x1a86,
+        products: &[0x5512],
+        protocols: &[Protocol::Spi],
+        i2c: None,
+        spi: Some(SpiLimits {
+            // The driver also accepts mode 1, but moves the clock as in mode 0.
+            modes: &[0],
+            clock_hz: None,
+            cs_high: false,
+            // `spidev` accepts 4096 bytes, which it fills with aligned segments.
+            max_transfer: 960,
+            // The driver silently cuts longer ones, and Linux 6.18 also writes one
+            // byte out of its memory with 31.
+            max_segment: 30,
+        }),
+        no_answer: None,
+        no_answer_is_ambiguous: false,
+    },
+    // The chip chooses its mode with pins, and each mode has its identifier.
+    Bridge {
+        name: "CH347T mode 1",
+        slug: "ch347",
+        vendor: 0x1a86,
+        products: &[0x55db],
+        protocols: &[Protocol::Spi, Protocol::I2c, Protocol::Gpio, Protocol::Uart],
+        i2c: Some(CH347_I2C),
+        spi: Some(CH347_SPI),
+        no_answer: Some(Errno::NXIO),
+        no_answer_is_ambiguous: false,
+    },
+    Bridge {
+        name: "CH347T mode 3",
+        slug: "ch347",
+        vendor: 0x1a86,
+        products: &[0x55dd],
+        protocols: &[Protocol::I2c, Protocol::Gpio, Protocol::Uart],
+        i2c: Some(CH347_I2C),
+        spi: None,
+        no_answer: Some(Errno::NXIO),
         no_answer_is_ambiguous: false,
     },
     Bridge {
@@ -281,6 +518,7 @@ pub const BRIDGES: [Bridge; 9] = [
         ],
         protocols: &[Protocol::Uart],
         i2c: None,
+        spi: None,
         no_answer: None,
         no_answer_is_ambiguous: false,
     },
@@ -291,6 +529,7 @@ pub const BRIDGES: [Bridge; 9] = [
         products: &[0x606f],
         protocols: &[Protocol::Can],
         i2c: None,
+        spi: None,
         no_answer: None,
         no_answer_is_ambiguous: false,
     },
@@ -301,6 +540,7 @@ pub const BRIDGES: [Bridge; 9] = [
         products: &[0x2323],
         protocols: &[Protocol::Can],
         i2c: None,
+        spi: None,
         no_answer: None,
         no_answer_is_ambiguous: false,
     },
@@ -311,16 +551,76 @@ pub const BRIDGES: [Bridge; 9] = [
         products: &[0xca01],
         protocols: &[Protocol::Can],
         i2c: None,
+        spi: None,
+        no_answer: None,
+        no_answer_is_ambiguous: false,
+    },
+    // The first two are identifiers of other products that the clones have until they
+    // receive the firmware of sigrok, which has its own one. The identifier of the empty
+    // chip, 04b4:8613, is not here because many other boards have it.
+    Bridge {
+        name: "FX2 logic analyzer",
+        slug: "fx2",
+        vendor: 0x0925,
+        products: &[0x3881],
+        protocols: &[Protocol::Logic],
+        i2c: None,
+        spi: None,
+        no_answer: None,
+        no_answer_is_ambiguous: false,
+    },
+    Bridge {
+        name: "FX2 logic analyzer",
+        slug: "fx2",
+        vendor: 0x08a9,
+        products: &[0x0014],
+        protocols: &[Protocol::Logic],
+        i2c: None,
+        spi: None,
+        no_answer: None,
+        no_answer_is_ambiguous: false,
+    },
+    Bridge {
+        name: "FX2 logic analyzer",
+        slug: "fx2",
+        vendor: 0x1d50,
+        products: &[0x608c, 0x608d],
+        protocols: &[Protocol::Logic],
+        i2c: None,
+        spi: None,
         no_answer: None,
         no_answer_is_ambiguous: false,
     },
 ];
+
+/// A bridge for the tests of SPI, with an identifier reserved for testing.
+#[cfg(feature = "sim")]
+const SIMULATED: &[Bridge] = &[Bridge {
+    name: "Simulated SPI",
+    slug: "simulated",
+    vendor: 0x1209,
+    products: &[0x0001],
+    protocols: &[Protocol::Spi],
+    i2c: None,
+    spi: Some(SpiLimits {
+        modes: &[0, 3],
+        clock_hz: Some((100_000, 50_000_000)),
+        cs_high: false,
+        max_transfer: 4096,
+        max_segment: 4096,
+    }),
+    no_answer: None,
+    no_answer_is_ambiguous: false,
+}];
+#[cfg(not(feature = "sim"))]
+const SIMULATED: &[Bridge] = &[];
 
 /// Finds a bridge by its USB identifiers.
 #[must_use]
 pub fn find(vendor: u16, product: u16) -> Option<&'static Bridge> {
     BRIDGES
         .iter()
+        .chain(SIMULATED)
         .find(|bridge| bridge.vendor == vendor && bridge.products.contains(&product))
 }
 
@@ -339,7 +639,7 @@ pub fn udev_rules() -> String {
 # ModemManager must not probe serial ports, since that sends bytes to the circuit.
 
 ACTION==\"remove\", GOTO=\"interpres_end\"
-SUBSYSTEM!=\"i2c-dev|gpio|iio|tty\", GOTO=\"interpres_end\"
+SUBSYSTEM!=\"i2c-dev|gpio|iio|tty|spi|spidev|usb\", GOTO=\"interpres_end\"
 ",
     );
     for bridge in &BRIDGES {
@@ -349,15 +649,18 @@ SUBSYSTEM!=\"i2c-dev|gpio|iio|tty\", GOTO=\"interpres_end\"
             };
             let (_, prefixes) = protocol.sysfs();
             let kernel: Vec<_> = prefixes.iter().map(|name| format!("{name}*")).collect();
+            let kernel = match protocol {
+                Protocol::Logic => "ENV{DEVTYPE}==\"usb_device\"".into(),
+                _ => format!("KERNEL==\"{}\"", kernel.join("|")),
+            };
             for product in bridge.products {
                 let _ = write!(
                     rules,
-                    "\n# {} {}\nSUBSYSTEM==\"{subsystem}\", KERNEL==\"{}\", \
+                    "\n# {} {}\nSUBSYSTEM==\"{subsystem}\", {kernel}, \
                      ATTRS{{idVendor}}==\"{:04x}\", ATTRS{{idProduct}}==\"{product:04x}\", \
                      GROUP=\"interpres\", MODE=\"0660\"{}\n",
                     bridge.name,
                     protocol.as_str(),
-                    kernel.join("|"),
                     bridge.vendor,
                     // It would send commands to whatever is connected.
                     match protocol {
@@ -367,6 +670,20 @@ SUBSYSTEM!=\"i2c-dev|gpio|iio|tty\", GOTO=\"interpres_end\"
                 );
             }
         }
+    }
+    // These drivers create devices that no other driver takes. Loading `spidev` also
+    // binds them, so the order does not matter.
+    for (name, product) in [("CH341A", "5512"), ("CH347T mode 1", "55db")] {
+        let _ = write!(
+            rules,
+            "
+# {name}: give its chip selects, and no other SPI device, to spidev
+ACTION==\"add\", SUBSYSTEM==\"spi\", DRIVER==\"\", \\
+  ATTRS{{idVendor}}==\"1a86\", ATTRS{{idProduct}}==\"{product}\", \\
+  ATTR{{driver_override}}=\"spidev\", ATTR{{[subsystem/spi]drivers_probe}}=\"%k\", \\
+  RUN{{builtin}}+=\"kmod load spidev\"
+"
+        );
     }
     rules.push_str("\nLABEL=\"interpres_end\"\n");
     rules
@@ -408,6 +725,44 @@ mod tests {
         }
     }
 
+    #[test]
+    fn spi_requests_beyond_the_limits_are_rejected() {
+        let limits = SpiLimits {
+            modes: &[0],
+            clock_hz: None,
+            cs_high: false,
+            max_transfer: 4,
+            max_segment: 2,
+        };
+        let request = SpiTransferRequest {
+            data: vec![0; 4],
+            ..SpiTransferRequest::default()
+        };
+        assert_eq!(limits.check(&request), Ok(()));
+        let change = |change: fn(&mut SpiTransferRequest)| {
+            let mut request = request.clone();
+            change(&mut request);
+            limits.check(&request).expect_err("it is beyond a limit")
+        };
+        assert!(change(|r| r.mode = 3).contains("only mode 0"));
+        assert!(change(|r| r.cs_high = true).contains("low level"));
+        assert!(change(|r| r.clock_hz = 1).contains("cannot change its clock"));
+        assert!(change(|r| r.data.push(0)).contains("at most 4"));
+        assert!(change(|r| r.data.clear()).contains("empty"));
+
+        let limits = SpiLimits {
+            clock_hz: Some((100_000, 1_000_000)),
+            ..limits
+        };
+        for (hz, valid) in [(99_999, false), (100_000, true), (1_000_001, false)] {
+            let request = SpiTransferRequest {
+                clock_hz: hz,
+                ..request.clone()
+            };
+            assert_eq!(limits.check(&request).is_ok(), valid, "{hz}");
+        }
+    }
+
     /// Rows of the tables in the document.
     fn documented() -> Vec<String> {
         BRIDGES
@@ -435,6 +790,16 @@ mod tests {
                     i2c.max_write,
                     i2c.max_read,
                     i2c.max_write_before_read
+                ))
+            }))
+            .chain(BRIDGES.iter().filter_map(|bridge| {
+                let spi = bridge.spi.as_ref()?;
+                Some(format!(
+                    "| {} | {} | {} | {} |",
+                    bridge.name,
+                    spi.modes_text(),
+                    spi.clock_text(),
+                    spi.max_transfer
                 ))
             }))
             .chain(BRIDGES.iter().flat_map(|bridge| {

@@ -1,0 +1,64 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Answers like `sigrok-cli` with an analyzer of 8 channels. D0 has a signal of 1 kHz if
+# it is captured at 1 MHz, and D6 is always high. The driver chooses how it fails.
+
+driver=none
+samples=0
+while [ $# -gt 0 ]; do
+    case $1 in
+        --version)
+            echo 'sigrok-cli 0.7.2'
+            exit 0
+            ;;
+        --show) show=1 ;;
+        --driver) driver=$2; shift ;;
+        --samples) samples=$2; shift ;;
+        --channels | --config | --output-format | --output-file) shift ;;
+        *)
+            echo "Unknown option $1" >&2
+            exit 1
+            ;;
+    esac
+    shift
+done
+
+if [ "${driver%-missing}" != "$driver" ]; then
+    echo 'No devices found.' >&2
+    exit 1
+fi
+if [ "${show:-0}" = 1 ]; then
+    if [ "${driver%-loading}" != "$driver" ]; then
+        sleep 1
+    fi
+    echo "$driver - simulated analyzer with 8 channels: D0 D1 D2 D3 D4 D5 D6 D7"
+    echo 'Supported configuration options:'
+    echo '    samplerate - supported samplerates:'
+    for rate in '20 kHz' '1 MHz' '24 MHz'; do
+        echo "      $rate"
+    done
+    exit 0
+fi
+
+low=$(printf '%0500d' 0 | tr 0 @)
+high=$(printf '%0500d' 0 | tr 0 A)
+signal() {
+    yes "$low$high" | tr -d '\n' | head -c "$1"
+}
+case $driver in
+    # The samples of a file, and then the signal.
+    x-file:*)
+        { cat "${driver#x-file:}"; signal "$samples"; } 2>/dev/null | head -c "$samples"
+        ;;
+    *-short)
+        signal $((samples / 4))
+        echo 'sr: fx2lafw: Device only sent some samples.' >&2
+        ;;
+    *-endless)
+        signal 1500
+        while :; do sleep 0.05; done
+        ;;
+    *) signal "$samples" ;;
+esac

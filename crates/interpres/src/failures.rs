@@ -111,6 +111,11 @@ pub fn from_kernel(bus: &str, bridge: &Bridge, error: &io::Error) -> ApiError {
             "Another program or kernel driver is using it",
             "Close the other program.",
         ),
+        Some(Errno::MSGSIZE) => (
+            ErrorCode::Unsupported,
+            "The kernel does not accept a transfer of this size, so nothing was sent",
+            "Send fewer bytes, or raise `bufsiz` of the `spidev` module.",
+        ),
         Some(Errno::OPNOTSUPP | Errno::INVAL) => (
             ErrorCode::Unsupported,
             "The bridge's driver does not accept this operation",

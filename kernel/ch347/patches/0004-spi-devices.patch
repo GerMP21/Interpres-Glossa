@@ -1,0 +1,50 @@
+SPDX-FileCopyrightText: 2026 German Martinez
+SPDX-License-Identifier: GPL-2.0-only
+
+spi: create the device of each chip select
+
+As spi-ch341 does, so that a udev rule can give it to spidev without anybody
+writing a description in new_device.
+
+---
+diff --git a/src/spi-ch347.c b/src/spi-ch347.c
+index 0aba275..869c52c 100644
+--- a/src/spi-ch347.c
++++ b/src/spi-ch347.c
+@@ -474,7 +474,7 @@ static int ch347_spi_probe(struct platform_device *pdev)
+ 	struct spi_controller *controller;
+ 	struct ch347_spi *ch347;
+ 	struct device *dev = &pdev->dev;
+-	int rv;
++	int rv, i;
+ 
+ 	controller = devm_spi_alloc_host(dev, sizeof(struct ch347_spi));
+ 	if (!controller)
+@@ -524,9 +524,27 @@ static int ch347_spi_probe(struct platform_device *pdev)
+ 	rv = device_create_file(&controller->dev, &dev_attr_delete_device);
+ 	if (rv) {
+ 		dev_err(dev, "%s: Can not create 'delete_device' file: %d", __func__, rv);
++		device_remove_file(&controller->dev, &dev_attr_new_device);
+ 		return rv;
+ 	}
+ 
++	/*
++	 * One device for each chip select, as spi-ch341 does. No driver takes
++	 * them by itself: user space chooses one with driver_override.
++	 */
++	for (i = 0; i < controller->num_chipselect; ++i) {
++		struct spi_board_info board_info = {
++			.modalias = "spi-ch347",
++			.max_speed_hz = MIN_SPI_SPEED,
++			.chip_select = i,
++			.mode = SPI_MODE_0,
++		};
++
++		rv = add_slave(ch347, &board_info, 8);
++		if (rv)
++			dev_warn(dev, "Can not create the device of CS%d: %d", i, rv);
++	}
++
+ 	return 0;
+ }
+ 

@@ -5,8 +5,10 @@
 //! This crate performs no I/O.
 
 pub mod can;
+pub mod flash;
 pub mod isobus;
 pub mod j1939;
+pub mod logic;
 pub mod modbus;
 pub mod profiles;
 pub mod speed;

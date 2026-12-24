@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Applies the patches to a copy and builds it for every installed kernel with
+# headers, or for the versions given. It never installs or loads anything.
+
+set -euo pipefail
+cd "$(dirname "$0")"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+[ $# -gt 0 ] || set -- $(ls /usr/lib/modules)
+built=0
+for kernel; do
+    headers=/usr/lib/modules/$kernel/build
+    [ -e "$headers/include/config/auto.conf" ] || { echo "$kernel: no headers"; continue; }
+    copy=$work/$kernel
+    mkdir "$copy"
+    cp -r Makefile src "$copy"
+    # The order and the options of DKMS.
+    (
+        kernel_source_dir=$headers
+        # shellcheck source=/dev/null
+        source ./dkms.conf
+        for name in "${PATCH[@]}"; do
+            patch --directory="$copy" --strip=1 --fuzz=0 --quiet < "patches/$name"
+        done
+    )
+    nice -n 19 make -C "$copy" KERNEL_SRC="$headers" W=1 > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
+    if grep -E 'warning:|WARNING' "$work/log" | grep -v 'the compiler differs'; then exit 1; fi
+    for module in mfd spi i2c gpio; do
+        modinfo -F vermagic "$copy/src/$module-ch347.ko" | grep -q "^$kernel "
+    done
+    echo "$kernel: 4 modules, no warnings"
+    built=$((built + 1))
+done
+[ "$built" -gt 0 ]

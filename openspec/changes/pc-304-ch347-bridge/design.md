@@ -24,6 +24,14 @@ Each USB identifier has its set of interfaces. No probing is used to guess them.
 
 Allow speeds above the measured one only as `unmeasured`; do not offer them as defaults.
 
+### The serial port does not wait for the flag
+
+It uses the kernel's own driver, so it works with the flag off and shows the bridge that explains how to enable the rest.
+
+### The notice is one more limit
+
+An `experimental` limit says whether the flag or the module is missing. Every client already receives the limits, so the types of the API do not change. Each client shows it before the first use.
+
 ## Risks / Trade-offs
 
 - [The driver does not expose a standard parent] → Correct it in the module patches, not with an exception to the access policy.

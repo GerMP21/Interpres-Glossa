@@ -32,7 +32,7 @@ use crate::{
     can, gpio,
     hardware::Adapters,
     i2c::{Adapter, Functions, Probe},
-    uart,
+    spi, uart,
 };
 
 #[derive(Default)]
@@ -137,10 +137,12 @@ impl I2cBus {
 pub fn adapters(i2c: &I2cBus, chip: &GpioChip, input: &AdcInput) -> Adapters {
     let (i2c, chip, input) = (i2c.clone(), chip.clone(), input.clone());
     Adapters {
+        logic: Arc::new(|_| Err(Errno::NODEV.into())),
         i2c: Arc::new(move |node| i2c.adapter(node.bridge())),
         gpio: Arc::new(move |_| chip.adapter()),
         adc: Arc::new(move |_| Box::new(input.clone())),
         uart: Arc::new(|_| Box::new(NoSerial)),
+        spi: Arc::new(|_| SpiBus::default().adapter()),
         can: Arc::new(|_| Box::new(CanBus::new())),
         target_voltage: Arc::new(|_| None),
     }
@@ -232,6 +234,221 @@ impl Adapter for I2cAdapter {
         self.read(address, &[register], &mut data)?;
         data.truncate(self.bus.state().block_limit.unwrap_or(usize::MAX));
         Ok(data)
+    }
+}
+
+/// What is connected to a simulated SPI bus.
+#[derive(Default)]
+enum Chip {
+    /// The data line stays high.
+    #[default]
+    Nothing,
+    /// The output joined to the input.
+    Joined,
+    Flash(Flash),
+}
+
+/// A flash memory that can only be identified and read.
+#[derive(Clone, Default)]
+pub struct Flash {
+    pub identity: [u8; 3],
+    /// It starts again at its end.
+    pub memory: Vec<u8>,
+    /// What it says about itself, or nothing.
+    pub parameters: Vec<u8>,
+    /// Whether it is programming.
+    pub busy: bool,
+    /// Address of a byte that changes each time it is read.
+    pub unstable: Option<usize>,
+}
+
+impl Flash {
+    /// Parameters with a capacity in bytes, in the form of JESD216.
+    #[must_use]
+    pub fn parameters(capacity: u32, four_byte_read: bool) -> Vec<u8> {
+        let mut data = b"SFDP\x06\x01\x01\xff".to_vec();
+        data.extend([0x00, 0x06, 0x01, 0x10, 0x30, 0, 0, 0xff]);
+        data.extend([0x84, 0x00, 0x01, 0x02, 0x80, 0, 0, 0xff]);
+        data.resize(0x30, 0xff);
+        data.extend(0xfff9_20e5_u32.to_le_bytes());
+        data.extend((capacity * 8 - 1).to_le_bytes());
+        data.resize(0x80, 0xff);
+        data.extend([u8::from(four_byte_read), 0, 0, 0xff]);
+        data
+    }
+
+    fn content(&mut self, start: usize, answer: &mut [u8]) {
+        let size = self.memory.len().max(1);
+        for (offset, byte) in answer.iter_mut().enumerate() {
+            let address = (start + offset) % size;
+            *byte = self.memory.get(address).copied().unwrap_or(0xff);
+            if self.unstable == Some(address) {
+                self.memory[address] = !*byte;
+            }
+        }
+    }
+
+    fn answer(&mut self, sent: &[u8]) -> Vec<u8> {
+        let mut answer = vec![0xff; sent.len()];
+        let address = |bytes: &[u8]| {
+            let join = |value, byte: &u8| value << 8 | usize::from(*byte);
+            bytes.iter().fold(0, join)
+        };
+        match sent {
+            [0x9f, ..] => {
+                for (byte, own) in answer[1..].iter_mut().zip(self.identity) {
+                    *byte = own;
+                }
+            }
+            [0x05, ..] => answer[1..].fill(self.busy.into()),
+            [0x5a, place @ ..] if place.len() > 4 => {
+                let own = self.parameters.iter().skip(address(&place[..3]));
+                for (byte, own) in answer[5..].iter_mut().zip(own) {
+                    *byte = *own;
+                }
+            }
+            [0x03, place @ ..] if place.len() > 3 => {
+                self.content(address(&place[..3]), &mut answer[4..]);
+            }
+            [0x13, place @ ..] if place.len() > 4 => {
+                self.content(address(&place[..4]), &mut answer[5..]);
+            }
+            _ => {}
+        }
+        answer
+    }
+}
+
+#[derive(Default)]
+struct SpiState {
+    chip: Chip,
+    failure: Option<Errno>,
+    /// Transfers that still work before something happens.
+    remaining: Option<(usize, Accident)>,
+    log: Vec<String>,
+}
+
+/// Something that happens in the middle of a copy.
+#[derive(Clone, Copy)]
+pub enum Accident {
+    /// The clip moves, and the data line stays high.
+    Lifted,
+    Failed(Errno),
+    /// Each transfer takes this long from now on.
+    Slow(std::time::Duration),
+}
+
+/// An SPI bus with one chip select.
+#[derive(Clone, Default)]
+pub struct SpiBus(Arc<Mutex<SpiState>>);
+
+impl SpiBus {
+    fn with(chip: Chip) -> Self {
+        let state = SpiState {
+            chip,
+            ..SpiState::default()
+        };
+        Self(Arc::new(Mutex::new(state)))
+    }
+
+    /// With the output joined to the input.
+    #[must_use]
+    pub fn joined() -> Self {
+        Self::with(Chip::Joined)
+    }
+
+    /// With a flash memory that can only be identified and read.
+    #[must_use]
+    pub fn flash(identity: [u8; 3], memory: &[u8]) -> Self {
+        Self::memory(Flash {
+            identity,
+            memory: memory.into(),
+            ..Flash::default()
+        })
+    }
+
+    /// The same, with every detail.
+    #[must_use]
+    pub fn memory(flash: Flash) -> Self {
+        Self::with(Chip::Flash(flash))
+    }
+
+    /// Makes something happen after some more transfers.
+    pub fn after(&self, transfers: usize, accident: Accident) {
+        self.state().remaining = Some((transfers, accident));
+    }
+
+    fn state(&self) -> MutexGuard<'_, SpiState> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Makes every transfer fail, or work again.
+    pub fn fail_with(&self, failure: Option<Errno>) {
+        self.state().failure = failure;
+    }
+
+    /// Every transfer that reached the bus.
+    #[must_use]
+    pub fn log(&self) -> Vec<String> {
+        self.state().log.clone()
+    }
+
+    #[must_use]
+    pub fn adapter(&self) -> Box<dyn spi::Adapter> {
+        Box::new(self.clone())
+    }
+
+    /// Uses this bus for every bridge of a daemon.
+    #[must_use]
+    pub fn adapters(&self) -> Adapters {
+        let bus = self.clone();
+        Adapters {
+            spi: Arc::new(move |_| bus.adapter()),
+            ..I2cBus::new().adapters()
+        }
+    }
+}
+
+impl Chip {
+    fn answer(&mut self, sent: &[u8]) -> Vec<u8> {
+        match self {
+            Self::Nothing => vec![0xff; sent.len()],
+            Self::Joined => sent.into(),
+            Self::Flash(flash) => flash.answer(sent),
+        }
+    }
+}
+
+impl spi::Adapter for SpiBus {
+    fn transfer(
+        &mut self,
+        settings: &spi::Settings,
+        data: &[u8],
+        _permit: &WritePermit,
+    ) -> io::Result<(Vec<u8>, u32)> {
+        let mut state = self.state();
+        // The content of a whole memory would fill this.
+        let entry = match data.len() {
+            0..=300 => format!("mode {} {data:02x?}", settings.mode),
+            length => format!("mode {} {:02x?} {length}", settings.mode, &data[..5]),
+        };
+        state.log.push(entry);
+        if let Some((remaining, accident)) = state.remaining {
+            if remaining > 0 {
+                state.remaining = Some((remaining - 1, accident));
+            } else {
+                match accident {
+                    Accident::Lifted => state.chip = Chip::Nothing,
+                    Accident::Failed(error) => state.failure = Some(error),
+                    Accident::Slow(time) => std::thread::sleep(time),
+                }
+            }
+        }
+        if let Some(failure) = state.failure {
+            return Err(failure.into());
+        }
+        let clock = settings.clock_hz.unwrap_or(1_000_000);
+        Ok((state.chip.answer(data), clock))
     }
 }
 

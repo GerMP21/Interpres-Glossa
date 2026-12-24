@@ -186,6 +186,13 @@ impl Access {
             })
     }
 
+    /// # Errors
+    ///
+    /// Fails unless the client has the bus.
+    pub fn check_owner(&mut self, bus: &str, client: &str) -> Result<(), ApiError> {
+        self.owned(bus, client).map(|_| ())
+    }
+
     /// Stores the voltage of the circuit until the client releases the bus.
     ///
     /// # Errors

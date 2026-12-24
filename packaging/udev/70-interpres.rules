@@ -8,7 +8,7 @@
 # ModemManager must not probe serial ports, since that sends bytes to the circuit.
 
 ACTION=="remove", GOTO="interpres_end"
-SUBSYSTEM!="i2c-dev|gpio|iio|tty", GOTO="interpres_end"
+SUBSYSTEM!="i2c-dev|gpio|iio|tty|spi|spidev|usb", GOTO="interpres_end"
 
 # MCP2221 i2c
 SUBSYSTEM=="i2c-dev", KERNEL=="i2c-*", ATTRS{idVendor}=="04d8", ATTRS{idProduct}=="00dd", GROUP="interpres", MODE="0660"
@@ -76,6 +76,30 @@ SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="1a86", ATTRS{idPr
 # CH340 serial uart
 SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55d3", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
 
+# CH341A spi
+SUBSYSTEM=="spidev", KERNEL=="spidev*", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="5512", GROUP="interpres", MODE="0660"
+
+# CH347T mode 1 spi
+SUBSYSTEM=="spidev", KERNEL=="spidev*", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55db", GROUP="interpres", MODE="0660"
+
+# CH347T mode 1 i2c
+SUBSYSTEM=="i2c-dev", KERNEL=="i2c-*", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55db", GROUP="interpres", MODE="0660"
+
+# CH347T mode 1 gpio
+SUBSYSTEM=="gpio", KERNEL=="gpiochip*", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55db", GROUP="interpres", MODE="0660"
+
+# CH347T mode 1 uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55db", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# CH347T mode 3 i2c
+SUBSYSTEM=="i2c-dev", KERNEL=="i2c-*", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55dd", GROUP="interpres", MODE="0660"
+
+# CH347T mode 3 gpio
+SUBSYSTEM=="gpio", KERNEL=="gpiochip*", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55dd", GROUP="interpres", MODE="0660"
+
+# CH347T mode 3 uart
+SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55dd", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
 # MaxLinear serial uart
 SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="04e2", ATTRS{idProduct}=="1400", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
 
@@ -108,5 +132,29 @@ SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="04e2", ATTRS{idPr
 
 # MaxLinear serial uart
 SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="04e2", ATTRS{idProduct}=="1424", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# FX2 logic analyzer logic
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTRS{idVendor}=="0925", ATTRS{idProduct}=="3881", GROUP="interpres", MODE="0660"
+
+# FX2 logic analyzer logic
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTRS{idVendor}=="08a9", ATTRS{idProduct}=="0014", GROUP="interpres", MODE="0660"
+
+# FX2 logic analyzer logic
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTRS{idVendor}=="1d50", ATTRS{idProduct}=="608c", GROUP="interpres", MODE="0660"
+
+# FX2 logic analyzer logic
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTRS{idVendor}=="1d50", ATTRS{idProduct}=="608d", GROUP="interpres", MODE="0660"
+
+# CH341A: give its chip selects, and no other SPI device, to spidev
+ACTION=="add", SUBSYSTEM=="spi", DRIVER=="", \
+  ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="5512", \
+  ATTR{driver_override}="spidev", ATTR{[subsystem/spi]drivers_probe}="%k", \
+  RUN{builtin}+="kmod load spidev"
+
+# CH347T mode 1: give its chip selects, and no other SPI device, to spidev
+ACTION=="add", SUBSYSTEM=="spi", DRIVER=="", \
+  ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55db", \
+  ATTR{driver_override}="spidev", ATTR{[subsystem/spi]drivers_probe}="%k", \
+  RUN{builtin}+="kmod load spidev"
 
 LABEL="interpres_end"

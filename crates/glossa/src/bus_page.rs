@@ -21,7 +21,7 @@ use crate::{
     error_view::ErrorView,
     gpio, i2c,
     lease::Lease,
-    modbus,
+    logic, modbus, spi,
     text::{self, Protocol, fill, gettext},
     uart,
 };
@@ -113,10 +113,16 @@ impl BusPage {
         page.set_title(&protocol.name());
         own.heading.set_title(&protocol.name());
         own.heading.set_subtitle(bus);
-        // The others are only read.
+        // The others are only read. An analyzer only listens, but a high voltage
+        // destroys it.
         let writes = matches!(
             protocol,
-            Protocol::I2c | Protocol::Gpio | Protocol::Uart | Protocol::Modbus
+            Protocol::I2c
+                | Protocol::Gpio
+                | Protocol::Uart
+                | Protocol::Modbus
+                | Protocol::Spi
+                | Protocol::Logic
         );
         own.circuit.set_visible(writes);
         own.lease
@@ -141,15 +147,16 @@ impl BusPage {
         ));
         daemon.follow(&page, Self::update);
         let body = match protocol {
-            Protocol::I2c => Some(i2c::view(&page)),
-            Protocol::Gpio => Some(gpio::view(&page)),
-            Protocol::Adc => Some(adc::view(&page)),
-            Protocol::Can => Some(can::view(&page)),
-            Protocol::Modbus => Some(modbus::view(&page)),
-            Protocol::Uart => Some(uart::view(&page)),
-            _ => None,
+            Protocol::I2c => i2c::view(&page),
+            Protocol::Gpio => gpio::view(&page),
+            Protocol::Adc => adc::view(&page),
+            Protocol::Can => can::view(&page),
+            Protocol::Modbus => modbus::view(&page),
+            Protocol::Uart => uart::view(&page),
+            Protocol::Spi => spi::view(&page),
+            Protocol::Logic => logic::view(&page),
         };
-        own.body.set_child(body.as_ref());
+        own.body.set_child(Some(&body));
         let any = writes || !own.options.borrow().is_empty();
         own.sheet.set_reveal_bottom_bar(any);
         own.sheet.set_can_open(any);

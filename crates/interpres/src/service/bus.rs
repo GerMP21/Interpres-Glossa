@@ -12,7 +12,7 @@ use zbus::{
     object_server::SignalEmitter,
 };
 
-use super::{Context, State, adc, gpio, i2c, sender, stream, uart};
+use super::{Context, State, adc, flash, gpio, i2c, sender, spi, stream, uart};
 use crate::{access::Client, bridges::Protocol, failures};
 
 /// Voltages that a circuit can be declared to have.
@@ -65,6 +65,8 @@ impl Bus {
         let owned = super::lock(&self.context.state).access.buses_of(client);
         if owned.iter().any(|owned| owned == bus) {
             self.context.captures.stop(bus).await;
+            self.context.copies.stop(bus).await;
+            self.context.signals.stop(bus).await;
         }
         let freed = self.context.free_outputs(bus, client).await;
         super::lock(&self.context.state)
@@ -200,6 +202,15 @@ impl Objects {
                 let (context, bus) = (context.clone(), bus.clone());
                 server.at(path.as_str(), adc::Adc { context, bus }).await?;
             }
+            Protocol::Spi => {
+                let (context, bus) = (context.clone(), bus.clone());
+                let flash = flash::Flash {
+                    context: context.clone(),
+                    bus: bus.clone(),
+                };
+                server.at(path.as_str(), flash).await?;
+                server.at(path.as_str(), spi::Spi { context, bus }).await?;
+            }
             Protocol::Uart => {
                 let port = uart::Uart::new(context.clone(), bus.clone());
                 server.at(path.as_str(), port).await?;
@@ -208,6 +219,14 @@ impl Objects {
                     let port =
                         super::modbus::Modbus::new(context.clone(), bus.clone(), self.modbus);
                     server.at(path.as_str(), port).await?;
+                }
+            }
+            Protocol::Logic => {
+                #[cfg(feature = "logic-analyzer")]
+                {
+                    let (context, bus) = (context.clone(), bus.clone());
+                    let logic = super::logic::Logic { context, bus };
+                    server.at(path.as_str(), logic).await?;
                 }
             }
             Protocol::Can => {
@@ -240,6 +259,10 @@ impl Objects {
             Protocol::I2c => server.remove::<i2c::I2c, _>(path.as_str()).await?,
             Protocol::Gpio => server.remove::<gpio::Gpio, _>(path.as_str()).await?,
             Protocol::Adc => server.remove::<adc::Adc, _>(path.as_str()).await?,
+            Protocol::Spi => {
+                server.remove::<flash::Flash, _>(path.as_str()).await?;
+                server.remove::<spi::Spi, _>(path.as_str()).await?
+            }
             Protocol::Uart => {
                 #[cfg(feature = "modbus")]
                 server
@@ -247,6 +270,14 @@ impl Objects {
                     .await?;
                 server.remove::<uart::Uart, _>(path.as_str()).await?
             }
+            #[cfg(feature = "logic-analyzer")]
+            Protocol::Logic => {
+                server
+                    .remove::<super::logic::Logic, _>(path.as_str())
+                    .await?
+            }
+            #[cfg(not(feature = "logic-analyzer"))]
+            Protocol::Logic => false,
             #[cfg(feature = "can-listen")]
             Protocol::Can => server.remove::<super::can::Can, _>(path.as_str()).await?,
             #[cfg(not(feature = "can-listen"))]

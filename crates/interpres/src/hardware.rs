@@ -17,12 +17,17 @@ use tokio::sync::mpsc::{self, Receiver, Sender, error::TrySendError};
 
 #[cfg(feature = "can-listen")]
 use crate::can;
-use crate::{adc, devices::Node, gpio, i2c, uart};
+#[cfg(feature = "logic-analyzer")]
+use crate::logic;
+use crate::{adc, devices::Node, gpio, i2c, spi, uart};
 
 /// Multicast group where udev announces devices, once their permissions are set.
 const UDEV_GROUP: u32 = 2;
 
 type Open<A> = Arc<dyn Fn(&Node) -> Box<A> + Send + Sync>;
+
+#[cfg(feature = "logic-analyzer")]
+type Find = Arc<dyn Fn(&Node) -> io::Result<logic::Source> + Send + Sync>;
 
 type Measure = Arc<dyn Fn(&Node) -> Option<u32> + Send + Sync>;
 
@@ -33,8 +38,12 @@ pub struct Adapters {
     pub gpio: Open<dyn gpio::Adapter>,
     pub adc: Open<dyn adc::Adapter>,
     pub uart: Open<dyn uart::Adapter>,
+    pub spi: Open<dyn spi::Adapter>,
     #[cfg(feature = "can-listen")]
     pub can: Open<dyn can::Interface>,
+    /// How `sigrok-cli` finds an analyzer.
+    #[cfg(feature = "logic-analyzer")]
+    pub logic: Find,
     /// Measures the circuit's voltage in millivolts, if the bridge can.
     pub target_voltage: Measure,
 }
@@ -48,8 +57,11 @@ impl Adapters {
             gpio: Arc::new(|node| Box::new(gpio::KernelAdapter::new(node))),
             adc: Arc::new(|node| Box::new(adc::KernelAdapter::new(node))),
             uart: Arc::new(|node| Box::new(uart::KernelAdapter::new(node))),
+            spi: Arc::new(|node| Box::new(spi::KernelAdapter::new(node))),
             #[cfg(feature = "can-listen")]
             can: Arc::new(|node| Box::new(can::KernelInterface::new(node))),
+            #[cfg(feature = "logic-analyzer")]
+            logic: Arc::new(logic::Source::usb),
             // No bridge has a channel known to be connected to the circuit's supply.
             target_voltage: Arc::new(|_| None),
         }

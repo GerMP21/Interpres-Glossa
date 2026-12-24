@@ -7,6 +7,7 @@
 #[path = "../../interpres-decoders/src/speed/misread.rs"]
 mod misread;
 mod polkit;
+mod signals;
 mod sysfs;
 
 use std::{
@@ -21,10 +22,14 @@ use zbus::{Connection, connection};
 
 pub use misread::misread;
 pub use polkit::{Answer, Polkit};
+pub use signals::Signals;
 pub use sysfs::Sysfs;
 
 /// The policy file that will be installed.
 pub const POLICY: &str = include_str!("../../../packaging/dbus/eco.interpres.conf");
+
+/// A program that answers like `sigrok-cli`.
+pub const SIGROK: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/programs/sigrok-cli");
 
 /// Stops the process when the test ends, even if it fails.
 pub struct Process(pub Child);

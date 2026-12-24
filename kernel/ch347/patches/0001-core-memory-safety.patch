@@ -1,0 +1,93 @@
+SPDX-FileCopyrightText: 2026 German Martinez
+SPDX-License-Identifier: GPL-2.0-only
+
+core: do not copy or free memory twice
+
+After a timeout, the answer of an earlier and longer request was copied over the
+buffer of the caller, which can be smaller. If the buffers could not be
+allocated, they were freed twice. A transfer that failed while the device was
+unplugged followed a null pointer to write its message.
+
+---
+diff --git a/src/mfd-ch347.c b/src/mfd-ch347.c
+index edcf32f..02fb2cc 100644
+--- a/src/mfd-ch347.c
++++ b/src/mfd-ch347.c
+@@ -67,6 +67,7 @@ struct ch347_tx_buffer {
+ struct ch347_dev {
+ 	struct usb_device *usb_dev;
+ 	struct usb_interface *interface;
++	bool disconnected;
+ 
+ 	struct mutex io_mutex;
+ 	struct usb_anchor submitted;
+@@ -146,12 +147,14 @@ static void ch347_free_buffers(struct ch347_dev *ch347)
+ 	for (i = 0; i < CH347_RX_BUFFERS; ++i) {
+ 		if (ch347->rxb[i].urb) {
+ 			ch347_urb_free(ch347, ch347->rxb[i].urb);
++			ch347->rxb[i].urb = NULL;
+ 		}
+ 	}
+ 
+ 	for (i = 0; i < CH347_TX_BUFFERS; ++i) {
+ 		if (ch347->txb[i].urb) {
+ 			ch347_urb_free(ch347, ch347->txb[i].urb);
++			ch347->txb[i].urb = NULL;
+ 		}
+ 	}
+ }
+@@ -271,7 +274,7 @@ static void ch347_draw_down(struct ch347_dev *ch347);
+ static void ch347_free(struct ch347_dev *ch347)
+ {
+ 	mutex_lock(&ch347->io_mutex);
+-	ch347->interface = NULL;
++	ch347->disconnected = true;
+ 	mutex_unlock(&ch347->io_mutex);
+ 
+ 	ch347_draw_down(ch347);
+@@ -416,6 +419,7 @@ static int ch347_data_xfer(
+ 		rxb->flags  = flags;
+ 		rxb->length = ibuf_len;
+ 		rxb->status = -ETIMEDOUT;
++		rxb->actual_length = 0;
+ 
+ 		usb_fill_bulk_urb(
+ 			rxb->urb->urb, ch347->usb_dev,
+@@ -427,7 +431,7 @@ static int ch347_data_xfer(
+ 
+ 	mutex_lock(&ch347->io_mutex);
+ 	{
+-		if (!ch347->interface) {
++		if (ch347->disconnected) {
+ 			mutex_unlock(&ch347->io_mutex);
+ 			retval = -ENODEV;
+ 			goto error;
+@@ -474,10 +478,6 @@ static int ch347_data_xfer(
+ 		if (wait_for_completion_timeout(&rxb->complete, msecs_to_jiffies(timeout)))
+ 			retval = rxb->status;
+ 
+-		bytes_read = rxb->actual_length;
+-		if (bytes_read > 0)
+-			memcpy(ibuf, rxb->urb->buf_dma, bytes_read);
+-
+ 		if (retval) {
+ 			dev_dbg(&ch347->interface->dev,
+ 				"%s: Failed to receive data (len = %u): %d",
+@@ -487,6 +487,8 @@ static int ch347_data_xfer(
+ 			goto exit;
+ 		}
+ 
++		bytes_read = min(rxb->actual_length, ibuf_len);
++		memcpy(ibuf, rxb->urb->buf_dma, bytes_read);
+ 		ch347_put_rx_buffer(ch347, rxb);
+ 
+ 		retval = bytes_read;
+@@ -610,7 +612,7 @@ static void ch347_disconnect(struct usb_interface *interface)
+ 	struct ch347_dev *ch347  = usb_get_intfdata(interface);
+ 
+ 	mutex_lock(&ch347->io_mutex);
+-	ch347->interface = NULL;
++	ch347->disconnected = true;
+ 	mutex_unlock(&ch347->io_mutex);
+ 
+ 	ch347_draw_down(ch347);

@@ -33,6 +33,12 @@ It is a ZIP file with a text description and the samples. Reading a format does 
 
 Save protocol, channels, options and decoder version next to the annotations.
 
+The result is the JSON of `logic decode --json`, with the SHA-256 of the capture. It is not stored in the session: it can always be repeated from the capture, and a closed session does not change.
+
+### Decoding outside the daemon
+
+The decoders run in the client, over a file. The daemon only gives a descriptor to read a capture of a session (`OpenCapture`), so a crafted file never reaches the process that owns the hardware. Glossa uses the same in `pc-309`.
+
 ### Rate warning at fewer than four samples per clock cycle
 
 Conservative proposed limit; it warns but does not block.

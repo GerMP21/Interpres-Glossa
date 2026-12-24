@@ -15,7 +15,7 @@ use crate::{
 };
 
 /// Protocols that scripts can use.
-pub const PROTOCOLS: [&str; 3] = ["i2c", "gpio", "adc"];
+pub const PROTOCOLS: [&str; 4] = ["i2c", "gpio", "adc", "spi"];
 /// Longest pause.
 const LONGEST_WAIT: Duration = Duration::from_secs(3600);
 
@@ -211,7 +211,9 @@ fn parse_bus(
 ) -> Result<String, SyntaxError> {
     let (position, name) = only_argument(line, words, "The bus")?;
     // `mcp2221-0001/i2c` or only `i2c`.
+    // An SPI bus can also say its chip select, as in `spi-cs1`.
     let last = name.rsplit('/').next();
+    let last = last.and_then(|last| last.split("-cs").next());
     let protocol = PROTOCOLS.into_iter().find(|known| Some(*known) == last);
     let Some(protocol) = protocol else {
         let message = format!(
@@ -312,6 +314,12 @@ fn parse_command(line: &str, start: usize, state: &mut State) -> Result<Command,
         Command::Transfer { transfer, .. } if transfer.read_length > 0 => {
             Some(Answer::Bytes(transfer.read_length))
         }
+        Command::Spi { transfer, .. } if transfer.read_length > 0 => {
+            Some(Answer::Bytes(transfer.read_length))
+        }
+        Command::Spi { transfer, .. } => u32::try_from(transfer.written.len())
+            .ok()
+            .map(Answer::Bytes),
         Command::Get(_) => Some(Answer::Level),
         Command::Read(..) => Some(Answer::Volts),
         _ => None,

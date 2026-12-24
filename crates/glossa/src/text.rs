@@ -158,10 +158,11 @@ pub enum Protocol {
     Can,
     Modbus,
     Spi,
+    Logic,
 }
 
 impl Protocol {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::I2c,
         Self::Uart,
         Self::Can,
@@ -169,6 +170,7 @@ impl Protocol {
         Self::Gpio,
         Self::Adc,
         Self::Spi,
+        Self::Logic,
     ];
 
     /// The one of a bus, by its name in the API.
@@ -188,7 +190,8 @@ impl Protocol {
             Self::Adc => Some("adc"),
             Self::Uart | Self::Modbus => Some("uart"),
             Self::Can => Some("can"),
-            Self::Spi => None,
+            Self::Spi => Some("spi"),
+            Self::Logic => Some("logic"),
         }
     }
 
@@ -198,6 +201,7 @@ impl Protocol {
         match self {
             Self::Can => "can_listen",
             Self::Modbus => "modbus_read",
+            Self::Logic => "logic_analyzer",
             _ => "usb_bridges",
         }
     }
@@ -212,6 +216,7 @@ impl Protocol {
             Self::Can => "CAN, J1939, ISOBUS".into(),
             Self::Modbus => "Modbus RTU".into(),
             Self::Spi => "SPI".into(),
+            Self::Logic => gettext("Logic analyzer"),
         }
     }
 
@@ -225,6 +230,7 @@ impl Protocol {
             Self::Can => gettext("Vehicles and agricultural machinery, only listening"),
             Self::Modbus => gettext("Meters, inverters and PLCs over RS-485"),
             Self::Spi => gettext("Flash memories"),
+            Self::Logic => gettext("See the signals of a circuit and decode them"),
         }
     }
 
@@ -243,7 +249,12 @@ impl Protocol {
             Self::Modbus => {
                 gettext("Connect an RS-485 adapter with an FTDI, CP210x, CH340 or MaxLinear chip.")
             }
-            Self::Spi => gettext("This version does not support any SPI bridge yet."),
+            Self::Spi => {
+                gettext("Connect a programmer with a CH341A, or a CH347 with its kernel module.")
+            }
+            Self::Logic => gettext(
+                "Connect a logic analyzer of 8 or 16 channels with an FX2 chip. It needs sigrok-cli.",
+            ),
         }
     }
 
@@ -257,6 +268,7 @@ impl Protocol {
             Self::Can => "network-transmit-receive-symbolic",
             Self::Modbus => "network-server-symbolic",
             Self::Spi => "media-flash-symbolic",
+            Self::Logic => "view-reveal-symbolic",
         }
     }
 }

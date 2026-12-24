@@ -600,6 +600,7 @@ fn describe_answer(answer: &Answer) -> String {
     };
     match answer {
         Answer::Data(data) => hex(&data.data),
+        Answer::Spi(answer) => hex(answer.asked()),
         Answer::Written { .. } => gettext("Written. The device accepted it"),
         Answer::Scan(scan) => {
             let present = hex(&scan.present);

@@ -205,16 +205,21 @@ fn choose_file(user: &User, name: &str) {
     user.until("it asks where", |_| dialog().is_some());
     let dialog = dialog().expect("it is there");
     let folder = gtk::gio::File::for_path(home());
-    dialog
-        .set_current_folder(Some(&folder))
-        .expect("the folder exists");
-    dialog.set_current_name(name);
-    // It reads the folder in the background, and until then it has no answer.
-    user.until("the dialog has the file", |_| {
-        let file = dialog.file().and_then(|file| file.path());
-        file == Some(home().join(name))
-    });
-    user.rest();
+    let chosen = || dialog.file().and_then(|file| file.path()) == Some(home().join(name));
+    // It reads folders in the background, and until then it has no answer. On a
+    // busy computer, the folder where it started can arrive after ours.
+    for _ in 0..10 {
+        dialog
+            .set_current_folder(Some(&folder))
+            .expect("the folder exists");
+        dialog.set_current_name(name);
+        user.until("the dialog has a file", |_| dialog.file().is_some());
+        user.rest();
+        if chosen() {
+            break;
+        }
+    }
+    assert!(chosen(), "the dialog kept another folder");
     dialog.response(gtk::ResponseType::Accept);
 }
 

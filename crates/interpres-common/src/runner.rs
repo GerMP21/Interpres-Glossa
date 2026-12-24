@@ -319,6 +319,9 @@ fn compare(expected: &Expected, answer: &Answer) -> Result<(), ApiError> {
         (Expected::Bytes(bytes), Answer::Data(data)) => {
             (*bytes == data.data, hex(bytes), hex(&data.data))
         }
+        (Expected::Bytes(bytes), Answer::Spi(answer)) => {
+            (bytes == answer.asked(), hex(bytes), hex(answer.asked()))
+        }
         (Expected::Level(expected), Answer::Level { high, .. }) => (
             expected == high,
             level(*expected).into(),

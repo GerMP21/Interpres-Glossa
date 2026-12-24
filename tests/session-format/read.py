@@ -13,6 +13,8 @@ import tomllib
 from pathlib import Path
 
 NEWEST = 2
+# They need an intent, and only read.
+REQUESTS = ("modbus.read", "flash.identify", "flash.dump")
 
 
 def read(directory):
@@ -46,7 +48,7 @@ def read(directory):
             found["unknown"] += line["result"] == "unknown"
             if "intent" in line:
                 waiting.discard(line["intent"])
-                found["writes"] += line["operation"] != "modbus.read"
+                found["writes"] += line["operation"] not in REQUESTS
     found["unknown"] += len(waiting)
     if metadata["state"] != "open" and not found["problem"]:
         for name in ("operations", "losses", "writes"):

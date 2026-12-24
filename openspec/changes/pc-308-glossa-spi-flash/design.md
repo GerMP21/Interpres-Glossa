@@ -24,6 +24,12 @@ The common case is guided; free transfers use the shared console.
 
 Ask the system not to suspend and explain that closing Glossa cancels the operation.
 
+Going back does not end the copy: the page stays, and the same bus shows it again. Opening something else drops the page and its lease, so the daemon ends the copy and keeps what arrived. The page says so before the copy starts.
+
+### The result takes the focus
+
+On a phone the result is below the steps. The focus goes to it, which scrolls there and lets a screen reader say it. The SHA-256 is shown without the hyphens that GTK adds between lines, because somebody can copy it by hand.
+
 ### Time estimate only from observed progress
 
 No estimate is shown until there is enough data.

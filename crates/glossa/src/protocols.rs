@@ -125,10 +125,6 @@ impl Entry {
                 .build()
         };
         let state = match flag.map(|flag| flag.state) {
-            _ if protocol == Protocol::Spi => {
-                self.inside.push(explain(&protocol.bridges()));
-                gettext("Not available yet")
-            }
             Some(FlagState::On) if buses.is_empty() => {
                 self.inside.push(explain(&protocol.bridges()));
                 gettext("Needs a bridge")

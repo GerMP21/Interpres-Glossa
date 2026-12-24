@@ -17,9 +17,11 @@ use zbus::{
 
 use crate::{
     API_VERSION, AdcReading, ApiError, BUS_NAME, Bridge, BridgeChange, BusStatus, CanPort,
-    CanStatistics, Capabilities, ErrorCode, ExportedSession, GpioLine, I2cData, I2cReadRequest,
-    I2cScan, I2cTransferRequest, LiveStream, ModbusData, ModbusRequest, PowerWarning, RecordFilter,
-    SessionFilter, SessionInfo, SessionNotes, SessionSummary, UartDetection, UartPort,
+    CanStatistics, Capabilities, ErrorCode, ExportedSession, FlashDump, FlashDumpRequest,
+    FlashIdentity, FlashProgress, FlashSettings, GpioLine, I2cData, I2cReadRequest, I2cScan,
+    I2cTransferRequest, LiveStream, LogicCapture, LogicCaptureRequest, LogicDevice, LogicProgress,
+    ModbusData, ModbusRequest, PowerWarning, RecordFilter, SessionFilter, SessionInfo,
+    SessionNotes, SessionSummary, SpiData, SpiTransferRequest, UartDetection, UartPort,
     UartSettings, Version, VoltageCheck, bus_path,
 };
 
@@ -27,6 +29,8 @@ use crate::{
 const TIMEOUT: Duration = Duration::from_secs(40);
 /// The same for calls that may ask the user to confirm something.
 const CONFIRMATION_TIMEOUT: Duration = Duration::from_secs(170);
+/// A large memory with a slow clock takes hours.
+const DUMP_TIMEOUT: Duration = Duration::from_secs(24 * 60 * 60);
 /// A session can have many hours of traffic.
 const EXPORT_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
@@ -54,6 +58,7 @@ trait Daemon {
     ) -> zbus::Result<Vec<String>>;
     fn annotate_session(&self, id: &str, name: &str, text: &str) -> zbus::Result<SessionNotes>;
     fn export_session(&self, id: &str, file: zbus::OwnedFd) -> zbus::Result<ExportedSession>;
+    fn open_capture(&self, id: &str, name: &str) -> zbus::Result<zbus::OwnedFd>;
     #[zbus(signal)]
     fn bridge_changed(&self, change: BridgeChange) -> zbus::Result<()>;
     #[zbus(signal)]
@@ -72,6 +77,27 @@ trait I2c {
     fn scan(&self) -> zbus::Result<I2cScan>;
     fn read(&self, request: I2cReadRequest) -> zbus::Result<I2cData>;
     fn transfer(&self, request: &I2cTransferRequest) -> zbus::Result<I2cData>;
+}
+
+#[proxy(interface = "eco.interpres.Spi", default_service = "eco.interpres")]
+trait Spi {
+    fn transfer(&self, request: &SpiTransferRequest) -> zbus::Result<SpiData>;
+}
+
+#[proxy(interface = "eco.interpres.Flash", default_service = "eco.interpres")]
+trait Flash {
+    fn identify(&self, settings: &FlashSettings) -> zbus::Result<FlashIdentity>;
+    fn dump(&self, request: &FlashDumpRequest) -> zbus::Result<FlashDump>;
+    fn get_progress(&self) -> zbus::Result<FlashProgress>;
+    fn stop(&self) -> zbus::Result<()>;
+}
+
+#[proxy(interface = "eco.interpres.Logic", default_service = "eco.interpres")]
+trait Logic {
+    fn describe(&self) -> zbus::Result<LogicDevice>;
+    fn capture(&self, request: &LogicCaptureRequest) -> zbus::Result<LogicCapture>;
+    fn get_progress(&self) -> zbus::Result<LogicProgress>;
+    fn stop(&self) -> zbus::Result<()>;
 }
 
 #[proxy(interface = "eco.interpres.Gpio", default_service = "eco.interpres")]
@@ -305,6 +331,152 @@ impl Client {
             CONFIRMATION_TIMEOUT,
             |device: I2cProxy<'static>| async move { device.transfer(request).await },
         )
+        .await
+    }
+
+    /// Sends bytes on an SPI bus of this client and receives as many. Any of them may
+    /// be a write for the chip, so the voltage must be declared and the user may have
+    /// to confirm it.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it is not allowed or the bridge cannot do it. It cannot tell if a
+    /// chip answered.
+    pub async fn spi_transfer(
+        &self,
+        bus: &str,
+        request: &SpiTransferRequest,
+    ) -> Result<SpiData, ApiError> {
+        self.on(
+            bus,
+            CONFIRMATION_TIMEOUT,
+            |device: SpiProxy<'static>| async move { device.transfer(request).await },
+        )
+        .await
+    }
+
+    /// Asks a flash memory which one it is. It only reads, but it sends signals to the
+    /// circuit, so the voltage must be declared and the user may have to confirm it.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it is not allowed or no memory answers.
+    pub async fn flash_identify(
+        &self,
+        bus: &str,
+        settings: &FlashSettings,
+    ) -> Result<FlashIdentity, ApiError> {
+        self.on(
+            bus,
+            CONFIRMATION_TIMEOUT,
+            |device: FlashProxy<'static>| async move { device.identify(settings).await },
+        )
+        .await
+    }
+
+    /// Copies a flash memory to the session, and returns when it ends. Meanwhile,
+    /// [`Client::flash_progress`] and [`Client::flash_stop`] work.
+    ///
+    /// # Errors
+    ///
+    /// Fails if nothing was copied. A copy that ended early is not an error: the result
+    /// says how much of it is valid.
+    pub async fn flash_dump(
+        &self,
+        bus: &str,
+        request: &FlashDumpRequest,
+    ) -> Result<FlashDump, ApiError> {
+        self.on(
+            bus,
+            DUMP_TIMEOUT,
+            |device: FlashProxy<'static>| async move { device.dump(request).await },
+        )
+        .await
+    }
+
+    /// How far the copy of a bus is. Everything is 0 if there is none.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the bus does not exist.
+    pub async fn flash_progress(&self, bus: &str) -> Result<FlashProgress, ApiError> {
+        self.on(bus, TIMEOUT, |device: FlashProxy<'static>| async move {
+            device.get_progress().await
+        })
+        .await
+    }
+
+    /// Ends the copy of a bus of this client. What was read stays in the session,
+    /// marked as partial.
+    ///
+    /// # Errors
+    ///
+    /// Fails if this client does not have the bus.
+    pub async fn flash_stop(&self, bus: &str) -> Result<(), ApiError> {
+        self.on(bus, TIMEOUT, |device: FlashProxy<'static>| async move {
+            device.stop().await
+        })
+        .await
+    }
+
+    /// Asks the logic analyzer of a bus of this client what it has. The first time it
+    /// receives its firmware, which takes some seconds.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it does not answer or the programs that it needs are not installed.
+    pub async fn logic_describe(&self, bus: &str) -> Result<LogicDevice, ApiError> {
+        self.on(
+            bus,
+            CONFIRMATION_TIMEOUT,
+            |device: LogicProxy<'static>| async move { device.describe().await },
+        )
+        .await
+    }
+
+    /// Captures signals to the session, and returns when it ends. The voltage of the
+    /// circuit must be declared. Meanwhile, [`Client::logic_progress`] and
+    /// [`Client::logic_stop`] work.
+    ///
+    /// # Errors
+    ///
+    /// Fails if nothing was captured. A capture that ended early is not an error: the
+    /// result says how many samples it has.
+    pub async fn logic_capture(
+        &self,
+        bus: &str,
+        request: &LogicCaptureRequest,
+    ) -> Result<LogicCapture, ApiError> {
+        self.on(
+            bus,
+            DUMP_TIMEOUT,
+            |device: LogicProxy<'static>| async move { device.capture(request).await },
+        )
+        .await
+    }
+
+    /// How far the capture of a bus is. Everything is 0 if there is none.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the bus does not exist.
+    pub async fn logic_progress(&self, bus: &str) -> Result<LogicProgress, ApiError> {
+        self.on(bus, TIMEOUT, |device: LogicProxy<'static>| async move {
+            device.get_progress().await
+        })
+        .await
+    }
+
+    /// Ends the capture of a bus of this client. What was captured stays in the
+    /// session, marked as incomplete.
+    ///
+    /// # Errors
+    ///
+    /// Fails if this client does not have the bus.
+    pub async fn logic_stop(&self, bus: &str) -> Result<(), ApiError> {
+        self.on(bus, TIMEOUT, |device: LogicProxy<'static>| async move {
+            device.stop().await
+        })
         .await
     }
 
@@ -638,6 +810,19 @@ impl Client {
         file: std::os::fd::OwnedFd,
     ) -> Result<ExportedSession, ApiError> {
         limited(EXPORT_TIMEOUT, self.daemon.export_session(id, file.into())).await
+    }
+
+    /// Opens a `.sr` file of a session, only to read it.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there is no such session or capture, or if it cannot be read.
+    pub async fn open_capture(
+        &self,
+        id: &str,
+        name: &str,
+    ) -> Result<std::os::fd::OwnedFd, ApiError> {
+        Ok(self.daemon.open_capture(id, name).await?.into())
     }
 
     /// Follows the changes in the connected bridges. Call it before

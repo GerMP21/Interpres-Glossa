@@ -178,6 +178,10 @@ struct Collected {
     reception_errors: Rows<u64>,
     overcurrents: Rows<(u64, String)>,
     writes: Rows<u64>,
+    /// Files with the content of a memory, and how each copy ended.
+    memories: Rows<(u64, String, Value)>,
+    /// Files with the samples of an analyzer, and how each capture ended.
+    captures: Rows<(u64, String, Value)>,
     /// Requests that only read, but were transmitted.
     requests: u64,
     configuration: BTreeSet<(String, String, String)>,
@@ -231,6 +235,15 @@ impl Collected {
                         self.unknown += 1;
                         shown |= self.failures.push(seq);
                     }
+                }
+                if request.operation == "flash.dump" {
+                    let file = plain(&request.parameters["file"]);
+                    shown |= self.memories.push((seq, file, outcome.details.clone()));
+                }
+                // Without samples there is no file.
+                if request.operation == "logic.capture" && outcome.details["samples"] != 0 {
+                    let file = plain(&request.parameters["file"]);
+                    shown |= self.captures.push((seq, file, outcome.details.clone()));
                 }
                 if is_request(&request.operation) {
                     self.requests += 1;
@@ -685,10 +698,7 @@ impl Writer<'_> {
                 data.writes.total.to_string(),
             ),
             (
-                self.t(
-                    "Modbus read requests sent",
-                    "Pedidos de lectura Modbus enviados",
-                ),
+                self.t("Read requests sent", "Pedidos de lectura enviados"),
                 match data.requests {
                     0 => String::new(),
                     count => count.to_string(),
@@ -707,7 +717,54 @@ impl Writer<'_> {
                 format!("{} · {frames}", name.trim_end_matches(".log")),
             ));
         }
+        for (_, file, details) in &data.memories.kept {
+            facts.push((
+                self.t("Memory copy", "Copia de memoria"),
+                format!("{file} · {}", self.memory(details)),
+            ));
+        }
+        for (_, file, details) in &data.captures.kept {
+            let state = match details["complete"].as_bool() {
+                Some(true) => self.t("complete", "completa"),
+                _ => self.t("INCOMPLETE", "INCOMPLETA"),
+            };
+            let samples = plain(&details["samples"]);
+            let unit = self.t("samples", "muestras");
+            let hash = plain(&details["sha256"]);
+            facts.push((
+                self.t("Signal capture", "Captura de señales"),
+                format!("{file} · {state} · {samples} {unit} · SHA-256 {hash}"),
+            ));
+        }
         self.facts(html, &facts);
+    }
+
+    /// How much a copy can be trusted, and its hash.
+    fn memory(&self, details: &Value) -> String {
+        let valid = details["valid_bytes"].as_u64();
+        let state = match (
+            details["complete"].as_bool(),
+            details["comparison"].as_str(),
+        ) {
+            (Some(true), Some("identical")) => self.t(
+                "complete, two readings were identical",
+                "completa, dos lecturas fueron idénticas",
+            ),
+            (Some(true), Some("different")) => self.t(
+                "UNRELIABLE, two readings were different",
+                "NO CONFIABLE, dos lecturas fueron distintas",
+            ),
+            (Some(true), _) => self.t("complete, read once", "completa, leída una vez"),
+            _ => self.t("PARTIAL", "PARCIAL"),
+        };
+        let mut parts = vec![state.to_owned()];
+        parts.extend(valid.map(|valid| format!("{valid} bytes")));
+        parts.extend(
+            details["sha256"]
+                .as_str()
+                .map(|hash| format!("SHA-256 {hash}")),
+        );
+        parts.join(" · ")
     }
 
     fn not_recorded(&self) -> String {

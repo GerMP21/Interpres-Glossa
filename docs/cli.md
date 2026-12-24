@@ -17,6 +17,12 @@ The program is provisionally called `interpres-cli`. It never opens hardware its
 | `interpres-cli i2c read BUS ADDRESS` | Reads from an I2C device |
 | `interpres-cli i2c write BUS ADDRESS BYTES` | Writes to an I2C device, after a [confirmation](security.md) |
 | `interpres-cli i2c profile BUS ADDRESS CHIP` | Shows the values of a [known chip](chip-profiles.md) |
+| `interpres-cli flash identify BUS --voltage V` | Says which [flash memory](protocols/spi.md#copy-a-flash-memory) answers, after a [confirmation](security.md) |
+| `interpres-cli flash dump BUS --voltage V` | Copies it to the session and reads it again to compare. It cannot erase or program. |
+| `interpres-cli spi transfer BUS BYTES --read N` | Transfers bytes with an [SPI](protocols/spi.md) chip, after a [confirmation](security.md) |
+| `interpres-cli logic show BUS` | Shows the channels and rates of a [logic analyzer](protocols/logic-analyzer.md) |
+| `interpres-cli logic capture BUS --voltage V --rate N --time T` | Captures signals to the session, in a `.sr` file |
+| `interpres-cli logic decode FILE PROTOCOL` | Decodes I2C, SPI or UART in a `.sr` file. With `--session ID`, in one of a session. |
 | `interpres-cli interactive [BUS]` | Works line by line with a [short syntax](cli-syntax.md) |
 | `interpres-cli gpio list BUS` | Describes the [GPIO](protocols/gpio.md) lines |
 | `interpres-cli gpio get BUS LINE` | Reads a line |

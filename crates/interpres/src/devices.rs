@@ -70,6 +70,10 @@ impl Node {
             .ancestors()
             .find(|path| path.join("idVendor").is_file() && path.join("idProduct").is_file())
             .ok_or(Refusal::Internal)?;
+        // It also lists the interfaces of each device.
+        if protocol == Protocol::Logic && usb != sysfs {
+            return Err(Refusal::Internal);
+        }
         let vendor = read_id(&usb.join("idVendor")).map_err(unreadable)?;
         let product = read_id(&usb.join("idProduct")).map_err(unreadable)?;
         let bridge =

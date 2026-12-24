@@ -2,7 +2,7 @@
 
 ## Context
 
-The running kernel is 7.3.9 built with clang and ThinLTO, and LTS 6.18.68 is also installed. Both have headers. Kernel module signing is enabled but not enforced in the configuration that was read.
+The running kernel is 7.3.9 built with clang and ThinLTO, and LTS 6.18.68 is also installed. Both have headers. The LTS kernel was built with GCC, so each one needs its own compiler. Kernel module signing is enabled but not enforced in the configuration that was read.
 
 ## Goals / Non-Goals
 
@@ -24,6 +24,10 @@ Keeps the origin and makes updates reviewable. A submodule was rejected because 
 ### Build with `LLVM=1` when the kernel used clang
 
 The DKMS configuration detects it from the target kernel's configuration, not the running one.
+
+### Reviewed before the first load
+
+The review found that the original never activates CS, returns one I2C byte too many, starts GPIO outputs with the wrong level and can write out of its memory. Six patches correct it. `kernel/ch347/README.md` lists them, with what only the bridge can answer.
 
 ### First load in a VM with USB passthrough
 

@@ -7,7 +7,7 @@ use interpres_client::{ApiError, Client};
 use interpres_common::read_chip;
 use interpres_decoders::profiles::Profile;
 
-use crate::{agent::Agent, i2c::declare, output::Report};
+use crate::{agent::Agent, i2c::declare, notice, output::Report};
 
 pub async fn read(
     client: &Client,
@@ -16,7 +16,7 @@ pub async fn read(
     profile: &'static Profile,
     voltage: Option<u32>,
 ) -> Result<Report, ApiError> {
-    client.acquire(bus).await?;
+    notice::acquire(client, bus).await?;
     let values = read_chip(client, bus, address, profile, |start| async move {
         let bytes: Vec<_> = start.write.iter().map(|b| format!("0x{b:02x}")).collect();
         eprintln!(

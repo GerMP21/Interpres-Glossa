@@ -127,3 +127,29 @@ Reading sends, so use only the isolated bench. On the other computer, a simulato
 ```bash
 busctl call eco.interpres PATH eco.interpres.Modbus Read "(yyqqu)" 1 6 0 1 1000
 ```
+
+## M3: SPI and logic analyzer
+
+Tick the tasks of `pc-302` to `pc-306` and `pc-308` with these results. Nothing here was done yet.
+
+### Parts
+
+- CH341A programmer, and an isolated test memory of 3.3 V, never one of a client
+- CH347 module, optional: its kernel module must be loaded first in the VM of `pc-303`
+- Clip of 8 pins, multimeter
+- FX2 analyzer of 8 channels, with `sigrok-cli` and its firmware
+
+### SPI
+
+1. **Without a chip**, measure CS, CLK and MOSI of the programmer. Many drive them at 5 V, which destroys a 3.3 V memory. Write its model and the voltages in `docs/protocols/spi.md`. If they are 5 V, stop here.
+2. Join MOSI to MISO and do the [loop](../../docs/protocols/spi.md). The same bytes must arrive.
+3. With the memory, repeat `interpres-cli flash identify BUS --voltage 3.3` one hundred times. The JEDEC ID must be always the one of the datasheet.
+4. Copy it ten times with `interpres-cli flash dump BUS --voltage 3.3`. The ten hashes must be the one of a copy made with another program.
+5. Do it once in Glossa, only with what the screen says. Then remove the clip in the middle of a copy: the result must be partial or unreliable, never verified.
+
+### Analyzer
+
+1. Connect it for the first time and look at `interpres-cli bridges`. It must be there before and after it receives its firmware, without root.
+2. Capture a signal of a known frequency, such as the clock of an I2C bridge. Decode it, and measure a period in Glossa.
+3. Export the session and open its `captura-N.sr` with PulseView. The signals must be the same.
+4. Capture at 24 MHz until one is `INCOMPLETE`. PulseView must also open that file.

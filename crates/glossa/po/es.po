@@ -4,14 +4,14 @@ msgid ""
 msgstr ""
 "Project-Id-Version: glossa\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 00:36-0300\n"
+"POT-Creation-Date: 2026-12-24 04:51-0300\n"
 "Language: es\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/adc.rs
+#: src/adc.rs src/logic.rs
 msgid "Channels"
 msgstr "Canales"
 
@@ -36,8 +36,8 @@ msgid ""
 "Channels are numbered in the order of the pins configured as analog. If only "
 "GP3 is analog, it is channel 0."
 msgstr ""
-"Los canales se numeran en el orden de los pines configurados como analógicos. "
-"Si solo GP3 es analógico, es el canal 0."
+"Los canales se numeran en el orden de los pines configurados como "
+"analógicos. Si solo GP3 es analógico, es el canal 0."
 
 #: src/adc.rs
 #, rust-format
@@ -139,7 +139,7 @@ msgstr "Tráfico"
 msgid "Part of an identifier"
 msgstr "Parte de un identificador"
 
-#: src/can/mod.rs src/i2c.rs
+#: src/can/mod.rs src/i2c.rs src/spi.rs
 msgid "Bus"
 msgstr "Bus"
 
@@ -167,8 +167,8 @@ msgid ""
 "whether yours has it."
 msgstr ""
 "Sin ella, una diferencia entre masas en una máquina de 12 V o 24 V puede "
-"destruir el adaptador, este equipo y los módulos. Glossa no puede saber si el "
-"adaptador la tiene."
+"destruir el adaptador, este equipo y los módulos. Glossa no puede saber si "
+"el adaptador la tiene."
 
 #: src/can/mod.rs
 msgid "Disconnect the termination of the adapter"
@@ -232,7 +232,8 @@ msgstr ""
 #: src/can/mod.rs
 msgid "No traffic. Check the wiring, the speed and that the equipment is on."
 msgstr ""
-"Sin tráfico. Revisar el cableado, la velocidad y que el equipo esté encendido."
+"Sin tráfico. Revisar el cableado, la velocidad y que el equipo esté "
+"encendido."
 
 #: src/can/mod.rs
 msgid "Nothing here yet."
@@ -261,7 +262,8 @@ msgid "Bytes: {bytes}"
 msgstr "Bytes: {bytes}"
 
 #: src/can/mod.rs
-msgid "There is no public definition of this message, so it is not interpreted."
+msgid ""
+"There is no public definition of this message, so it is not interpreted."
 msgstr ""
 "No hay una definición pública de este mensaje, así que no se interpreta."
 
@@ -275,7 +277,8 @@ msgstr "todos"
 
 #: src/can/mod.rs
 #, rust-format
-msgid "As J1939: PGN {pgn}, from {source} to {destination}, priority {priority}"
+msgid ""
+"As J1939: PGN {pgn}, from {source} to {destination}, priority {priority}"
 msgstr ""
 "Como J1939: PGN {pgn}, de {source} a {destination}, prioridad {priority}"
 
@@ -336,8 +339,8 @@ msgid ""
 "A fault message arrived incomplete, so there may be faults. {seconds} s "
 "listened. Lost frames: {lost}."
 msgstr ""
-"Un mensaje de fallas llegó incompleto, así que puede haberlas. {seconds} s de "
-"escucha. Tramas perdidas: {lost}."
+"Un mensaje de fallas llegó incompleto, así que puede haberlas. {seconds} s "
+"de escucha. Tramas perdidas: {lost}."
 
 #: src/can/mod.rs
 #, rust-format
@@ -511,6 +514,30 @@ msgid "A bus is stuck. Disconnect the bridge and connect it again."
 msgstr "Un bus está trabado. Desconectar el puente y volver a conectarlo."
 
 #: src/devices.rs
+msgid ""
+"Experimental. Its kernel module is not loaded, so it only has its serial "
+"port."
+msgstr ""
+"Experimental. Su módulo del kernel no está cargado, así que solo tiene su "
+"puerto serie."
+
+#: src/devices.rs
+msgid ""
+"Experimental. Nobody has tested it on our bench: do not trust its results "
+"without another tool."
+msgstr ""
+"Experimental. Nadie lo probó en nuestro banco: no confíes en sus resultados "
+"sin otra herramienta."
+
+#: src/devices.rs
+msgid ""
+"Experimental, so only its serial port is on. To try the rest, turn on ch347 "
+"in /etc/interpres/flags.toml."
+msgstr ""
+"Experimental, así que solo está activo su puerto serie. Para probar el "
+"resto, activá ch347 en /etc/interpres/flags.toml."
+
+#: src/devices.rs
 msgid "One of its functions is off. Choose by protocol to see why."
 msgstr ""
 "Una de sus funciones está desactivada. En «Elegir por protocolo» se explica "
@@ -518,8 +545,8 @@ msgstr ""
 
 #: src/devices.rs
 msgid ""
-"Its I2C clock is fixed at 400 kHz, too fast for devices that only support 100 "
-"kHz."
+"Its I2C clock is fixed at 400 kHz, too fast for devices that only support "
+"100 kHz."
 msgstr ""
 "Su reloj I2C es fijo de 400 kHz, demasiado rápido para dispositivos que solo "
 "admiten 100 kHz."
@@ -730,12 +757,12 @@ msgstr "¿Es una memoria?"
 
 #: src/i2c.rs
 msgid ""
-"Memories usually have this address. Writing replaces part of the content, and "
-"Glossa cannot restore it. Copy the memory first if you may need it."
+"Memories usually have this address. Writing replaces part of the content, "
+"and Glossa cannot restore it. Copy the memory first if you may need it."
 msgstr ""
 "Las memorias suelen tener esta dirección. Escribir reemplaza parte del "
-"contenido, y Glossa no puede recuperarlo. Conviene copiar antes la memoria si "
-"puede hacer falta."
+"contenido, y Glossa no puede recuperarlo. Conviene copiar antes la memoria "
+"si puede hacer falta."
 
 #: src/i2c.rs
 msgid "Write anyway"
@@ -747,8 +774,8 @@ msgid ""
 "Written to {address}, register {register}: {bytes}. The device accepted it; "
 "read it to check."
 msgstr ""
-"Escrito en {address}, registro {register}: {bytes}. El dispositivo lo aceptó; "
-"leerlo para comprobar."
+"Escrito en {address}, registro {register}: {bytes}. El dispositivo lo "
+"aceptó; leerlo para comprobar."
 
 #: src/i2c.rs
 #, rust-format
@@ -868,6 +895,238 @@ msgstr "En pausa. La recepción y el registro continúan."
 msgid "The oldest rows are not here any more. The session has them."
 msgstr "Las filas más viejas ya no están aquí. La sesión las tiene."
 
+#: src/logic.rs
+#, rust-format
+msgid ""
+"INCOMPLETE: it ends after {time}, and {n} samples are missing. The ones that "
+"are here have no gaps."
+msgstr "INCOMPLETA: termina a los {time} y faltan {n} muestras. Las que están no tienen huecos."
+
+#: src/logic.rs
+msgid "Nobody answered"
+msgstr "Nadie respondió"
+
+#: src/logic.rs
+msgid "Wrong parity"
+msgstr "Paridad incorrecta"
+
+#: src/logic.rs
+msgid "There is no stop bit"
+msgstr "Falta el bit de parada"
+
+#: src/logic.rs
+msgid "Incomplete message"
+msgstr "Mensaje incompleto"
+
+#: src/logic.rs
+#, rust-format
+msgid ""
+"NOT RELIABLE: a cycle has only {n} samples, and at least {least} are needed. "
+"Capture it again with a higher rate."
+msgstr "NO ES FIABLE: un ciclo tiene solo {n} muestras y hacen falta al menos {least}. Vuelve a capturar con más muestras por segundo."
+
+#: src/logic.rs
+msgid ""
+"Nothing was found. Check the channels, the settings and that there was "
+"traffic."
+msgstr "No se encontró nada. Revisa los canales, los ajustes y que hubiera tráfico."
+
+#: src/logic.rs
+msgid ""
+"There is too much for one screen, so the end is not decoded. Capture a "
+"shorter time."
+msgstr "Hay demasiado para una pantalla, así que el final no está decodificado. Captura menos tiempo."
+
+#: src/logic.rs
+msgid "Capture"
+msgstr "Capturar"
+
+#: src/logic.rs
+msgid ""
+"The analyzer only listens. Its inputs are for circuits of 3.3 V or 5 V: more "
+"than that destroys it. Connect GND first."
+msgstr "El analizador solo escucha. Sus entradas son para circuitos de 3.3 V o 5 V: con más se destruye. Conecta GND primero."
+
+#: src/logic.rs
+msgid "Prepare the analyzer"
+msgstr "Preparar el analizador"
+
+#: src/logic.rs
+msgid "Samples per second"
+msgstr "Muestras por segundo"
+
+#: src/logic.rs
+msgid "At least four times the clock of the signal, and ten times is better"
+msgstr "Al menos cuatro veces el reloj de la señal, y mejor diez"
+
+#: src/logic.rs
+msgid "Time"
+msgstr "Tiempo"
+
+#: src/logic.rs
+msgid "Progress of the capture"
+msgstr "Progreso de la captura"
+
+#: src/logic.rs
+msgid "Stop the capture"
+msgstr "Detener la captura"
+
+#: src/logic.rs
+msgid "Signals"
+msgstr "Señales"
+
+#: src/logic.rs
+msgid ""
+"Drag to move and pinch to zoom, or use Ctrl and the wheel. Tap to place the "
+"cursor. Keys: arrows, + and −, 0 for all, and Shift with the arrows for the "
+"cursor."
+msgstr "Arrastra para mover y pellizca para ampliar, o usa Ctrl y la rueda. Toca para colocar el cursor. Teclas: flechas, + y −, 0 para ver todo, y Mayús con las flechas para el cursor."
+
+#: src/logic.rs
+msgid "Signals of the capture"
+msgstr "Señales de la captura"
+
+#: src/logic.rs
+msgid "Smaller"
+msgstr "Alejar"
+
+#: src/logic.rs
+msgid "Show all"
+msgstr "Ver todo"
+
+#: src/logic.rs
+msgid "Larger"
+msgstr "Acercar"
+
+#: src/logic.rs
+#, rust-format
+msgid "Move the cursor {name}"
+msgstr "Mover el cursor {name}"
+
+#: src/logic.rs
+msgid "Decode"
+msgstr "Decodificar"
+
+#: src/logic.rs
+msgid "Protocol"
+msgstr "Protocolo"
+
+#: src/logic.rs
+msgid "Line"
+msgstr "Línea"
+
+#: src/logic.rs
+msgid "Mode"
+msgstr "Modo"
+
+#: src/logic.rs src/sessions.rs
+msgid "Problems"
+msgstr "Problemas"
+
+#: src/logic.rs
+msgid "Previous problem"
+msgstr "Problema anterior"
+
+#: src/logic.rs
+msgid "Next problem"
+msgstr "Problema siguiente"
+
+#: src/logic.rs
+msgid ""
+"Preparing it. The first time it receives its firmware, which takes some "
+"seconds."
+msgstr "Preparándolo. La primera vez recibe su firmware, que tarda unos segundos."
+
+#: src/logic.rs
+msgid ""
+"It did not answer. Check its cable, and that sigrok-cli and its firmware for "
+"fx2 are installed."
+msgstr "No respondió. Revisa el cable, y que sigrok-cli y su firmware para fx2 estén instalados."
+
+#: src/logic.rs
+#, rust-format
+msgid "Samples of each channel: {n}"
+msgstr "Muestras de cada canal: {n}"
+
+#: src/logic.rs
+msgid "Glossa only shows the start of such a long capture."
+msgstr "Glossa solo muestra el principio de una captura tan larga."
+
+#: src/logic.rs
+msgid "Choose at least one channel."
+msgstr "Elige al menos un canal."
+
+#: src/logic.rs
+#, rust-format
+msgid "Captured: {done} of {all} samples"
+msgstr "Capturadas: {done} de {all} muestras"
+
+#: src/logic.rs src/spi.rs
+#, rust-format
+msgid "{file} of the session {session}. Export it in Sessions."
+msgstr "{file} de la sesión {session}. Se exporta en Sesiones."
+
+#: src/logic.rs
+msgid ""
+"It is too long for the memory, so only its start is shown. The file has all "
+"of it."
+msgstr "Es demasiado larga para la memoria, así que solo se muestra el principio. El archivo la tiene entera."
+
+#: src/logic.rs
+msgid "Preparing the picture…"
+msgstr "Preparando el dibujo…"
+
+#: src/logic.rs src/sessions.rs src/settings.rs
+msgid "None"
+msgstr "Ninguno"
+
+#: src/logic.rs
+msgid "Write the speed in baud."
+msgstr "Escribe la velocidad en baudios."
+
+#: src/logic.rs
+msgid "Decoding…"
+msgstr "Decodificando…"
+
+#: src/logic.rs
+#, rust-format
+msgid "It cannot be decoded: {reason}"
+msgstr "No se puede decodificar: {reason}"
+
+#: src/logic.rs
+#, rust-format
+msgid "{n} result"
+msgid_plural "{n} results"
+msgstr[0] "{n} resultado"
+msgstr[1] "{n} resultados"
+
+#: src/logic.rs
+#, rust-format
+msgid "{n} problem"
+msgid_plural "{n} problems"
+msgstr[0] "{n} problema"
+msgstr[1] "{n} problemas"
+
+#: src/logic.rs
+msgid ""
+"S start, Sr repeated start, P stop, W write, R read, A acknowledged, N not "
+"acknowledged. The last byte of a read always has N."
+msgstr "S inicio, Sr inicio repetido, P parada, W escritura, R lectura, A con respuesta, N sin respuesta. El último byte de una lectura siempre lleva N."
+
+#: src/logic.rs
+msgid "Each pair is MOSI/MISO, in hexadecimal."
+msgstr "Cada par es MOSI/MISO, en hexadecimal."
+
+#: src/logic.rs
+msgid "Each byte is in hexadecimal."
+msgstr "Cada byte está en hexadecimal."
+
+#: src/logic.rs
+msgid ""
+"Those with ? are doubtful: the capture may have started in the middle of a "
+"message."
+msgstr "Los que llevan ? son dudosos: la captura pudo empezar en mitad de un mensaje."
+
 #: src/main.rs
 msgid "Glossa changed how it draws"
 msgstr "Glossa cambió su forma de dibujar"
@@ -875,8 +1134,8 @@ msgstr "Glossa cambió su forma de dibujar"
 #: src/main.rs
 #, rust-format
 msgid ""
-"The last start with “{renderer}” did not finish, or it does not exist. Glossa "
-"uses the automatic choice now. You can choose another in Settings."
+"The last start with “{renderer}” did not finish, or it does not exist. "
+"Glossa uses the automatic choice now. You can choose another in Settings."
 msgstr ""
 "El último inicio con «{renderer}» no terminó, o no existe. Ahora Glossa usa "
 "la opción automática. Se puede elegir otra en Ajustes."
@@ -983,8 +1242,9 @@ msgid ""
 "can stop the equipment. Some devices also change when they are read: check "
 "the manual."
 msgstr ""
-"Envía peticiones por la red. Con otro maestro, como un PLC, eso puede detener "
-"el equipo. Algunos equipos además cambian al leerlos: consultar el manual."
+"Envía peticiones por la red. Con otro maestro, como un PLC, eso puede "
+"detener el equipo. Algunos equipos además cambian al leerlos: consultar el "
+"manual."
 
 #: src/modbus.rs
 msgid "Add a map…"
@@ -1034,9 +1294,10 @@ msgid ""
 "but a PLC that asks less often is not heard, so check that there is none. "
 "Then the system asks for its own confirmation."
 msgstr ""
-"Dos maestros a la vez pueden detener el equipo. Glossa escucha {n} s primero, "
-"pero un PLC que pregunta con menos frecuencia no se oye, así que hay que "
-"comprobar que no haya ninguno. Después el sistema pide su propia confirmación."
+"Dos maestros a la vez pueden detener el equipo. Glossa escucha {n} s "
+"primero, pero un PLC que pregunta con menos frecuencia no se oye, así que "
+"hay que comprobar que no haya ninguno. Después el sistema pide su propia "
+"confirmación."
 
 #: src/modbus.rs
 msgid "Send requests on the network?"
@@ -1611,10 +1872,6 @@ msgid "speed not chosen"
 msgstr "velocidad sin elegir"
 
 #: src/protocols.rs
-msgid "Not available yet"
-msgstr "Todavía no disponible"
-
-#: src/protocols.rs
 msgid "Needs a bridge"
 msgstr "Falta un puente"
 
@@ -1637,8 +1894,8 @@ msgstr "No incluido"
 #, rust-format
 msgid ""
 "It is off in the configuration, so nothing is wrong with the connection. The "
-"administrator can turn on {flag} in /etc/interpres/flags.toml and restart the "
-"service."
+"administrator can turn on {flag} in /etc/interpres/flags.toml and restart "
+"the service."
 msgstr ""
 "Está desactivado en la configuración, así que la conexión no tiene ningún "
 "problema. El administrador puede activar {flag} en /etc/interpres/flags.toml "
@@ -1725,8 +1982,8 @@ msgid ""
 "Look at it before you send it: it can have passwords and other data of the "
 "client. The browser can also print it or save it as PDF."
 msgstr ""
-"Conviene mirarlo antes de enviarlo: puede tener contraseñas y otros datos del "
-"cliente. El navegador también puede imprimirlo o guardarlo como PDF."
+"Conviene mirarlo antes de enviarlo: puede tener contraseñas y otros datos "
+"del cliente. El navegador también puede imprimirlo o guardarlo como PDF."
 
 #: src/report.rs
 msgid "Save the report"
@@ -1759,8 +2016,8 @@ msgstr "Secuencia nueva…"
 
 #: src/scripts.rs
 msgid ""
-"A script repeats the same operations, such as a check on ten boards. The page "
-"of each I2C bus can also save what you did as a script."
+"A script repeats the same operations, such as a check on ten boards. The "
+"page of each I2C bus can also save what you did as a script."
 msgstr ""
 "Una secuencia repite las mismas operaciones, como una comprobación en diez "
 "placas. La página de cada bus I2C también puede guardar lo que se hizo como "
@@ -2144,10 +2401,6 @@ msgid "All"
 msgstr "Todos"
 
 #: src/sessions.rs
-msgid "Problems"
-msgstr "Problemas"
-
-#: src/sessions.rs
 #, rust-format
 msgid "Changed on {date}"
 msgstr "Modificadas el {date}"
@@ -2188,8 +2441,8 @@ msgstr ""
 
 #: src/sessions.rs
 msgid ""
-"It was interrupted. Every complete record was kept, and the last write can be "
-"unknown."
+"It was interrupted. Every complete record was kept, and the last write can "
+"be unknown."
 msgstr ""
 "Se interrumpió. Se conservaron todos los registros completos, y el resultado "
 "de la última escritura puede ser desconocido."
@@ -2228,10 +2481,6 @@ msgstr "Sin ajustes"
 #: src/sessions.rs
 msgid "Bridges and settings"
 msgstr "Puentes y ajustes"
-
-#: src/sessions.rs src/settings.rs
-msgid "None"
-msgstr "Ninguno"
 
 #: src/sessions.rs
 msgid "Opened by"
@@ -2335,7 +2584,8 @@ msgstr "Problema de alimentación USB"
 #: src/sessions.rs
 #, rust-format
 msgid ""
-"Too much current in the USB port {port}, {n} times. May be affected: {bridges}"
+"Too much current in the USB port {port}, {n} times. May be affected: "
+"{bridges}"
 msgstr ""
 "Demasiada corriente en el puerto USB {port}, {n} veces. Pueden estar "
 "afectados: {bridges}"
@@ -2367,7 +2617,8 @@ msgstr "Puentes USB"
 #: src/settings.rs
 msgid "Finds the bridges, and gives I2C, GPIO, analog inputs and serial ports."
 msgstr ""
-"Encuentra los puentes y ofrece I2C, GPIO, entradas analógicas y puertos serie."
+"Encuentra los puentes y ofrece I2C, GPIO, entradas analógicas y puertos "
+"serie."
 
 #: src/settings.rs
 msgid "Low. A write still needs the voltage of the circuit and a confirmation."
@@ -2375,7 +2626,7 @@ msgstr ""
 "Bajo. Una escritura sigue necesitando la tensión del circuito y una "
 "confirmación."
 
-#: src/settings.rs
+#: src/settings.rs src/text.rs
 msgid "Logic analyzer"
 msgstr "Analizador lógico"
 
@@ -2578,6 +2829,342 @@ msgstr "Para activarlo, escribir en {file}"
 msgid "Then restart the service"
 msgstr "Después, reiniciar el servicio"
 
+#: src/spi.rs
+msgid "Verified copy"
+msgstr "Copia verificada"
+
+#: src/spi.rs
+msgid "Copy without verification"
+msgstr "Copia sin verificar"
+
+#: src/spi.rs
+msgid "UNRELIABLE copy"
+msgstr "Copia NO CONFIABLE"
+
+#: src/spi.rs
+msgid "PARTIAL copy"
+msgstr "Copia PARCIAL"
+
+#: src/spi.rs
+msgid "The memory was read twice, and both readings are the same."
+msgstr "La memoria se leyó dos veces, y las dos lecturas son iguales."
+
+#: src/spi.rs
+msgid ""
+"A bad contact may have changed something. Copy it again with the comparison."
+msgstr ""
+"Un mal contacto puede haber cambiado algo. Conviene copiarla otra vez con la "
+"comparación."
+
+#: src/spi.rs
+#, rust-format
+msgid ""
+"The two readings are different in {n} bytes, from address {address} on. Do "
+"not use this copy. Check the clip and that nothing else uses the memory, and "
+"copy it again."
+msgstr ""
+"Las dos lecturas difieren en {n} bytes, desde la dirección {address}. No hay "
+"que usar esta copia. Revisar la pinza y que nada más use la memoria, y "
+"copiarla otra vez."
+
+#: src/spi.rs
+#, rust-format
+msgid ""
+"Only the first {valid} of {all} bytes are in the file. Check the clip and "
+"copy it again."
+msgstr ""
+"Solo los primeros {valid} de {all} bytes están en el archivo. Revisar la "
+"pinza y copiarla otra vez."
+
+#: src/spi.rs
+msgid "The one of the bridge"
+msgstr "El del puente"
+
+#: src/spi.rs
+msgid "Copy a memory"
+msgstr "Copiar una memoria"
+
+#: src/spi.rs
+msgid "Console"
+msgstr "Consola"
+
+#: src/spi.rs
+msgid ""
+"Experimental bridge. Nobody has tested it on our bench: do not trust its "
+"results without another tool."
+msgstr ""
+"Puente experimental. Nadie lo probó en nuestro banco: no confíes en sus "
+"resultados sin otra herramienta."
+
+#: src/spi.rs
+msgid "Highest clock"
+msgstr "Reloj máximo"
+
+#: src/spi.rs
+msgid "Mode, only in the console"
+msgstr "Modo, solo en la consola"
+
+#: src/spi.rs
+msgid "Select with a high level, only in the console"
+msgstr "Seleccionar con nivel alto, solo en la consola"
+
+#: src/spi.rs
+msgid "1. Prepare"
+msgstr "1. Preparar"
+
+#: src/spi.rs
+msgid "Turn the equipment off"
+msgstr "Apagar el equipo"
+
+#: src/spi.rs
+msgid ""
+"Disconnect its supply and its battery. If its processor works, both use the "
+"memory at the same time."
+msgstr ""
+"Desconectar su fuente y su batería. Si su procesador funciona, los dos usan "
+"la memoria a la vez."
+
+#: src/spi.rs
+msgid "Look for the voltage in the datasheet"
+msgstr "Buscar la tensión en la hoja de datos"
+
+#: src/spi.rs
+msgid ""
+"Many memories are of 3.3 V, but others are of 1.8 V, which these bridges "
+"destroy."
+msgstr ""
+"Muchas memorias son de 3.3 V, pero otras son de 1.8 V, y estos puentes las "
+"destruyen."
+
+#: src/spi.rs
+msgid "Place the clip"
+msgstr "Colocar la pinza"
+
+#: src/spi.rs
+msgid ""
+"Pin 1 has a mark: 1 CS, 2 MISO, 3 WP, 4 GND, 5 MOSI, 6 CLK, 7 HOLD, 8 VCC. "
+"This is the usual order; check yours."
+msgstr ""
+"La pata 1 tiene una marca: 1 CS, 2 MISO, 3 WP, 4 GND, 5 MOSI, 6 CLK, 7 HOLD, "
+"8 VCC. Es el orden habitual; hay que comprobar el propio."
+
+#: src/spi.rs
+msgid "2. Identify"
+msgstr "2. Identificar"
+
+#: src/spi.rs
+msgid ""
+"It only reads. The voltage must be declared before, and the system asks for "
+"a confirmation."
+msgstr ""
+"Solo lee. Antes hay que declarar la tensión, y el sistema pide una "
+"confirmación."
+
+#: src/spi.rs
+msgid "Identify the memory"
+msgstr "Identificar la memoria"
+
+#: src/spi.rs
+msgid "3. Copy"
+msgstr "3. Copiar"
+
+#: src/spi.rs
+msgid ""
+"If you open something else or close Glossa, the copy ends there. The screen "
+"can turn off."
+msgstr ""
+"Al abrir otra cosa o cerrar Glossa, la copia termina ahí. La pantalla se "
+"puede apagar."
+
+#: src/spi.rs
+msgid "Choose it"
+msgstr "Elegirla"
+
+#: src/spi.rs
+msgid "Capacity in the datasheet"
+msgstr "Capacidad en la hoja de datos"
+
+#: src/spi.rs
+msgid "Read it twice and compare"
+msgstr "Leerla dos veces y comparar"
+
+#: src/spi.rs
+msgid "Copy the memory"
+msgstr "Copiar la memoria"
+
+#: src/spi.rs
+msgid "Progress of the copy"
+msgstr "Progreso de la copia"
+
+#: src/spi.rs
+msgid "Stop the copy"
+msgstr "Detener la copia"
+
+#: src/spi.rs
+msgid "Result"
+msgstr "Resultado"
+
+#: src/spi.rs
+msgid "File"
+msgstr "Archivo"
+
+#: src/spi.rs
+msgid "Did you measure the signals?"
+msgstr "¿Se midieron las señales?"
+
+#: src/spi.rs
+msgid ""
+"Some of these programmers drive their signals at 5 V, even at 3.3 V of "
+"supply, and that can destroy the chip. Without a chip, measure CS, CLK and "
+"MOSI with a multimeter."
+msgstr ""
+"Algunos de estos programadores manejan sus señales a 5 V, incluso con "
+"alimentación de 3.3 V, y eso puede destruir el chip. Sin ningún chip, medir "
+"CS, CLK y MOSI con un multímetro."
+
+#: src/spi.rs
+msgid "They are right for the chip"
+msgstr "Son correctas para el chip"
+
+#: src/spi.rs
+msgid ""
+"Nothing answered. Check in this order: that the clip touches the eight pins, "
+"that pin 1 is where it must be, that the memory has voltage between VCC and "
+"GND, and that the equipment is off. The memory is not necessarily faulty."
+msgstr ""
+"Nada respondió. Revisar en este orden: que la pinza toque las ocho patas, "
+"que la pata 1 esté donde corresponde, que la memoria tenga tensión entre VCC "
+"y GND, y que el equipo esté apagado. La memoria no está necesariamente "
+"dañada."
+
+#: src/spi.rs
+msgid "Not known"
+msgstr "Desconocido"
+
+#: src/spi.rs
+msgid "Not known. Choose the one of its datasheet, below."
+msgstr "Desconocida. Elegir abajo la de su hoja de datos."
+
+#: src/spi.rs
+msgid "the memory says it"
+msgstr "lo dice la memoria"
+
+#: src/spi.rs
+msgid "from its datasheet"
+msgstr "de su hoja de datos"
+
+#: src/spi.rs
+msgid "Manufacturer"
+msgstr "Fabricante"
+
+#: src/spi.rs
+msgid "Memory"
+msgstr "Memoria"
+
+#: src/spi.rs
+msgid "Capacity"
+msgstr "Capacidad"
+
+#: src/spi.rs
+msgid "Attention"
+msgstr "Atención"
+
+#: src/spi.rs
+msgid ""
+"What the memory says about itself is not valid, so it was not used. It may "
+"be a bad contact."
+msgstr ""
+"Lo que la memoria dice de sí misma no es válido, así que no se usó. Puede "
+"ser un mal contacto."
+
+#: src/spi.rs
+msgid ""
+"It is erasing or programming, so another chip is using it. Turn the "
+"equipment off."
+msgstr ""
+"Está borrando o programando, así que otro chip la usa. Apagar el equipo."
+
+#: src/spi.rs
+msgid "It does not say how to read all of it, so it cannot be copied."
+msgstr "No dice cómo leerla entera, así que no se puede copiar."
+
+#: src/spi.rs
+msgid "Waiting for the confirmation and for the memory…"
+msgstr "Esperando la confirmación y la memoria…"
+
+#: src/spi.rs
+#, rust-format
+msgid "Comparing: {percent} %, {done} of {all} bytes"
+msgstr "Comparando: {percent} %, {done} de {all} bytes"
+
+#: src/spi.rs
+#, rust-format
+msgid "Reading: {percent} %, {done} of {all} bytes"
+msgstr "Leyendo: {percent} %, {done} de {all} bytes"
+
+#: src/spi.rs
+#, rust-format
+msgid "About {n} minute left"
+msgid_plural "About {n} minutes left"
+msgstr[0] "Falta {n} minuto, aproximadamente"
+msgstr[1] "Faltan {n} minutos, aproximadamente"
+
+#: src/spi.rs
+#, rust-format
+msgid ""
+"You chose {size}. If the memory has another capacity, the copy is wrong."
+msgstr ""
+"Se eligió {size}. Si la memoria tiene otra capacidad, la copia está mal."
+
+#: src/spi.rs
+msgid "A memory is being copied"
+msgstr "Se está copiando una memoria"
+
+#: src/spi.rs
+msgid ""
+"It sends what you write, and shows what arrives at the same time. A chip can "
+"take any byte as an order to write or erase, and SPI does not say whether a "
+"chip answered."
+msgstr ""
+"Envía lo que se escribe y muestra lo que llega a la vez. Un chip puede tomar "
+"cualquier byte como una orden de escribir o borrar, y SPI no dice si algún "
+"chip respondió."
+
+#: src/spi.rs
+msgid "Bytes to send, hexadecimal"
+msgstr "Bytes a enviar, hexadecimal"
+
+#: src/spi.rs
+msgid "Then read, how many bytes, optional"
+msgstr "Después leer, cuántos bytes, opcional"
+
+#: src/spi.rs
+msgid "Transfer"
+msgstr "Transferir"
+
+#: src/spi.rs
+msgid "Send to the chip"
+msgstr "Enviar al chip"
+
+#: src/spi.rs
+#, rust-format
+msgid "Send {bytes} in mode {mode}"
+msgstr "Enviar {bytes} en modo {mode}"
+
+#: src/spi.rs
+#, rust-format
+msgid "then read bytes: {n}"
+msgstr "después leer bytes: {n}"
+
+#: src/spi.rs
+#, rust-format
+msgid "Received: {bytes}"
+msgstr "Recibido: {bytes}"
+
+#: src/spi.rs
+msgid "All the bits are the same, as if nothing had answered."
+msgstr "Todos los bits son iguales, como si nada hubiera respondido."
+
 #: src/text.rs
 msgid "Interpres is not running"
 msgstr "Interpres no está en marcha"
@@ -2628,8 +3215,8 @@ msgid ""
 "Close the other program or disconnect the other equipment. The details say "
 "what it is."
 msgstr ""
-"Cerrar el otro programa o desconectar el otro equipo. Los detalles dicen cuál "
-"es."
+"Cerrar el otro programa o desconectar el otro equipo. Los detalles dicen "
+"cuál es."
 
 #: src/text.rs
 msgid "The bus is stuck"
@@ -2770,6 +3357,10 @@ msgid "Flash memories"
 msgstr "Memorias flash"
 
 #: src/text.rs
+msgid "See the signals of a circuit and decode them"
+msgstr "Ver las señales de un circuito y decodificarlas"
+
+#: src/text.rs
 msgid "Connect an MCP2221 or a CP2112."
 msgstr "Conectar un MCP2221 o un CP2112."
 
@@ -2779,8 +3370,8 @@ msgstr "Conectar un MCP2221."
 
 #: src/text.rs
 msgid ""
-"Connect a serial adapter with an FTDI, CP210x, CH340 or MaxLinear chip, or an "
-"MCP2221."
+"Connect a serial adapter with an FTDI, CP210x, CH340 or MaxLinear chip, or "
+"an MCP2221."
 msgstr ""
 "Conectar un adaptador serie con chip FTDI, CP210x, CH340 o MaxLinear, o un "
 "MCP2221."
@@ -2790,12 +3381,20 @@ msgid "Connect a CAN adapter with candleLight or CANnectivity firmware."
 msgstr "Conectar un adaptador CAN con firmware candleLight o CANnectivity."
 
 #: src/text.rs
-msgid "Connect an RS-485 adapter with an FTDI, CP210x, CH340 or MaxLinear chip."
+msgid ""
+"Connect an RS-485 adapter with an FTDI, CP210x, CH340 or MaxLinear chip."
 msgstr "Conectar un adaptador RS-485 con chip FTDI, CP210x, CH340 o MaxLinear."
 
 #: src/text.rs
-msgid "This version does not support any SPI bridge yet."
-msgstr "Esta versión todavía no admite ningún puente SPI."
+msgid "Connect a programmer with a CH341A, or a CH347 with its kernel module."
+msgstr ""
+"Conectar un programador con un CH341A, o un CH347 con su módulo del kernel."
+
+#: src/text.rs
+msgid ""
+"Connect a logic analyzer of 8 or 16 channels with an FX2 chip. It needs "
+"sigrok-cli."
+msgstr "Conecta un analizador lógico de 8 o 16 canales con un chip FX2. Necesita sigrok-cli."
 
 #: src/text.rs
 #, rust-format
@@ -2825,9 +3424,11 @@ msgid "Possible speeds"
 msgstr "Velocidades posibles"
 
 #: src/uart.rs
-msgid "They are proposals. Choose one, and check that what arrives makes sense."
+msgid ""
+"They are proposals. Choose one, and check that what arrives makes sense."
 msgstr ""
-"Son propuestas. Hay que elegir una y comprobar que lo que llega tiene sentido."
+"Son propuestas. Hay que elegir una y comprobar que lo que llega tiene "
+"sentido."
 
 #: src/uart.rs
 msgid "Enable sending…"
@@ -2886,7 +3487,8 @@ msgstr "Lo que se envía después del texto"
 
 #: src/uart.rs
 msgid "This bridge does not report reception errors, so there may be some."
-msgstr "Este puente no informa de errores de recepción, así que puede haberlos."
+msgstr ""
+"Este puente no informa de errores de recepción, así que puede haberlos."
 
 #: src/uart.rs
 msgid "Reception ended"
@@ -2935,6 +3537,16 @@ msgstr "La velocidad más probable es {baud}."
 #, rust-format
 msgid "The bridge does not accept these speeds: {speeds}"
 msgstr "El puente no acepta estas velocidades: {speeds}"
+
+#: src/wave/mod.rs
+#, rust-format
+msgid "Difference: {time}, with a resolution of {step}"
+msgstr "Diferencia: {time}, con una resolución de {step}"
+
+#: src/wave/mod.rs
+#, rust-format
+msgid "As a period: {frequency}, between {low} and {high}"
+msgstr "Como período: {frequency}, entre {low} y {high}"
 
 #: src/widgets.rs
 msgid "The same in a terminal"
@@ -3067,3 +3679,13 @@ msgstr "Elegir un bus de los equipos, o buscar uno por protocolo."
 #: src/ui/window.blp
 msgid "About Glossa"
 msgstr "Acerca de Glossa"
+
+#~ msgid "Not available yet"
+#~ msgstr "Todavía no disponible"
+
+#~ msgid ""
+#~ "Glossa has no screen for SPI yet. With a CH341A, use the command "
+#~ "interpres-cli spi."
+#~ msgstr ""
+#~ "Glossa todavía no tiene una pantalla para SPI. Con un CH341A, usá el "
+#~ "comando interpres-cli spi."

@@ -89,6 +89,8 @@ All are implemented. `pc-212` waits for Orca and the bench, and `pc-216` for a h
 
 ## Stage 3: SPI and logic analyzer (PRD M3)
 
+All are implemented. `pc-302` to `pc-306` and `pc-308` wait for the bench, and `pc-303` also for DKMS and a VM. `pc-306` also waits for PulseView.
+
 | # | Change | Delivers | Depends on |
 |---|---|---|---|
 | 44 | [`pc-301-spi-core`](../openspec/changes/pc-301-spi-core/proposal.md) | SPI engine and simulator | pc-014, pc-213 |

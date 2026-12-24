@@ -2,13 +2,13 @@
 
 ## 1. Review
 
-- [ ] 1.1 Check license, origin and pinned commit; verify that every file can be distributed as GPL-2.0-only.
-- [ ] 1.2 Review the driver's memory, size, lock and disconnect handling; record findings and patches with their verification.
+- [x] 1.1 Check license, origin and pinned commit; verify that every file can be distributed as GPL-2.0-only.
+- [x] 1.2 Review the driver's memory, size, lock and disconnect handling; record findings and patches with their verification.
 
 ## 2. Build
 
-- [ ] 2.1 Create the DKMS configuration; verify the build for 7.3.9 and LTS 6.18.68.
-- [ ] 2.2 Run `sparse` or `smatch` if available and build without warnings; verify and record the result.
+- [ ] 2.1 Create the DKMS configuration; verify the build for 7.3.9 and LTS 6.18.68. *Written. `kernel/ch347/check-build` compiles both with the patches and options of `dkms.conf`, but DKMS itself is not installed here and has not run it.*
+- [x] 2.2 Run `sparse` or `smatch` if available and build without warnings; verify and record the result. *Neither is installed. Both kernels compile with `W=1` and no warnings.*
 
 ## 3. Test
 
@@ -18,4 +18,4 @@
 
 ## 4. Documentation
 
-- [ ] 4.1 Write `kernel/ch347/README.md` with installation, removal, patches and origin; verify installation and removal by following it.
+- [ ] 4.1 Write `kernel/ch347/README.md` with installation, removal, patches and origin; verify installation and removal by following it. *Written, not followed: it needs DKMS and the first load.*

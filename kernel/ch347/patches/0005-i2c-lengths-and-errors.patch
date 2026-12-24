@@ -1,0 +1,150 @@
+SPDX-FileCopyrightText: 2026 German Martinez
+SPDX-License-Identifier: GPL-2.0-only
+
+i2c: right length, limits and errors
+
+A read changed the length of its message to one byte more, which i2c-dev then
+copied out of its buffer, or to the size of the last part, which left the rest
+as zeros. Longer messages released the bus in the middle: now they are rejected.
+A write followed by a read uses a repeated start. A missing acknowledgment is
+ENXIO and not a timeout, and frees the bus. An empty read no longer answers
+that a device is there. The clock belongs to each device. Sensor drivers no
+longer look for chips in the circuit of the user.
+
+---
+diff --git a/src/i2c-ch347.c b/src/i2c-ch347.c
+index 53848eb..95c3e50 100644
+--- a/src/i2c-ch347.c
++++ b/src/i2c-ch347.c
+@@ -39,11 +39,25 @@ struct ch347_i2c {
+ 	struct platform_device *pdev;
+ 	struct i2c_adapter adapter;
+ 	struct mutex io_mutex;
++	int speed; /* the one the device has, or -1 */
+ 
+ 	uint8_t ibuf[CH347_I2C_BUF_SIZE];
+ 	uint8_t obuf[CH347_I2C_BUF_SIZE];
+ };
+ 
++/* Leaves the bus free after a write that did not end */
++static void ch347_i2c_stop(struct ch347_i2c *ch347)
++{
++	int ret;
++
++	ch347->obuf[0] = CH347_CMD_I2C_STREAM;
++	ch347->obuf[1] = CH347_CMD_I2C_STM_STO;
++	ch347->obuf[2] = CH347_CMD_I2C_STM_END;
++	ret = ch347_xfer(ch347->pdev, ch347->obuf, 3, NULL, 0);
++	if (ret < 0)
++		dev_err(&ch347->pdev->dev, "Can not send STOP: %d", ret);
++}
++
+ static int ch347_i2c_read(struct ch347_i2c *ch347, struct i2c_msg *msg)
+ {
+ 	int byteoffset = 0, bytestoread;
+@@ -70,9 +84,9 @@ static int ch347_i2c_read(struct ch347_i2c *ch347, struct i2c_msg *msg)
+ 			ch347->ibuf, bytestoread + 1);
+ 		if (ret > 0) {
+ 			if (ret != bytestoread + 1)
+-				ret = -1;
++				ret = -EIO;
+ 			if (ch347->ibuf[0] != 1)
+-				ret = -ETIMEDOUT;
++				ret = -ENXIO;
+ 			if (ret > -1) {
+ 				memcpy(&msg->buf[byteoffset], &ch347->ibuf[1], bytestoread);
+ 				byteoffset += bytestoread;
+@@ -85,7 +99,8 @@ static int ch347_i2c_read(struct ch347_i2c *ch347, struct i2c_msg *msg)
+ 	return ret;
+ }
+ 
+-static int ch347_i2c_write(struct ch347_i2c *ch347, struct i2c_msg *msg) {
++static int ch347_i2c_write(struct ch347_i2c *ch347, struct i2c_msg *msg, bool stop)
++{
+ 	unsigned left = msg->len, wlen;
+ 	uint8_t *ptr = msg->buf, *outptr;
+ 	int ret = 0, i;
+@@ -108,7 +123,7 @@ static int ch347_i2c_write(struct ch347_i2c *ch347, struct i2c_msg *msg) {
+ 		outptr += wlen;
+ 		ptr += wlen;
+ 		left -= wlen;
+-		if (left == 0) {  // Stop packet
++		if (left == 0 && stop) {  // Stop packet
+ 			*outptr++ = CH347_CMD_I2C_STM_STO;
+ 		}
+ 		*outptr++ = CH347_CMD_I2C_STM_END;
+@@ -119,7 +134,7 @@ static int ch347_i2c_write(struct ch347_i2c *ch347, struct i2c_msg *msg) {
+ 			return ret;
+ 		for (i = 0; i < ret; ++i) {
+ 			if (ch347->ibuf[i] != 1)
+-				return -ETIMEDOUT;
++				return (i == 0) ? -ENXIO : -EIO;
+ 		}
+ 	} while (left);
+ 
+@@ -131,14 +146,12 @@ static int speed = CH347_I2C_STANDARD_SPEED; // module parameter speed, default
+ 
+ static int ch347_i2c_set_speed(struct ch347_i2c *dev) {
+ 	int rv;
+-	static int speed_last	= -1;
+ 	static char* i2c_speed_desc[] = { "20 kbps", "100 kbps", "400 kbps", "750 kbps" };
+-	if (speed == speed_last)
++	if (speed == dev->speed)
+ 		return 0;
+ 	if (speed < CH347_I2C_LOW_SPEED || speed > CH347_I2C_HIGH_SPEED)
+ 	{
+ 		dev_err(&dev->pdev->dev, "%s: Parameter speed can only have values from 0 to 3", __func__);
+-		speed = speed_last;
+ 		return -EINVAL;
+ 	}
+ 	dev_info(&dev->pdev->dev, "Change I2C bus speed to %s", i2c_speed_desc[speed]);
+@@ -150,7 +163,7 @@ static int ch347_i2c_set_speed(struct ch347_i2c *dev) {
+ 	if (rv < 0)
+ 		return rv;
+ 
+-	speed_last = speed;
++	dev->speed = speed;
+ 	return 0;
+ }
+ 
+@@ -174,10 +187,10 @@ static int ch347_i2c_xfer(struct i2c_adapter *adapter, struct i2c_msg *msgs, int
+ 					"%s: Read I2C message %d/%d failed: %d", __func__, i + 1, num, ret);
+ 				goto exit;
+ 			}
+-			msgs[i].len = ret;
+ 		} else {
+-			ret = ch347_i2c_write(ch347, &msgs[i]);
++			ret = ch347_i2c_write(ch347, &msgs[i], i == num - 1);
+ 			if (ret < 0) {
++				ch347_i2c_stop(ch347);
+ 				dev_dbg(&ch347->pdev->dev,
+ 					"%s: Write I2C message %d/%d failed: %d", __func__, i + 1, num, ret);
+ 				goto exit;
+@@ -197,8 +210,15 @@ static u32 ch347_i2c_func(struct i2c_adapter *a)
+ 	return I2C_FUNC_I2C | I2C_FUNC_SMBUS_EMUL;
+ }
+ 
++/* What fits in one packet. More would release the bus in the middle. */
++static const struct i2c_adapter_quirks ch347_i2c_quirks = {
++	.flags = I2C_AQ_NO_ZERO_LEN_READ,
++	.max_read_len = CH347_MAX_I2C_XFER,
++	.max_write_len = CH347_MAX_I2C_XFER - 1,
++};
++
+ static const struct i2c_algorithm ch347_i2c_usb_algorithm = {
+-	.master_xfer = ch347_i2c_xfer,
++	.xfer = ch347_i2c_xfer,
+ 	.functionality = ch347_i2c_func,
+ };
+ 
+@@ -213,7 +233,9 @@ static int ch347_i2c_probe(struct platform_device *pdev)
+ 		return -ENOMEM;
+ 	ch347->pdev = pdev;
+ 	ch347->adapter.owner = THIS_MODULE;
+-	ch347->adapter.class = I2C_CLASS_HWMON;
++	/* No class: drivers must not look for sensors in the circuit of the user */
++	ch347->adapter.quirks = &ch347_i2c_quirks;
++	ch347->speed = -1;
+ 	ch347->adapter.algo = &ch347_i2c_usb_algorithm;
+ 	ch347->adapter.dev.parent = dev;
+ 	i2c_set_adapdata(&ch347->adapter, ch347);

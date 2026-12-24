@@ -12,7 +12,7 @@ use interpres_client::{
 pub use interpres_common::commands::circuit_voltage as millivolts;
 use interpres_decoders::profiles::{self, Profile};
 
-use crate::{agent::Agent, output::Report, profile};
+use crate::{agent::Agent, notice, output::Report, profile};
 
 /// Longest time that common memories need to store what they received.
 const MEMORY_WRITE_TIME: Duration = Duration::from_millis(10);
@@ -108,7 +108,7 @@ fn register_bytes(register: Option<u16>, wide: bool) -> u8 {
 pub async fn execute(client: &Client, command: &I2c) -> Result<Report, ApiError> {
     match command {
         I2c::Scan { bus } => {
-            client.acquire(bus).await?;
+            notice::acquire(client, bus).await?;
             Ok(Report::I2cScan(client.i2c_scan(bus).await?))
         }
         I2c::Read {
@@ -118,7 +118,7 @@ pub async fn execute(client: &Client, command: &I2c) -> Result<Report, ApiError>
             wide,
             length,
         } => {
-            client.acquire(bus).await?;
+            notice::acquire(client, bus).await?;
             let request = I2cReadRequest {
                 address: *address,
                 register: register.unwrap_or_default(),
@@ -163,7 +163,7 @@ async fn write(client: &Client, command: &I2c) -> Result<Report, ApiError> {
     else {
         unreachable!("only called for writes");
     };
-    client.acquire(bus).await?;
+    notice::acquire(client, bus).await?;
     declare(client, bus, *voltage).await?;
     let register_bytes = register_bytes(*register, *wide);
     let mut message = register.unwrap_or_default().to_be_bytes().to_vec();

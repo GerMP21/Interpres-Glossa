@@ -1,0 +1,182 @@
+SPDX-FileCopyrightText: 2026 German Martinez
+SPDX-License-Identifier: GPL-2.0-only
+
+gpio: use the requested level and report failures
+
+An output started with the level that the line had, whatever was requested.
+Errors were lost, which current kernels no longer allow. Two calls at the same time
+shared one buffer. Only the pins that no bus uses are offered: 4, 6 and 7.
+
+---
+diff --git a/src/gpio-ch347.c b/src/gpio-ch347.c
+index f0c2c09..f267e4e 100644
+--- a/src/gpio-ch347.c
++++ b/src/gpio-ch347.c
+@@ -13,15 +13,11 @@
+ #include <linux/gpio/driver.h>
+ #include <linux/platform_device.h>
+ #include <linux/seq_file.h>
+-#include <linux/version.h>
++#include <linux/mutex.h>
++#include <linux/cleanup.h>
+ 
+ #include "ch347.h"
+ 
+-#if (LINUX_VERSION_CODE < KERNEL_VERSION(5, 5, 0))
+-#define GPIO_LINE_DIRECTION_IN	1
+-#define GPIO_LINE_DIRECTION_OUT	0
+-#endif
+-
+ #define CH347_GPIO_NUM_PINS	8
+ 
+ struct ch347_gpio {
+@@ -29,8 +25,19 @@ struct ch347_gpio {
+ 	struct gpio_chip gpio;
+ 	u8 ibuf[3 + 8];
+ 	u8 obuf[3 + 8];
++	struct mutex lock; /* of both buffers */
+ };
+ 
++/* The other pins belong to SPI, JTAG and I2C, in every mode */
++#define CH347_GPIO_FREE_PINS	(BIT(4) | BIT(6) | BIT(7))
++
++static int ch347_gpio_init_valid_mask(struct gpio_chip *chip, unsigned long *valid_mask,
++				      unsigned int ngpios)
++{
++	*valid_mask = CH347_GPIO_FREE_PINS;
++	return 0;
++}
++
+ static void ch347_gpio_dbg_show(struct seq_file *s, struct gpio_chip *chip)
+ {
+ 	unsigned i;
+@@ -43,14 +50,19 @@ static void ch347_gpio_dbg_show(struct seq_file *s, struct gpio_chip *chip)
+ 
+ static int gpio_transfer(struct ch347_gpio *dev)
+ {
+-	return ch347_xfer(dev->pdev, dev->obuf, 11, dev->ibuf, 11);
++	int rc = ch347_xfer(dev->pdev, dev->obuf, 11, dev->ibuf, 11);
++
++	if (rc < 0)
++		return rc;
++	return rc == 11 ? 0 : -EIO;
+ }
+ 
+ static int ch347_gpio_get(struct gpio_chip *chip, unsigned int offset)
+ {
+ 	int rc;
+ 	struct ch347_gpio *ch347 = gpiochip_get_data(chip);
+-	if (offset > 7) return 0;
++
++	guard(mutex)(&ch347->lock);
+ 	memset(ch347->obuf + 3, 0, 8); // clear all pins
+ 	rc = gpio_transfer(ch347);
+ 	if (rc < 0)
+@@ -62,7 +74,8 @@ static int ch347_gpio_get_direction(struct gpio_chip *chip, unsigned int offset)
+ {
+ 	int rc;
+ 	struct ch347_gpio *ch347 = gpiochip_get_data(chip);
+-	if (offset > 7) return 0;
++
++	guard(mutex)(&ch347->lock);
+ 	memset(ch347->obuf + 3, 0, 8); // clear all pins
+ 	rc = gpio_transfer(ch347);
+ 	if (rc < 0)
+@@ -75,6 +88,8 @@ static int ch347_gpio_get_multiple(struct gpio_chip *chip, unsigned long *mask,
+ 	int rc;
+ 	unsigned i;
+ 	struct ch347_gpio *ch347 = gpiochip_get_data(chip);
++
++	guard(mutex)(&ch347->lock);
+ 	memset(ch347->obuf + 3, 0, 8); // clear all pins
+ 	rc = gpio_transfer(ch347);
+ 
+@@ -89,10 +104,11 @@ static int ch347_gpio_get_multiple(struct gpio_chip *chip, unsigned long *mask,
+ 	return 0;
+ }
+ 
+-static void ch347_gpio_set(struct gpio_chip *chip, unsigned int offset, int value)
++static int ch347_gpio_set(struct gpio_chip *chip, unsigned int offset, int value)
+ {
+ 	struct ch347_gpio *ch347 = gpiochip_get_data(chip);
+-	if (offset > 7) return;
++
++	guard(mutex)(&ch347->lock);
+ 	memset(ch347->obuf + 3, 0, 8); // clear all pins
+ 	ch347->obuf[3 + offset] |= 0xc0; // enable pin change
+ 	if (ch347->ibuf[3 + offset] & 0x80) { // copy direction
+@@ -101,13 +117,15 @@ static void ch347_gpio_set(struct gpio_chip *chip, unsigned int offset, int valu
+ 	if (value) {
+ 		ch347->obuf[3 + offset] |= 0x08;
+ 	}
+-	gpio_transfer(ch347);
++	return gpio_transfer(ch347);
+ }
+ 
+-static void ch347_gpio_set_multiple(struct gpio_chip *chip, unsigned long *mask, unsigned long *bits)
++static int ch347_gpio_set_multiple(struct gpio_chip *chip, unsigned long *mask, unsigned long *bits)
+ {
+ 	unsigned i;
+ 	struct ch347_gpio *ch347 = gpiochip_get_data(chip);
++
++	guard(mutex)(&ch347->lock);
+ 	memset(ch347->obuf + 3, 0, 8); // clear all pins
+ 	for (i = 0; i < 8; ++i) {
+ 		if (*mask & BIT(i) && (ch347->ibuf[3 + i] & 0x80)) {
+@@ -117,39 +135,35 @@ static void ch347_gpio_set_multiple(struct gpio_chip *chip, unsigned long *mask,
+ 			}
+ 		}
+ 	}
+-	gpio_transfer(ch347);
++	return gpio_transfer(ch347);
+ }
+ 
+ static int ch347_gpio_direction_input(struct gpio_chip *chip, unsigned int offset)
+ {
+ 	struct ch347_gpio *ch347 = gpiochip_get_data(chip);
+-	if (offset > 7) return 0;
++
++	guard(mutex)(&ch347->lock);
+ 	memset(3 + ch347->obuf, 0, 8); // clear all pins
+ 	ch347->obuf[3 + offset] |= 0xc0; // enable pin change
+ 	if (ch347->ibuf[3 + offset] & 0x40) { // copy value
+ 		ch347->obuf[3 + offset] |= 0x08;
+ 	}
+ 
+-	if (gpio_transfer(ch347) < 0)
+-		return -EIO;
+-
+-	return 0;
++	return gpio_transfer(ch347);
+ }
+ 
+ static int ch347_gpio_direction_output(struct gpio_chip *chip, unsigned int offset, int value)
+ {
+ 	struct ch347_gpio *ch347 = gpiochip_get_data(chip);
+-	if (offset > 7) return 0;
++
++	guard(mutex)(&ch347->lock);
+ 	memset(3 + ch347->obuf, 0, 8); // clear all pins
+ 	ch347->obuf[3 + offset] |= 0xf0; // enable pin change & output
+-	if (ch347->ibuf[3 + offset] & 0x40) { // copy value
++	if (value) {
+ 		ch347->obuf[3 + offset] |= 0x08;
+ 	}
+ 
+-	if (gpio_transfer(ch347) < 0)
+-		return -EIO;
+-
+-	return 0;
++	return gpio_transfer(ch347);
+ }
+ 
+ static int ch347_gpio_probe(struct platform_device *pdev)
+@@ -168,6 +182,8 @@ static int ch347_gpio_probe(struct platform_device *pdev)
+ 	ch347->gpio.base = -1;
+ 	ch347->gpio.ngpio = CH347_GPIO_NUM_PINS;
+ 	ch347->gpio.can_sleep = true;
++	ch347->gpio.init_valid_mask = ch347_gpio_init_valid_mask;
++	mutex_init(&ch347->lock);
+ 
+ 	ch347->gpio.dbg_show = ch347_gpio_dbg_show;
+ 

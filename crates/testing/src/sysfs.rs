@@ -14,12 +14,14 @@ use tempfile::TempDir;
 
 const ROOT_HUB: &str = "devices/pci0000:00/0000:00:14.0/usb1";
 /// Every directory that lists nodes.
-const LISTS: [&str; 5] = [
+const LISTS: [&str; 7] = [
     "class/i2c-dev",
     "bus/gpio/devices",
     "bus/iio/devices",
     "class/tty",
     "class/net",
+    "class/spidev",
+    "bus/usb/devices",
 ];
 
 pub struct Sysfs {
@@ -64,6 +66,7 @@ impl Sysfs {
         self.write(&path, "idProduct", product);
         let number = self.connections.fetch_add(1, Ordering::Relaxed);
         self.write(&path, "devnum", &number.to_string());
+        self.write(&path, "busnum", "1");
         if let Some(serial) = serial {
             self.write(&path, "serial", serial);
         }
@@ -133,6 +136,63 @@ impl Sysfs {
         let node = format!("{usb}/{port}:1.0/net/can{number}");
         self.write(&node, "dev_port", "0");
         self.node("class/net", &node);
+    }
+
+    /// Connects the simulated SPI bridge, with one node for each chip select.
+    pub fn plug_spi(&self, port: &str, serial: Option<&str>, number: u32, selects: u32) {
+        let usb = self.plug(port, "1209", "0001", serial);
+        self.spi_nodes(&usb, port, number, selects);
+    }
+
+    /// Connects a CH341A in the mode for programmers.
+    pub fn plug_ch341a(&self, port: &str, number: u32) {
+        let usb = self.plug(port, "1a86", "5512", None);
+        self.spi_nodes(&usb, port, number, 1);
+    }
+
+    /// Connects a CH347T in mode 1, which has SPI, or 3. Without a number, its kernel
+    /// module is not loaded. The shape comes from the code of the module.
+    pub fn plug_ch347(&self, port: &str, mode_1: bool, number: Option<u32>) {
+        let product = if mode_1 { "55db" } else { "55dd" };
+        let usb = self.plug(port, "1a86", product, None);
+        self.node("class/tty", &format!("{usb}/{port}:1.0/tty/ttyACM0"));
+        if let Some(number) = number {
+            self.load_ch347(port, mode_1, number);
+        }
+    }
+
+    /// Adds what the module creates for a connected CH347T.
+    pub fn load_ch347(&self, port: &str, mode_1: bool, number: u32) {
+        let interface = format!("{ROOT_HUB}/{port}/{port}:1.2");
+        let i2c = format!("ch347-i2c.2.auto/i2c-{number}/i2c-dev/i2c-{number}");
+        self.node("class/i2c-dev", &format!("{interface}/{i2c}"));
+        let gpio = format!("ch347-gpio.1.auto/gpiochip{number}");
+        self.node("bus/gpio/devices", &format!("{interface}/{gpio}"));
+        for select in (0..2).filter(|_| mode_1) {
+            let chip = format!("ch347-spi.3.auto/spi{number}/spi{number}.{select}");
+            let node = format!("{interface}/{chip}/spidev/spidev{number}.{select}");
+            self.node("class/spidev", &node);
+        }
+    }
+
+    fn spi_nodes(&self, usb: &str, port: &str, number: u32, selects: u32) {
+        for select in 0..selects {
+            let chip = format!("spi{number}/spi{number}.{select}");
+            let node = format!("{usb}/{port}:1.0/{chip}/spidev/spidev{number}.{select}");
+            self.node("class/spidev", &node);
+        }
+    }
+
+    /// Connects a logic analyzer, with or without the firmware of sigrok.
+    pub fn plug_analyzer(&self, port: &str, loaded: bool) {
+        let (vendor, product) = if loaded {
+            ("1d50", "608c")
+        } else {
+            ("0925", "3881")
+        };
+        let usb = self.plug(port, vendor, product, None);
+        self.node("bus/usb/devices", &usb);
+        self.node("bus/usb/devices", &format!("{usb}/{port}:1.0"));
     }
 
     /// Connects a CP2112 with all its nodes.

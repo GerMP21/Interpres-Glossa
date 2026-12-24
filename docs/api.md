@@ -106,6 +106,42 @@ The `eco.interpres.I2c` interface operates [I2C](protocols/i2c.md) buses that th
 
 A transfer with a message that writes needs a declared voltage, and may wait up to 120 s for the user's confirmation, so use a longer timeout.
 
+## SPI
+
+The `eco.interpres.Spi` interface operates [SPI](protocols/spi.md) buses that the caller acquired.
+
+| Method | Arguments | Result |
+|---|---|---|
+| `Transfer` | Bytes to send, mode (0 to 3), highest clock in Hz (0 for the bridge's own) whether CS is active high and whether the user measured the signals, which a CH341A requires | The same number of bytes, received meanwhile; the clock that was requested and the one that the driver accepted (0 if it does not say); and `unmeasured`, because nobody measured the real one |
+
+**Every transfer is a write,** since the daemon cannot know what a byte means for the chip. It needs a declared voltage, and may wait up to 120 s for the user's confirmation. A result does not prove that a chip answered.
+
+### Flash memories
+
+The `eco.interpres.Flash` interface is on the same objects. It cannot erase or program. Its settings are the highest clock in Hz (0 for the bridge's own) and whether the user measured the signals.
+
+| Method | Arguments | Result |
+|---|---|---|
+| `Identify` | Settings | The three bytes of the JEDEC ID; manufacturer and name, empty if they are not known; capacity in bytes (0 if it is not known) and where it comes from (`sfdp`, `datasheet` or `unknown`); whether the parameters of the memory were `found`, `missing` or `damaged`; the command that reads all of it (0 if none is known); and whether it was busy |
+| `Dump` | Settings, capacity that the user declares (0 for none) and whether to read only once | When it ends, which can take hours: session, file, identity, capacity and where it comes from, which can be `user`; valid bytes; SHA-256; comparison (`identical`, `different` or `not_done`); address of the first difference and how many there are; and what went wrong and what to do, or empty |
+| `GetProgress` | None | Capacity, bytes that were read and bytes that were compared. All 0 if there is no copy. |
+| `Stop` | None | Nothing, once the copy is recorded |
+
+Both `Identify` and `Dump` need a declared voltage, and may wait for the confirmation of the first write of the session. **A partial or unreliable copy is a result, not an error:** compare the valid bytes with the capacity, and read the comparison. During a copy, the bus rejects anything else with `busy`, and the session cannot be closed. Releasing the bus or leaving D-Bus stops it.
+
+## Logic analyzer
+
+The `eco.interpres.Logic` interface operates [logic analyzers](protocols/logic-analyzer.md) that the caller acquired. They only listen, so nothing needs a confirmation.
+
+| Method | Arguments | Result |
+|---|---|---|
+| `Describe` | None | Model; names of its channels; rates in Hz, empty if it has a range; lowest rate, highest rate and step (0 with a list); and the program that uses it. The first time it takes some seconds, because the analyzer receives its firmware. |
+| `Capture` | Names of the channels (empty for all), rate in Hz and number of samples | When it ends: session, file, rate, channels, samples that were requested, samples in the file, SHA-256, and what went wrong and what to do, or empty |
+| `GetProgress` | None | Samples that were requested and that arrived. Both 0 if there is no capture. |
+| `Stop` | None | Nothing, once the capture is recorded |
+
+`Capture` needs a declared voltage, since a higher one destroys the analyzer. **An incomplete capture is a result, not an error:** compare both numbers of samples. It is an error only if nothing arrived. During a capture the session cannot be closed. Releasing the bus or leaving D-Bus stops it.
+
 ## GPIO
 
 The `eco.interpres.Gpio` interface operates [GPIO](protocols/gpio.md) buses that the caller acquired.
@@ -174,6 +210,8 @@ The `eco.interpres.Can` interface listens to [CAN buses](protocols/can.md) that 
 `AnnotateSession(sss)` replaces the name and the notes that the user adds to a session. It does not change what was recorded.
 
 `ExportSession(sh)` writes a session that is not open to a file that the caller created, as a [package](sessions.md#export-a-session). It returns the SHA-256 of the file and its size. If it fails, the file is not complete.
+
+`OpenCapture(ss)` receives a session and a name such as `captura-1.sr`, and returns a descriptor to read that file. The session can be open. The file of a capture that has not ended is not valid yet.
 
 ## All methods
 

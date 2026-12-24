@@ -9,10 +9,10 @@ use std::{
     path::PathBuf,
 };
 
-use interpres_client::{Bridge, BridgeChange, Bus, ChangeKind};
+use interpres_client::{Bridge, BridgeChange, Bus, ChangeKind, Limit};
 
 use crate::{
-    bridges::Protocol,
+    bridges::{self, Protocol},
     devices::{self, Node},
 };
 
@@ -34,6 +34,10 @@ struct Entry {
 pub struct Registry {
     sysfs: PathBuf,
     entries: Vec<Entry>,
+    /// Flags that are on, of the bridges that need one.
+    experiments: Vec<&'static str>,
+    /// Buses that stay although their device is not there.
+    held: HashSet<String>,
 }
 
 impl Registry {
@@ -43,7 +47,38 @@ impl Registry {
         Self {
             sysfs: sysfs.into(),
             entries: Vec::new(),
+            experiments: Vec::new(),
+            held: HashSet::new(),
         }
+    }
+
+    /// Keeps the bridge of a bus, although its device leaves and another one takes its
+    /// port. A logic analyzer does that when it receives its firmware.
+    pub fn hold(&mut self, bus: &str) {
+        self.held.insert(bus.into());
+    }
+
+    pub fn let_go(&mut self, bus: &str) {
+        self.held.remove(bus);
+    }
+
+    /// Offers everything that a bridge behind a flag has.
+    pub fn enable(&mut self, flag: &'static str) {
+        self.experiments.push(flag);
+    }
+
+    /// The limits of a model, with the notice of the experimental ones first.
+    fn limits(&self, nodes: &[Node]) -> Vec<Limit> {
+        let model = nodes[0].bridge();
+        let enabled = self.is_enabled(model);
+        let driven = nodes.iter().any(|node| node.protocol() != Protocol::Uart);
+        let notice = model.experimental_limit(enabled, driven);
+        notice.into_iter().chain(model.limits()).collect()
+    }
+
+    fn is_enabled(&self, model: &bridges::Bridge) -> bool {
+        let flag = model.experimental_flag();
+        flag.is_none_or(|flag| self.experiments.contains(&flag))
     }
 
     #[must_use]
@@ -79,20 +114,34 @@ impl Registry {
     pub fn refresh(&mut self) -> Vec<BridgeChange> {
         let mut found: BTreeMap<Connection, Vec<Node>> = BTreeMap::new();
         for node in devices::scan(&self.sysfs) {
+            if node.protocol() == Protocol::Logic && !self.experiments.contains(&"logic_analyzer") {
+                continue;
+            }
+            // The serial port has a driver of the kernel.
+            if node.protocol() != Protocol::Uart && !self.is_enabled(node.bridge()) {
+                continue;
+            }
             // Missing if it was disconnected during the scan.
             let Some(number) = attribute(&node, "devnum") else {
                 continue;
             };
             let connection = Connection {
                 usb: node.usb().into(),
-                number,
+                // The number of an analyzer changes with its firmware, and it is the
+                // same device.
+                number: match node.protocol() {
+                    Protocol::Logic => String::new(),
+                    _ => number,
+                },
             };
             found.entry(connection).or_default().push(node);
         }
 
         let mut changes = Vec::new();
         self.entries.retain(|entry| {
-            let present = found.contains_key(&entry.connection);
+            let held = |bus: &Bus| self.held.contains(&bus.id);
+            let present =
+                found.contains_key(&entry.connection) || entry.bridge.buses.iter().any(held);
             if !present {
                 changes.push(BridgeChange {
                     kind: ChangeKind::Disconnected,
@@ -102,13 +151,16 @@ impl Registry {
             present
         });
 
-        for entry in &mut self.entries {
+        let mut entries = std::mem::take(&mut self.entries);
+        for entry in &mut entries {
             let Some(nodes) = found.remove(&entry.connection) else {
                 continue;
             };
+            let limits = self.limits(&nodes);
             let (buses, nodes) = buses(&entry.bridge.id, nodes);
             if buses != entry.bridge.buses {
                 entry.bridge.buses = buses;
+                entry.bridge.limits = limits;
                 entry.nodes = nodes;
                 changes.push(BridgeChange {
                     kind: ChangeKind::Changed,
@@ -117,9 +169,12 @@ impl Registry {
             }
         }
 
+        self.entries = entries;
+
         let ids = self.new_ids(&found);
         for ((connection, nodes), id) in found.into_iter().zip(ids) {
             let model = nodes[0].bridge();
+            let limits = self.limits(&nodes);
             let port = port(&nodes[0]);
             let serial = attribute(&nodes[0], "serial").unwrap_or_default();
             let usb_id = ["idVendor", "idProduct"]
@@ -133,7 +188,7 @@ impl Registry {
                 serial,
                 port,
                 buses,
-                limits: model.limits(),
+                limits,
             };
             changes.push(BridgeChange {
                 kind: ChangeKind::Connected,
@@ -156,7 +211,14 @@ impl Registry {
             .map(|nodes| {
                 let slug = nodes[0].bridge().slug;
                 let port = format!("usb{}", port(&nodes[0]));
-                let serial = simplify(&attribute(&nodes[0], "serial").unwrap_or_default());
+                // Only some of the identifiers of an analyzer have one.
+                let is_logic = nodes[0].protocol() == Protocol::Logic;
+                let serial = if is_logic {
+                    None
+                } else {
+                    attribute(&nodes[0], "serial")
+                };
+                let serial = simplify(&serial.unwrap_or_default());
                 if serial.is_empty() {
                     (format!("{slug}-{port}"), format!("{slug}-{port}"))
                 } else {
@@ -239,7 +301,12 @@ fn channel(node: &Node) -> String {
             .into(),
         Protocol::Can => fs::read_to_string(node.sysfs().join("dev_port"))
             .map_or_else(|_| "0".into(), |port| port.trim().into()),
-        Protocol::I2c | Protocol::Gpio | Protocol::Adc => String::new(),
+        // The chip select, from a name such as `spidev0.1`. Most bridges have one.
+        Protocol::Spi => match node.name().split_once('.') {
+            Some((_, select)) if select != "0" => format!("-cs{select}"),
+            _ => String::new(),
+        },
+        Protocol::I2c | Protocol::Gpio | Protocol::Adc | Protocol::Logic => String::new(),
     }
 }
 
@@ -371,6 +438,68 @@ mod tests {
                 (ChangeKind::Connected, "mcp2221-one", 4),
             ]
         );
+    }
+
+    #[test]
+    fn an_experimental_bridge_says_what_is_missing() {
+        let notice = |registry: &Registry| {
+            let bridge = registry.bridges().remove(0);
+            let buses: Vec<_> = bridge.buses.iter().map(|b| b.id.clone()).collect();
+            assert_eq!(bridge.limits[0].name, "experimental");
+            (buses, bridge.limits[0].value.clone())
+        };
+        const ALL: [&str; 5] = [
+            "ch347-usb1-4/gpio",
+            "ch347-usb1-4/i2c",
+            "ch347-usb1-4/spi",
+            "ch347-usb1-4/spi-cs1",
+            "ch347-usb1-4/uart0",
+        ];
+        for (module, enabled, buses, text) in [
+            (false, false, &ALL[4..], "ch347 = true"),
+            (true, false, &ALL[4..], "ch347 = true"),
+            (false, true, &ALL[4..], "module is not loaded"),
+            (true, true, &ALL[..], "never tested"),
+        ] {
+            let sysfs = Sysfs::new();
+            sysfs.plug_ch347("1-4", true, module.then_some(6));
+            let mut registry = Registry::new(sysfs.path());
+            if enabled {
+                registry.enable("ch347");
+            }
+            registry.refresh();
+            let (mut found, value) = notice(&registry);
+            found.sort();
+            assert_eq!(found, buses, "{module} {enabled}");
+            assert!(value.contains(text), "{value}");
+        }
+
+        // The module arrives later, and it is still the same bridge.
+        let sysfs = Sysfs::new();
+        sysfs.plug_ch347("1-4", true, None);
+        let mut registry = Registry::new(sysfs.path());
+        registry.enable("ch347");
+        registry.refresh();
+        sysfs.load_ch347("1-4", true, 6);
+        assert_eq!(
+            summary(&registry.refresh()),
+            [(ChangeKind::Changed, "ch347-usb1-4", 5)]
+        );
+        assert!(notice(&registry).1.contains("never tested"));
+    }
+
+    #[test]
+    fn a_mode_without_spi_explains_it() {
+        let sysfs = Sysfs::new();
+        sysfs.plug_ch347("1-4", false, Some(6));
+        let mut registry = Registry::new(sysfs.path());
+        registry.enable("ch347");
+        registry.refresh();
+        let bridge = registry.bridges().remove(0);
+        assert!(bridge.buses.iter().all(|bus| bus.protocol != "spi"));
+        assert_eq!(bridge.buses.len(), 3);
+        let spi = bridge.limits.iter().find(|limit| limit.name == "spi");
+        assert!(spi.expect("it is explained").value.contains("mode 1"));
     }
 
     #[test]

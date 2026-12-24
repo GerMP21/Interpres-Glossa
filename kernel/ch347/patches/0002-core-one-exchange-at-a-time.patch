@@ -1,0 +1,82 @@
+SPDX-FileCopyrightText: 2026 German Martinez
+SPDX-License-Identifier: GPL-2.0-only
+
+core: one exchange at a time, and forget late answers
+
+SPI, I2C and GPIO share the endpoints, and an answer does not say to whom it
+belongs. The bridge could give the answer of one bus to another, and an answer
+that arrived after its time limit could be taken for the next one. Autosuspend
+is off because nothing wakes the device before a transfer.
+
+---
+diff --git a/src/mfd-ch347.c b/src/mfd-ch347.c
+index 02fb2cc..4c5c252 100644
+--- a/src/mfd-ch347.c
++++ b/src/mfd-ch347.c
+@@ -69,6 +69,12 @@ struct ch347_dev {
+ 	struct usb_interface *interface;
+ 	bool disconnected;
+ 
++	/* One request and its answer at a time: answers have no owner */
++	struct mutex xfer_mutex;
++	/* An answer never arrived, so it could be taken for the next one */
++	bool late_answer;
++	u8 discarded[CH347_RX_BUFFER_SIZE];
++
+ 	struct mutex io_mutex;
+ 	struct usb_anchor submitted;
+ 
+@@ -512,6 +518,18 @@ exit:
+ 	return retval;
+ }
+ 
++/* Reads and forgets whatever the device still had to say */
++static void ch347_discard_answers(struct ch347_dev *ch347)
++{
++	int i;
++
++	for (i = 0; i < 8; ++i)
++		if (ch347_data_xfer(ch347, NULL, 0, ch347->discarded,
++				    sizeof(ch347->discarded),
++				    RXB_FLAG_NO_RESUBMIT, 50) < 0)
++			break;
++}
++
+ int ch347_xfer(struct platform_device *pdev,
+ 	       const uint8_t *obuf, unsigned obuf_len,
+ 	       uint8_t *ibuf, unsigned ibuf_len)
+@@ -522,8 +540,16 @@ int ch347_xfer(struct platform_device *pdev,
+ 	dev_dbg(&ch347->interface->dev,
+ 		"%s: obuf = %p, obuf_len = %u, ibuf = %p, ibuf_len = %u",
+ 		__func__, obuf, obuf_len, ibuf, ibuf_len);
++	mutex_lock(&ch347->xfer_mutex);
++	if (ch347->late_answer) {
++		ch347_discard_answers(ch347);
++		ch347->late_answer = false;
++	}
+ 	retval = ch347_data_xfer(ch347, obuf, obuf_len,
+ 		ibuf, ibuf_len, 0, CH347_DEFAULT_TIMEOUT);
++	if (ibuf && retval < 0)
++		ch347->late_answer = true;
++	mutex_unlock(&ch347->xfer_mutex);
+ 
+ 	return retval;
+ }
+@@ -654,6 +680,7 @@ static int ch347_probe(struct usb_interface *interface, const struct usb_device_
+ 	ch347->interface = interface;
+ 
+ 	mutex_init(&ch347->io_mutex);
++	mutex_init(&ch347->xfer_mutex);
+ 	sema_init(&ch347->tx_limit_sem, CH347_TX_BUFFERS);
+ 	init_usb_anchor(&ch347->submitted);
+ 	spin_lock_init(&ch347->err_lock);
+@@ -742,7 +769,8 @@ static struct usb_driver ch347_driver = {
+ 	.pre_reset = ch347_pre_reset,
+ 	.post_reset = ch347_post_reset,
+ 	.id_table = ch347_table,
+-	.supports_autosuspend = 1,
++	/* Nothing wakes the device before a transfer */
++	.supports_autosuspend = 0,
+ };
+ 
+ module_usb_driver(ch347_driver);

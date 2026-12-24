@@ -4,7 +4,7 @@
 //! One operation over a bus as a line of text. The interactive mode and the scripts
 //! share it.
 
-use crate::syntax::{self, I2cTransfer, SyntaxError};
+use crate::syntax::{self, I2cTransfer, SpiTransfer, SyntaxError};
 
 /// Describes a word that starts a line.
 pub struct Entry {
@@ -31,7 +31,7 @@ const fn entry(
 
 const VOLTAGE: &str = "Declare the circuit's voltage, which writes need";
 
-pub const COMMANDS: [Entry; 10] = [
+pub const COMMANDS: [Entry; 13] = [
     entry(
         "i2c",
         "[",
@@ -67,6 +67,19 @@ pub const COMMANDS: [Entry; 10] = [
     ),
     entry("i2c", "voltage", "voltage 3.3|5", VOLTAGE),
     entry("gpio", "voltage", "voltage 3.3|5", VOLTAGE),
+    entry(
+        "spi",
+        "[",
+        "[BYTES r:N]",
+        "Send bytes, read N bytes, or both, with the chip selected",
+    ),
+    entry(
+        "spi",
+        "checked",
+        "checked [...]",
+        "Transfer after measuring the signals of a bridge that can drive 5 V",
+    ),
+    entry("spi", "voltage", "voltage 3.3|5", VOLTAGE),
 ];
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -74,6 +87,11 @@ pub enum Command {
     Transfer {
         transfer: I2cTransfer,
         memory: bool,
+    },
+    /// In mode 0, with the clock of the bridge.
+    Spi {
+        transfer: SpiTransfer,
+        signals_checked: bool,
     },
     Scan,
     List,
@@ -92,7 +110,8 @@ impl Command {
     pub fn writes(&self) -> bool {
         match self {
             Self::Transfer { transfer, .. } => !transfer.only_reads(),
-            Self::Set(..) => true,
+            // Any byte may be a write for the chip.
+            Self::Set(..) | Self::Spi { .. } => true,
             _ => false,
         }
     }
@@ -110,19 +129,32 @@ pub fn parse(line: &str, protocol: Option<&str>) -> Result<Command, SyntaxError>
     };
     let fail = |position, message: String| Err(SyntaxError { position, message });
     let name = if word.starts_with('[') { "[" } else { word };
-    let mut known = COMMANDS.iter().filter(|entry| entry.word == name);
-    let Some(first) = known.clone().next() else {
+    let known = COMMANDS.iter().filter(|entry| entry.word == name);
+    let needed: Vec<_> = known.filter_map(|entry| entry.protocol).collect();
+    if needed.is_empty() {
         return fail(start, format!("`{word}` is not a command"));
-    };
-    if !known.any(|entry| entry.protocol == protocol) {
-        let needed = first.protocol.unwrap_or_default();
-        let article = if needed == "gpio" { "a" } else { "an" };
+    }
+    if !needed.iter().any(|own| Some(*own) == protocol) {
+        let article = if needed[0] == "gpio" { "a" } else { "an" };
+        let needed = needed.join(" or ");
         return fail(start, format!("`{name}` needs {article} {needed} bus"));
+    }
+    if name == "[" && protocol == Some("spi") {
+        return Ok(Command::Spi {
+            transfer: syntax::spi(line)?,
+            signals_checked: false,
+        });
     }
     if name == "[" {
         let transfer = syntax::i2c(line)?;
         let memory = false;
         return Ok(Command::Transfer { transfer, memory });
+    }
+    if name == "checked" {
+        return Ok(Command::Spi {
+            transfer: syntax::spi(&without_start(line, start, word))?,
+            signals_checked: true,
+        });
     }
     if name == "memory" {
         let transfer = syntax::i2c(&without_start(line, start, word))?;

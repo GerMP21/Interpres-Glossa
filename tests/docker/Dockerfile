@@ -10,6 +10,9 @@ RUN echo 'Server=https://archive.archlinux.org/repos/2026/12/22/$repo/os/$arch' 
     && pacman -Syu --noconfirm --needed dbus gcc pkgconf polkit rust socat \
     && pacman -Scc --noconfirm
 
+# Its demo driver gives signals without an analyzer.
+RUN pacman -S --noconfirm --needed sigrok-cli && pacman -Scc --noconfirm
+
 # Named volumes copy these permissions, so any user can build in them.
 RUN mkdir -m 1777 /target /cargo
 ENV CARGO_HOME=/cargo CARGO_TARGET_DIR=/target HOME=/tmp INTERPRES_TEST_CONTAINER=1

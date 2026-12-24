@@ -13,6 +13,8 @@ A session is one directory. Its name is the `id` of the session. All the text is
 | `sesion.toml` | Always | What the session is, and with what it was recorded |
 | `transacciones.jsonl` | Always | Everything that happened, in order |
 | `escrituras.log` | If something was written | One readable line for each write |
+| `memoria-N.bin` | If a memory was copied | Its bytes from the address 0. N starts at 1. The operation `flash.dump` says whether it is complete. |
+| `captura-N.sr` | If a logic analyzer captured something | Its samples, in version 2 of the [format of sigrok](https://sigrok.org/wiki/File_format:Sigrok/v2). N starts at 1. The operation `logic.capture` says whether it is complete. It never has anything from a bridge. |
 | `<interface>.log` | If a CAN interface received something | Its frames, in the format of `candump -L` |
 
 The names are in Spanish and do not change with the language of the program. Other files are allowed only if a later version defines them.
@@ -49,8 +51,8 @@ The names are in Spanish and do not change with the language of the program. Oth
 | `client` | text | 2 | Program that opened it. In an automatic one, the first that used it. Missing if nobody has yet. |
 | `operations` | integer | 1 | Number of `operation` records |
 | `losses` | integer | 1 | Number of `loss` records |
-| `writes` | integer | 2 | Number of writes: `operation` records that have `intent`, except the ones of `modbus.read` |
-| `requests` | integer | 2 | Number of `operation` records of `modbus.read`. They only read, but a request had to be transmitted. |
+| `writes` | integer | 2 | Number of writes: `operation` records that have `intent`, except the ones that `requests` counts |
+| `requests` | integer | 2 | Number of `operation` records of `modbus.read`, `flash.identify` and `flash.dump`. They only read, but something had to be sent to the circuit. |
 | `discarded_bytes` | integer | 1 | Bytes of the incomplete last lines that a crash left. They are not in the files any more. |
 | `computer` | table | 2 | Where it was recorded |
 | `flags` | table | 2 | State of each flag of the program, by its name: `on`, `off` or `not_compiled` |
@@ -163,6 +165,10 @@ Something that was done. It has the fields of a request and these:
 | `i2c.read` | `length`: bytes asked for | `method`: how the kernel was asked |
 | `i2c.write` | | `method` |
 | `i2c.transfer` | `length` | `method` |
+| `spi.transfer` | `mode`: from 0 to 3, `clock_hz`: highest one asked for, or 0 for the bridge's own, `cs_high`: whether the chip is selected with a high level, `signals_checked`: whether the user said that the voltage of the signals was measured | `accepted_hz`: clock that the driver accepted, or 0 if it does not say, `effective_clock`: `unmeasured`, or how the real one is known |
+| `flash.identify` | `clock_hz`, `signals_checked`: as in `spi.transfer` | `manufacturer`, `name`: empty if they are not known, `capacity`: bytes, or 0 if it is not known, `capacity_source`: `sfdp` if the memory says it, `datasheet`, `user` or `unknown`, `sfdp`: whether the parameters of the memory were `found`, `missing` or `damaged`, `busy`: whether it was erasing or programming |
+| `flash.dump` | `clock_hz`, `signals_checked`, `jedec_id`: bytes, `capacity`, `capacity_source`: as in `flash.identify`, `read_command`: number, `once`: whether a second reading was not asked for, `file`: where the copy is | `complete`: whether the file has the whole capacity, `valid_bytes`: size of the file, `sha256`: hash of the file, `comparison`: `identical`, `different` or `not_done`, `first_difference`: address, or `null`, `different_bytes`, `stopped`: whether the user ended it |
+| `logic.capture` | `rate_hz`: samples per second, `samples`: how many of each channel were asked for, `channels`: names, `file`: where they are | `complete`: whether the file has all of them, `samples`: how many it has, `sha256`: hash of the file, `stopped`: whether the user ended it, `model`: what the analyzer says that it is, `program`: the one that used it, with its version |
 | `gpio.lines` | | |
 | `gpio.get` | `line`: number | `line`, `high`: whether its level is high |
 | `gpio.set` | `line`, `high` | `line`, `high`: the level that was set |
@@ -179,7 +185,7 @@ Something that was done. It has the fields of a request and these:
 | `modbus.read` | `function`: from 1 to 4, `start`: first register or bit, `count` | |
 | `modbus.stop` | | `reason`, `received_bytes` |
 
-The `written` of `i2c.read` is the register that was asked for, and it is not a write. `read` of `modbus.read` is the whole answer, with its address and CRC.
+The `written` of `i2c.read` is the register that was asked for, and it is not a write. `read` of `spi.transfer` is what arrived while `written` was sent, byte by byte, and it does not prove that a chip answered. If `samples` of the result of `logic.capture` is 0 there is no file. `read` of `flash.identify` is the JEDEC ID. **A copy with `comparison` `different` is unreliable. One without `complete`, or whose intent has no result with `details`, is partial.** `read` of `modbus.read` is the whole answer, with its address and CRC.
 
 ### Type `data`
 
@@ -211,7 +217,7 @@ Something that should be in the session and is not.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `source` | text | Bridge or bus. Missing if it is the whole session. |
+| `source` | text | Bridge, bus or file. Missing if it is the whole session. |
 | `reason` | text | One of the reasons below |
 | `amount` | integer or `null` | Bytes or CAN frames that are missing. `null` if it cannot be known. |
 
@@ -222,6 +228,7 @@ Something that should be in the session and is not.
 | `overrun` | The computer did not read a port in time |
 | `adapter_overrun` | The adapter received more than it could deliver |
 | `disk_too_slow` | The records did not reach the disk in time |
+| `capture_cut` | The program stopped suddenly during a capture. The file in `source` has only the samples that reached the disk, and there is no `logic.capture` for it. |
 | `daemon_stopped` | The program stopped suddenly. It is the last record of an interrupted session. |
 
 ### Type `overcurrent`

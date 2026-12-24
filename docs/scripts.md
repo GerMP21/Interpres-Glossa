@@ -46,14 +46,14 @@ Glossa also saves and runs them, in **Scripts**.
 
 | Line | What it does |
 |---|---|
-| `bus i2c` | Takes the only connected bus of `i2c`, `gpio` or `adc`, and leaves the current one |
+| `bus i2c` | Takes the only connected bus of `i2c`, `gpio`, `adc` or `spi`, and leaves the current one |
 | `bus mcp2221-0001/i2c` | Takes that bus |
 | `wait 100ms` | Waits. It can also be in seconds, such as `2s`, up to an hour. |
 | `expect 0x60` | Fails if the last answer is another one |
 | `allow-fail LINE` | Continues if the device fails |
 | `# text` | A comment, also after a line |
 
-The other lines are `[...]`, `memory [...]`, `scan`, `list`, `get`, `set`, `release`, `read` and `voltage`, as in the [interactive mode](cli-syntax.md). There are no variables or loops. For more than this, use the CLI with `--json` from a programming language.
+The other lines are `[...]`, `memory [...]`, `checked [...]`, `scan`, `list`, `get`, `set`, `release`, `read` and `voltage`, as in the [interactive mode](cli-syntax.md). There are no variables or loops. For more than this, use the CLI with `--json` from a programming language.
 
 If there are several buses of a protocol, choose one with `--bus mcp2221-0001/i2c`. Do not write paths such as `/dev/i2c-7`: their numbers change.
 

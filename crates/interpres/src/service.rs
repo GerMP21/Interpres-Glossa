@@ -7,10 +7,14 @@ mod adc;
 mod bus;
 #[cfg(feature = "can-listen")]
 mod can;
+mod flash;
 mod gpio;
 mod i2c;
+#[cfg(feature = "logic-analyzer")]
+mod logic;
 #[cfg(feature = "modbus")]
 mod modbus;
+mod spi;
 mod stream;
 mod uart;
 
@@ -26,8 +30,8 @@ use std::{
 use futures_util::StreamExt;
 use interpres_client::{
     API_VERSION, ApiError, BUS_NAME, Bridge, BridgeChange, BusStatus, Capabilities, ChangeKind,
-    ErrorCode, ExportedSession, FlagState, FlagStatus, OBJECT_PATH, PowerWarning, RecordFilter,
-    SessionFilter, SessionInfo, SessionNotes, SessionSummary, Version,
+    ErrorCode, ExportedSession, FlagState, FlagStatus, FlashProgress, LogicProgress, OBJECT_PATH,
+    PowerWarning, RecordFilter, SessionFilter, SessionInfo, SessionNotes, SessionSummary, Version,
 };
 use tokio::{sync::Notify, time::MissedTickBehavior};
 use zbus::{
@@ -49,6 +53,7 @@ use crate::{
     discovery::Registry,
     equipment, failures, gpio as gpio_engine,
     hardware::{Adapters, Hardware},
+    jobs::Jobs,
     live::Captures,
     operations::Operator,
     power::Ports,
@@ -82,8 +87,12 @@ struct Context {
     adapters: Adapters,
     authorizer: Authorizer,
     captures: Captures,
+    copies: Jobs<FlashProgress>,
+    signals: Jobs<LogicProgress>,
     /// Something may have changed the state of a bus.
     changed: Arc<Notify>,
+    /// The connected devices must be read again.
+    look: Arc<Notify>,
 }
 
 /// A bus that its client may operate now.
@@ -135,6 +144,8 @@ impl Context {
         let buses = lock(&self.state).access.buses_of(client);
         for bus in buses {
             self.captures.stop(&bus).await;
+            self.copies.stop(&bus).await;
+            self.signals.stop(&bus).await;
             if let Err(error) = self.free_outputs(&bus, client).await {
                 eprintln!("interpres: {bus} may still have outputs: {error}");
             }
@@ -400,6 +411,27 @@ impl Daemon {
         })
     }
 
+    /// Opens a `.sr` file of a session, only to read it.
+    async fn open_capture(
+        &self,
+        id: String,
+        name: String,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] connection: &Connection,
+    ) -> Result<zbus::OwnedFd, ApiError> {
+        self.context.may_read(connection, &header).await?;
+        let open = move |recorder: &mut Recorder| recorder.open_capture(&id, &name);
+        let file = self.context.operator.recorder(open).await;
+        let file = file.map_err(|error| {
+            let message = format!("The capture was not opened: {error}");
+            let action = "See the files of the session with `interpres-cli session show`.";
+            let mut result = ApiError::new(ErrorCode::Internal, message, action);
+            result.errno = error.raw_os_error();
+            result
+        })?;
+        Ok(OwnedFd::from(file).into())
+    }
+
     /// A bridge was connected, disconnected or changed its buses.
     #[zbus(signal)]
     async fn bridge_changed(emitter: &SignalEmitter<'_>, change: BridgeChange) -> zbus::Result<()>;
@@ -461,6 +493,13 @@ fn session_error(error: &std::io::Error) -> ApiError {
             ErrorCode::SessionOpen,
             format!("Cannot open another session: {error}"),
             "Close it with `interpres-cli session close`.",
+        );
+    }
+    if error.kind() == io::ErrorKind::ResourceBusy {
+        return ApiError::new(
+            ErrorCode::Busy,
+            format!("The session was not closed: {error}"),
+            "Wait until it ends, or stop it.",
         );
     }
     let mut result = ApiError::new(
@@ -562,6 +601,12 @@ impl Service {
         let enabled = is_on("usb_bridges");
         let (can, modbus) = (is_on("can_listen"), is_on("modbus_read"));
         let mut registry = Registry::new(&hardware.sysfs);
+        if is_on("ch347") {
+            registry.enable("ch347");
+        }
+        if is_on("logic_analyzer") {
+            registry.enable("logic_analyzer");
+        }
         if enabled {
             registry.refresh();
         }
@@ -591,7 +636,10 @@ impl Service {
             adapters: hardware.adapters.clone(),
             authorizer: Authorizer::default(),
             captures: Captures::default(),
+            copies: Jobs::new("A memory is being copied on this bus. Nothing was sent"),
+            signals: Jobs::new("The analyzer is already in use"),
             changed: Arc::default(),
+            look: Arc::default(),
         };
         let daemon = Daemon {
             flags,
@@ -686,6 +734,7 @@ impl Service {
                     }
                     continue;
                 }
+                () = self.context.look.notified() => {}
                 () = self.connection.closed() => {
                     return Err("lost the connection to the system bus".into());
                 }
@@ -715,6 +764,8 @@ impl Service {
             }
             for bus in &lost {
                 self.context.captures.stop(bus).await;
+                self.context.copies.stop(bus).await;
+                self.context.signals.stop(bus).await;
             }
             let bridges: Vec<_> = changes.iter().map(|c| c.bridge.clone()).collect();
             let connected = equipment::describe(&bridges);

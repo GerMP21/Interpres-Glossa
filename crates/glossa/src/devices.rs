@@ -242,6 +242,24 @@ fn warning(equipment: &Equipment, bridge: &Bridge) -> Option<String> {
             "A bus is stuck. Disconnect the bridge and connect it again.",
         ));
     }
+    if bridge
+        .limits
+        .iter()
+        .any(|limit| limit.name == "experimental")
+    {
+        let only_serial = bridge.buses.iter().all(|bus| bus.protocol == "uart");
+        return Some(match equipment.flag("ch347") {
+            Some(FlagState::On) if only_serial => gettext(
+                "Experimental. Its kernel module is not loaded, so it only has its serial port.",
+            ),
+            Some(FlagState::On) => gettext(
+                "Experimental. Nobody has tested it on our bench: do not trust its results without another tool.",
+            ),
+            _ => gettext(
+                "Experimental, so only its serial port is on. To try the rest, turn on ch347 in /etc/interpres/flags.toml.",
+            ),
+        });
+    }
     let off = |bus: &&interpres_client::Bus| {
         let flag = Protocol::of_bus(&bus.protocol).map(Protocol::flag);
         flag.and_then(|flag| equipment.flag(flag)) != Some(FlagState::On)

@@ -11,6 +11,7 @@ use interpres_client::{ApiError, Client};
 use crate::{
     agent::Agent,
     i2c::{declare, millivolts},
+    notice,
     output::{self, Report},
 };
 
@@ -70,11 +71,11 @@ fn seconds(text: &str) -> Result<Duration, String> {
 pub async fn execute(client: &Client, command: &Gpio, json: bool) -> Result<Report, ApiError> {
     match command {
         Gpio::List { bus } => {
-            client.acquire(bus).await?;
+            notice::acquire(client, bus).await?;
             Ok(Report::GpioLines(client.gpio_lines(bus).await?))
         }
         Gpio::Get { bus, line } => {
-            client.acquire(bus).await?;
+            notice::acquire(client, bus).await?;
             let high = client.gpio_get(bus, *line).await?;
             Ok(Report::GpioLevel { line: *line, high })
         }
@@ -85,7 +86,7 @@ pub async fn execute(client: &Client, command: &Gpio, json: bool) -> Result<Repo
             voltage,
             hold,
         } => {
-            client.acquire(bus).await?;
+            notice::acquire(client, bus).await?;
             declare(client, bus, *voltage).await?;
             let agent = Agent::start(&client.name());
             let high = matches!(value, Level::High);
@@ -108,7 +109,7 @@ pub async fn execute(client: &Client, command: &Gpio, json: bool) -> Result<Repo
             Ok(Report::GpioReleased { line: *line })
         }
         Gpio::Watch { bus, line, every } => {
-            client.acquire(bus).await?;
+            notice::acquire(client, bus).await?;
             let Some(every) = every else {
                 client.gpio_watch_edges(bus, *line).await?;
                 return Ok(Report::Nothing);

@@ -21,8 +21,8 @@ The first user is Germán, who will use it for paid diagnostic work. Results mus
 
 ## Current state
 
-- Stages 0 (`pc-001` to `pc-016`), 1 (`pc-101` to `pc-111`) and 2 (`pc-201` to `pc-216`) are implemented as far as possible without hardware, and match the PDFs of 2026-12-23. **Next: `pc-301`.**
-- **Nothing has been accepted on real hardware.** Tests use fake buses and pseudoterminals. Unticked tasks in `pc-010`, `pc-012`, `pc-016`, `pc-111`, `pc-212` and `pc-216` need the bench or Germán; see `tests/bench/README.md`.
+- Stages 0 (`pc-001` to `pc-016`), 1 (`pc-101` to `pc-111`), 2 (`pc-201` to `pc-216`) and 3 (`pc-301` to `pc-309`) are implemented as far as possible without hardware, and match the PDFs of 2026-12-23. **Next: `pc-501`.**
+- **Nothing has been accepted on real hardware.** Tests use fake buses and pseudoterminals. Unticked tasks in `pc-010`, `pc-012`, `pc-016`, `pc-111`, `pc-212`, `pc-216`, `pc-302` to `pc-306` and `pc-308` need the bench or Germán; see `tests/bench/README.md`.
 - `tests/vm/` holds an unfinished draft for `pc-900`.
 - New flags add a Cargo feature in `crates/interpres/src/flags.rs`. The D-Bus API is in `docs/api.md`.
 - Commands and paths marked *(planned)* do not exist until their change is implemented. Check before relying on them.
@@ -125,7 +125,7 @@ Decided by Germán on 2026-12-23 ([ADR 0011](docs/adr/0011-the-tool-is-gpl-and-t
 CachyOS laptop, i5-8250U (4 cores), 15 GB RAM, Intel UHD 620, niri on Wayland. Facts checked on 2026-12-23:
 
 - **Go easy on this machine.** On 2026-12-23 a heavy container build exhausted memory and the system killed Germán's editor. Run one heavy command at a time, never in parallel; keep one cargo job and the container limits; check `free -m` first and wait if less than 3 GB is available. Leave GTK builds from scratch and the CI image to GitHub.
-- Kernel 7.3.9 was built with clang and ThinLTO, so external modules need `LLVM=1`. LTS 6.18.68 is also installed, and modules must build for both.
+- Kernel 7.3.9 was built with clang and ThinLTO, so external modules need `LLVM=1`. LTS 6.18.68 is also installed, was built with GCC and rejects `LLVM=1`. Modules must build for both: `kernel/ch347/check-build`.
 - The kernel has every MVP driver except CH347 SPI, I2C and GPIO.
 - **Do not run VMs** (QEMU, `tests/vm/run`). Germán left them for near the end (`pc-900`); ask before the first run. Never load test modules on this system as a substitute.
 - Local integration tests run in unprivileged Docker containers, which share this kernel and cannot simulate buses with kernel modules.

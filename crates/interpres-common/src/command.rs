@@ -9,7 +9,8 @@ use std::fmt::Write as _;
 use interpres_decoders::modbus::{ReadFunction, ReadRequest};
 
 use interpres_client::{
-    I2cMessage, I2cReadRequest, I2cTransferRequest, RS232_MV, RS485_MV, UartSettings,
+    I2cMessage, I2cReadRequest, I2cTransferRequest, RS232_MV, RS485_MV, SpiTransferRequest,
+    UartSettings,
 };
 
 const PROGRAM: &str = "interpres-cli";
@@ -69,6 +70,40 @@ pub fn i2c_write(bus: &str, request: &I2cTransferRequest, voltage_mv: Option<u32
     }
     if request.memory_confirmed {
         command += " --memory";
+    }
+    command
+}
+
+/// An SPI transfer. Its last `read` bytes only make the clock work.
+#[must_use]
+pub fn spi_transfer(
+    bus: &str,
+    request: &SpiTransferRequest,
+    read: usize,
+    voltage_mv: Option<u32>,
+) -> String {
+    let mut command = format!("{PROGRAM} spi transfer {}", quote(bus));
+    for byte in &request.data[..request.data.len() - read] {
+        let _ = write!(command, " 0x{byte:02x}");
+    }
+    if read > 0 {
+        let _ = write!(command, " --read {read}");
+    }
+    if request.mode != 0 {
+        let _ = write!(command, " --mode {}", request.mode);
+    }
+    if request.clock_hz != 0 {
+        let _ = write!(command, " --clock {}", request.clock_hz);
+    }
+    if request.cs_high {
+        command += " --cs-high";
+    }
+    if request.signals_checked {
+        command += " --signals-checked";
+    }
+    // Without it, the command asks for it.
+    if let Some(millivolts) = voltage_mv {
+        let _ = write!(command, " --voltage {}", voltage(millivolts));
     }
     command
 }
@@ -161,6 +196,30 @@ mod tests {
                 .expect("there is a shell");
             assert_eq!(String::from_utf8_lossy(&output.stdout), word);
         }
+    }
+
+    #[test]
+    fn a_transfer_has_only_what_is_not_usual() {
+        let mut request = SpiTransferRequest {
+            data: vec![0x9f, 0xff, 0xff, 0xff],
+            mode: 0,
+            clock_hz: 0,
+            cs_high: false,
+            signals_checked: false,
+        };
+        let command = spi_transfer("a/spi", &request, 3, None);
+        assert_eq!(command, "interpres-cli spi transfer a/spi 0x9f --read 3");
+        request = SpiTransferRequest {
+            mode: 3,
+            clock_hz: 100_000,
+            cs_high: true,
+            signals_checked: true,
+            ..request
+        };
+        let command = spi_transfer("a/spi", &request, 0, Some(3300));
+        assert!(command.ends_with(
+            " 0xff 0xff --mode 3 --clock 100000 --cs-high --signals-checked --voltage 3.3"
+        ));
     }
 
     #[test]
