@@ -12,7 +12,7 @@ The bridge table already distinguishes the source of each limit and the `unmeasu
 
 **Non-Goals:**
 
-- Measurements on the OnePlus 6 or comparison with other brands.
+- Measurements on the OnePlus 6, which are in `op6-408`, or comparison with other brands.
 
 ## Decisions
 

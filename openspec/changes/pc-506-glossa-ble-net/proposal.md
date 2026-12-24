@@ -24,5 +24,5 @@ None.
 ## Impact
 
 - Adds the Glossa wireless and network screens.
-- Depends on: pc-203, pc-204, pc-501, pc-502, pc-503
+- Depends on: pc-203, pc-204, pc-215, pc-501, pc-502, pc-503
 - PRD references: CU-08, CU-09, screen 9

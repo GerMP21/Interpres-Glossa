@@ -2,7 +2,7 @@
 
 ## Context
 
-The proposal that remote access be read-only is a recommendation in the PRD, not a closed decision by Germán.
+The proposal that remote access be read-only is a recommendation in the PRD, not a closed decision by Germán. How to reach a phone outside the local network is also open; here the technician chooses the tunnel.
 
 ## Goals / Non-Goals
 

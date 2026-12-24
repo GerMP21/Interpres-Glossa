@@ -2,7 +2,7 @@
 
 ## 1. Client
 
-- [ ] 1.1 Implement remote connection and fingerprint; verify correct, wrong and expired.
+- [ ] 1.1 Implement remote connection and fingerprint in `interpres-client`; verify correct, wrong and expired, and `just deny`.
 - [ ] 1.2 Add remote access to the CLI; verify reads and the absence of write commands.
 
 ## 2. Glossa

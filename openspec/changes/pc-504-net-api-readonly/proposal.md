@@ -25,5 +25,5 @@ None.
 ## Impact
 
 - Adds `axum` and `jsonrpsee`, the `net_api` flag and token management.
-- Depends on: pc-101, pc-109, pc-110
+- Depends on: pc-101, pc-109, pc-110, pc-213, pc-214
 - PRD references: API-06, SEG-05, RNF-21, PRU-21, PRU-24, CU-11

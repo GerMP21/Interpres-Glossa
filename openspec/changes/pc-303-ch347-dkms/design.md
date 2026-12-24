@@ -31,7 +31,7 @@ This step waits for Germán's go-ahead to run VMs, and `pc-304` waits for it. Do
 
 ### Kernel code never moves to Interpres
 
-It preserves the boundary between GPL-2.0-only and GPL-3.0-or-later.
+It preserves the boundary between GPL-2.0-only and GPL-3.0-or-later. This driver keeps its GPL-2.0-only license. A new driver of our own could be GPL-2.0-only OR MIT, and tables needed on both sides would be MIT.
 
 ## Risks / Trade-offs
 

@@ -24,5 +24,5 @@ None.
 ## Impact
 
 - Completes `tests/vm/`, whose first scripts were drafted on 2026-12-23, and extends CI. Uses the QEMU already installed.
-- Depends on: pc-002, pc-015, pc-107, pc-205, pc-501
+- Depends on: pc-002, pc-015, pc-107, pc-205, pc-216, pc-501
 - PRD references: PRU-03, PRU-06, RNF-11

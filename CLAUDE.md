@@ -22,6 +22,7 @@ The first user is Germán, who will use it for paid diagnostic work. Results mus
 ## Current state
 
 - Stages 0 (`pc-001` to `pc-016`), 1 (`pc-101` to `pc-111`) and 2 (`pc-201` to `pc-212`) are implemented as far as possible without hardware.
+- The plan was reviewed on 2026-12-23 against new PDFs. **Next: `pc-213`**, which applies the mixed license before stage 3.
 - **Nothing has been accepted on real hardware.** Tests use fake buses and pseudoterminals. Unticked tasks in `pc-010`, `pc-012`, `pc-016`, `pc-111` and `pc-212` need the bench or Germán; see `tests/bench/README.md`.
 - `tests/vm/` holds an unfinished draft for `pc-900`.
 - New flags add a Cargo feature in `crates/interpres/src/flags.rs`. The D-Bus API is in `docs/api.md`.
@@ -33,8 +34,8 @@ The first user is Germán, who will use it for paid diagnostic work. Results mus
 1. Germán's latest instruction.
 2. This file.
 3. `openspec/changes/<name>/` for planned work and `openspec/specs/` for implemented behavior.
-4. `docs/roadmap-pc.md` for order, hardware, departures from the PRD and open decisions.
-5. The Spanish PDFs in `docs/pdfs/`, which are not in Git: the PRD (requirement IDs such as RF-10, SEG-11, CU-02), the MVP specification and the technical research. Read them with `pdftotext -layout`.
+4. `docs/roadmap.md` for order, hardware, departures from the PRD, open decisions and questions for a lawyer.
+5. The Spanish PDFs in `docs/pdfs/`, which are not in Git: the PRD (requirement IDs such as RF-10, SEG-11, CU-02), the MVP specification, the technical research and the licensing document. Read them with `pdftotext -layout`.
 
 ## Safety rules
 
@@ -71,7 +72,7 @@ network ---+    (sole owner)
 - Clients never open a hardware node.
 - Kernel interfaces only: i2c-dev, spidev, gpiochip v2, IIO, SocketCAN, tty and BlueZ. The one declared exception is the logic analyzer, which sigrok drives over USB.
 - One thread per open bus. Every operation has a timeout, and a stuck bus becomes `degraded` without blocking the others.
-- Protocol logic is pure and lives in `interpres-proto`, so live traffic and recordings use the same code.
+- Protocol logic is pure and lives in `interpres-proto` (`interpres-decoders` after `pc-213`), so live traffic and recordings use the same code.
 - Session files are the source of truth. Indexes must be rebuildable from them.
 - Flags in `/etc/interpres/flags.toml`. Off by default at release: `can_listen`, `modbus_read`, `ch347`, `net_api`.
 
@@ -80,8 +81,8 @@ network ---+    (sole owner)
 | Path | Content | License |
 |---|---|---|
 | `crates/interpres` | Daemon | GPL-3.0-or-later |
-| `crates/interpres-api` | API types, client library, session files, reports, running scripts | GPL-3.0-or-later |
-| `crates/interpres-proto` | Parsers and decoders, no I/O | GPL-3.0-or-later |
+| `crates/interpres-api` | API types, client library, session files, reports, running scripts. `pc-213` splits it into `interpres-client` and `interpres-common`. | GPL-3.0-or-later |
+| `crates/interpres-proto` | Parsers and decoders, no I/O. `pc-213` renames it `interpres-decoders` and moves its syntax and scripts to `interpres-common`. | GPL-3.0-or-later |
 | `crates/glossa` | GTK app, outside `default-members` | GPL-3.0-or-later |
 | `crates/cli` | CLI | GPL-3.0-or-later |
 | `crates/testing` | Fakes for the tests: D-Bus, polkit, sysfs | GPL-3.0-or-later |
@@ -97,10 +98,23 @@ network ---+    (sole owner)
 
 ## Licensing
 
-- Everything loaded into the kernel is GPL-2.0-only. Everything in user space is GPL-3.0-or-later.
-- Never copy code across that line in either direction.
+Decided by Germán on 2026-12-23 ([ADR 0011](docs/adr/0011-the-tool-is-gpl-and-two-libraries-are-permissive.md)). `pc-213` applies it; until then every crate is still GPL-3.0-or-later.
+
+| Part | License |
+|---|---|
+| Interpres, Glossa, CLI, `interpres-common`, tests | GPL-3.0-or-later |
+| `interpres-decoders`, `interpres-client` | MIT OR Apache-2.0 |
+| Everything loaded into the kernel | GPL-2.0-only; new drivers of our own can add OR MIT |
+| `docs/session-format/` | CC-BY-4.0 |
+| `tests/data/` | CC0-1.0 |
+
+- **Write decoders only from specifications.** Never read or translate the code of sigrok or Wireshark for them. This already applies.
+- The two permissive crates depend on nothing under the GPL or LGPL, nor on the rest of the workspace.
+- sigrok's decoders can only be used inside Interpres, and not in the MVP.
+- Never copy code between the kernel and user space in either direction. What both need is written as MIT.
 - Every file starts with an SPDX header, and `reuse lint` must pass.
 - Do not add GPL-3.0-only or GPL-2.0-only dependencies to user space.
+- Contributions use the DCO (`Signed-off-by`), without a CLA.
 - "Bus Pirate" is someone else's trademark: cite it as a reference, never use it in a product name.
 
 ## This computer
@@ -149,7 +163,7 @@ A fake bus does not prove that a kernel call is correct: those checks are listed
 
 ## MVP changes, in order
 
-`pc-` is this computer; the hundreds digit is the PRD milestone. Dependencies are in `docs/roadmap-pc.md`. The phone (`op6-4xx`) and field (`campo-6xx`) stages have no proposals yet.
+The prefix says where the work is done: `pc-` this computer, `op6-` the phone, `field-` real machines. The hundreds digit is the PRD milestone. Dependencies are in `docs/roadmap.md`. `op6-401` and `op6-402` start as soon as the phone arrives, without waiting for the PC release.
 
 **Stage 0: Foundation and bench bridges (PRD M0)**
 
@@ -184,7 +198,7 @@ A fake bus does not prove that a kernel call is correct: those checks are listed
 26. `pc-110-session-export`: Single verifiable session file
 27. `pc-111-m1-safety-acceptance`: M1 accepted; electrical proof of listen-only
 
-**Stage 2: Glossa (PRD M2)**
+**Stage 2: Glossa and licenses (PRD M2)**
 
 28. `pc-201-glossa-shell`: Adaptive window, connection, errors, translations
 29. `pc-202-glossa-devices`: Home and protocol selector (CU-01)
@@ -198,42 +212,66 @@ A fake bus does not prove that a kernel call is correct: those checks are listed
 37. `pc-210-session-report`: Readable client report
 38. `pc-211-command-scripts`: Repeatable sequences and equivalent CLI command
 39. `pc-212-glossa-m2-acceptance`: Accessibility, visual tests, M2 accepted
+40. `pc-213-mixed-licensing`: Permissive decoders and client library; sample data; DCO
+41. `pc-214-session-format`: Complete session metadata and published format
+42. `pc-215-glossa-settings`: Flags, usual voltage and renderer (screen 13)
+43. `pc-216-usb-power-warning`: Warning when the kernel reports overcurrent (SEG-20)
 
 **Stage 3: SPI and logic analyzer (PRD M3)**
 
-40. `pc-301-spi-core`: SPI engine and simulator
-41. `pc-302-ch341a-spi`: Optional second SPI path with an in-kernel driver
-42. `pc-303-ch347-dkms`: Reviewed CH347 module for the installed kernels
-43. `pc-304-ch347-bridge`: Experimental CH347 support behind a flag
-44. `pc-305-spi-flash-dump`: Read-only, verified flash dumps (CU-03)
-45. `pc-306-logic-capture`: FX2 captures in `.sr`
-46. `pc-307-logic-decode`: I2C, SPI and UART decoding over captures
-47. `pc-308-glossa-spi-flash`: Guided flash copy
-48. `pc-309-glossa-waveform`: Waveform, annotations and cursors
+44. `pc-301-spi-core`: SPI engine and simulator
+45. `pc-302-ch341a-spi`: Optional second SPI path with an in-kernel driver
+46. `pc-303-ch347-dkms`: Reviewed CH347 module for the installed kernels
+47. `pc-304-ch347-bridge`: Experimental CH347 support behind a flag
+48. `pc-305-spi-flash-dump`: Read-only, verified flash dumps (CU-03)
+49. `pc-306-logic-capture`: FX2 captures in `.sr`
+50. `pc-307-logic-decode`: I2C, SPI and UART decoding over captures
+51. `pc-308-glossa-spi-flash`: Guided flash copy
+52. `pc-309-glossa-waveform`: Waveform, annotations and cursors
 
 **Stage 5: Radios and network on the PC (PRD M5)**
 
-49. `pc-501-ble-gatt`: BLE scan, read and subscribe
-50. `pc-502-wifi-status`: WiFi networks and signal
-51. `pc-503-udp-tcp`: UDP and TCP messages
-52. `pc-504-net-api-readonly`: Read-only network API (PRU-24, rest of PRU-21)
-53. `pc-505-remote-assist`: Remote viewing (CU-11)
-54. `pc-506-glossa-ble-net`: BLE, WiFi and network screens (CU-08, CU-09)
+53. `pc-501-ble-gatt`: BLE scan, read and subscribe
+54. `pc-502-wifi-status`: WiFi networks and signal
+55. `pc-503-udp-tcp`: UDP and TCP messages
+56. `pc-504-net-api-readonly`: Read-only network API (PRU-24, rest of PRU-21)
+57. `pc-505-remote-assist`: Remote viewing (CU-11)
+58. `pc-506-glossa-ble-net`: BLE, WiFi and network screens (CU-08, CU-09)
 
 **Stage 9: PC release**
 
-55. `pc-900-vm-kernel-tests`: Kernel interface tests in a disposable VM, postponed from earlier changes
-56. `pc-901-arch-packages`: Arch packages and hardened service
-57. `pc-902-aarch64-musl-build`: aarch64 musl build and phone handoff
-58. `pc-903-bench-measurements`: Measured speeds, 1,000 transactions per bridge
-59. `pc-904-user-docs`: Manuals, references and machinery safety guide
-60. `pc-905-pc-release-candidate`: Signed `0.1.0-rc.1` candidate for PC
+59. `pc-900-vm-kernel-tests`: Kernel interface tests in a disposable VM, postponed from earlier changes
+60. `pc-901-arch-packages`: Arch packages and hardened service
+61. `pc-902-aarch64-musl-build`: aarch64 musl build and phone handoff
+62. `pc-903-bench-measurements`: Measured speeds, 1,000 transactions per bridge
+63. `pc-904-user-docs`: Manuals, references and machinery safety guide
+64. `pc-905-pc-release-candidate`: Signed `0.1.0-rc.1` candidate for PC
+65. `pc-906-library-publication`: Decoders and client library ready for crates.io
+
+**Stage 4: The phone (PRD M4)**
+
+66. `op6-401-first-day`: Whether the phone can be the tool: Nura, USB host, BLE, NFC
+67. `op6-402-kernel-options`: Merge request for Nura and own kernel as a backup
+68. `op6-403-ch347-phone-module`: CH347 module for the phone
+69. `op6-404-alpine-packages`: Alpine packages, systemd and OpenRC, internal buses out of reach
+70. `op6-405-glossa-on-phone`: Fluidity, touch and battery, measured
+71. `op6-406-nfc-read`: Optional (P2): read NFC tags
+72. `op6-407-infrared`: Optional (P2): record and send infrared codes
+73. `op6-408-m4-acceptance`: Complete bench and CU-01 to CU-12 on the phone
+
+**Stage 6: Machinery in the field and version 0.1 (PRD M6)**
+
+74. `field-601-isolated-adapter`: Accepted isolated adapters for CAN and RS-485
+75. `field-602-machine-recording`: Real machine traffic, completely accounted for
+76. `field-603-modbus-equipment`: Real Modbus equipment, listened to and read
+77. `field-604-first-client-work`: A paid job with the phone, and a technician guided remotely
+78. `field-605-release-0-1`: M6 accepted and version 0.1
 
 ## Decisions
 
-**Made by Germán (December 22 and 23):** Rust daemon; GTK4 and libadwaita app; the two licenses above; development on this PC first, then OnePlus 6 with Nura; MCP2221, CP2112, CH347 (experimental) and USB-CAN bridges; FT232H later; `.sr` only for the logic analyzer, candump for CAN and JSON Lines for bridges; logic analyzer as the declared exception; machinery is listen-only; active Modbus reading with functions 01 to 04, after listening and explicit confirmation; all project writing in English.
+**Made by Germán (December 22 and 23):** Rust daemon; GTK4 and libadwaita app; the mixed license, DCO without CLA; development on this PC first, then OnePlus 6 with Nura; MCP2221, CP2112, CH347 (experimental) and USB-CAN bridges; FT232H later; `.sr` only for the logic analyzer, candump for CAN and JSON Lines for bridges; logic analyzer as the declared exception; machinery is listen-only; active Modbus reading with functions 01 to 04, after listening and explicit confirmation; all project writing in English.
 
-**Still open:** CI host, D-Bus name, CLI name, CH341A, BLE traffic capture, remote assistance scope, documentation license, contribution terms and trademark search. The proposals use defaults listed in `docs/roadmap-pc.md`; confirm each before the change that needs it.
+**Still open:** crate for reports and scripts, publishing on crates.io, D-Bus name, CLI name, CH341A, BLE traffic capture, remote assistance scope, license of the rest of the documentation, phone hub, field adapter, test machines and trademark search. The proposals use defaults listed in `docs/roadmap.md`; confirm each before the change that needs it.
 
 **Do not publish** the repository, packages or anything under the names Interpres or Glossa until the trademark search is done and Germán approves.
 

@@ -2,7 +2,7 @@
 
 ## Context
 
-`docs/` already has pages for each protocol, sessions, permissions and installation. The documentation license and contribution agreement are still undecided.
+`docs/` already has pages for each protocol, sessions, permissions and installation. The session format is CC-BY-4.0 and contributions use the DCO (`pc-213`). The license of the rest of the documentation is still undecided.
 
 ## Goals / Non-Goals
 
@@ -12,7 +12,7 @@
 
 **Non-Goals:**
 
-- Phone installation, website or video.
+- Phone installation (`op6-404`), field experience (`field-605`), website or video.
 
 ## Decisions
 

@@ -9,7 +9,8 @@
 
 - [ ] 2.1 Complete a page for each MVP protocol and bridge; verify wiring, measured limits and one tested case in each.
 - [ ] 2.2 Write the machinery safety guide; verify it covers SEG-10 to SEG-15 and written client authorization.
-- [ ] 2.3 Write the contribution and license guide; verify with Germán the choice between DCO and an assignment agreement, and the documentation license.
+- [ ] 2.3 Apply the license that Germán chooses for the rest of the documentation; verify that `LicenseRef-NotYetLicensed` is no longer used.
+- [ ] 2.4 Write the service examples EJ-01 to EJ-11; verify that each one says what was tested, what needs confirmation on the equipment and that the owner must authorize it.
 
 ## 3. Validation
 

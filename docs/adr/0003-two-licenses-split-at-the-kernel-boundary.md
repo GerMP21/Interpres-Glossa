@@ -1,6 +1,6 @@
 # 0003. Two licenses split at the kernel boundary
 
-- Status: accepted
+- Status: replaced by [0011](0011-the-tool-is-gpl-and-two-libraries-are-permissive.md)
 - Date: 2026-12-22
 - Decided by: Germán
 - Source: PRD, "Licencias"

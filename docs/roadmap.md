@@ -1,0 +1,242 @@
+# Roadmap to version 0.1
+
+The implementation order: 78 atomic OpenSpec changes in eight stages, from this CachyOS PC to a real job in the field with the phone. Each has a full plan in `openspec/changes/<name>/`. Check live status with `openspec list`.
+
+Reviewed on 2026-12-23 against the four PDFs in `docs/pdfs/`. What changed is at the [end](#changes-of-the-2026-12-23-review).
+
+## How names work
+
+The prefix says where the work is done, and the hundreds digit is the PRD milestone, so `pc-104` belongs to M1.
+
+| Prefix | Where | PRD milestones |
+|---|---|---|
+| `pc-` | This computer | M0 to M3, the software of M5, and `pc-9xx` for the PC release |
+| `op6-` | OnePlus 6 with Nura | M4, and the radios of M5 on the phone |
+| `field-` | Real machines and clients | M6 and version 0.1 |
+
+## Dependency overview
+
+```
+pc-0xx --> pc-1xx --> pc-2xx --> pc-213 --> pc-3xx --> pc-5xx --> pc-9xx
+                |                                                   |
+                |          phone arrives                            v
+                |               +--> op6-401 --> op6-402 --> op6-403 to 408
+                |                                                   |
+                +--> field-601 --> field-602, field-603 --> field-604 --> 0.1
+```
+
+The table order respects every dependency. Hardware changes can wait while software changes continue, but a milestone is not accepted until its bench change passes.
+
+## Stage 0: Foundation and bench bridges (PRD M0)
+
+| # | Change | Delivers | Depends on |
+|---|---|---|---|
+| 1 | [`pc-001-workspace-licensing`](../openspec/changes/pc-001-workspace-licensing/proposal.md) | Git, Rust workspace, SPDX and license checks, `just check` | none |
+| 2 | [`pc-002-docker-test-harness`](../openspec/changes/pc-002-docker-test-harness/proposal.md) | Integration tests in Docker, plus CI definition | pc-001 |
+| 3 | [`pc-003-daemon-dbus-skeleton`](../openspec/changes/pc-003-daemon-dbus-skeleton/proposal.md) | Unprivileged daemon, D-Bus API, versions, capabilities, flags | pc-001, pc-002 |
+| 4 | [`pc-004-cli-oneshot`](../openspec/changes/pc-004-cli-oneshot/proposal.md) | One-shot CLI, `--json`, exit codes | pc-003 |
+| 5 | [`pc-005-udev-bridge-allowlist`](../openspec/changes/pc-005-udev-bridge-allowlist/proposal.md) | Access only to known USB bridges (PRU-23) | pc-003 |
+| 6 | [`pc-006-bridge-hotplug`](../openspec/changes/pc-006-bridge-hotplug/proposal.md) | Hotplug, bridge identity and declared limits | pc-004, pc-005 |
+| 7 | [`pc-007-bus-lease-errors`](../openspec/changes/pc-007-bus-lease-errors/proposal.md) | Exclusive access, timeouts, exact errors | pc-006 |
+| 8 | [`pc-008-session-core`](../openspec/changes/pc-008-session-core/proposal.md) | Automatic sessions, transactions, losses, crash recovery | pc-007 |
+| 9 | [`pc-009-i2c-read`](../openspec/changes/pc-009-i2c-read/proposal.md) | I2C scan and register reads | pc-008 |
+| 10 | [`pc-010-write-guard`](../openspec/changes/pc-010-write-guard/proposal.md) | polkit, target voltage, write log | pc-008 |
+| 11 | [`pc-011-i2c-write`](../openspec/changes/pc-011-i2c-write/proposal.md) | Authorized I2C writes and EEPROM warning | pc-009, pc-010 |
+| 12 | [`pc-012-gpio-lines`](../openspec/changes/pc-012-gpio-lines/proposal.md) | GPIO read, write and edges | pc-010 |
+| 13 | [`pc-013-adc-iio`](../openspec/changes/pc-013-adc-iio/proposal.md) | MCP2221 ADC in volts | pc-012 |
+| 14 | [`pc-014-cli-buspirate-syntax`](../openspec/changes/pc-014-cli-buspirate-syntax/proposal.md) | Interactive `[0x50 0x00 r:8]` syntax | pc-011, pc-012, pc-013 |
+| 15 | [`pc-015-chip-profiles`](../openspec/changes/pc-015-chip-profiles/proposal.md) | BME280 values with units | pc-011 |
+| 16 | [`pc-016-m0-bench-acceptance`](../openspec/changes/pc-016-m0-bench-acceptance/proposal.md) | M0 accepted on real hardware | pc-001 to pc-015 |
+
+## Stage 1: Serial, CAN and Modbus (PRD M1)
+
+| # | Change | Delivers | Depends on |
+|---|---|---|---|
+| 17 | [`pc-101-stream-channel`](../openspec/changes/pc-101-stream-channel/proposal.md) | High-rate live data with loss counters | pc-008 |
+| 18 | [`pc-102-uart-terminal`](../openspec/changes/pc-102-uart-terminal/proposal.md) | UART and RS-232 | pc-010, pc-101 |
+| 19 | [`pc-103-uart-autobaud`](../openspec/changes/pc-103-uart-autobaud/proposal.md) | Passive speed detection | pc-102 |
+| 20 | [`pc-104-can-listen-only`](../openspec/changes/pc-104-can-listen-only/proposal.md) | CAN with two no-transmit barriers | pc-101 |
+| 21 | [`pc-105-can-log-stats`](../openspec/changes/pc-105-can-log-stats/proposal.md) | candump recording, filters, statistics | pc-104 |
+| 22 | [`pc-106-j1939-decode`](../openspec/changes/pc-106-j1939-decode/proposal.md) | PGN, SPN, DM1 and user tables | pc-105 |
+| 23 | [`pc-107-isobus-nodes`](../openspec/changes/pc-107-isobus-nodes/proposal.md) | Who is on the ISOBUS and who does not answer | pc-106 |
+| 24 | [`pc-108-modbus-sniff`](../openspec/changes/pc-108-modbus-sniff/proposal.md) | Passive Modbus RTU listening | pc-102 |
+| 25 | [`pc-109-modbus-active-read`](../openspec/changes/pc-109-modbus-active-read/proposal.md) | Guarded Modbus reads that transmit requests | pc-010, pc-108 |
+| 26 | [`pc-110-session-export`](../openspec/changes/pc-110-session-export/proposal.md) | Single verifiable session file | pc-105 |
+| 27 | [`pc-111-m1-safety-acceptance`](../openspec/changes/pc-111-m1-safety-acceptance/proposal.md) | M1 accepted; electrical proof of listen-only | pc-016, pc-103, pc-107, pc-109, pc-110 |
+
+## Stage 2: Glossa and licenses (PRD M2)
+
+`pc-201` to `pc-211` are implemented, and `pc-212` waits for Orca and the bench. `pc-213` to `pc-216` come from the review of the PDFs of 2026-12-23, and `pc-213` goes before stage 3.
+
+| # | Change | Delivers | Depends on |
+|---|---|---|---|
+| 28 | [`pc-201-glossa-shell`](../openspec/changes/pc-201-glossa-shell/proposal.md) | Adaptive window, connection, errors, translations | pc-008 |
+| 29 | [`pc-202-glossa-devices`](../openspec/changes/pc-202-glossa-devices/proposal.md) | Home and protocol selector (CU-01) | pc-201, pc-010 |
+| 30 | [`pc-203-glossa-live-log`](../openspec/changes/pc-203-glossa-live-log/proposal.md) | Smooth, bounded live log | pc-201, pc-101 |
+| 31 | [`pc-204-glossa-i2c`](../openspec/changes/pc-204-glossa-i2c/proposal.md) | I2C map, console and profiles (CU-02) | pc-015, pc-202, pc-203 |
+| 32 | [`pc-205-glossa-gpio-adc`](../openspec/changes/pc-205-glossa-gpio-adc/proposal.md) | GPIO and ADC (CU-05) | pc-012, pc-013, pc-204 |
+| 33 | [`pc-206-glossa-uart`](../openspec/changes/pc-206-glossa-uart/proposal.md) | Serial terminal (CU-04) | pc-103, pc-203, pc-204 |
+| 34 | [`pc-207-glossa-can-j1939`](../openspec/changes/pc-207-glossa-can-j1939/proposal.md) | CAN, faults and ISOBUS nodes (CU-06) | pc-107, pc-203, pc-204 |
+| 35 | [`pc-208-glossa-modbus`](../openspec/changes/pc-208-glossa-modbus/proposal.md) | Listening and reading, clearly separated (CU-07) | pc-109, pc-204 |
+| 36 | [`pc-209-glossa-sessions`](../openspec/changes/pc-209-glossa-sessions/proposal.md) | Search, detail and export (CU-10) | pc-110, pc-201 |
+| 37 | [`pc-210-session-report`](../openspec/changes/pc-210-session-report/proposal.md) | Readable client report | pc-209 |
+| 38 | [`pc-211-command-scripts`](../openspec/changes/pc-211-command-scripts/proposal.md) | Repeatable sequences and equivalent CLI command | pc-014, pc-204 |
+| 39 | [`pc-212-glossa-m2-acceptance`](../openspec/changes/pc-212-glossa-m2-acceptance/proposal.md) | Accessibility, visual tests, M2 accepted | pc-202 to pc-211 |
+| 40 | [`pc-213-mixed-licensing`](../openspec/changes/pc-213-mixed-licensing/proposal.md) | Permissive decoders and client library; sample data; DCO | pc-001, pc-211 |
+| 41 | [`pc-214-session-format`](../openspec/changes/pc-214-session-format/proposal.md) | Complete session metadata and published format | pc-110, pc-210, pc-213 |
+| 42 | [`pc-215-glossa-settings`](../openspec/changes/pc-215-glossa-settings/proposal.md) | Flags, usual voltage and renderer (screen 13) | pc-201, pc-202, pc-010 |
+| 43 | [`pc-216-usb-power-warning`](../openspec/changes/pc-216-usb-power-warning/proposal.md) | Warning when the kernel reports overcurrent (SEG-20) | pc-006, pc-008, pc-202 |
+
+## Stage 3: SPI and logic analyzer (PRD M3)
+
+| # | Change | Delivers | Depends on |
+|---|---|---|---|
+| 44 | [`pc-301-spi-core`](../openspec/changes/pc-301-spi-core/proposal.md) | SPI engine and simulator | pc-014, pc-213 |
+| 45 | [`pc-302-ch341a-spi`](../openspec/changes/pc-302-ch341a-spi/proposal.md) | Optional second SPI path with an in-kernel driver | pc-301 |
+| 46 | [`pc-303-ch347-dkms`](../openspec/changes/pc-303-ch347-dkms/proposal.md) | Reviewed CH347 module for the installed kernels | pc-001, pc-301 |
+| 47 | [`pc-304-ch347-bridge`](../openspec/changes/pc-304-ch347-bridge/proposal.md) | Experimental CH347 support behind a flag | pc-303, pc-009, pc-012, pc-102 |
+| 48 | [`pc-305-spi-flash-dump`](../openspec/changes/pc-305-spi-flash-dump/proposal.md) | Read-only, verified flash dumps (CU-03) | pc-301, pc-213; for hardware acceptance, pc-302 or pc-304 |
+| 49 | [`pc-306-logic-capture`](../openspec/changes/pc-306-logic-capture/proposal.md) | FX2 captures in `.sr` | pc-008, pc-005, pc-101, pc-214 |
+| 50 | [`pc-307-logic-decode`](../openspec/changes/pc-307-logic-decode/proposal.md) | I2C, SPI and UART decoding over captures | pc-306, pc-213 |
+| 51 | [`pc-308-glossa-spi-flash`](../openspec/changes/pc-308-glossa-spi-flash/proposal.md) | Guided flash copy | pc-204, pc-305 |
+| 52 | [`pc-309-glossa-waveform`](../openspec/changes/pc-309-glossa-waveform/proposal.md) | Waveform, annotations and cursors | pc-307, pc-201 |
+
+## Stage 5: Radios and network on the PC (PRD M5)
+
+| # | Change | Delivers | Depends on |
+|---|---|---|---|
+| 53 | [`pc-501-ble-gatt`](../openspec/changes/pc-501-ble-gatt/proposal.md) | BLE scan, read and subscribe | pc-008, pc-101, pc-214 |
+| 54 | [`pc-502-wifi-status`](../openspec/changes/pc-502-wifi-status/proposal.md) | WiFi networks and signal | pc-008, pc-101 |
+| 55 | [`pc-503-udp-tcp`](../openspec/changes/pc-503-udp-tcp/proposal.md) | UDP and TCP messages | pc-010, pc-101 |
+| 56 | [`pc-504-net-api-readonly`](../openspec/changes/pc-504-net-api-readonly/proposal.md) | Read-only network API (PRU-24, rest of PRU-21) | pc-101, pc-109, pc-110, pc-213, pc-214 |
+| 57 | [`pc-505-remote-assist`](../openspec/changes/pc-505-remote-assist/proposal.md) | Remote viewing (CU-11) | pc-504, pc-207, pc-209 |
+| 58 | [`pc-506-glossa-ble-net`](../openspec/changes/pc-506-glossa-ble-net/proposal.md) | BLE, WiFi and network screens (CU-08, CU-09) | pc-203, pc-204, pc-215, pc-501, pc-502, pc-503 |
+
+## Stage 9: PC release
+
+| # | Change | Delivers | Depends on |
+|---|---|---|---|
+| 59 | [`pc-900-vm-kernel-tests`](../openspec/changes/pc-900-vm-kernel-tests/proposal.md) | Kernel interface tests in a disposable VM, postponed from earlier changes | pc-002, pc-015, pc-107, pc-205, pc-216, pc-501 |
+| 60 | [`pc-901-arch-packages`](../openspec/changes/pc-901-arch-packages/proposal.md) | Arch packages and hardened service | pc-900, pc-212 to pc-216, pc-304, pc-307, pc-309, pc-506 |
+| 61 | [`pc-902-aarch64-musl-build`](../openspec/changes/pc-902-aarch64-musl-build/proposal.md) | aarch64 musl build and phone handoff | pc-506, pc-309 |
+| 62 | [`pc-903-bench-measurements`](../openspec/changes/pc-903-bench-measurements/proposal.md) | Measured speeds, 1,000 transactions per bridge | pc-111, pc-304, pc-305, pc-306, pc-901 |
+| 63 | [`pc-904-user-docs`](../openspec/changes/pc-904-user-docs/proposal.md) | Manuals, references and machinery safety guide | pc-213, pc-901, pc-903 |
+| 64 | [`pc-905-pc-release-candidate`](../openspec/changes/pc-905-pc-release-candidate/proposal.md) | Signed `0.1.0-rc.1` candidate for PC | pc-001 to pc-904, with pc-302 optional |
+| 65 | [`pc-906-library-publication`](../openspec/changes/pc-906-library-publication/proposal.md) | Decoders and client library ready for crates.io | pc-213, pc-307, pc-904, pc-905 |
+
+## Stage 4: The phone (PRD M4)
+
+`op6-401` and `op6-402` do not need the PC release: **they start as soon as the phone arrives**, because they decide whether it can be the tool.
+
+| # | Change | Delivers | Depends on |
+|---|---|---|---|
+| 66 | [`op6-401-first-day`](../openspec/changes/op6-401-first-day/proposal.md) | Whether the phone can be the tool: Nura, USB host, BLE, NFC | the phone; no software |
+| 67 | [`op6-402-kernel-options`](../openspec/changes/op6-402-kernel-options/proposal.md) | Merge request for Nura and own kernel as a backup | op6-401 |
+| 68 | [`op6-403-ch347-phone-module`](../openspec/changes/op6-403-ch347-phone-module/proposal.md) | CH347 module for the phone | pc-303, op6-402 |
+| 69 | [`op6-404-alpine-packages`](../openspec/changes/op6-404-alpine-packages/proposal.md) | Alpine packages, systemd and OpenRC, internal buses out of reach | pc-901, pc-902, op6-402, op6-403 |
+| 70 | [`op6-405-glossa-on-phone`](../openspec/changes/op6-405-glossa-on-phone/proposal.md) | Fluidity, touch and battery, measured | op6-404, pc-215, pc-309, pc-506 |
+| 71 | [`op6-406-nfc-read`](../openspec/changes/op6-406-nfc-read/proposal.md) | Optional (P2): read NFC tags | op6-401, op6-402, pc-506 |
+| 72 | [`op6-407-infrared`](../openspec/changes/op6-407-infrared/proposal.md) | Optional (P2): record and send infrared codes | pc-010, pc-506, op6-402 |
+| 73 | [`op6-408-m4-acceptance`](../openspec/changes/op6-408-m4-acceptance/proposal.md) | Complete bench and CU-01 to CU-12 on the phone | op6-403, op6-404, op6-405, pc-903, pc-905 |
+
+## Stage 6: Machinery in the field and version 0.1 (PRD M6)
+
+| # | Change | Delivers | Depends on |
+|---|---|---|---|
+| 74 | [`field-601-isolated-adapter`](../openspec/changes/field-601-isolated-adapter/proposal.md) | Accepted isolated adapters for CAN and RS-485 | pc-111 |
+| 75 | [`field-602-machine-recording`](../openspec/changes/field-602-machine-recording/proposal.md) | Real machine traffic, completely accounted for | field-601, pc-107, pc-207 |
+| 76 | [`field-603-modbus-equipment`](../openspec/changes/field-603-modbus-equipment/proposal.md) | Real Modbus equipment, listened to and read | field-601, pc-109, pc-208 |
+| 77 | [`field-604-first-client-work`](../openspec/changes/field-604-first-client-work/proposal.md) | A paid job with the phone, and a technician guided remotely | op6-408, field-601, pc-210, pc-505, and field-602 or field-603 |
+| 78 | [`field-605-release-0-1`](../openspec/changes/field-605-release-0-1/proposal.md) | M6 accepted and version 0.1 | field-602, field-603, field-604, pc-904, pc-905 |
+
+## Requirements by milestone
+
+Every requirement of the PRD has a change that cites it, except PRU-01, whose unit tests are part of every change.
+
+| PRD version 0.1 needs | Closed by |
+|---|---|
+| M0 to M3 accepted | `pc-016`, `pc-111`, `pc-212`, `pc-305` with `pc-309` |
+| M4 accepted | `op6-408` |
+| M5 accepted | `pc-504`, `pc-505`, `pc-506` on the PC and `op6-408` on the phone |
+| M6 accepted | `field-601` to `field-605` |
+| Complete documentation (RNF-31) | `pc-904`, `op6-404`, `field-605` |
+| Published session format (CC-BY-4.0) | `pc-214`, published by `field-605` |
+| PRU-20 to PRU-25 without exceptions | `pc-905`, `op6-408`, `field-605` |
+
+NFC, infrared and the CH341A are optional: version 0.1 does not wait for them.
+
+## Hardware needed
+
+No USB bridge was connected to the PC on 2026-12-23.
+
+| Needed for | Hardware |
+|---|---|
+| `pc-013`, `pc-016` | MCP2221A, CP2112, BME280, pull-ups, LED or relay with driver stage, multimeter |
+| `pc-111` | Two candleLight CAN adapters, FX2 logic analyzer, USB-UART cable, two isolated RS-485 adapters, Raspberry Pi Pico or similar |
+| `pc-302` (optional) | CH341A programmer, 3.3 V SPI flash, SOIC-8 clip |
+| `pc-303` to `pc-305` | CH347T or CH347F, 3.3 V SPI flash with known content |
+| `pc-306` | FX2 logic analyzer |
+| `pc-501`, `pc-506` | Any BLE device and an ESP32 or similar network board |
+| `op6-401` onwards | OnePlus 6 whose bootloader can be unlocked, and two USB-C hubs or docks with USB-PD and their own supply |
+| `op6-406`, `op6-407` (optional) | Own NFC tags; USB infrared transceiver |
+| `field-601` onwards | Isolated CAN and RS-485 adapters, 12 and 24 V bench supply, connectors for J1939 and ISOBUS |
+| `field-602`, `field-603` | A machine and a Modbus device, with written permission of their owners |
+
+## Where this departs from the documents
+
+1. **Sessions move from M1 to M0** (`pc-008`), because the first writes must already be recorded.
+2. **Modbus is split** into passive listening (`pc-108`) and active reading (`pc-109`). The PRD says that code that transmits on Modbus is not compiled, but reading a register sends a request. Germán allowed functions 01 to 04.
+3. **PRU-21 closes in two parts:** CLI and D-Bus in `pc-111`, network in `pc-504`.
+4. **J1939 is decoded from raw CAN frames**, without the kernel's J1939 socket, to keep a single receive-only path.
+5. **Kernel simulators come near the end** (`pc-900`). Until then, integration tests run in Docker with fake buses, because containers share the PC's kernel. Decided by Germán on 2026-12-23. The first load of the CH347 module (`pc-303`) also needs a VM, so it waits for his go-ahead.
+6. **M5 software comes before the phone**, because this PC has the radios needed to develop it.
+7. **A sixth crate, `interpres-common`** (`pc-213`), holds the parts of the tool that are neither decoders nor client library.
+8. **OBD-II decoding is not in the MVP.** The specification lists it among the MVP's decoders, but its protocol table and the PRD leave OBD-II for stage 2.
+9. **sigrok runs as a separate program** (`pc-306`), although the specification mentions `libsigrok`.
+10. **Directories have English names:** `docs/session-format/` and `tests/data/` instead of `docs/formato-sesion/` and `tests/datos/`.
+
+## Open decisions
+
+The proposals use the default shown. Germán has not confirmed them, except where noted.
+
+Decided by Germán on 2026-12-23: active Modbus reading, with functions 01 to 04 only, after listening for at least 10 seconds and with explicit confirmation (`pc-109`); and the mixed license, DCO without CLA, CC-BY-4.0 for the session format and CC0-1.0 for sample data ([ADR 0011](adr/0011-the-tool-is-gpl-and-two-libraries-are-permissive.md)).
+
+| Decision | Default in the proposals | Needed before |
+|---|---|---|
+| Where reports, scripts and session files go | GPL crate `interpres-common` | `pc-213` |
+| Library names and publishing them on crates.io | `interpres-decoders` and `interpres-client`; prepared now, published after the trademark search | `pc-906` |
+| CI host | GitHub; the repository is already there, private until the trademark search | in use |
+| D-Bus name | `eco.interpres`, provisional | `pc-901` |
+| CLI name | `interpres-cli`, provisional | `pc-901` |
+| CH341A as second SPI path | Included, optional | `pc-302` |
+| BLE traffic capture (btsnoop) | Left out: it apparently needs a second capability, against the safety rules | before closing `pc-501` |
+| Remote assistance | View only; the technician chooses the tunnel | `pc-504` |
+| License of the rest of the documentation | Undecided | `pc-904` |
+| Phone unit and USB-C hub | To choose, with two hubs to try | `op6-401` |
+| Whether CAN is also proposed to the sdm845-mainline fork | Only to Nura at first | `op6-402` |
+| Where the Alpine packages live | Own repository | after `op6-404` |
+| Field adapter | Purchased and isolated; no own design | `field-601` |
+| Recommended RS-485 adapters | Automatic direction | `field-601` |
+| Which machine and whose permission | To choose | `field-602` |
+| Trademark search for Interpres and Glossa | Not done | publishing anything |
+
+## Questions for a lawyer
+
+From the licensing document and the PRD. This project gives no legal advice; the answers belong to a lawyer.
+
+| Question | Needed before |
+|---|---|
+| Use and registration of the names; citing "Bus Pirate" only in neutral comparisons | publishing anything |
+| Whether the J1939 and ISOBUS documents limit publishing a decoder, and whether our method keeps it clean | `pc-906` |
+| Whether a program that uses the client library over D-Bus or a socket stays outside the GPL | `pc-906` |
+| Validity of the GPL and the DCO in Uruguay | accepting the first contribution |
+| What must be delivered with a prepared phone, and consumer law | selling phones, after 0.1 |
+| Which agreement a commercial license would need | only if one is wanted |
+
+## Changes of the 2026-12-23 review
+
+- **New for this PC:** `pc-213` (licenses), `pc-214` (complete and published session format), `pc-215` (settings screen), `pc-216` (overcurrent warning) and `pc-906` (libraries).
+- **New stages:** the phone (`op6-401` to `op6-408`) and the field (`field-601` to `field-605`, before reserved as `campo-6xx`).
+- **Rewritten:** `pc-307` uses our own decoders instead of sigrok's.
+- **Corrected:** `pc-301`, `pc-303`, `pc-305`, `pc-306`, `pc-309`, `pc-501`, `pc-504` to `pc-506` and `pc-900` to `pc-905`.
+- **Not changed:** completed changes keep their text, so they still name `interpres-api` and `interpres-proto`, which `pc-213` renames.

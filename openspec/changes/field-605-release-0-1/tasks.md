@@ -1,0 +1,16 @@
+# Tasks
+
+## 1. Review
+
+- [ ] 1.1 Complete the safety guide with what the field taught; verify it with somebody who works with machinery.
+- [ ] 1.2 Check each P0 and P1 requirement of the PRD against its evidence; verify that nothing is missing or record Germán's decision.
+- [ ] 1.3 Review licenses, `SOURCES.md` and package contents; verify `reuse lint` and that the session format is published under CC-BY-4.0, or ready if publishing is not approved.
+
+## 2. Run
+
+- [ ] 2.1 Run every check, the bench and PRU-20 to PRU-25 on the PC and the phone with the final packages; verify zero failures.
+
+## 3. Version
+
+- [ ] 3.1 Write the notes with changes, measurements and limits; verify that each number cites its result.
+- [ ] 3.2 Present the trademark search, the lawyer's answers and the evidence to Germán; verify explicit approval before signing and publishing.

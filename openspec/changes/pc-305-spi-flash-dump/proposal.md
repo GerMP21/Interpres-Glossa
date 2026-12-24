@@ -23,6 +23,6 @@ None.
 
 ## Impact
 
-- Adds a flash engine over SPI, a chip table and session files.
-- Depends on: pc-301; for hardware acceptance, pc-302 or pc-304
+- Adds a flash engine over SPI and session files. The parser of JEDEC ID and SFDP and the chip table go in `interpres-decoders`.
+- Depends on: pc-301, pc-213; for hardware acceptance, pc-302 or pc-304
 - PRD references: RF-11, CU-03, EJ-02, EJ-11, EJ-12, M3 criterion

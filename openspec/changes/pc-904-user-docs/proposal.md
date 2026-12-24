@@ -10,7 +10,7 @@ A professional tool needs a manual that lets another technician work safely. Eac
 - Safety guide for machinery.
 - API and CLI reference generated from code.
 - Guided walkthroughs for the PC use cases.
-- Contribution and license guide.
+- Examples of real services (EJ-01 to EJ-11), with what each one needs.
 
 ## Capabilities
 
@@ -25,5 +25,5 @@ None.
 ## Impact
 
 - Completes `docs/` and adds link and example checks to `just check`.
-- Depends on: pc-901, pc-903
+- Depends on: pc-213, pc-901, pc-903
 - PRD references: RNF-31, RNF-32, API-07, SEG-13

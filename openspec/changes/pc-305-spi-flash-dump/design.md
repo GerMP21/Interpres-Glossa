@@ -18,7 +18,7 @@ Memories larger than 16 MB need 4-byte addressing. In-circuit, the target's proc
 
 ### Own read engine
 
-It needs only JEDEC, SFDP, status and read commands. flashrom was rejected because it can write and would open the hardware outside the daemon.
+It needs only JEDEC, SFDP, status and read commands. flashrom was rejected because it can write and would open the hardware outside the daemon. Its chip table is GPL, so ours is written from the datasheets.
 
 ### Fixed operations without per-transfer authorization
 

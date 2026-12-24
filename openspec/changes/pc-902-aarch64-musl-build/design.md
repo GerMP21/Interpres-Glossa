@@ -12,7 +12,7 @@ Only the x86_64 target is installed on this PC. The daemon uses `bluer`, which n
 
 **Non-Goals:**
 
-- APKBUILDs, OpenRC, phone kernel or tests on the OnePlus 6.
+- APKBUILDs, OpenRC, phone kernel or tests on the OnePlus 6, which are in `op6-401` to `op6-408`.
 
 ## Decisions
 
@@ -30,5 +30,5 @@ GTK is not cross-compiled, as the research decided.
 
 ## Risks / Trade-offs
 
-- [Emulation is too slow on this laptop] → Run Glossa on an arm64 runner when one is available; locally build only when its code or dependencies change.
+- [Emulation is too slow on this laptop] → Run Glossa on an arm64 runner when one is available. According to the PRD, GitHub offers them free only to public repositories, and this one is private; locally build only when its code or dependencies change.
 - [`libsigrok` or `sigrok-cli` differ in Alpine] → Check availability and version in the container and record any difference.

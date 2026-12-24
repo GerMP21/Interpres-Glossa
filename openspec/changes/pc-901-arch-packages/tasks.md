@@ -3,7 +3,7 @@
 ## 1. Packages
 
 - [ ] 1.1 Settle D-Bus, executable and package names with Germán; verify a single constant generates them all.
-- [ ] 1.2 Write the PKGBUILDs; verify with `namcap` and a build in a clean chroot.
+- [ ] 1.2 Write the PKGBUILDs; verify with `namcap`, a build in a clean chroot and that each package installs the texts of its own licenses.
 
 ## 2. Service
 

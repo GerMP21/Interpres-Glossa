@@ -42,6 +42,15 @@ The system MUST mark a message cut off at the start or end of the capture as inc
 - **WHEN** the capture begins in the middle of a byte
 - **THEN** that byte is not shown as complete
 
+### Requirement: Independent of sigrok
+
+Decoding MUST work without sigrok installed.
+
+#### Scenario: Session from another computer
+
+- **WHEN** a saved capture is decoded on a computer without sigrok
+- **THEN** the result is the same as where it was captured
+
 ### Requirement: Original intact
 
 Decoding MUST NOT modify the `.sr` file.

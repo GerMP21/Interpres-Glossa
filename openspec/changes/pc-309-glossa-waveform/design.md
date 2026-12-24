@@ -26,7 +26,7 @@ Show the available part and progress while it is built.
 
 ### Glossa receives the `.sr` by descriptor
 
-It does not need permission to browse the session directory.
+It does not need permission to browse the session directory. It reads the file with the reader of `pc-307`.
 
 ## Risks / Trade-offs
 

@@ -24,5 +24,5 @@ None.
 ## Impact
 
 - Adds the SPI engine with `spidev`, extends the grammar and the CLI.
-- Depends on: pc-014
+- Depends on: pc-014, pc-213
 - PRD references: RF-11, PRU-03

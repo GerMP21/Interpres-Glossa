@@ -23,6 +23,6 @@ None.
 
 ## Impact
 
-- Extends the client library, CLI and Glossa.
+- Extends `interpres-client`, CLI and Glossa. Every new dependency of the client must pass its permissive license policy.
 - Depends on: pc-504, pc-207, pc-209
 - PRD references: CU-11, CLI-05, screen 12

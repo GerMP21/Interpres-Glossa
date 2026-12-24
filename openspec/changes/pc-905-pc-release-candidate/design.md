@@ -2,7 +2,7 @@
 
 ## Context
 
-Version 0.1 in the PRD requires M0 to M6. This PC covers M0 to M3 and the software of M5; M4 and M6 depend on the phone and on real machines.
+Version 0.1 in the PRD requires M0 to M6. This PC covers M0 to M3 and the software of M5; M4 and M6 depend on the phone (`op6-4xx`) and on real machines (`field-6xx`). `field-605` closes 0.1.
 
 ## Goals / Non-Goals
 
@@ -26,7 +26,7 @@ A failure cancels the candidate and creates another number after correction.
 
 ### Publishing is a separate step
 
-It requires the trademark search and Germán's explicit approval.
+It requires the trademark search, the lawyer's answers that affect publishing and Germán's explicit approval. The two libraries are published by `pc-906`.
 
 ## Risks / Trade-offs
 

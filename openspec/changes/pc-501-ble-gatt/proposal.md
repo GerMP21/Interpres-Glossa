@@ -24,5 +24,5 @@ None.
 ## Impact
 
 - Adds `bluer` and its C dependency `libdbus`. Uses the system's BlueZ service.
-- Depends on: pc-008, pc-101
+- Depends on: pc-008, pc-101, pc-214
 - PRD references: RF-19, CU-08, `ble` flag

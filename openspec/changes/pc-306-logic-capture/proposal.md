@@ -24,5 +24,5 @@ None.
 ## Impact
 
 - Adds `sigrok-cli`, `libsigrok` and `sigrok-firmware-fx2lafw` as optional dependencies, plus a udev rule.
-- Depends on: pc-008, pc-005, pc-101
+- Depends on: pc-008, pc-005, pc-101, pc-214
 - PRD references: RF-24, SEG-02, `logic_analyzer` flag

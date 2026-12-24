@@ -1,12 +1,12 @@
 # Architecture decision records
 
-Decisions taken by Germán. The PRD and the MVP specification are Spanish PDFs in `docs/pdfs/`, which are not in Git. Open questions are in the [roadmap](../roadmap-pc.md#open-decisions).
+Decisions taken by Germán. The PRD and the MVP specification are Spanish PDFs in `docs/pdfs/`, which are not in Git. Open questions are in the [roadmap](../roadmap.md#open-decisions).
 
 | ADR | Decision | Date |
 |---|---|---|
 | [0001](0001-one-rust-daemon-owns-the-hardware.md) | One Rust daemon owns the hardware | 2026-12-22 |
 | [0002](0002-glossa-uses-gtk4-and-libadwaita.md) | Glossa uses GTK4 and libadwaita | 2026-12-22 |
-| [0003](0003-two-licenses-split-at-the-kernel-boundary.md) | Two licenses split at the kernel boundary | 2026-12-22 |
+| [0003](0003-two-licenses-split-at-the-kernel-boundary.md) | Two licenses split at the kernel boundary (replaced by 0011) | 2026-12-22 |
 | [0004](0004-develop-on-the-pc-first-then-on-the-oneplus-6.md) | Develop on the PC first then on the OnePlus 6 | 2026-12-22 |
 | [0005](0005-usb-bridges-supported-in-the-mvp.md) | USB bridges supported in the MVP | 2026-12-22 |
 | [0006](0006-sessions-use-open-file-formats.md) | Sessions use open file formats | 2026-12-22 and 2026-12-23 |
@@ -14,5 +14,6 @@ Decisions taken by Germán. The PRD and the MVP specification are Spanish PDFs i
 | [0008](0008-machinery-buses-are-listen-only.md) | Machinery buses are listen only | 2026-12-22 |
 | [0009](0009-paid-services-come-before-selling-the-product.md) | Paid services come before selling the product | 2026-12-23 |
 | [0010](0010-modbus-reading-is-allowed-with-limits.md) | Modbus reading is allowed, with limits | 2026-12-23 |
+| [0011](0011-the-tool-is-gpl-and-two-libraries-are-permissive.md) | The tool is GPL and two libraries are permissive | 2026-12-23 |
 
 To add one, copy the structure of an existing record and use the next number. Do not rewrite an accepted record: add a new one that replaces it.

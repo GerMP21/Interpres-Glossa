@@ -12,4 +12,4 @@
 
 ## 3. Handoff
 
-- [ ] 3.1 Write `docs/phone-handoff.md` with versions, dependencies, kernel options and pending items; verify each point against the PRD and the build results.
+- [ ] 3.1 Write `docs/phone-handoff.md` with versions, dependencies, kernel options and pending items for `op6-402` and `op6-404`; verify each point against the PRD and the build results.
