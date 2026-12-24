@@ -11,7 +11,7 @@ use std::{
 
 use adw::prelude::*;
 use gtk::glib;
-use interpres_api::{AdcReading, ApiError};
+use interpres_client::{AdcReading, ApiError};
 
 use crate::{
     bus_page::BusPage,
@@ -48,10 +48,12 @@ pub fn view(page: &BusPage) -> gtk::Widget {
         .title(gettext("Reference that you measured, in volts"))
         .show_apply_button(true)
         .build();
-    let options = adw::PreferencesGroup::new();
+    let options = adw::PreferencesGroup::builder()
+        .title(gettext("Reference"))
+        .build();
     options.add(&reference);
     content.append(&group);
-    content.append(&options);
+    page.add_settings(&options);
     content.append(&note(&gettext(
         "Channels are numbered in the order of the pins configured as analog. If only GP3 is \
          analog, it is channel 0.",
@@ -63,6 +65,7 @@ pub fn view(page: &BusPage) -> gtk::Widget {
         reference,
         reference_mv: Cell::default(),
     });
+    view.summarize();
     let weak = Rc::downgrade(&view);
     view.reference.connect_apply(move |_| {
         if let Some(view) = weak.upgrade() {
@@ -104,9 +107,23 @@ impl View {
         if value.is_some() || text.is_empty() {
             self.reference.remove_css_class("error");
             self.reference_mv.set(value);
+            self.summarize();
         } else {
             self.reference.add_css_class("error");
         }
+    }
+
+    fn summarize(&self) {
+        let Some(page) = self.page.upgrade() else {
+            return;
+        };
+        page.summarize(&match self.reference_mv.get() {
+            Some(value) => fill(
+                &gettext("Reference: {volts} V, measured by you"),
+                &[("volts", &(f64::from(value) / 1000.0).to_string())],
+            ),
+            None => gettext("Reference: the one of the bridge"),
+        });
     }
 
     async fn read(&self) {
@@ -182,7 +199,7 @@ pub fn describe(reading: &AdcReading) -> (String, String) {
     }
     if !reading.scale_known {
         details.push(gettext(
-            "Measure the supply of the bridge and write it below.",
+            "Measure the supply of the bridge and write it in the settings.",
         ));
     }
     details.push(fill(
@@ -205,7 +222,7 @@ async fn read(
     let lease = page.lease();
     lease.take().await?;
     let bus = lease.bus().to_owned();
-    let read = |client: interpres_api::Client| async move {
+    let read = |client: interpres_client::Client| async move {
         let (mut readings, mut missing) = (Vec::new(), None);
         for channel in channels {
             match client.adc_read(&bus, channel, reference).await {

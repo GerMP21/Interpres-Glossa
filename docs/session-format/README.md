@@ -1,0 +1,332 @@
+# Interpres session format, version 2
+
+This document defines the files of a session, so that any program can read and write them. It is licensed under [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/). The samples in `tests/data/sessions/` are under CC0-1.0, and `tests/session-format/read.py` is a small reader that was written only from this document. [Sessions](../sessions.md) explains how to use sessions from Interpres.
+
+A field is always written with the name that is in the first column of a table. A program that writes a session must not add fields that are not here. A program that reads one should ignore the fields that it does not know.
+
+## The directory
+
+A session is one directory. Its name is the `id` of the session. All the text is UTF-8, with lines that end in a line feed.
+
+| File | When | Content |
+|---|---|---|
+| `sesion.toml` | Always | What the session is, and with what it was recorded |
+| `transacciones.jsonl` | Always | Everything that happened, in order |
+| `escrituras.log` | If something was written | One readable line for each write |
+| `<interface>.log` | If a CAN interface received something | Its frames, in the format of `candump -L` |
+
+The names are in Spanish and do not change with the language of the program. Other files are allowed only if a later version defines them.
+
+## Rules for every value
+
+- **Bytes** are hexadecimal text in lowercase, with two digits for each byte and nothing between them, such as `f427`.
+- **Dates** follow RFC 3339, with six decimals and the offset of the place where they were recorded, such as `2026-12-23T09:30:00.123456-03:00`.
+- **Units** are at the end of the name: `_mv` is millivolts, `_us` microseconds and `_hz` hertz.
+- **A missing field was not recorded.** It is not zero, nor empty, nor "none". An empty text means that the thing was looked at and has no value: `serial = ""` is a bridge without a serial number.
+
+## Identifiers
+
+- `id` of a session: the local date and time when it started, as `20261223-093000`. If it exists, `-02`, `-03` and so on are added.
+- `id` of a bridge: its model and its serial number or USB port, such as `mcp2221-0001` or `cp2112-usb1-3`.
+- `id` of a bus: the identifier of its bridge, a slash, and the protocol with a number if there can be several, such as `mcp2221-0001/i2c`.
+
+## `sesion.toml`
+
+[TOML 1.0](https://toml.io/en/v1.0.0). "Since" is the version of the format that added the field.
+
+| Field | Type | Since | Meaning |
+|---|---|---|---|
+| `format` | integer | 1 | Version of the format of all the files |
+| `id` | text | 1 | Identifier of the session |
+| `name` | text | 1 | What the user called it when it was opened, or empty |
+| `automatic` | boolean | 1 | Whether the program opened it because nobody had |
+| `state` | text | 1 | `open`, `closed` or `interrupted` |
+| `started` | date | 1 | When it started |
+| `ended` | date | 1 | When it ended. Missing while it is open. In an interrupted one, the date of its last record. |
+| `time_zone` | text | 1 | IANA name of the time zone, or `unknown` |
+| `program_version` | text | 1 | Version of the program that recorded it |
+| `api_version` | text | 2 | Version of its D-Bus API, such as `1.0` |
+| `client` | text | 2 | Program that opened it. In an automatic one, the first that used it. Missing if nobody has yet. |
+| `operations` | integer | 1 | Number of `operation` records |
+| `losses` | integer | 1 | Number of `loss` records |
+| `writes` | integer | 2 | Number of writes: `operation` records that have `intent`, except the ones of `modbus.read` |
+| `requests` | integer | 2 | Number of `operation` records of `modbus.read`. They only read, but a request had to be transmitted. |
+| `discarded_bytes` | integer | 1 | Bytes of the incomplete last lines that a crash left. They are not in the files any more. |
+| `computer` | table | 2 | Where it was recorded |
+| `flags` | table | 2 | State of each flag of the program, by its name: `on`, `off` or `not_compiled` |
+| `bridges` | list of tables | 2 | Bridges that were used, in the order of their first use. Missing if there were none. |
+| `buses` | list of tables | 2 | Buses that were used, in the same way |
+| `notes` | table | 1 | What a user added later |
+| `files` | table | 1 | Only in an exported session: the SHA-256 of every other file, in hexadecimal, by its name |
+
+While `state` is `open`, the counters can be behind, and a program that needs them must count the records.
+
+### `computer`
+
+It never has the name of the computer, which is often that of a person.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `model` | text | Manufacturer and model |
+| `kernel` | text | Release of the Linux kernel |
+| `architecture` | text | Such as `x86_64` or `aarch64` |
+
+### `bridges`
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | text | Identifier of the bridge |
+| `model` | text | Such as `MCP2221` |
+| `vendor` | text | USB vendor, with four hexadecimal digits |
+| `product` | text | USB product, in the same way |
+| `serial` | text | Serial number that the bridge announces, or empty if it has none |
+
+### `buses`
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | text | Identifier of the bus |
+| `bridge` | text | Identifier of its bridge |
+| `voltage_mv` | integer | Last level that a user declared to write. `12000` is RS-232 and `485` is RS-485, whose wires have no single voltage. |
+| `settings` | table | Last settings of the bus |
+
+The settings are a summary. If the records say something else, the records are right.
+
+| Field | Protocol | Meaning |
+|---|---|---|
+| `clock_hz` | I2C | Clock of the bus, according to the driver |
+| `baud` | UART, Modbus | Speed that was asked for |
+| `format` | UART, Modbus | Data bits, parity and stop bits, such as `8N1` |
+| `bitrate` | CAN | Bits per second |
+| `reference` | ADC | Text that says which reference the values in volts use |
+
+### `notes`
+
+| Field | Type | Meaning |
+|---|---|---|
+| `name` | text | Replaces `name` in lists. The first one is kept. |
+| `text` | text | Notes |
+| `edited` | date | When they changed for the last time |
+
+## `transacciones.jsonl`
+
+One JSON object in each line. A complete line never changes after it was written. If the file does not end in a line feed, the program stopped while it was writing, and what follows the last line feed must be ignored.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `seq` | integer | Starts at 1 and grows by 1 in each line. A jump means that the file is damaged. |
+| `time` | date | When the line was written. The clock of the computer can be corrected in the middle of a session. |
+| `elapsed_us` | integer | Time since the session started, from a clock that never goes back. Use it for intervals. |
+| `type` | text | One of the types below |
+
+### Type `intent`
+
+A write that is about to happen. It is on the disk before the bus is touched. It has the fields of a request:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `client` | text | Program that asked for it, with its process number |
+| `bus` | text | Identifier of the bus |
+| `bridge` | text | Identifier of the bridge |
+| `operation` | text | One of the operations below |
+| `address` | integer | Address of the I2C or Modbus device, in decimal |
+| `written` | bytes | What was sent, or was going to be sent |
+| `voltage_mv` | integer | Level that the user declared, as in `buses` |
+| `parameters` | object | What else was asked for |
+
+### Type `operation`
+
+Something that was done. It has the fields of a request and these:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `intent` | integer | `seq` of its `intent`. Only writes and requests have it. |
+| `result` | text | `ok`, `error` or `unknown` |
+| `read` | bytes | What was read. Missing if it failed or nothing was read. |
+| `details` | object | What else was obtained |
+| `error` | object | Why it failed |
+| `duration_us` | integer | How long it took |
+
+`ok` means that the kernel confirmed it. `unknown` means that it may have happened or not, after a timeout, a disconnection or a crash. An `intent` without an `operation` that refers to it is also unknown.
+
+| Field of `error` | Type | Meaning |
+|---|---|---|
+| `code` | text | One of the [codes](../errors.md) of the program |
+| `message` | text | Explanation in English |
+| `errno` | integer | Error number of Linux, if the kernel gave one |
+
+### Operations
+
+| Operation | `parameters` | `details` |
+|---|---|---|
+| `i2c.scan` | | `present`, `used_by_kernel`, `untested`, `probed_by_reading`: addresses. `failed`: list of `address`, `errno` and `message`. `notes`: texts. |
+| `i2c.read` | `length`: bytes asked for | `method`: how the kernel was asked |
+| `i2c.write` | | `method` |
+| `i2c.transfer` | `length` | `method` |
+| `gpio.lines` | | |
+| `gpio.get` | `line`: number | `line`, `high`: whether its level is high |
+| `gpio.set` | `line`, `high` | `line`, `high`: the level that was set |
+| `gpio.release` | | `inputs`: lines that are inputs again |
+| `adc.read` | `channel`: number | `channel`, `raw`, `max_raw`, `scale_known`, `scale_mv`: millivolts of each step, `millivolts`, `reference`, `saturated`: whether it is at the end of its range, `notes`: texts. Without `scale_known`, `scale_mv` and `millivolts` mean nothing. |
+| `uart.detect` | `baud`, `format` | `framing_errors`: how many the driver counted, or `null` if it does not count them |
+| `uart.monitor` | `baud`, `format` | `baud`: the one that the driver applied. `reception_errors`: `available` or `unavailable`. `dtr_rts`: `inactive` or `unavailable`. |
+| `uart.send` | | |
+| `uart.stop` | | `reason`, `received_bytes` |
+| `can.monitor` | `bitrate` | `bitrate`, `mode`: always `listen-only`, `time_source`: `adapter` or `system`, `file`: where the frames are |
+| `can.stop` | | `reason`, `frames`, `errors`, `lost` |
+| `modbus.monitor` | `baud`, `format` | As in `uart.monitor`: `baud`, `reception_errors`, `dtr_rts` |
+| `modbus.open` | `baud`, `format` | The same: `baud`, `reception_errors`, `dtr_rts` |
+| `modbus.read` | `function`: from 1 to 4, `start`: first register or bit, `count` | |
+| `modbus.stop` | | `reason`, `received_bytes` |
+
+The `written` of `i2c.read` is the register that was asked for, and it is not a write. `read` of `modbus.read` is the whole answer, with its address and CRC.
+
+### Type `data`
+
+Bytes that arrived without asking for them.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `bus` | text | Identifier of the bus |
+| `received` | date | When they arrived, which is before `time` |
+| `read` | bytes | The bytes |
+
+Limits between bytes are only those of the driver: one record is not one message.
+
+### Type `reception_errors`
+
+Totals since the port was opened. Some bytes before this line are wrong, and it is not known which.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `bus` | text | Identifier of the bus |
+| `framing` | integer | Bytes without a correct stop bit |
+| `parity` | integer | Bytes with a wrong parity |
+| `breaks` | integer | Times that the line was held low |
+| `overrun` | integer | Times that the hardware lost bytes |
+
+### Type `loss`
+
+Something that should be in the session and is not.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `source` | text | Bridge or bus. Missing if it is the whole session. |
+| `reason` | text | One of the reasons below |
+| `amount` | integer or `null` | Bytes or CAN frames that are missing. `null` if it cannot be known. |
+
+| Reason | Meaning |
+|---|---|
+| `bridge_disconnected` | The bridge was unplugged |
+| `output_state_unknown` | A GPIO bus was unplugged while in use, and it is not known how its outputs were left |
+| `overrun` | The computer did not read a port in time |
+| `adapter_overrun` | The adapter received more than it could deliver |
+| `disk_too_slow` | The records did not reach the disk in time |
+| `daemon_stopped` | The program stopped suddenly. It is the last record of an interrupted session. |
+
+### Type `overcurrent`
+
+Since version 2. The Linux kernel reported overcurrent in a USB port, which can explain a failure or a disconnection near it.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `port` | text | The port, with the name that a device in it has, such as `1-2` |
+| `events` | integer | How many times since the last record |
+| `bridges` | list of texts | Bridges in the same hub. Any of them may be affected. It is not known which one caused it, if any did. |
+
+## `escrituras.log`
+
+It repeats, for people, each `operation` that has `intent`. The line has the `time`, `#` with the number of the intent, `client="…"`, the bus and the operation. Then, if they exist: `address=0x76`, `data=f427`, and `voltage=3.3V`, `level=RS-232` or `level=RS-485`. It ends with `result=` and, for an error, its code and `errno=`. If it does not agree with `transacciones.jsonl`, the second is right.
+
+## CAN logs
+
+Each line is `(1766492994.123456) can0 18FEEE00#7D7D7D7D7D7D7D7D`: seconds since 1970, interface, and identifier and data in hexadecimal. A standard identifier has three digits, and an extended one eight. `#R` and an optional length is a remote frame.
+
+## Exported session
+
+One [tar](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/pax.html) archive compressed with [Zstandard](https://www.rfc-editor.org/rfc/rfc8878), called `interpres-<id>.tar.zst`. It has the files of the session under one directory with its `id`, and nothing else: no links and no other directories. Its `sesion.toml` has the table `files`.
+
+The hashes show that nothing was damaged. They do not show who made it.
+
+## Data that can identify somebody
+
+`serial`, `name`, `notes` and `client`, and everything that was read or written, which can be passwords, firmware or positions. Check a session before you publish it.
+
+## Example
+
+`sesion.toml`:
+
+```toml
+format = 2
+id = "20261223-093000"
+name = "Pump of client A"
+automatic = false
+state = "closed"
+started = "2026-12-23T09:30:00.123456-03:00"
+ended = "2026-12-23T10:02:41.000417-03:00"
+time_zone = "America/Argentina/Buenos_Aires"
+program_version = "0.1.0"
+api_version = "1.0"
+client = "interpres-cli (PID 4021)"
+operations = 2
+losses = 1
+writes = 1
+requests = 0
+discarded_bytes = 0
+
+[computer]
+model = "Example Laptop 1"
+kernel = "6.18.68-1-lts"
+architecture = "x86_64"
+
+[flags]
+can_listen = "off"
+usb_bridges = "on"
+
+[[bridges]]
+id = "mcp2221-0001"
+model = "MCP2221"
+vendor = "04d8"
+product = "00dd"
+serial = "0001"
+
+[[buses]]
+id = "mcp2221-0001/i2c"
+bridge = "mcp2221-0001"
+voltage_mv = 3300
+
+[buses.settings]
+clock_hz = 400000
+```
+
+What a user adds later goes at the end:
+
+```toml
+
+[notes]
+name = "Pump 2"
+text = "New cable"
+edited = "2026-12-24T08:00:00.000000-03:00"
+```
+
+`transacciones.jsonl`:
+
+```json
+{"seq":1,"time":"2026-12-23T09:30:01.000210-03:00","elapsed_us":876754,"type":"operation","client":"interpres-cli (PID 4021)","bus":"mcp2221-0001/i2c","bridge":"mcp2221-0001","operation":"i2c.read","address":118,"written":"d0","result":"ok","read":"60","duration_us":1840}
+{"seq":2,"time":"2026-12-23T09:30:09.114002-03:00","elapsed_us":8990546,"type":"intent","client":"interpres-cli (PID 4030)","bus":"mcp2221-0001/i2c","bridge":"mcp2221-0001","operation":"i2c.write","address":118,"written":"f427","voltage_mv":3300}
+{"seq":3,"time":"2026-12-23T09:30:09.116388-03:00","elapsed_us":8992932,"type":"operation","intent":2,"client":"interpres-cli (PID 4030)","bus":"mcp2221-0001/i2c","bridge":"mcp2221-0001","operation":"i2c.write","address":118,"written":"f427","voltage_mv":3300,"result":"error","error":{"code":"no_response","message":"No response observed (No such device or address (os error 6))","errno":6},"duration_us":1902}
+{"seq":4,"time":"2026-12-23T09:31:00.500000-03:00","elapsed_us":60376544,"type":"loss","source":"mcp2221-0001","reason":"bridge_disconnected","amount":null}
+```
+
+`escrituras.log`:
+
+```text
+2026-12-23T09:30:09.116388-03:00 #2 client="interpres-cli (PID 4030)" mcp2221-0001/i2c i2c.write address=0x76 data=f427 voltage=3.3V result=error no_response errno=6
+```
+
+## Versions
+
+- A reader must refuse a `format` that is greater than the ones it knows, and say which one it is.
+- A program that opens a session of an older format must not change it to the new one, and must say that the new fields were not recorded.
+- **Version 1** did not have the fields that say "2" in the column "Since", nor `computer`, `bridges` and `buses`, nor the type `overcurrent`.
+- **Version 2** only adds them. Nothing else changed.

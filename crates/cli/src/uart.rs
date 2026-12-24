@@ -6,7 +6,7 @@
 use std::{fmt::Write as _, time::Duration};
 
 use clap::{Args, Subcommand, ValueEnum};
-use interpres_api::{
+use interpres_client::{
     ApiError, Client, ErrorCode, LiveStream, Losses, RS232_MV, RS485_MV, ReceptionErrors,
     StreamRecord, UartCandidate, UartDetection, UartParity, UartPort, UartSettings,
 };

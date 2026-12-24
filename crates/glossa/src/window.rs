@@ -3,20 +3,24 @@
 
 //! The main window: the equipment on one side and what is open on the other.
 
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use adw::{prelude::*, subclass::prelude::*};
 use gtk::{gio, glib};
-use interpres_api::ApiError;
+use interpres_client::ApiError;
 
 use crate::{
     APP_ID,
     bus_page::BusPage,
-    daemon::Daemon,
+    daemon::{Daemon, State},
     devices::{Destination, Home, Open},
     protocols::Protocols,
-    scripts, sessions,
+    scripts, sessions, settings,
     text::{self, fill, gettext},
+    widgets::announce,
 };
 
 mod imp {
@@ -31,6 +35,11 @@ mod imp {
         pub home: TemplateChild<Home>,
         #[template_child]
         pub outputs: TemplateChild<adw::Banner>,
+        #[template_child]
+        pub power: TemplateChild<adw::Banner>,
+        /// Number of the last power warning that is shown, and of the last hidden.
+        pub warning: Cell<u32>,
+        pub hidden: Cell<u32>,
         pub opened: RefCell<Option<Destination>>,
         /// Open pages: the visible one, and those that still have active outputs.
         pub pages: RefCell<Vec<(Destination, adw::NavigationPage)>>,
@@ -73,7 +82,14 @@ impl Window {
         let about = gio::ActionEntry::builder("about")
             .activate(|window: &Self, _, _| window.about())
             .build();
-        window.add_action_entries([about]);
+        let settings = gio::ActionEntry::builder("settings")
+            .activate(glib::clone!(
+                #[strong]
+                daemon,
+                move |window: &Self, _, _| window.open(&daemon, Destination::Settings)
+            ))
+            .build();
+        window.add_action_entries([about, settings]);
         let open: Open = Rc::new(glib::clone!(
             #[weak]
             window,
@@ -89,7 +105,19 @@ impl Window {
                 glib::spawn_future_local(async move { window.release_outputs().await });
             }
         ));
-        daemon.follow(&window, |window, _| window.show_outputs());
+        window.imp().power.connect_button_clicked(glib::clone!(
+            #[weak]
+            window,
+            move |banner| {
+                let own = window.imp();
+                own.hidden.set(own.warning.get());
+                banner.set_revealed(false);
+            }
+        ));
+        daemon.follow(&window, |window, state| {
+            window.show_outputs();
+            window.show_power(state);
+        });
         window
     }
 
@@ -138,6 +166,7 @@ impl Window {
             Destination::Protocols => Protocols::new(daemon, leave).upcast(),
             Destination::Sessions => sessions::page(daemon),
             Destination::Scripts => scripts::page(daemon),
+            Destination::Settings => settings::page(daemon),
             Destination::Bus { id, protocol } => {
                 let page = BusPage::new(daemon, id, *protocol);
                 let window = self.downgrade();
@@ -174,6 +203,50 @@ impl Window {
         }
     }
 
+    /// The last USB power problem, until somebody hides it. It can be the reason of
+    /// a failure anywhere.
+    fn show_power(&self, state: &State) {
+        let own = self.imp();
+        let Some(equipment) = state.equipment() else {
+            return;
+        };
+        let Some(warning) = equipment.capabilities.power_warnings.last() else {
+            // Another daemon, which counts from the start.
+            own.hidden.set(0);
+            own.power.set_revealed(false);
+            return;
+        };
+        own.warning.set(warning.number);
+        let bridges = if warning.bridges.is_empty() {
+            gettext("None of the known bridges is in that hub.")
+        } else {
+            fill(
+                &gettext("May be affected: {bridges}."),
+                &[("bridges", &warning.bridges.join(", "))],
+            )
+        };
+        let time = warning.time.get(11..19).unwrap_or(&warning.time);
+        let text = fill(
+            &gettext(
+                "Too much current in the USB port {port} at {time}. {bridges} Disconnect the \
+                 circuit and use a powered hub.",
+            ),
+            &[
+                ("port", &warning.port),
+                ("time", time),
+                ("bridges", &bridges),
+            ],
+        );
+        let title = glib::markup_escape_text(&text);
+        let shows = own.hidden.get() < warning.number;
+        if shows && own.power.title() != title {
+            let banner = own.power.upcast_ref::<gtk::Widget>();
+            announce(banner, &text, gtk::AccessibleAnnouncementPriority::High);
+        }
+        own.power.set_title(&title);
+        own.power.set_revealed(shows);
+    }
+
     async fn release_outputs(&self) {
         let pages: Vec<_> = self
             .imp()
@@ -191,15 +264,20 @@ impl Window {
         }
     }
 
-    /// Shows an error that must be seen wherever the user is.
-    fn warn(&self, error: &ApiError) {
-        let (title, action) = text::error(error.code);
+    /// Explains something that happened before the window existed.
+    pub fn explain(&self, heading: &str, body: &str) {
         let dialog = adw::AlertDialog::builder()
-            .heading(title)
-            .body(format!("{action}\n\n{error}"))
+            .heading(heading)
+            .body(body)
             .build();
         dialog.add_response("close", &gettext("Close"));
         dialog.present(Some(self));
+    }
+
+    /// Shows an error that must be seen wherever the user is.
+    fn warn(&self, error: &ApiError) {
+        let (title, action) = text::error(error.code);
+        self.explain(&title, &format!("{action}\n\n{error}"));
     }
 
     fn about(&self) {

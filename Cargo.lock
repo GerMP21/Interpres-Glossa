@@ -658,8 +658,9 @@ dependencies = [
  "glib-build-tools",
  "gtk4",
  "interpres",
- "interpres-api",
- "interpres-proto",
+ "interpres-client",
+ "interpres-common",
+ "interpres-decoders",
  "interpres-testing",
  "libadwaita",
  "rustix",
@@ -869,8 +870,9 @@ dependencies = [
  "gpiocdev-uapi",
  "i2cdev",
  "interpres",
- "interpres-api",
- "interpres-proto",
+ "interpres-client",
+ "interpres-common",
+ "interpres-decoders",
  "interpres-testing",
  "jiff",
  "nix 0.31.4",
@@ -889,31 +891,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "interpres-api"
-version = "0.1.0-dev"
-dependencies = [
- "futures-util",
- "interpres-proto",
- "jiff",
- "serde",
- "serde_json",
- "sha2",
- "tar",
- "tempfile",
- "tokio",
- "toml",
- "zbus",
- "zstd",
-]
-
-[[package]]
 name = "interpres-cli"
 version = "0.1.0-dev"
 dependencies = [
  "clap",
  "interpres",
- "interpres-api",
- "interpres-proto",
+ "interpres-client",
+ "interpres-common",
+ "interpres-decoders",
  "interpres-testing",
  "jiff",
  "rustix",
@@ -925,10 +910,37 @@ dependencies = [
 ]
 
 [[package]]
-name = "interpres-proto"
+name = "interpres-client"
 version = "0.1.0-dev"
 dependencies = [
- "interpres-testing",
+ "futures-util",
+ "serde",
+ "serde_json",
+ "tokio",
+ "zbus",
+]
+
+[[package]]
+name = "interpres-common"
+version = "0.1.0-dev"
+dependencies = [
+ "interpres-client",
+ "interpres-decoders",
+ "jiff",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tar",
+ "tempfile",
+ "tokio",
+ "toml",
+ "zstd",
+]
+
+[[package]]
+name = "interpres-decoders"
+version = "0.1.0-dev"
+dependencies = [
  "serde",
  "toml",
 ]

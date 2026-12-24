@@ -17,12 +17,17 @@ The daemon SHALL run as the `interpres` system user and MUST refuse to start as 
 
 ### Requirement: Capabilities
 
-The daemon SHALL report the API version, program version, available buses and the state of every flag.
+The daemon SHALL report the API version, program version, the state of every flag, and each connected bridge with its buses, its limits, the state of each bus and the voltage declared for it.
 
 #### Scenario: No bridges connected
 
 - **WHEN** a client requests capabilities with no bridge attached
-- **THEN** it receives an empty bus list plus versions and flags
+- **THEN** it receives an empty bridge list plus versions and flags
+
+#### Scenario: Declared voltage
+
+- **WHEN** a client declared 3.3 V on a bus and another one requests capabilities
+- **THEN** the second sees the bridge of that bus, its limits and 3300 mV
 
 ### Requirement: Version compatibility
 
@@ -50,3 +55,17 @@ The daemon MUST NOT open network connections the user did not request.
 
 - **WHEN** the daemon has been running for one minute without requests
 - **THEN** it has created no network connection
+
+### Requirement: One object per bus
+
+The daemon SHALL publish one D-Bus object for each available bus, with methods to acquire, configure, operate and release it, and MUST remove it when the bus disappears.
+
+#### Scenario: Bridge connected
+
+- **WHEN** an MCP2221 is connected
+- **THEN** its I2C, GPIO, ADC and serial buses each have an object, with only the interfaces of their protocol
+
+#### Scenario: Bridge disconnected
+
+- **WHEN** a client calls the object of a bus that no longer exists
+- **THEN** it receives an error that names the bus and says to check the connection

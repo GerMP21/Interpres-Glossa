@@ -15,7 +15,7 @@ use interpres::sessions::{
     Recorder,
     format::{Outcome, Record, Request, Status, WRITES, read_transactions, write_entry},
 };
-use interpres_api::SessionState;
+use interpres_client::SessionState;
 use serde_json::Value;
 
 const DIRECTORY: &str = "INTERPRES_TEST_WRITER";

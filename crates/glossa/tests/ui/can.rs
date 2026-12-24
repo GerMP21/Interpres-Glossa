@@ -22,14 +22,12 @@ pub const CASES: &[Case] = &[
     ("can_recorded_machine", ENGLISH, machine),
     ("can_faults_are_not_invented", ENGLISH, faults),
     ("can_mode_loss_stops_the_view", ENGLISH, mode_loss),
+    ("can_new_rows_are_in_sight", ENGLISH, in_sight),
     ("can_heavy_traffic", ENGLISH, heavy),
     ("can_in_spanish", SPANISH, spanish),
 ];
 
-const RECORDING: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../tests/bench/traffic/machine.log"
-);
+const RECORDING: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/data/machine.log");
 
 fn open(protocol: &str) -> (Equipment, CanBus, User) {
     let mut equipment = Equipment::new();
@@ -47,6 +45,41 @@ fn replay(can: &CanBus) {
     for line in recording.lines() {
         can.send(line.rsplit(' ').next().expect("it has a frame"));
     }
+}
+
+/// Identifiers appear in any order, and the list must not start halfway.
+fn in_sight() {
+    let (equipment, can, user) = open("CAN, J1939, ISOBUS");
+    user.press("Listen");
+    user.expect("Listen-only, confirmed · 250 kbit/s");
+    user.press("Traffic");
+    let position = || {
+        let lists = user.widgets();
+        let mut lists = lists
+            .iter()
+            .filter_map(|w| w.downcast_ref::<gtk::ListView>());
+        let shown = lists
+            .find(|list| list.is_mapped())
+            .expect("there is a list");
+        gtk::prelude::ScrollableExt::vadjustment(shown).expect("it scrolls")
+    };
+    for group in (0..6_u32).rev() {
+        for id in 0..8 {
+            can.send(&format!("{:08X}#00", (group << 8) | id));
+        }
+        user.expect(&format!("Frames: {}", (6 - group) * 8));
+        user.rest();
+        assert!(position().value() < 1.0, "the first row is in sight");
+    }
+
+    // Whoever scrolled is reading something.
+    position().set_value(300.0);
+    user.rest();
+    can.send("1FFFFFFF#00");
+    user.expect("Frames: 49");
+    user.rest();
+    assert!(position().value() > 1.0, "the list does not jump");
+    drop(equipment);
 }
 
 fn machine() {
@@ -74,9 +107,12 @@ fn machine() {
         user.expect_usable();
         user.picture(&format!("can-{}-360", tab.to_lowercase()));
     }
-    user.expect("0CF00400");
     let lists = user.widgets();
     let list = lists.iter().find_map(|w| w.downcast_ref::<gtk::ListView>());
+    // The keyboard went to the last row, and not all of them fit.
+    let position = list.and_then(|list| list.vadjustment());
+    position.expect("it scrolls").set_value(0.0);
+    user.expect("0CF00400");
     let rows = list.and_then(gtk::ListView::model).expect("there are rows");
     rows.select_item(0, true);
     user.expect("As J1939: PGN 61444, from 00 to everybody, priority 3");

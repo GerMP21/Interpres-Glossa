@@ -289,6 +289,26 @@ impl Stand {
         button.and_downcast().expect("it is in a button")
     }
 
+    /// The settings of a bus in a narrow window, which are in a sheet.
+    fn sheet(&self) -> adw::BottomSheet {
+        let find = |user: &Self| {
+            let mut widgets = user.widgets().into_iter();
+            widgets.find_map(|w| w.downcast::<adw::BottomSheet>().ok())
+        };
+        self.until("there is a sheet", |user| find(user).is_some());
+        find(self).expect("it is there")
+    }
+
+    pub fn open_settings(&self) {
+        self.sheet().set_open(true);
+        self.rest();
+    }
+
+    pub fn close_settings(&self) {
+        self.sheet().set_open(false);
+        self.rest();
+    }
+
     /// Uses the header's button to return.
     pub fn back(&self) {
         let find = |user: &Self| user.widgets().into_iter().find(|w| w.has_css_class("back"));
@@ -411,7 +431,15 @@ impl Stand {
         // What is behind a question cannot be used until it is answered.
         let widgets = self.widgets();
         let dialog = widgets.iter().rfind(|w| w.is::<adw::Dialog>());
-        let visible = |w: &&gtk::Widget| dialog.is_none_or(|own| w.is_ancestor(own));
+        let sheet = widgets.iter().find_map(|w| {
+            let own = w.downcast_ref::<adw::BottomSheet>()?;
+            own.sheet().filter(|_| own.is_open())
+        });
+        let visible = |w: &&gtk::Widget| match (dialog, &sheet) {
+            (Some(own), _) => w.is_ancestor(own),
+            (None, Some(sheet)) => w.is_ancestor(sheet),
+            (None, None) => true,
+        };
         for widget in widgets.iter().filter(|w| is_control(w)).filter(visible) {
             let list = list_of(widget);
             let good = !widget.is_sensitive()
@@ -615,7 +643,9 @@ fn without_times(text: &str) -> String {
     for (position, word) in words.iter().enumerate() {
         let digits = word.bytes().filter(u8::is_ascii_digit).count();
         let letters = word.chars().any(char::is_alphabetic);
-        let is_time = digits >= 4 && word.contains(':') || digits >= 8 && word.contains('-');
+        let is_time = digits >= 4 && word.contains(':')
+            || digits >= 8 && word.contains('-')
+            || digits >= 6 && word.matches('/').count() == 2;
         let unit = words.get(position + 1).map(|next| {
             let next = next.trim_end();
             next.trim_end_matches(['.', ','])

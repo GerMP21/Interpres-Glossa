@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use interpres_api::{ApiError, ErrorCode};
+use interpres_client::{ApiError, ErrorCode};
 use serde_json::Value;
 
 use crate::{

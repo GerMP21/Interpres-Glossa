@@ -3,14 +3,17 @@
 
 //! The `eco.interpres.Gpio` interface.
 
-use interpres_api::{ApiError, GpioLine};
+use interpres_client::{ApiError, GpioLine};
 use serde_json::json;
 use zbus::{Connection, interface, message::Header};
 
 use super::{Context, Device};
 use crate::{bridges::Protocol, failures, gpio, sessions::format::Request};
 
-pub struct Gpio(pub Context);
+pub struct Gpio {
+    pub context: Context,
+    pub bus: String,
+}
 
 impl Gpio {
     fn device(
@@ -19,9 +22,9 @@ impl Gpio {
         header: &Header<'_>,
         operation: &str,
     ) -> Result<(Device<Box<dyn gpio::Adapter>>, Request), ApiError> {
-        let open = self.0.adapters.gpio.clone();
+        let open = self.context.adapters.gpio.clone();
         let device = self
-            .0
+            .context
             .device(bus, header, Protocol::Gpio, move |node| open(node))?;
         let request = Request {
             operation: operation.into(),
@@ -34,13 +37,10 @@ impl Gpio {
 #[interface(name = "eco.interpres.Gpio")]
 impl Gpio {
     /// Describes the lines of a bus that the caller acquired.
-    async fn lines(
-        &self,
-        bus: &str,
-        #[zbus(header)] header: Header<'_>,
-    ) -> Result<Vec<GpioLine>, ApiError> {
+    async fn lines(&self, #[zbus(header)] header: Header<'_>) -> Result<Vec<GpioLine>, ApiError> {
+        let bus = self.bus.as_str();
         let (device, request) = self.device(bus, &header, "gpio.lines")?;
-        self.0
+        self.context
             .operator
             .read(&device.worker, device.bridge, gpio::LIMIT, request, |a| {
                 a.lines()
@@ -49,16 +49,12 @@ impl Gpio {
     }
 
     /// Reads a line without changing its direction.
-    async fn get(
-        &self,
-        bus: &str,
-        line: u32,
-        #[zbus(header)] header: Header<'_>,
-    ) -> Result<bool, ApiError> {
+    async fn get(&self, line: u32, #[zbus(header)] header: Header<'_>) -> Result<bool, ApiError> {
+        let bus = self.bus.as_str();
         let (device, mut request) = self.device(bus, &header, "gpio.get")?;
         request.parameters = json!({ "line": line });
         let level = self
-            .0
+            .context
             .operator
             .read(
                 &device.worker,
@@ -74,16 +70,16 @@ impl Gpio {
     /// Makes a line an output until the caller releases the bus or leaves.
     async fn set(
         &self,
-        bus: &str,
         line: u32,
         high: bool,
         #[zbus(header)] header: Header<'_>,
         #[zbus(connection)] connection: &Connection,
     ) -> Result<(), ApiError> {
+        let bus = self.bus.as_str();
         let (device, mut request) = self.device(bus, &header, "gpio.set")?;
         request.parameters = json!({ "line": line, "high": high });
-        let permit = self.0.permit(connection, &header, bus).await?;
-        self.0
+        let permit = self.context.permit(connection, &header, bus).await?;
+        self.context
             .operator
             .write(
                 permit,
@@ -99,12 +95,8 @@ impl Gpio {
 
     /// Asks for the edges of a line. No known bridge can announce them, and
     /// repeated readings are never presented as edges.
-    fn watch_edges(
-        &self,
-        bus: &str,
-        line: u32,
-        #[zbus(header)] header: Header<'_>,
-    ) -> Result<(), ApiError> {
+    fn watch_edges(&self, line: u32, #[zbus(header)] header: Header<'_>) -> Result<(), ApiError> {
+        let bus = self.bus.as_str();
         let (device, _) = self.device(bus, &header, "gpio.edges")?;
         let reason = format!("Line {line}: {}", gpio::no_edges(device.bridge.slug));
         let mut error = failures::unsupported(bus, reason);

@@ -9,7 +9,7 @@ use std::{
     path::PathBuf,
 };
 
-use interpres_api::{Bridge, BridgeChange, Bus, ChangeKind};
+use interpres_client::{Bridge, BridgeChange, Bus, ChangeKind};
 
 use crate::{
     bridges::Protocol,
@@ -55,6 +55,18 @@ impl Registry {
             .collect();
         bridges.sort_by(|a, b| a.id.cmp(&b.id));
         bridges
+    }
+
+    /// Every bus with its protocol, in the order of the bridges.
+    pub fn buses(&self) -> impl Iterator<Item = (&str, Protocol)> {
+        let mut entries: Vec<_> = self.entries.iter().collect();
+        entries.sort_by(|a, b| a.bridge.id.cmp(&b.bridge.id));
+        entries.into_iter().flat_map(|entry| {
+            entry.bridge.buses.iter().filter_map(|bus| {
+                let node = entry.nodes.get(&bus.id)?;
+                Some((bus.id.as_str(), node.protocol()))
+            })
+        })
     }
 
     /// The device behind a bus identifier.

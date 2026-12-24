@@ -11,6 +11,8 @@ Glossa is the graphical application. It asks [Interpres](security.md) for everyt
 
 Glossa takes a bus when you first use it and gives it back when you open something else. While it has the bus, no other program can operate it.
 
+The settings of the bus have the voltage and what each protocol needs, such as the speed. They are beside the content in a wide window. In a narrow one, the bar at the bottom says the voltage and what is chosen, and opens them.
+
 ### What the voltage says
 
 | Text | Meaning |
@@ -37,6 +39,8 @@ To write, choose **Write**. Its button has a pencil and another colour. The line
 - If the voltage is not declared, Glossa asks for it.
 - The system asks for its own [confirmation](security.md). It needs a polkit agent, which most desktops start by themselves.
 - If the address is usual for memories, Glossa asks again, because the content is replaced.
+
+**History**, below, has what you did on this page: the time, the message and its result, or its error. Press one to fill the form with it. **Nothing is sent until you press the button again.** It is of this page only; the [session](#sessions) keeps everything.
 
 An address has 7 bits, from `08` to `77`. A register with one or two digits is sent as one byte, and with three or four, as two. More about [I2C](protocols/i2c.md).
 
@@ -71,6 +75,8 @@ The row of keys sends what each one says, as soon as you press it: Ctrl-C, Tab, 
 - Only basic colours and bold are applied. The rest of the sequences are shown, such as `␛[2J`, and do nothing: a device cannot change the window or the clipboard.
 - Control characters have a symbol, such as `␀`. Bytes that are not text appear like `\xff`.
 - Every end of line looks the same, and `↪` continues a line of more than 2000 characters. Use **Hexadecimal** for the exact bytes.
+
+The button with a clock shows **when each line started to arrive**, in both views. The time is the one when this computer read it, so it does not measure short pauses.
 
 If sending fails, the text stays in the field and nothing is sent again by itself. More about [serial ports](protocols/uart.md).
 
@@ -131,6 +137,9 @@ To give a session to a client:
 2. Write **your notes** if you want. They are kept apart from what was recorded.
 3. Press **Close the session** if it is still being recorded, and then **Export…**. Choose where to save it.
 4. Glossa checks the file that it wrote and shows its SHA-256. Send that number by another way, so that the client can [check the file](sessions.md#export-a-session).
+5. **Copy the file** lets you paste it in an e-mail or a folder, and **Open its folder** shows it in the file manager.
+
+**Equipment and settings** says with what it was recorded: computer, versions, bridges with their serial numbers, and settings of each bus. `Not recorded` means that the session does not say it, as in those of older versions.
 
 The file can contain passwords and other data of the client. Nothing is removed from it.
 
@@ -149,6 +158,21 @@ The files are in `~/.local/share/glossa/scripts`. The command below the button r
 
 The forms of I2C and Modbus also show **the same in a terminal**, with a button to copy it. A Modbus command appears when no map is chosen.
 
+## Settings
+
+**Settings** is in the main menu.
+
+- **Usual voltage** is the one that the dialog offers first. You still have to measure and confirm it for each circuit, and nothing is declared before that.
+- **How to draw** chooses what draws the window, from the next start. It says which one is in use. If Glossa did not manage to draw with it, the next start uses the automatic one and says so.
+- **Functions of Interpres** shows what is on, what is off and what this build does not include. Open one to see its purpose, its risk, the line for `/etc/interpres/flags.toml` and the command that restarts the service. Glossa does not change them, because turning on CAN or Modbus is a decision of whoever manages the computer.
+- **Network** says whether something listens on the network. In this version nothing does.
+
+Your preferences are in `~/.config/glossa/preferences.ini`.
+
+## USB power
+
+If the computer reports too much current in a USB port, a notice at the top says the port, the time and which bridges may be affected. Disconnect the circuit and use a hub with its own power. **Hide** closes it until there is another. More about [USB power](bridges.md#usb-power).
+
 ## Errors
 
 An error says what failed, on which bus and what to do. **Technical details** shows the exact text of the daemon in English, with the [error code](errors.md) and the kernel's error number, to look for it or report it.
@@ -166,4 +190,4 @@ Nobody has reviewed it with a screen reader or on a phone yet.
 
 The language is that of the system: Spanish, or English for any other. The notes that come from the daemon, such as the origin of a reference, are always in English.
 
-If the window is empty or has drawing errors, right-click the launcher and choose **Open without graphics acceleration**, or run `glossa --renderer cairo`. `gl` and `vulkan` are the other options. On the development laptop the three start.
+If the window is empty or has drawing errors, right-click the launcher and choose **Open without graphics acceleration**, or run `glossa --renderer cairo`. `gl` and `vulkan` are the other options, and they win over the one in [Settings](#settings). On the development laptop the three start.

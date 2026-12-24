@@ -6,8 +6,8 @@
 use std::{fmt::Write as _, time::Duration};
 
 use clap::Subcommand;
-use interpres_api::{ApiError, Client, Losses};
-use interpres_proto::{
+use interpres_client::{ApiError, Client, Losses};
+use interpres_decoders::{
     can::Frame,
     isobus::{Name, Network},
     j1939::Assembler,

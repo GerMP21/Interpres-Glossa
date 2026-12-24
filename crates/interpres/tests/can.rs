@@ -8,8 +8,8 @@ mod common;
 use std::{fs, path::PathBuf, time::Duration};
 
 use interpres::sim::CanBus;
-use interpres_api::{Client, ErrorCode, LiveStream, StreamRecord, TimeSource};
-use interpres_proto::can::{Frame, parse_candump};
+use interpres_client::{Client, ErrorCode, LiveStream, StreamRecord, TimeSource, bus_path};
+use interpres_decoders::can::{Frame, parse_candump};
 use interpres_testing::{Bus, Sysfs};
 use tokio::sync::mpsc::Sender;
 
@@ -211,9 +211,9 @@ async fn no_method_of_the_api_sends_frames() {
         let connection = connection.clone();
         async move {
             let to = Some("eco.interpres");
-            let body = (CAN, 0x123_u32, vec![1_u8]);
-            let path = "/eco/interpres";
-            let result = connection.call_method(to, path, Some(interface), method, &body);
+            let body = (0x123_u32, vec![1_u8]);
+            let path = bus_path(CAN);
+            let result = connection.call_method(to, path.as_str(), Some(interface), method, &body);
             result.await.expect_err("it does not exist").to_string()
         }
     };
@@ -224,7 +224,7 @@ async fn no_method_of_the_api_sends_frames() {
     let to = Some("eco.interpres");
     let interface = Some("org.freedesktop.DBus.Introspectable");
     let description: String = connection
-        .call_method(to, "/eco/interpres", interface, "Introspect", &())
+        .call_method(to, bus_path(CAN).as_str(), interface, "Introspect", &())
         .await
         .and_then(|reply| reply.body().deserialize())
         .expect("it answers");

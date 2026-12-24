@@ -6,10 +6,10 @@
 use std::{collections::BTreeSet, fmt::Write as _, time::Duration};
 
 use clap::{Args, Subcommand};
-use interpres_api::{
+use interpres_client::{
     ApiError, CanStatistics, Client, ErrorCode, LiveStream, Losses, StreamRecord, TimeSource,
 };
-use interpres_proto::can::{Filter, Frame};
+use interpres_decoders::can::{Filter, Frame};
 use serde_json::{Value, json};
 
 use crate::{

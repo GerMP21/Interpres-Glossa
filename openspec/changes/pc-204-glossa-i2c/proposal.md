@@ -10,6 +10,7 @@ Scanning and reading a sensor from the app is the flow that shows the product's 
 - Console with address, register, bytes and reading.
 - Chip profiles with values and source bytes.
 - Common console component that separates reading from writing.
+- History of the console with each operation and its decoded answer.
 
 ## Capabilities
 

@@ -10,6 +10,7 @@ Interpres is the sole owner of the buses and every client depends on its API. Th
 - Capabilities method with API version, program version, buses and flags.
 - `/etc/interpres/flags.toml` support.
 - Shared client library that rejects a different major version.
+- One D-Bus object per bus, next to the one of the daemon.
 
 ## Capabilities
 

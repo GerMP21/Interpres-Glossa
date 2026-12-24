@@ -10,7 +10,7 @@ use interpres::{
     sessions::format::{Line, Record, Status, read_transactions},
     sim::I2cBus,
 };
-use interpres_api::{ErrorCode, I2cMethod, I2cReadRequest};
+use interpres_client::{ErrorCode, I2cMethod, I2cReadRequest};
 use interpres_testing::{Bus, Sysfs};
 use rustix::io::Errno;
 

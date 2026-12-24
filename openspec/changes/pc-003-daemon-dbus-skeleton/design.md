@@ -36,6 +36,14 @@ Configuration cannot activate code absent from the binary; capabilities distingu
 
 The unit grants none. `pc-104` adds `CAP_NET_ADMIN`, the only one allowed.
 
+### One object per bus, as API-01 asks
+
+`/eco/interpres` keeps what belongs to the daemon: versions, capabilities, bridges and sessions. Each bus has its object under `/eco/interpres/Bus/`, with `eco.interpres.Bus` and the interface of its protocol. An interface that does not apply is not there, so introspection shows what a bus can do. Until 2026-12-23 a single object took the bus as an argument.
+
+### Capabilities hold everything a client needs to start
+
+They include the bridges, not only the names of the buses, because API-03 asks for the bridge, the voltage and the limits of each one.
+
 ## Risks / Trade-offs
 
 - [Renaming D-Bus after publication breaks clients] → Settle the domain before `pc-901`.

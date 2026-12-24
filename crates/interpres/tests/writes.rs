@@ -7,7 +7,9 @@ mod common;
 
 use common::{client, serve_with_polkit};
 use interpres::{hardware::Adapters, sim::I2cBus};
-use interpres_api::{ApiError, Client, ErrorCode, I2cMessage, I2cTransferRequest};
+use interpres_client::{
+    ApiError, Client, ErrorCode, I2cMessage, I2cTransferRequest, OBJECT_PATH, bus_path,
+};
 use interpres_testing::{Answer, Bus, Polkit, Sysfs};
 use rustix::io::Errno;
 use tokio::sync::mpsc::Sender;
@@ -228,22 +230,19 @@ async fn combinations_beyond_the_bridge_are_rejected() {
 async fn the_log_cannot_be_deleted_through_the_api() {
     let setup = setup(|_| ()).await;
     let connection = setup.bus.connect().await;
-    let path = "/eco/interpres";
-    let call = async |interface: &str, method: &str| {
+    let call = async |path: &str, interface: &str, method: &str| {
         connection
             .call_method(Some("eco.interpres"), path, Some(interface), method, &())
             .await
     };
-    let error = call("eco.interpres.Daemon", "DeleteSession").await;
+    let error = call(OBJECT_PATH, "eco.interpres.Daemon", "DeleteSession").await;
     let error = error.expect_err("it does not exist").to_string();
     assert!(error.contains("UnknownMethod"), "{error}");
-    let introspection = call("org.freedesktop.DBus.Introspectable", "Introspect").await;
-    let xml: String = introspection
-        .expect("it answers")
-        .body()
-        .deserialize()
-        .expect("text");
-    for word in ["delete", "remove", "clear", "erase", "edit"] {
-        assert!(!xml.to_lowercase().contains(word), "{word}");
+    for path in [OBJECT_PATH, &bus_path(BUS)] {
+        let xml = call(path, "org.freedesktop.DBus.Introspectable", "Introspect").await;
+        let xml: String = xml.expect("it answers").body().deserialize().expect("text");
+        for word in ["delete", "remove", "clear", "erase", "edit"] {
+            assert!(!xml.to_lowercase().contains(word), "{word}");
+        }
     }
 }

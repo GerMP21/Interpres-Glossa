@@ -7,18 +7,18 @@ use std::{cell::RefCell, rc::Rc};
 
 use adw::prelude::*;
 use gtk::{accessible::Property, glib};
-use interpres_api::{
-    ApiError, ChipValues, ErrorCode, I2cMessage, I2cReadRequest, I2cScan, I2cTransferRequest,
-    command, read_chip,
+use interpres_client::{
+    ApiError, ErrorCode, I2cMessage, I2cReadRequest, I2cScan, I2cTransferRequest,
 };
-use interpres_proto::profiles::{PROFILES, Profile};
+use interpres_common::{ChipValues, command, read_chip};
+use interpres_decoders::profiles::{PROFILES, Profile};
 
 use crate::{
     bus_page::BusPage,
     console::{Console, Described, Field, Kind, Operation, Value},
     log::hex,
     scripts,
-    text::{fill, gettext},
+    text::{self, fill, gettext},
     widgets::{
         action_button, announce_changes, ask, check_button, column, has_large_text, note, scrolled,
         when_pressed,
@@ -173,14 +173,27 @@ pub fn view(page: &BusPage) -> gtk::Widget {
             let (page, shown) = (owner.clone(), shown.clone());
             let (done, offer) = (Rc::clone(&done), offer.clone());
             glib::spawn_future_local(async move {
-                if let Some(page) = page.upgrade() {
-                    shown.set_visible(false);
-                    if let Some(text) = run(&page, operation, &values, &done).await {
-                        offer.set_visible(true);
-                        shown.set_label(&text);
-                        shown.set_visible(true);
+                let page = page.upgrade()?;
+                shown.set_visible(false);
+                let result = run(&page, operation, &values, &done).await;
+                let past = match &result {
+                    Ok(text) => text.clone().map(Ok),
+                    Err(error) => {
+                        let title = text::error(error.code).0;
+                        // The daemon says some of them with the same words.
+                        Some(Err(if error.message.starts_with(&title) {
+                            error.message.clone()
+                        } else {
+                            format!("{title}. {}", error.message)
+                        }))
                     }
+                };
+                if let Some(text) = page.report(result).flatten() {
+                    offer.set_visible(true);
+                    shown.set_label(&text);
+                    shown.set_visible(true);
                 }
+                past
             })
         }),
     );
@@ -195,6 +208,7 @@ pub fn view(page: &BusPage) -> gtk::Widget {
     announce_changes(&result);
     content.append(&keep);
     content.append(&kept);
+    content.append(&console.history);
 
     let view = Rc::new(View {
         page: weak,
@@ -212,9 +226,54 @@ pub fn view(page: &BusPage) -> gtk::Widget {
         kept,
     });
     view.connect(&scan, chips);
+    show_limits(page);
     view.show_map();
     page.keep(view);
     scrolled(&content).upcast()
+}
+
+/// The bus clock and the limits, which nobody can change in the bridges of now.
+fn show_limits(page: &BusPage) {
+    let group = adw::PreferencesGroup::builder()
+        .title(gettext("Bus"))
+        .description(gettext("The bridge fixes them."))
+        .build();
+    page.add_settings(&group);
+    let shown = RefCell::new(Vec::<adw::ActionRow>::new());
+    let last = RefCell::new(Vec::new());
+    page.lease().daemon().follow(page, move |page, state| {
+        let Some(bridge) = state
+            .equipment()
+            .and_then(|equipment| equipment.bridge_of(page.lease().bus()))
+        else {
+            return;
+        };
+        let limits: Vec<_> = bridge
+            .limits
+            .iter()
+            .filter(|limit| limit.name.starts_with("i2c"))
+            .map(|limit| (limit.name.clone(), limit.value.clone()))
+            .collect();
+        if *last.borrow() == limits {
+            return;
+        }
+        for row in shown.borrow_mut().drain(..) {
+            group.remove(&row);
+        }
+        for (name, value) in &limits {
+            let row = adw::ActionRow::builder()
+                .use_markup(false)
+                .title(name)
+                .subtitle(value)
+                .css_classes(["property"])
+                .build();
+            group.add(&row);
+            shown.borrow_mut().push(row);
+        }
+        let clock = limits.iter().find(|(name, _)| name == "i2c clock");
+        page.summarize(clock.map_or("", |(_, value)| value));
+        last.replace(limits);
+    });
 }
 
 fn fields() -> Vec<Field> {
@@ -358,13 +417,12 @@ async fn run(
     operation: usize,
     values: &[Value],
     history: &RefCell<Vec<String>>,
-) -> Option<String> {
-    let done = match &values[2] {
+) -> Result<Option<String>, ApiError> {
+    match &values[2] {
         Value::Count(count) => read(page, values, *count, history).await,
         Value::Bytes(bytes) if operation == 1 => write(page, values, bytes, history).await,
         _ => unreachable!("the form has only these operations"),
-    };
-    page.report(done).flatten()
+    }
 }
 
 async fn read(

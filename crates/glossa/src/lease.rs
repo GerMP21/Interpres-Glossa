@@ -5,7 +5,7 @@
 
 use std::cell::{Cell, RefCell};
 
-use interpres_api::{ApiError, VoltageCheck};
+use interpres_client::{ApiError, VoltageCheck};
 use tokio::sync::Mutex;
 
 use crate::daemon::Daemon;

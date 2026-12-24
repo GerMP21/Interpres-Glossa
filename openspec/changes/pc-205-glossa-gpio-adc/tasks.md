@@ -10,3 +10,7 @@
 
 - [x] 2.1 Create readings; verify value, missing scale, saturation and function conflict.
 - [x] 2.2 Add GPIO and ADC to `docs/glossa.md`; verify the relay flow with a fake chip, here and in the CI container.
+
+## 3. Match the PRD of 2026-12-23
+
+- [x] 3.1 Move the voltage and the ADC reference to the common settings; verify that each reading says which reference it used.

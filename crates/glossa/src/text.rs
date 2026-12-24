@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use gettextrs::{bind_textdomain_codeset, bindtextdomain, textdomain};
-use interpres_api::{ErrorCode, RS232_MV, RS485_MV, VoltageCheck};
+use interpres_client::{ErrorCode, RS232_MV, RS485_MV, VoltageCheck};
 
 const DOMAIN: &str = "glossa";
 const INSTALLED: &str = "/usr/share/locale";

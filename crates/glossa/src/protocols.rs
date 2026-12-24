@@ -7,7 +7,7 @@ use std::{cell::RefCell, rc::Rc};
 
 use adw::{prelude::*, subclass::prelude::*};
 use gtk::glib;
-use interpres_api::{FlagState, FlagStatus};
+use interpres_client::{FlagState, FlagStatus};
 
 use crate::{
     daemon::{Daemon, State},

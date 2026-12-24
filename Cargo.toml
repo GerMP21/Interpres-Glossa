@@ -7,8 +7,9 @@ members = ["crates/*"]
 # Glossa is left out so that a plain `cargo build` never compiles GTK.
 default-members = [
     "crates/interpres",
-    "crates/interpres-api",
-    "crates/interpres-proto",
+    "crates/interpres-client",
+    "crates/interpres-common",
+    "crates/interpres-decoders",
     "crates/cli",
 ]
 
@@ -22,8 +23,9 @@ publish = false
 clap = { version = "4.6", features = ["derive"] }
 futures-util = { version = "0.3", default-features = false }
 interpres = { path = "crates/interpres", version = "0.1.0-dev" }
-interpres-api = { path = "crates/interpres-api", version = "0.1.0-dev" }
-interpres-proto = { path = "crates/interpres-proto", version = "0.1.0-dev" }
+interpres-client = { path = "crates/interpres-client", version = "0.1.0-dev" }
+interpres-common = { path = "crates/interpres-common", version = "0.1.0-dev" }
+interpres-decoders = { path = "crates/interpres-decoders", version = "0.1.0-dev" }
 interpres-testing = { path = "crates/testing", version = "0.1.0-dev" }
 gpiocdev = "0.8"
 # Only to read the errors of `gpiocdev`, which it does not re-export.
@@ -32,7 +34,7 @@ i2cdev = "0.6"
 # Without its optional features, so nothing is stored on disk.
 rustyline = { version = "19", default-features = false }
 jiff = { version = "1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
-rustix = { version = "1", features = ["event", "fs", "net", "process", "pty", "termios"] }
+rustix = { version = "1", features = ["event", "fs", "net", "process", "pty", "system", "termios"] }
 # Its sockets can send. Only `can/kernel.rs` may use it.
 nix = { version = "0.31", default-features = false, features = ["socket", "uio"] }
 sha2 = { version = "0.11", default-features = false }

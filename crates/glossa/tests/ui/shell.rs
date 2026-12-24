@@ -5,7 +5,7 @@
 
 use adw::prelude::*;
 use glossa::error_view::ErrorView;
-use interpres_api::{ApiError, ErrorCode};
+use interpres_client::{ApiError, ErrorCode};
 
 use crate::{
     Case, ENGLISH, SPANISH,

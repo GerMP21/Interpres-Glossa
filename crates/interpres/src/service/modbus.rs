@@ -5,14 +5,13 @@
 //! permission to write. Reading sends requests, and nothing here can write.
 
 use std::{
-    collections::HashMap,
     io,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
 
-use interpres_api::{ApiError, ErrorCode, ModbusData, ModbusRequest, UartPort, UartSettings};
-use interpres_proto::modbus::{Data, ReadFunction, ReadRequest};
+use interpres_client::{ApiError, ErrorCode, ModbusData, ModbusRequest, UartPort, UartSettings};
+use interpres_decoders::modbus::{Data, ReadFunction, ReadRequest};
 use serde_json::json;
 use zbus::{Connection, OwnedFd, interface, message::Header};
 
@@ -34,9 +33,10 @@ struct Reading {
 
 pub struct Modbus {
     context: Context,
+    bus: String,
     enabled: bool,
-    /// By bus. An old one is useless, since its watch ended with its port.
-    readings: Mutex<HashMap<String, Arc<Reading>>>,
+    /// An old one is useless, since its watch ended with its port.
+    reading: Mutex<Option<Arc<Reading>>>,
 }
 
 fn internal(error: &impl std::fmt::Display) -> ApiError {
@@ -49,11 +49,12 @@ fn internal(error: &impl std::fmt::Display) -> ApiError {
 }
 
 impl Modbus {
-    pub fn new(context: Context, enabled: bool) -> Self {
+    pub fn new(context: Context, bus: String, enabled: bool) -> Self {
         Self {
             context,
+            bus,
             enabled,
-            readings: Mutex::default(),
+            reading: Mutex::default(),
         }
     }
 
@@ -68,8 +69,8 @@ impl Modbus {
         Err(error)
     }
 
-    fn readings(&self) -> MutexGuard<'_, HashMap<String, Arc<Reading>>> {
-        self.readings.lock().unwrap_or_else(PoisonError::into_inner)
+    fn reading(&self) -> MutexGuard<'_, Option<Arc<Reading>>> {
+        self.reading.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Opens a port and watches everything that arrives.
@@ -96,10 +97,10 @@ impl Modbus {
     /// port cannot send. Returns the same as the method of `eco.interpres.Uart`.
     async fn monitor(
         &self,
-        bus: &str,
         settings: UartSettings,
         #[zbus(header)] header: Header<'_>,
     ) -> Result<(UartPort, OwnedFd), ApiError> {
+        let bus = self.bus.as_str();
         self.check(bus)?;
         let open = |port: &mut Port, settings: &UartSettings| port.open_to_listen(settings);
         uart::capture(
@@ -121,12 +122,12 @@ impl Modbus {
     /// recorded until the caller releases the port.
     async fn start_reading(
         &self,
-        bus: &str,
         settings: UartSettings,
         listen_seconds: u32,
         #[zbus(header)] header: Header<'_>,
         #[zbus(connection)] connection: &Connection,
     ) -> Result<UartPort, ApiError> {
+        let bus = self.bus.as_str();
         self.check(bus)?;
         if !(MIN_LISTENING..=MAX_LISTENING).contains(&listen_seconds) {
             let message = format!("Listen first from {MIN_LISTENING} to {MAX_LISTENING} seconds");
@@ -174,7 +175,7 @@ impl Modbus {
             permission,
             baud: port.baud,
         };
-        self.readings().insert(bus.into(), Arc::new(reading));
+        *self.reading() = Some(Arc::new(reading));
         Ok(port)
     }
 
@@ -183,10 +184,10 @@ impl Modbus {
     /// once. If something else spoke, nothing is sent and the port is closed.
     async fn read(
         &self,
-        bus: &str,
         request: ModbusRequest,
         #[zbus(header)] header: Header<'_>,
     ) -> Result<ModbusData, ApiError> {
+        let bus = self.bus.as_str();
         self.check(bus)?;
         let read = ReadFunction::try_from(request.function)
             .and_then(|function| {
@@ -198,7 +199,7 @@ impl Modbus {
             return Err(failures::unsupported(bus, message));
         }
         let device = uart::device(&self.context, bus, &header)?;
-        let reading = self.readings().get(bus).cloned();
+        let reading = self.reading().clone();
         let Some(reading) = reading.filter(|r| !r.watch.has_ended() || r.watch.is_suspended())
         else {
             let mut error = failures::unsupported(bus, "The port is not ready to read");
@@ -233,7 +234,7 @@ impl Modbus {
             .await;
         if reading.watch.is_suspended() {
             // Reading again needs the whole process.
-            self.readings().remove(bus);
+            *self.reading() = None;
             self.context.captures.stop(bus).await;
             let close = |port: &mut Port| {
                 port.close();

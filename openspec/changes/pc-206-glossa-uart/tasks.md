@@ -9,3 +9,8 @@
 
 - [x] 2.1 Connect detection; verify zero, one and several candidates.
 - [x] 2.2 Add UART to `docs/glossa.md`; verify CU-04 with a simulated boot console.
+
+## 3. Match the PRD of 2026-12-23
+
+- [x] 3.1 Add the time marks; verify lines divided between blocks, both views, and turning them on and off.
+- [x] 3.2 Move speed and format to the common settings; verify that they are disabled while listening.

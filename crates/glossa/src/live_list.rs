@@ -38,6 +38,8 @@ pub struct LiveList<K: 'static> {
     /// The rows that GTK is showing, by position in the pool of widgets.
     shown: RefCell<Vec<(gtk::ListItem, Labels)>>,
     selection: gtk::SingleSelection,
+    list: gtk::ListView,
+    position: gtk::Adjustment,
     empty: gtk::Label,
     full: gtk::Label,
     busy: Cell<bool>,
@@ -95,6 +97,8 @@ impl<K: Clone + Ord + 'static> LiveList<K> {
             entries: RefCell::default(),
             shown: RefCell::default(),
             selection,
+            list,
+            position: scrolled.vadjustment(),
             empty,
             full,
             busy: Cell::default(),
@@ -217,6 +221,9 @@ impl<K: Clone + Ord + 'static> LiveList<K> {
 
     /// Adds and removes only the rows that differ, so that the rest do not move.
     fn arrange(&self) {
+        // GTK keeps the row that was first in its place, so new rows above it would
+        // be out of sight. Whoever scrolled is reading something, and stays there.
+        let at_the_top = self.position.value() < 1.0;
         let wanted: Vec<K> = self.entries.borrow().keys().cloned().collect();
         let mut position = 0;
         for key in wanted {
@@ -241,5 +248,8 @@ impl<K: Clone + Ord + 'static> LiveList<K> {
         let extra = self.keys.n_items() - position;
         self.keys
             .splice(position, extra, &[] as &[glib::BoxedAnyObject]);
+        if at_the_top && position > 0 {
+            self.list.scroll_to(0, gtk::ListScrollFlags::NONE, None);
+        }
     }
 }

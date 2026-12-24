@@ -12,10 +12,10 @@ use std::{
 
 use common::{client, serve_with_polkit};
 use interpres::sim::{I2cBus, SerialLine};
-use interpres_api::{
+use interpres_client::{
     Client, ErrorCode, ModbusRequest, RS485_MV, StreamRecord, UartParity, UartSettings,
 };
-use interpres_proto::modbus::crc;
+use interpres_decoders::modbus::crc;
 use interpres_testing::{Answer, Bus, Polkit, Sysfs};
 use tokio::sync::mpsc::Sender;
 

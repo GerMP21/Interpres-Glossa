@@ -7,7 +7,7 @@
 use std::{io, sync::Arc, thread, time::Duration};
 
 use gtk::{glib, prelude::*};
-use interpres_api::{ApiError, Bridge, BusStatus, Capabilities, Client, ErrorCode, FlagState};
+use interpres_client::{ApiError, Bridge, BusStatus, Capabilities, Client, ErrorCode, FlagState};
 use tokio::{
     runtime::{self, Handle},
     sync::{Notify, watch},
@@ -208,18 +208,23 @@ async fn serve(
         }
     };
     let mut changes = client.watch().await?;
+    let mut states = client.watch_states().await?;
+    let mut power = client.watch_power().await?;
     loop {
         // Always the whole state, so that a lost change does not matter.
+        let capabilities = client.capabilities().await?;
         let equipment = Equipment {
             generation,
-            capabilities: client.capabilities().await?,
-            bridges: client.bridges().await?,
-            statuses: client.bus_status().await?,
+            bridges: capabilities.bridges.clone(),
+            statuses: capabilities.status.clone(),
+            capabilities,
             client: client.clone(),
         };
         sender.send_replace(State::Connected(Arc::new(equipment)));
         tokio::select! {
             change = changes.next() => { change?; }
+            change = states.next() => { change?; }
+            warning = power.next() => { warning?; }
             () = refresh.notified() => {}
         }
     }

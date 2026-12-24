@@ -13,12 +13,12 @@ A profile turns the registers of an I2C chip into values with units. [I2C](proto
 
 ## Add a chip
 
-Profiles are in `crates/interpres-proto/src/profiles`. The daemon does not know them, so it needs no changes.
+Profiles are in `crates/interpres-decoders/src/profiles`. The daemon does not know them, so it needs no changes.
 
 1. Create a file for the chip. It describes what to read, and a function calculates the values:
 
 ```rust
-use interpres_proto::profiles::{Block, Identity, Profile, Quantity};
+use interpres_decoders::profiles::{Block, Identity, Profile, Quantity};
 
 static THERMO1: Profile = Profile {
     name: "thermo1",

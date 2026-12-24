@@ -6,6 +6,7 @@
 
 use std::{
     cell::{Cell, RefCell},
+    collections::VecDeque,
     rc::Rc,
 };
 
@@ -13,9 +14,13 @@ use adw::prelude::*;
 use gtk::{accessible::Property, glib};
 
 use crate::{
+    log::{clock, now_ns, printable},
     text::{fill, gettext},
     widgets::{Caption, CommandLine},
 };
+
+/// Operations that the history keeps. The session has all of them.
+const REMEMBERED: usize = 100;
 
 /// What a field accepts.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -128,11 +133,24 @@ pub struct Described {
 
 /// Describes an operation with its values, before it is done.
 type Preview = Box<dyn Fn(usize, &[Value]) -> Described>;
+/// What was read, or why it failed. Nothing if the user decided not to do it.
+pub type Done = Option<Result<String, String>>;
 /// Does it. The form cannot be used until it ends.
-type Run = Box<dyn Fn(usize, Vec<Value>) -> glib::JoinHandle<()>>;
+type Run = Box<dyn Fn(usize, Vec<Value>) -> glib::JoinHandle<Done>>;
+
+/// An operation that was done, with what was written in its fields.
+struct Past {
+    operation: usize,
+    texts: Vec<(usize, glib::GString)>,
+    row: adw::ActionRow,
+}
 
 pub struct Console {
     pub root: gtk::Box,
+    /// What was done, from the newest.
+    pub history: gtk::Box,
+    list: gtk::ListBox,
+    past: RefCell<VecDeque<Rc<Past>>>,
     fields: Vec<(Field, adw::EntryRow)>,
     operations: Vec<(Operation, gtk::ToggleButton)>,
     chosen: Cell<usize>,
@@ -214,8 +232,29 @@ impl Console {
         let command = CommandLine::new();
         root.append(&command.root);
 
+        let history = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .visible(false)
+            .build();
+        let title = adw::PreferencesGroup::builder()
+            .title(gettext("History"))
+            .description(gettext(
+                "Choose an operation to fill the form with it. Nothing is sent.",
+            ))
+            .build();
+        let list = gtk::ListBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .css_classes(["boxed-list"])
+            .build();
+        list.update_property(&[Property::Label(&gettext("History"))]);
+        title.add(&list);
+        history.append(&title);
+
         let console = Rc::new(Self {
             root,
+            history,
+            list,
+            past: RefCell::default(),
             fields: rows,
             operations: toggles,
             chosen: Cell::new(0),
@@ -377,13 +416,76 @@ impl Console {
         };
         self.busy.set(true);
         self.button.set_sensitive(false);
-        let work = (self.run)(self.chosen.get(), values);
+        let operation = self.chosen.get();
+        let text = self.preview.label();
+        let texts = self.operations[operation].0.fields.iter();
+        let texts: Vec<_> = texts
+            .map(|field| (*field, self.fields[*field].1.text()))
+            .collect();
+        let time = clock(now_ns());
+        let work = (self.run)(operation, values);
         let console = Rc::clone(self);
         glib::spawn_future_local(async move {
-            let _ = work.await;
+            if let Ok(Some(done)) = work.await {
+                console.remember(operation, texts, &text, &time, &done);
+            }
             console.busy.set(false);
             console.check();
         });
+    }
+
+    fn remember(
+        self: &Rc<Self>,
+        operation: usize,
+        texts: Vec<(usize, glib::GString)>,
+        text: &str,
+        time: &str,
+        done: &Result<String, String>,
+    ) {
+        let (Ok(result) | Err(result)) = done;
+        let row = adw::ActionRow::builder()
+            .use_markup(false)
+            .title(text)
+            .subtitle(format!("{time}\n{}", printable(result)))
+            .activatable(true)
+            .build();
+        let symbol = match done {
+            Ok(_) => icon(self.operations[operation].0.writes),
+            Err(_) => "dialog-warning-symbolic",
+        };
+        let symbol = gtk::Image::from_icon_name(symbol);
+        symbol.set_accessible_role(gtk::AccessibleRole::Presentation);
+        row.add_prefix(&symbol);
+        let past = Rc::new(Past {
+            operation,
+            texts,
+            row: row.clone(),
+        });
+        let console = Rc::downgrade(self);
+        let own = Rc::downgrade(&past);
+        row.connect_activated(move |_| {
+            if let (Some(console), Some(past)) = (console.upgrade(), own.upgrade()) {
+                console.recall(&past);
+            }
+        });
+        self.list.prepend(&row);
+        let mut all = self.past.borrow_mut();
+        all.push_front(past);
+        while all.len() > REMEMBERED {
+            if let Some(oldest) = all.pop_back() {
+                self.list.remove(&oldest.row);
+            }
+        }
+        self.history.set_visible(true);
+    }
+
+    /// Fills the form with an earlier operation, and only that.
+    fn recall(&self, past: &Past) {
+        self.operations[past.operation].1.set_active(true);
+        for (field, text) in &past.texts {
+            self.fields[*field].1.set_text(text);
+        }
+        self.button.grab_focus();
     }
 
     fn next_field(&self) {

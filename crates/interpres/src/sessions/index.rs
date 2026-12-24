@@ -12,7 +12,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use interpres_api::{RecordFilter, SessionFilter, SessionInfo, SessionState, SessionSummary};
+use interpres_client::{RecordFilter, SessionFilter, SessionInfo, SessionState, SessionSummary};
 use jiff::{Timestamp, civil::Date};
 use serde::{Deserialize, Serialize};
 
@@ -24,7 +24,7 @@ use super::{
 
 const FILE: &str = "index.json";
 /// Changes when the entries do. Another version is made again.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 /// Most records in one answer, and about their most bytes.
 const MAX_RECORDS: usize = 500;
 const MAX_BYTES: usize = 4 * 1024 * 1024;
@@ -185,7 +185,9 @@ fn summarize(directory: &Path, id: &str) -> SessionSummary {
                 outcome,
             } => {
                 operations += 1;
-                summary.writes += u64::from(intent.is_some());
+                // The same count that the metadata and the report have.
+                let write = intent.is_some() && !format::is_request(&request.operation);
+                summary.writes += u64::from(write);
                 summary.errors += u64::from(outcome.result != Status::Ok);
                 bridges.insert(request.bridge);
                 buses.insert(request.bus);
@@ -198,7 +200,7 @@ fn summarize(directory: &Path, id: &str) -> SessionSummary {
                 losses += 1;
                 reasons.insert(reason);
             }
-            Record::Intent(_) => {}
+            Record::Intent(_) | Record::Overcurrent { .. } => {}
         }
         true
     });
@@ -292,6 +294,17 @@ impl Filter {
     }
 }
 
+/// The text of `sesion.toml`, once it is known to be readable.
+///
+/// # Errors
+///
+/// Fails if the session does not exist or cannot be read.
+pub fn metadata(root: &Path, id: &str) -> io::Result<String> {
+    let text = fs::read_to_string(directory(root, id)?.join(METADATA))?;
+    format::parse_metadata(&text, METADATA)?;
+    Ok(text)
+}
+
 /// Records of a session after the number `after`, as they are in its file.
 ///
 /// # Errors
@@ -317,7 +330,10 @@ pub fn records(
             (Record::Operation { outcome, .. }, RecordFilter::Problems) => {
                 outcome.result != Status::Ok
             }
-            (Record::Loss { .. } | Record::ReceptionErrors { .. }, RecordFilter::Problems) => true,
+            (
+                Record::Loss { .. } | Record::ReceptionErrors { .. } | Record::Overcurrent { .. },
+                RecordFilter::Problems,
+            ) => true,
             _ => false,
         };
         if line.seq > after && wanted {
@@ -341,7 +357,7 @@ pub fn records(
 mod tests {
     use std::time::Instant;
 
-    use interpres_api::session::{Outcome, Request};
+    use interpres_common::session::{Outcome, Request};
     use serde_json::Value;
     use tempfile::TempDir;
 
@@ -377,7 +393,7 @@ mod tests {
             ("Pump of client B", "mcp2221-0001", "i2c"),
         ] {
             let _ = recorder.close().expect("it closes");
-            ids.push(recorder.open(name).expect("it opens").id);
+            ids.push(recorder.open(name, "test").expect("it opens").id);
             let (request, outcome) = operation(bridge, bus, Status::Ok);
             recorder.operation(request, outcome).expect("it records");
         }
@@ -508,19 +524,17 @@ mod tests {
     #[test]
     fn a_thousand_sessions_are_found_at_once() {
         let root = tempfile::tempdir().expect("a temporary directory");
-        let example = include_str!("../../../../docs/sessions.md");
-        let block = |language: &str| {
-            let start = example.find(language).expect("it is there") + language.len();
-            example[start..].split("```").next().expect("it ends")
-        };
-        let (metadata, records) = (block("```toml\n"), block("```json\n"));
+        let sample = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/data/sessions/complete/20261223-093000");
+        let read = |name: &str| fs::read_to_string(sample.join(name)).expect("it exists");
+        let (metadata, records) = (read(METADATA), read(TRANSACTIONS));
         for n in 0..1000 {
             let id = format!("20260101-{n:06}");
             let directory = root.path().join(&id);
             fs::create_dir(&directory).expect("it is new");
             let metadata = metadata.replace("20261223-093000", &id);
             fs::write(directory.join(METADATA), metadata).expect("it is written");
-            fs::write(directory.join(TRANSACTIONS), records).expect("it is written");
+            fs::write(directory.join(TRANSACTIONS), &records).expect("it is written");
         }
         let filter = SessionFilter {
             text: "000777".into(),

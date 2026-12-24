@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use common::{client, serve_with_polkit};
 use interpres::sim::{AdcInput, GpioChip, I2cBus, adapters};
-use interpres_api::{Client, ErrorCode, GpioDirection};
+use interpres_client::{Client, ErrorCode, GpioDirection};
 use interpres_testing::{Answer, Bus, Polkit, Sysfs};
 use tokio::sync::mpsc::Sender;
 

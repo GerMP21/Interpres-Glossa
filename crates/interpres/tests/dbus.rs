@@ -17,7 +17,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use interpres_api::{
+use interpres_client::{
     API_VERSION, BUS_NAME, Capabilities, Client, DAEMON_INTERFACE, ErrorCode, FlagState,
     OBJECT_PATH, Version,
 };
@@ -94,7 +94,7 @@ async fn reports_versions_no_buses_and_every_flag() {
 
     assert_eq!(capabilities.api_version, API_VERSION);
     assert_eq!(capabilities.program_version, env!("CARGO_PKG_VERSION"));
-    assert!(capabilities.buses.is_empty());
+    assert!(capabilities.bridges.is_empty() && capabilities.status.is_empty());
     assert_eq!(capabilities.flags.len(), 7);
 }
 

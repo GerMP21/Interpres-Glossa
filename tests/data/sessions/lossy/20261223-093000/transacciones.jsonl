@@ -1,0 +1,6 @@
+{"seq":1,"time":"2026-12-23T09:30:01.000000+00:00","elapsed_us":876544,"type":"operation","client":"interpres-cli (PID 4021)","bus":"mcp2221-0001/uart0","bridge":"mcp2221-0001","operation":"uart.monitor","parameters":{"baud":115200,"format":"8N1"},"result":"ok","details":{"baud":115200,"reception_errors":"available","dtr_rts":"inactive"},"duration_us":700}
+{"seq":2,"time":"2026-12-23T09:30:01.500000+00:00","elapsed_us":1376544,"type":"data","bus":"mcp2221-0001/uart0","received":"2026-12-23T09:30:01.480000+00:00","read":"626f6f74206f6b0d0a"}
+{"seq":3,"time":"2026-12-23T09:30:01.600000+00:00","elapsed_us":1476544,"type":"reception_errors","bus":"mcp2221-0001/uart0","framing":2,"parity":0,"breaks":0,"overrun":1}
+{"seq":4,"time":"2026-12-23T09:30:01.700000+00:00","elapsed_us":1576544,"type":"loss","source":"mcp2221-0001/uart0","reason":"disk_too_slow","amount":512}
+{"seq":5,"time":"2026-12-23T09:30:02.500000+00:00","elapsed_us":2376544,"type":"loss","source":"mcp2221-0001","reason":"bridge_disconnected","amount":null}
+{"seq":6,"time":"2026-12-23T09:30:02.600000+00:00","elapsed_us":2476544,"type":"operation","client":"interpres-cli (PID 4021)","bus":"mcp2221-0001/uart0","bridge":"mcp2221-0001","operation":"uart.stop","result":"ok","details":{"reason":"the bridge was disconnected","received_bytes":521}}

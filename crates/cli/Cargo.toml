@@ -11,8 +11,9 @@ publish.workspace = true
 
 [dependencies]
 clap.workspace = true
-interpres-api.workspace = true
-interpres-proto.workspace = true
+interpres-client.workspace = true
+interpres-common.workspace = true
+interpres-decoders.workspace = true
 jiff.workspace = true
 rustyline.workspace = true
 serde.workspace = true

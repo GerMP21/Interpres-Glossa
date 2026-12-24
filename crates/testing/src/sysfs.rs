@@ -82,6 +82,22 @@ impl Sysfs {
         entry
     }
 
+    /// Says how many times a port of a hub, such as `usb1` or `1-4`, had overcurrent.
+    pub fn overcurrent(&self, hub: &str, port: u32, count: u32) {
+        let interface = match hub.strip_prefix("usb") {
+            Some(bus) => format!("{bus}-0:1.0"),
+            None => format!("{hub}:1.0"),
+        };
+        let port = format!("bus/usb/devices/{interface}/{hub}-port{port}");
+        self.write(&port, "over_current_count", &count.to_string());
+    }
+
+    /// Removes a hub that [`Sysfs::overcurrent`] created.
+    pub fn remove_hub(&self, hub: &str) {
+        let interface = self.path().join(format!("bus/usb/devices/{hub}:1.0"));
+        fs::remove_dir_all(interface).expect("it was connected");
+    }
+
     /// Disconnects the device at a port, with all its nodes.
     pub fn unplug(&self, port: &str) {
         let device = self.path().join(ROOT_HUB).join(port);

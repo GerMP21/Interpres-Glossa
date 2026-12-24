@@ -5,8 +5,10 @@
 
 pub mod export;
 pub mod index;
+#[cfg(feature = "sim")]
+pub mod specification;
 
-pub use interpres_api::session as format;
+pub use interpres_common::session as format;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -17,9 +19,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-use format::{Line, METADATA, Metadata, Outcome, Record, Request, Status, TRANSACTIONS, WRITES};
-use interpres_api::{ReceptionErrors, SessionInfo, SessionNotes, SessionState};
-use interpres_proto::can::{Frame, candump_line};
+use format::{
+    Computer, Equipment, Line, METADATA, Metadata, Outcome, Record, Request, Status, TRANSACTIONS,
+    WRITES,
+};
+use interpres_client::{API_VERSION, ReceptionErrors, SessionInfo, SessionNotes, SessionState};
+use interpres_decoders::can::{Frame, candump_line};
 use jiff::{Timestamp, ZonedDateTime, tz::TimeZone};
 use serde_json::Value;
 
@@ -41,12 +46,25 @@ struct Session {
     next: u64,
     /// Whether there is something that is not on the disk yet.
     dirty: bool,
+    /// The same, for what the metadata say about the equipment.
+    undescribed: bool,
+}
+
+/// What does not change while the daemon runs.
+#[derive(Clone, Debug, Default)]
+pub struct Environment {
+    pub computer: Computer,
+    pub flags: BTreeMap<String, String>,
 }
 
 /// Writes the current session. There is at most one.
 pub struct Recorder {
     root: PathBuf,
     current: Option<Session>,
+    environment: Option<Environment>,
+    /// Every bridge that was connected, since a session can still use the name of
+    /// one that is not.
+    equipment: Equipment,
 }
 
 impl Recorder {
@@ -73,15 +91,28 @@ impl Recorder {
         Ok(Self {
             root,
             current: None,
+            environment: None,
+            equipment: Equipment::default(),
         })
     }
 
-    /// Opens a session with a name. An automatic one is closed first.
+    /// Describes the computer in the sessions that open from now on.
+    pub fn set_environment(&mut self, environment: Environment) {
+        self.environment = Some(environment);
+    }
+
+    /// Describes equipment that sessions may use.
+    pub fn add_equipment(&mut self, equipment: Equipment) {
+        self.equipment.bridges.extend(equipment.bridges);
+        self.equipment.settings.extend(equipment.settings);
+    }
+
+    /// Opens a session with a name for a client. An automatic one is closed first.
     ///
     /// # Errors
     ///
     /// Fails if a session with a name is already open, or on a storage error.
-    pub fn open(&mut self, name: &str) -> io::Result<SessionInfo> {
+    pub fn open(&mut self, name: &str, client: &str) -> io::Result<SessionInfo> {
         if let Some(session) = &self.current
             && !session.metadata.automatic
         {
@@ -91,9 +122,9 @@ impl Recorder {
             ));
         }
         self.close()?;
-        let session = self
-            .current
-            .insert(Session::create(&self.root, name, false)?);
+        let environment = self.environment.as_ref();
+        let session = Session::create(&self.root, name, Some(client), environment)?;
+        let session = self.current.insert(session);
         Ok(info(&session.metadata))
     }
 
@@ -220,7 +251,8 @@ impl Recorder {
             self.close()?;
         }
         if self.current.is_none() {
-            self.current = Some(Session::create(&self.root, "", true)?);
+            let environment = self.environment.as_ref();
+            self.current = Some(Session::create(&self.root, "", None, environment)?);
         }
         let session = self.current.as_mut();
         session.ok_or_else(|| io::Error::other("there is no session"))
@@ -233,11 +265,26 @@ impl Recorder {
     ///
     /// Fails if it cannot be stored.
     pub fn operation(&mut self, request: Request, outcome: Outcome) -> io::Result<()> {
-        self.session()?.append(Record::Operation {
+        self.append(Record::Operation {
             intent: None,
             request,
             outcome,
-        })?;
+        })
+    }
+
+    /// Adds a record that does not need to be on the disk yet, and what it says
+    /// about the equipment.
+    fn append(&mut self, record: Record) -> io::Result<()> {
+        self.session()?;
+        let Some(session) = &mut self.current else {
+            return Ok(());
+        };
+        let line = session.append(record)?;
+        session.undescribed |= session.metadata.learn(&line.record, &self.equipment);
+        if let Err(error) = session.describe() {
+            // The record is safe, and the next one tries again.
+            eprintln!("interpres: the description of the session was not stored: {error}");
+        }
         Ok(())
     }
 
@@ -247,7 +294,10 @@ impl Recorder {
     ///
     /// Fails if it cannot be stored. In that case the write must not happen.
     pub fn intent(&mut self, request: Request) -> io::Result<Intent> {
-        let session = self.session()?;
+        self.session()?;
+        let Some(session) = &mut self.current else {
+            return Err(io::Error::other("there is no session"));
+        };
         let space = rustix::fs::statvfs(&session.directory)?;
         if space.f_bavail.saturating_mul(space.f_frsize) < MARGIN {
             return Err(io::Error::new(
@@ -255,7 +305,14 @@ impl Recorder {
                 "there is almost no space left for sessions",
             ));
         }
-        let line = session.append(Record::Intent(request.clone()))?.seq;
+        let record = Record::Intent(request.clone());
+        let before = session.metadata.clone();
+        session.undescribed |= session.metadata.learn(&record, &self.equipment);
+        if let Err(error) = session.describe() {
+            session.metadata = before;
+            return Err(error);
+        }
+        let line = session.append(record)?.seq;
         session.sync()?;
         Ok(Intent {
             session: session.metadata.id.clone(),
@@ -292,12 +349,11 @@ impl Recorder {
     pub fn data(&mut self, bus: &str, time_ns: u64, bytes: &[u8]) -> io::Result<()> {
         let time = Timestamp::from_nanosecond(time_ns.into()).map_err(io::Error::other)?;
         let received = format::timestamp(&time.to_zoned_datetime(TimeZone::system()));
-        self.session()?.append(Record::Data {
+        self.append(Record::Data {
             bus: bus.into(),
             received,
             read: format::hex(bytes),
-        })?;
-        Ok(())
+        })
     }
 
     /// Adds frames to the `candump` log of a CAN interface.
@@ -341,11 +397,10 @@ impl Recorder {
     ///
     /// Fails if it cannot be stored.
     pub fn reception_errors(&mut self, bus: &str, totals: ReceptionErrors) -> io::Result<()> {
-        self.session()?.append(Record::ReceptionErrors {
+        self.append(Record::ReceptionErrors {
             bus: bus.into(),
             totals,
-        })?;
-        Ok(())
+        })
     }
 
     /// Records missing data in the current session. Without one there is nothing
@@ -365,6 +420,22 @@ impl Recorder {
                 source: source.map(Into::into),
                 reason: reason.into(),
                 amount,
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Records overcurrent in the current session, if there is one.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it cannot be stored.
+    pub fn overcurrent(&mut self, port: &str, events: u32, bridges: &[String]) -> io::Result<()> {
+        if let Some(session) = &mut self.current {
+            session.append(Record::Overcurrent {
+                port: port.into(),
+                events,
+                bridges: bridges.to_vec(),
             })?;
         }
         Ok(())
@@ -390,7 +461,12 @@ pub struct Intent {
 }
 
 impl Session {
-    fn create(root: &Path, name: &str, automatic: bool) -> io::Result<Self> {
+    fn create(
+        root: &Path,
+        name: &str,
+        client: Option<&str>,
+        environment: Option<&Environment>,
+    ) -> io::Result<Self> {
         let now = ZonedDateTime::now();
         let base = now.strftime("%Y%m%d-%H%M%S").to_string();
         let mut id = base.clone();
@@ -410,15 +486,23 @@ impl Session {
             format: format::FORMAT,
             id,
             name: name.into(),
-            automatic,
+            automatic: client.is_none(),
             state: SessionState::Open,
             started: format::timestamp(&now),
             ended: None,
             time_zone: now.time_zone().iana_name().unwrap_or("unknown").into(),
             program_version: env!("CARGO_PKG_VERSION").into(),
+            api_version: Some(API_VERSION.to_string()),
+            client: client.filter(|client| !client.is_empty()).map(Into::into),
             operations: 0,
             losses: 0,
+            writes: Some(0),
+            requests: Some(0),
             discarded_bytes: 0,
+            computer: environment.map(|e| e.computer.clone()),
+            flags: environment.map(|e| e.flags.clone()).unwrap_or_default(),
+            bridges: Vec::new(),
+            buses: Vec::new(),
             notes: None,
             files: BTreeMap::new(),
         };
@@ -445,13 +529,23 @@ impl Session {
             last_activity: Instant::now(),
             next: 1,
             dirty: false,
+            undescribed: false,
         })
     }
 
     fn append(&mut self, record: Record) -> io::Result<Line> {
+        let mut asked = None;
         let (operations, losses) = match &record {
-            Record::Intent(_) | Record::Data { .. } | Record::ReceptionErrors { .. } => (0, 0),
-            Record::Operation { .. } => (1, 0),
+            Record::Intent(_)
+            | Record::Data { .. }
+            | Record::ReceptionErrors { .. }
+            | Record::Overcurrent { .. } => (0, 0),
+            Record::Operation {
+                intent, request, ..
+            } => {
+                asked = intent.map(|_| format::is_request(&request.operation));
+                (1, 0)
+            }
             Record::Loss { .. } => (0, 1),
         };
         let seq = self.next;
@@ -461,18 +555,41 @@ impl Session {
             elapsed_us: u64::try_from(self.clock.elapsed().as_micros()).unwrap_or(u64::MAX),
             record,
         };
+        #[cfg(feature = "sim")]
+        if let Err(problem) = specification::check_line(&serde_json::to_value(&line)?) {
+            panic!("docs/session-format/README.md is not complete: {problem}");
+        }
         let mut text = serde_json::to_vec(&line)?;
         text.push(b'\n');
         append_whole(&mut self.transactions, &text)?;
         self.next += 1;
         self.metadata.operations += operations;
         self.metadata.losses += losses;
+        let counter = match asked {
+            Some(true) => self.metadata.requests.as_mut(),
+            Some(false) => self.metadata.writes.as_mut(),
+            None => None,
+        };
+        // Missing in format 1, which stays as it was.
+        if let Some(count) = counter {
+            *count += 1;
+        }
         self.last_activity = Instant::now();
         self.dirty = true;
         Ok(line)
     }
 
+    /// Stores what is new about the equipment.
+    fn describe(&mut self) -> io::Result<()> {
+        if self.undescribed {
+            write_metadata(&self.directory, &self.metadata)?;
+            self.undescribed = false;
+        }
+        Ok(())
+    }
+
     fn sync(&mut self) -> io::Result<()> {
+        self.describe()?;
         if self.dirty {
             self.transactions.sync_data()?;
             for log in self.can_logs.values() {
@@ -613,6 +730,10 @@ fn sync_directory(path: &Path) -> io::Result<()> {
 
 /// Replaces the file in one step, so a crash leaves the old one or the new one.
 fn write_metadata(directory: &Path, metadata: &Metadata) -> io::Result<()> {
+    #[cfg(feature = "sim")]
+    if let Err(problem) = specification::check_metadata(&serde_json::to_value(metadata)?) {
+        panic!("docs/session-format/README.md is not complete: {problem}");
+    }
     let text = toml::to_string(metadata).map_err(io::Error::other)?;
     let temporary = directory.join("sesion.toml.new");
     let mut file = OpenOptions::new()
@@ -646,15 +767,23 @@ fn recover(directory: &Path) -> io::Result<()> {
     metadata.discarded_bytes += repair_can_logs(directory)?;
 
     let mut pending: Vec<(u64, Request)> = Vec::new();
-    let (mut operations, mut losses) = (0, 0);
+    let (mut operations, mut losses, mut writes, mut requests) = (0, 0, 0, 0);
     for line in &lines {
+        metadata.learn(&line.record, &Equipment::default());
         match &line.record {
             Record::Intent(request) => pending.push((line.seq, request.clone())),
-            Record::Operation { intent, .. } => {
+            Record::Operation {
+                intent, request, ..
+            } => {
                 operations += 1;
+                match intent {
+                    Some(_) if format::is_request(&request.operation) => requests += 1,
+                    Some(_) => writes += 1,
+                    None => {}
+                }
                 pending.retain(|(seq, _)| Some(*seq) != *intent);
             }
-            Record::Data { .. } | Record::ReceptionErrors { .. } => {}
+            Record::Data { .. } | Record::ReceptionErrors { .. } | Record::Overcurrent { .. } => {}
             Record::Loss { .. } => losses += 1,
         }
     }
@@ -663,6 +792,8 @@ fn recover(directory: &Path) -> io::Result<()> {
     let elapsed_us = last.map_or(0, |line| line.elapsed_us);
     metadata.operations = operations;
     metadata.losses = losses;
+    metadata.writes = metadata.writes.map(|_| writes);
+    metadata.requests = metadata.requests.map(|_| requests);
     let mut session = Session {
         directory: directory.into(),
         metadata,
@@ -674,6 +805,7 @@ fn recover(directory: &Path) -> io::Result<()> {
         last_activity: Instant::now(),
         next: lines.len() as u64 + 1,
         dirty: true,
+        undescribed: false,
     };
     for (seq, request) in pending {
         let line = session.append(Record::Operation {
@@ -703,6 +835,7 @@ fn recover(directory: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
     use tempfile::TempDir;
 
     use super::*;
@@ -777,10 +910,10 @@ mod tests {
     fn a_named_session_replaces_an_automatic_one_but_not_another() {
         let (root, mut recorder) = setup();
         recorder.operation(request(), done()).expect("it records");
-        let named = recorder.open("Client A").expect("it opens");
+        let named = recorder.open("Client A", "test").expect("it opens");
         recorder.operation(request(), done()).expect("it records");
         assert_eq!(lines(&root, &named.id).len(), 1);
-        let error = recorder.open("Client B").expect_err("one is open");
+        let error = recorder.open("Client B", "test").expect_err("one is open");
         assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
 
         let closed = recorder.close().expect("it closes").expect("it was open");
@@ -842,6 +975,142 @@ mod tests {
         assert_eq!(again.list().expect("it lists")[0], *session);
     }
 
+    fn equipment() -> Equipment {
+        let mut equipment = Equipment::default();
+        for (id, serial) in [("mcp2221-0001", "0001"), ("cp2112-usb1-3", "")] {
+            let bridge = format::UsedBridge {
+                id: id.into(),
+                model: Some("model".into()),
+                vendor: Some("04d8".into()),
+                product: Some("00dd".into()),
+                serial: Some(serial.into()),
+            };
+            equipment.bridges.insert(id.into(), bridge);
+            let clock = BTreeMap::from([("clock_hz".into(), json!(400_000))]);
+            equipment.settings.insert(format!("{id}/i2c"), clock);
+        }
+        equipment
+    }
+
+    fn on(bus: &str, operation: &str) -> Request {
+        Request {
+            client: "test (PID 1)".into(),
+            bus: bus.into(),
+            bridge: bus.split('/').next().expect("a bridge").into(),
+            operation: operation.into(),
+            ..Request::default()
+        }
+    }
+
+    fn metadata(root: &TempDir, id: &str) -> Metadata {
+        format::read_metadata(&root.path().join(id)).expect("it is valid")
+    }
+
+    #[test]
+    fn the_metadata_name_what_was_used_as_soon_as_it_is() {
+        let (root, mut recorder) = setup();
+        recorder.set_environment(Environment {
+            computer: Computer {
+                model: Some("A computer".into()),
+                ..Computer::default()
+            },
+            flags: BTreeMap::from([("can_listen".into(), "off".into())]),
+        });
+        recorder.add_equipment(equipment());
+        recorder.prepare().expect("it opens");
+        let id = recorder.current().expect("it is open").to_owned();
+        let new = metadata(&root, &id);
+        assert_eq!((new.format, new.client, new.writes), (2, None, Some(0)));
+        assert_eq!(new.flags["can_listen"], "off");
+        assert_eq!((new.bridges, new.buses), (Vec::new(), Vec::new()));
+
+        let read = on("mcp2221-0001/i2c", "i2c.read");
+        recorder.operation(read, done()).expect("it records");
+        // On the disk already, without closing the session.
+        let one = metadata(&root, &id);
+        assert_eq!(one.client.as_deref(), Some("test (PID 1)"));
+        assert_eq!(one.bridges.len(), 1);
+        assert_eq!(one.bridges[0].serial.as_deref(), Some("0001"));
+        assert_eq!(one.buses[0].id, "mcp2221-0001/i2c");
+        assert_eq!(one.buses[0].settings["clock_hz"], 400_000);
+        assert_eq!(one.buses[0].voltage_mv, None);
+
+        let write = Request {
+            voltage_mv: Some(3300),
+            ..on("cp2112-usb1-3/i2c", "i2c.write")
+        };
+        let intent = recorder.intent(write).expect("it records");
+        let two = metadata(&root, &id);
+        assert_eq!(two.bridges[1].serial.as_deref(), Some(""), "it has none");
+        assert_eq!(two.buses[1].voltage_mv, Some(3300));
+        recorder.result(intent, done()).expect("it records");
+        for baud in [9600, 115_200] {
+            let monitor = Request {
+                parameters: json!({ "baud": baud, "format": "8N1" }),
+                ..on("mcp2221-0001/uart0", "uart.monitor")
+            };
+            recorder.operation(monitor, done()).expect("it records");
+        }
+        let failed = Request {
+            parameters: json!({ "baud": 300 }),
+            ..on("mcp2221-0001/uart0", "uart.monitor")
+        };
+        let outcome = Outcome {
+            result: Status::Error,
+            ..done()
+        };
+        recorder.operation(failed, outcome).expect("it records");
+        let intent = recorder.intent(on("mcp2221-0001/uart0", "modbus.read"));
+        let intent = intent.expect("it records");
+        recorder.result(intent, done()).expect("it records");
+        recorder.close().expect("it closes");
+        let last = metadata(&root, &id);
+        assert_eq!((last.writes, last.requests), (Some(1), Some(1)));
+        assert_eq!((last.bridges.len(), last.buses.len()), (2, 3));
+        assert_eq!(
+            last.buses[2].settings["baud"], 115_200,
+            "the last that worked"
+        );
+        assert_eq!(last.computer.expect("it is known").kernel, None);
+    }
+
+    #[test]
+    fn a_crash_keeps_what_was_known_of_the_equipment() {
+        let (root, mut recorder) = setup();
+        recorder.add_equipment(equipment());
+        let write = on("cp2112-usb1-3/i2c", "i2c.write");
+        let _never_finished = recorder.intent(write).expect("it records");
+        let id = recorder.current().expect("it is open").to_owned();
+        drop(recorder);
+        Recorder::new(root.path()).expect("it recovers");
+        let metadata = metadata(&root, &id);
+        assert_eq!(metadata.state, SessionState::Interrupted);
+        assert_eq!(metadata.writes, Some(1));
+        assert_eq!(metadata.bridges[0].vendor.as_deref(), Some("04d8"));
+        assert_eq!(metadata.buses[0].settings["clock_hz"], 400_000);
+    }
+
+    #[test]
+    fn a_write_whose_bridge_cannot_be_named_is_not_recorded() {
+        let (root, mut recorder) = setup();
+        let id = recorder.prepare().expect("it opens").to_owned();
+        // As with a full disk, the new metadata have no place.
+        let obstacle = root.path().join(&id).join("sesion.toml.new");
+        fs::create_dir(&obstacle).expect("it is created");
+        let write = || on("cp2112-usb1-3/i2c", "i2c.write");
+        recorder.intent(write()).expect_err("it cannot be stored");
+        assert_eq!(lines(&root, &id).len(), 0);
+        // A read was already done, so its record is what matters.
+        let read = on("cp2112-usb1-3/i2c", "i2c.read");
+        recorder.operation(read, done()).expect("it records");
+        assert_eq!(lines(&root, &id).len(), 1);
+        recorder.sync().expect_err("the metadata are still missing");
+        fs::remove_dir(&obstacle).expect("it is removed");
+        recorder.sync().expect("it is stored now");
+        assert_eq!(metadata(&root, &id).buses.len(), 1);
+        let _intent = recorder.intent(write()).expect("it records");
+    }
+
     #[test]
     fn an_unreadable_session_is_listed_and_left_alone() {
         let (root, _) = setup();
@@ -863,7 +1132,7 @@ mod tests {
             .loss(Some("x"), "bridge_disconnected", None)
             .expect("no effect");
         assert_eq!(recorder.current(), None);
-        recorder.open("").expect("it opens");
+        recorder.open("", "test").expect("it opens");
         recorder
             .loss(Some("x"), "bridge_disconnected", None)
             .expect("it records");

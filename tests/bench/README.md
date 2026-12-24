@@ -101,17 +101,17 @@ If it has one, the adapter is not accepted and the release is blocked. There are
 
 ### Known traffic
 
-`traffic/machine.log` has ten seconds of an invented tractor whose engine overheats. On the computer that sends, with [can-utils](https://github.com/linux-can/can-utils):
+`../data/machine.log` has ten seconds of an invented tractor whose engine overheats. On the computer that sends, with [can-utils](https://github.com/linux-can/can-utils):
 
 ```bash
-canplayer -I tests/bench/traffic/machine.log can0=can0
+canplayer -I tests/data/machine.log can0=can0
 ```
 
 | Command of Interpres | Must show |
 |---|---|
-| `j1939 monitor BUS --changes` | `traffic/machine-j1939.txt` |
-| `isobus nodes BUS --seconds 15` | `traffic/machine-isobus.txt` |
-| `modbus sniff BUS --baud 9600`, while the other adapter runs `send-modbus` | `traffic/network-modbus.txt` |
+| `j1939 monitor BUS --changes` | `../data/machine-j1939.txt` |
+| `isobus nodes BUS --seconds 15` | `../data/machine-isobus.txt` |
+| `modbus sniff BUS --baud 9600`, while the other adapter runs `send-modbus` | `../data/network-modbus.txt` |
 
 The times are different, and so are the notes about lost frames. The tests of the project also check these files, with simulated buses.
 
@@ -122,8 +122,8 @@ Reading sends, so use only the isolated bench. On the other computer, a simulato
 1. `interpres-cli modbus read BUS holding 0 2 --baud 9600 --device 1 --voltage rs485` must show the values of the simulator, after 10 seconds and your password.
 2. Run `send-modbus` in a loop while Interpres listens for those 10 seconds. The reading must be refused with `busy`, and the analyzer must not see anything on the TX of its adapter.
 3. Read a map of many registers and start `send-modbus` meanwhile. The reading must stop with `busy`.
-4. Ask the daemon for function 6. It must answer `unsupported`, and nothing may appear on TX:
+4. Ask the daemon for function 6. It must answer `unsupported`, and nothing may appear on TX. [The API guide](../../docs/api.md) says how to write the PATH of the bus:
 
 ```bash
-busctl call eco.interpres /eco/interpres eco.interpres.Modbus Read "s(yyqqu)" BUS 1 6 0 1 1000
+busctl call eco.interpres PATH eco.interpres.Modbus Read "(yyqqu)" 1 6 0 1 1000
 ```

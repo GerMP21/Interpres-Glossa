@@ -9,7 +9,7 @@ default:
     @just --list
 
 # Run every check, fastest first.
-check: fmt reuse deny audit clippy no-sim-release test
+check: fmt reuse session-format deny audit clippy no-sim-release test
 
 # Check formatting.
 fmt:
@@ -19,9 +19,15 @@ fmt:
 reuse:
     reuse lint --quiet || { reuse lint; exit 1; }
 
+# Read the sample sessions with a program written only from the specification.
+session-format:
+    python3 tests/session-format/read.py --check tests/data/sessions
+
 # Check dependency licenses and sources.
 deny:
     cargo deny --workspace check bans licenses sources
+    cargo deny --manifest-path crates/interpres-decoders/Cargo.toml --config deny-permissive.toml check bans licenses sources
+    cargo deny --manifest-path crates/interpres-client/Cargo.toml --config deny-permissive.toml check bans licenses sources
 
 # Check dependencies for known vulnerabilities.
 audit:

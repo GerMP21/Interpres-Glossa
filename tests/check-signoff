@@ -1,0 +1,21 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Fails if a commit between two revisions has no `Signed-off-by` of its author.
+# Usage: tests/check-signoff BASE HEAD
+set -eu
+
+missing=0
+for commit in $(git rev-list --no-merges "$1..$2"); do
+    author=$(git show --no-patch --format='%ae' "$commit")
+    if ! git show --no-patch --format='%(trailers:key=Signed-off-by,valueonly)' "$commit" |
+        grep --quiet --fixed-strings --ignore-case "<$author>"; then
+        git show --no-patch --format='%h %s: no Signed-off-by of its author' "$commit"
+        missing=1
+    fi
+done
+if [ "$missing" = 1 ]; then
+    echo 'Sign them with `git rebase --signoff`. See CONTRIBUTING.md.'
+fi
+exit "$missing"

@@ -40,6 +40,10 @@ The API returns up to 500 records at a time, all of them or only the writes or t
 
 There is only one version of the format. The test uses a session without the fields that were added later.
 
+### Sharing with the clipboard and the folder
+
+Screen 11 asks to share. The desktop portals have no general sharing function, so Glossa puts the file on the clipboard, which file managers and mail or chat programs accept, and opens its folder. Glossa opens no connection.
+
 ## Risks / Trade-offs
 
 - [The index falls behind the files] → Compare modification dates on startup and update only the changed ones.

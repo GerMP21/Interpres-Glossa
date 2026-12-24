@@ -50,3 +50,22 @@ Glossa SHALL be available in English and Spanish according to the system languag
 
 - **WHEN** Glossa starts with a Spanish locale
 - **THEN** the interface appears in Spanish
+
+### Requirement: Bus settings
+
+Glossa SHALL show the settings of an open bus in a bottom sheet at phone width and in a side panel at laptop width, and MUST keep their values when the width changes.
+
+#### Scenario: Laptop
+
+- **WHEN** a serial port is open at 1200 pixels
+- **THEN** speed, format and voltage are in a panel beside the content
+
+#### Scenario: Phone
+
+- **WHEN** the same port is open at 360 pixels
+- **THEN** a bar at the bottom summarizes the settings, and a tap opens them in a sheet
+
+#### Scenario: Settings in use
+
+- **WHEN** the bus is being captured
+- **THEN** the settings that cannot change are visible but disabled, with the reason

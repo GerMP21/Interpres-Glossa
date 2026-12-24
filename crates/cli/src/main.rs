@@ -16,6 +16,7 @@ mod package;
 mod profile;
 mod script;
 mod shell;
+mod show;
 mod traffic;
 mod uart;
 
@@ -27,7 +28,7 @@ use std::{
 
 use agent::Agent;
 use clap::{Parser, Subcommand};
-use interpres_api::{ApiError, BridgeChange, ChangeKind, Client, ErrorCode};
+use interpres_client::{ApiError, BridgeChange, ChangeKind, Client, ErrorCode};
 use output::{Exit, Report};
 
 /// Works with hardware buses through the Interpres daemon.
@@ -96,6 +97,11 @@ enum Session {
     Close,
     /// List the sessions, from the newest.
     List,
+    /// Show with what a session was recorded: computer, bridges, buses and flags.
+    Show {
+        /// Identifier from `session list`. Without it, the newest one.
+        id: Option<String>,
+    },
     /// Save a session in one file, with a hash of everything it has.
     Export {
         /// Identifier from `session list`. Without it, the last one that is closed.
@@ -193,6 +199,7 @@ async fn execute(command: &Command, json: bool) -> Result<Report, ApiError> {
             package::report_session(&client, arguments).await?
         }
         Command::Session(Session::Verify { file }) => return package::verify(file),
+        Command::Session(Session::Show { id }) => show::show(&client, id.as_deref()).await?,
         Command::Session(Session::List) => {
             Report::Sessions(client.sessions().await?, "No sessions")
         }
@@ -202,6 +209,7 @@ async fn execute(command: &Command, json: bool) -> Result<Report, ApiError> {
 /// Ends when the daemon stops or nobody reads the output.
 async fn watch(client: &Client, json: bool) -> Result<Report, ApiError> {
     let mut changes = client.watch().await?;
+    let mut power = client.watch_power().await?;
     for bridge in client.bridges().await? {
         let kind = ChangeKind::Connected;
         if !output::print_change(BridgeChange { kind, bridge }, json) {
@@ -209,7 +217,11 @@ async fn watch(client: &Client, json: bool) -> Result<Report, ApiError> {
         }
     }
     loop {
-        if !output::print_change(changes.next().await?, json) {
+        let report = tokio::select! {
+            change = changes.next() => Report::Change(change?),
+            warning = power.next() => Report::Power(warning?),
+        };
+        if !output::print_now(&report, json) {
             return Ok(Report::Nothing);
         }
     }

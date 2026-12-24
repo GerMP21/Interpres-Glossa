@@ -41,3 +41,12 @@ Glossa SHALL show candidates with their sample and let the user choose.
 
 - **WHEN** detection finds two plausible speeds
 - **THEN** both appear and neither is applied without choosing
+
+### Requirement: Time marks
+
+Glossa SHALL show, when the user asks, the time at which each line of the terminal started to arrive, in both views.
+
+#### Scenario: Turn on marks
+
+- **WHEN** the user turns on the marks after a boot log arrived
+- **THEN** the lines already received show their time too, and the bytes stay the same

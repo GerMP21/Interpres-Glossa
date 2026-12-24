@@ -9,7 +9,7 @@ Integration tests run in a container with no privileges, network, hardware or wr
 
 ```bash
 just docker-test                            # isolation, service files and all tests except Glossa's
-tests/docker/run cargo test --locked --offline -p interpres-proto
+tests/docker/run cargo test --locked --offline -p interpres-decoders
 DOCKER_TIMEOUT=60 tests/docker/run COMMAND  # stop after 60 seconds; the default is 600
 ```
 

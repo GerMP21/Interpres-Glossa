@@ -149,7 +149,9 @@ fn adc() {
     user.expect("⚠ At the maximum, so the real voltage may be higher.");
     input.set(0, 731, None);
     user.expect("Channel 0: volts unknown");
-    user.expect("Measure the supply of the bridge and write it below.");
+    user.expect("Measure the supply of the bridge and write it in the settings.");
+    user.expect("Reference: the one of the bridge");
+    user.open_settings();
     let reference = user.entry("Reference that you measured, in volts");
     reference.set_text("five");
     reference.emit_by_name::<()>("apply", &[]);
@@ -157,6 +159,8 @@ fn adc() {
     reference.set_text("5,04");
     reference.emit_by_name::<()>("apply", &[]);
     assert!(!reference.has_css_class("error"));
+    user.close_settings();
+    user.expect("Reference: 5.04 V, measured by you");
     user.expect("Channel 0: 3.598 V");
     user.expect("reference: 5.04 V");
     // Nobody looks, nobody reads.

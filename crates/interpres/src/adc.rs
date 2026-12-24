@@ -5,7 +5,7 @@
 
 use std::{fs, io, time::Duration};
 
-use interpres_api::AdcReading;
+use interpres_client::AdcReading;
 use rustix::io::Errno;
 use serde_json::json;
 

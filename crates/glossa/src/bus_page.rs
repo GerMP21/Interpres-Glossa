@@ -13,7 +13,7 @@ use std::{
 
 use adw::{prelude::*, subclass::prelude::*};
 use gtk::glib::{self, subclass::Signal};
-use interpres_api::{ApiError, ErrorCode, RS232_MV, RS485_MV};
+use interpres_client::{ApiError, ErrorCode, RS232_MV, RS485_MV};
 
 use crate::{
     adc, can,
@@ -37,9 +37,21 @@ mod imp {
         #[template_child]
         pub banner: TemplateChild<adw::Banner>,
         #[template_child]
-        pub voltage_bar: TemplateChild<gtk::Box>,
+        pub layouts: TemplateChild<adw::MultiLayoutView>,
         #[template_child]
-        pub voltage: TemplateChild<gtk::Label>,
+        pub sheet: TemplateChild<adw::BottomSheet>,
+        #[template_child]
+        pub side: TemplateChild<adw::OverlaySplitView>,
+        #[template_child]
+        pub summary: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub settings: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub reason: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub circuit: TemplateChild<adw::PreferencesGroup>,
+        #[template_child]
+        pub voltage: TemplateChild<adw::ActionRow>,
         #[template_child]
         pub declare: TemplateChild<gtk::Button>,
         #[template_child]
@@ -48,6 +60,10 @@ mod imp {
         pub body: TemplateChild<adw::Bin>,
         pub lease: OnceCell<Rc<Lease>>,
         pub protocol: OnceCell<Protocol>,
+        /// The settings of the protocol, which can be locked.
+        pub options: RefCell<Vec<gtk::Widget>>,
+        /// The settings of the protocol in a few words.
+        pub chosen: RefCell<String>,
         /// What the protocol needs while the page exists.
         pub kept: RefCell<Vec<Rc<dyn Any>>>,
         /// Lines that this page made outputs.
@@ -102,7 +118,7 @@ impl BusPage {
             protocol,
             Protocol::I2c | Protocol::Gpio | Protocol::Uart | Protocol::Modbus
         );
-        own.voltage_bar.set_visible(writes);
+        own.circuit.set_visible(writes);
         own.lease
             .set(Rc::new(Lease::new(daemon, bus)))
             .unwrap_or_else(|_| unreachable!("the page is new"));
@@ -117,6 +133,12 @@ impl BusPage {
                 });
             }
         ));
+        // It would open by itself when the window becomes narrow again.
+        own.layouts.connect_layout_name_notify(glib::clone!(
+            #[weak(rename_to = sheet)]
+            own.sheet,
+            move |_| sheet.set_open(false)
+        ));
         daemon.follow(&page, Self::update);
         let body = match protocol {
             Protocol::I2c => Some(i2c::view(&page)),
@@ -128,7 +150,49 @@ impl BusPage {
             _ => None,
         };
         own.body.set_child(body.as_ref());
+        let any = writes || !own.options.borrow().is_empty();
+        own.sheet.set_reveal_bottom_bar(any);
+        own.sheet.set_can_open(any);
+        own.side.set_show_sidebar(any);
         page
+    }
+
+    /// Adds settings of the protocol to the common place.
+    pub fn add_settings(&self, group: &impl IsA<gtk::Widget>) {
+        self.imp().settings.append(group);
+        self.imp().options.borrow_mut().push(group.clone().upcast());
+    }
+
+    /// Says in a few words what is chosen in those settings.
+    pub fn summarize(&self, chosen: &str) {
+        self.imp().chosen.replace(chosen.to_owned());
+        self.show_summary();
+    }
+
+    /// Leaves the settings of the protocol visible but off, with the reason, or on
+    /// again without one. The voltage can always be declared.
+    pub fn lock_settings(&self, reason: Option<&str>) {
+        let own = self.imp();
+        for group in own.options.borrow().iter() {
+            group.set_sensitive(reason.is_none());
+        }
+        own.reason.set_visible(reason.is_some());
+        own.reason.set_label(reason.unwrap_or_default());
+    }
+
+    /// Opens the settings where they are not always visible.
+    pub fn open_settings(&self) {
+        self.imp().sheet.set_open(true);
+    }
+
+    fn show_summary(&self) {
+        let own = self.imp();
+        let mut parts = Vec::new();
+        if own.circuit.is_visible() {
+            parts.push(own.voltage.title().to_string());
+        }
+        parts.extend(Some(own.chosen.borrow().clone()).filter(|text| !text.is_empty()));
+        own.summary.set_label(&parts.join(" · "));
     }
 
     #[must_use]
@@ -244,7 +308,8 @@ impl BusPage {
     fn show_voltage(&self) {
         let known = text::voltage(self.lease().voltage().as_ref());
         let label = fill(&gettext("Voltage: {voltage}"), &[("voltage", &known)]);
-        self.imp().voltage.set_label(&label);
+        self.imp().voltage.set_title(&label);
+        self.show_summary();
     }
 
     /// Asks for the voltage of the circuit and declares it.
@@ -265,6 +330,13 @@ impl BusPage {
         };
         for level in levels {
             dialog.add_response(&level.to_string(), &text::level(*level));
+        }
+        // It is only offered first: nothing is declared until somebody confirms it.
+        let usual = crate::preferences::Preferences::default().usual_voltage();
+        if let Some(usual) = usual.filter(|usual| levels.contains(usual)) {
+            let usual = usual.to_string();
+            dialog.set_default_response(Some(&usual));
+            dialog.set_response_appearance(&usual, adw::ResponseAppearance::Suggested);
         }
         crate::widgets::wrap_answers(&dialog);
         let answer = dialog.choose_future(Some(self)).await;

@@ -16,8 +16,8 @@ use std::{
 
 use adw::prelude::*;
 use gtk::glib;
-use interpres_api::{ApiError, CanPort, LiveStream, TimeSource};
-use interpres_proto::{
+use interpres_client::{ApiError, CanPort, LiveStream, TimeSource};
+use interpres_decoders::{
     can::{Activity, Frame},
     isobus::Name,
     j1939::{ACTIVE_FAULTS, Definition, Fault, Lamp, Table, Value},
@@ -151,6 +151,21 @@ pub fn view(page: &BusPage) -> gtk::Widget {
     view.log.set_format(Rc::new(describe_frame));
     view.screens.add_named(&view.preparation(), Some("start"));
     view.screens.add_named(&view.monitor(), Some("monitor"));
+    let group = adw::PreferencesGroup::builder()
+        .title(gettext("Bus"))
+        .build();
+    group.add(&view.bitrate);
+    page.add_settings(&group);
+    let summarize = |page: &BusPage, chosen: &adw::ComboRow| {
+        let speed = BITRATES[chosen.selected() as usize % BITRATES.len()] / 1000;
+        page.summarize(&format!("{speed} kbit/s"));
+    };
+    summarize(page, &view.bitrate);
+    view.bitrate.connect_selected_notify(glib::clone!(
+        #[weak]
+        page,
+        move |chosen| summarize(&page, chosen)
+    ));
     when_pressed(&view.start, &view, async |view| view.listen().await);
     let weak = Rc::downgrade(&view);
     page.lease().daemon().follow(page, move |page, _| {
@@ -223,9 +238,6 @@ impl View {
             reminder.add(&row);
         }
         content.append(&reminder);
-        let group = adw::PreferencesGroup::new();
-        group.add(&self.bitrate);
-        content.append(&group);
         self.start.add_css_class("suggested-action");
         content.append(&self.start);
         content.append(&note(&gettext(
@@ -370,6 +382,7 @@ impl View {
         self.icon.set_icon_name(Some("security-high-symbolic"));
         self.show();
         self.screens.set_visible_child_name("monitor");
+        page.lock_settings(Some(&gettext("Stop listening to change these settings.")));
     }
 
     async fn stop(&self) {
@@ -377,6 +390,7 @@ impl View {
         self.finished.set(true);
         self.screens.set_visible_child_name("start");
         if let Some(page) = self.page.upgrade() {
+            page.lock_settings(None);
             let _ = page.release().await;
         }
     }
@@ -389,6 +403,9 @@ impl View {
         self.show();
         if let Some(reason) = &lock(&self.traffic).ended {
             self.finished.set(true);
+            if let Some(page) = self.page.upgrade() {
+                page.lock_settings(None);
+            }
             self.indicator.set_label(&fill(
                 &gettext("Not listening. The capture closed, and this is what was heard: {reason}"),
                 &[("reason", reason)],
@@ -516,7 +533,7 @@ impl View {
             .find(|activity| (activity.last.is_extended(), activity.last.id()) == id)?;
         let frame = &activity.last;
         let mut text = format!("{}  {}", frame.id_text(), contents(frame));
-        if let Some(header) = interpres_proto::j1939::Header::of(frame) {
+        if let Some(header) = interpres_decoders::j1939::Header::of(frame) {
             let to = header
                 .destination
                 .map_or_else(|| gettext("everybody"), |address| format!("{address:02X}"));
@@ -609,7 +626,7 @@ async fn open(page: &BusPage, bitrate: u32) -> Result<(CanPort, LiveStream), Api
     lease.take().await?;
     let bus = lease.bus().to_owned();
     let open =
-        |client: interpres_api::Client| async move { client.can_monitor(&bus, bitrate).await };
+        |client: interpres_client::Client| async move { client.can_monitor(&bus, bitrate).await };
     lease.daemon().call(open).await
 }
 

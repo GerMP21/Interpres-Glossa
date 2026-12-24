@@ -3,6 +3,8 @@
 
 //! A private D-Bus bus with the packaged policy and fake devices, for tests.
 
+// A permissive crate cannot depend on this one, so the file is there.
+#[path = "../../interpres-decoders/src/speed/misread.rs"]
 mod misread;
 mod polkit;
 mod sysfs;

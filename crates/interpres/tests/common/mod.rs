@@ -12,7 +12,7 @@ use interpres::{
     service::Service,
     sessions::Recorder,
 };
-use interpres_api::Client;
+use interpres_client::Client;
 use interpres_testing::{Bus, Polkit, Sysfs};
 use tokio::sync::mpsc::{self, Sender};
 use zbus::connection;

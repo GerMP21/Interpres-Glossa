@@ -10,6 +10,7 @@ Finding last week's job and handing it to the client should not require browsing
 - Detail with operations, writes and losses.
 - Export with verification.
 - Rebuildable local index.
+- Sharing an exported session.
 
 ## Capabilities
 

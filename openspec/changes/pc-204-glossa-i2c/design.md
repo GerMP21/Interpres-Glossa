@@ -36,6 +36,10 @@ It works by touch and avoids switching the phone's text keyboard.
 
 Glossa previews the operation but does not replace system confirmation.
 
+### History shows, and never repeats by itself
+
+Screen 3 of the PRD asks for a history with decoded answers. Choosing an entry only fills in the fields, because repeating a write must be deliberate. It keeps the last 100 entries; the session has them all.
+
 ## Risks / Trade-offs
 
 - [112 addresses do not fit at phone width] → Use a scrollable grid with large targets and a filter for present ones.

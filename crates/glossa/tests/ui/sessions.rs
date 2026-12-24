@@ -7,7 +7,7 @@ use std::{collections::BTreeMap, fs, path::PathBuf};
 
 use adw::prelude::*;
 use interpres::sessions::Recorder;
-use interpres_api::{
+use interpres_common::{
     package,
     session::{Outcome, Request, Status},
 };
@@ -55,7 +55,7 @@ fn equipment() -> Equipment {
         ("Pump of client A", "cp2112-0001"),
         ("Lossy", "mcp2221-0001"),
     ] {
-        recorder.open(name).expect("it opens");
+        recorder.open(name, "test").expect("it opens");
         let (request, outcome) = operation(bridge, Status::Ok);
         let intent = recorder.intent(request).expect("it records");
         recorder.result(intent, outcome).expect("it records");
@@ -64,7 +64,7 @@ fn equipment() -> Equipment {
         }
         recorder.close().expect("it closes");
     }
-    recorder.open("Broken off").expect("it opens");
+    recorder.open("Broken off", "test").expect("it opens");
     let (request, _) = operation("mcp2221-0001", Status::Ok);
     let _never_finished = recorder.intent(request).expect("it records");
     drop(recorder);
@@ -153,6 +153,9 @@ fn wrong() {
     user.expect("mcp2221-0001/i2c");
     user.expect("1, 0 with a failure or unknown");
     user.expect("3.3 V");
+    user.press("Equipment and settings");
+    user.expect("serial number not recorded");
+    user.press("Equipment and settings");
     user.press("Problems");
     user.expect("the disk was too slow (7)");
     user.expect_gone("i2c.write");
@@ -170,6 +173,9 @@ fn wrong() {
     user.press("First version");
     user.expect("32 min 40 s");
     user.expect("Complete");
+    // What it does not have is not invented.
+    user.press("Equipment and settings");
+    user.expect("Not recorded");
     user.back();
     user.press("20200101-000000");
     user.expect("was left as it is");
@@ -203,6 +209,11 @@ fn choose_file(user: &User, name: &str) {
         .set_current_folder(Some(&folder))
         .expect("the folder exists");
     dialog.set_current_name(name);
+    // It reads the folder in the background, and until then it has no answer.
+    user.until("the dialog has the file", |_| {
+        let file = dialog.file().and_then(|file| file.path());
+        file == Some(home().join(name))
+    });
     user.rest();
     dialog.response(gtk::ResponseType::Accept);
 }
@@ -285,7 +296,7 @@ fn report() {
 }
 
 fn export() {
-    let equipment = equipment();
+    let mut equipment = equipment();
     let user = User::start(&equipment, 360);
     user.press("Sessions");
     user.press("Start a session…");
@@ -315,12 +326,34 @@ fn export() {
     let checked = package::verify(&home.join("tractor.tar.zst")).expect("it is a package");
     assert_eq!(checked.problems, [""; 0]);
     user.expect(&checked.hash);
+    let clipboard = user.window.clipboard();
+    assert!(clipboard.content().is_none(), "nobody asked");
+    user.press("Copy the file");
+    user.expect("Copied. Paste it in a folder, an e-mail or a chat.");
+    let content = clipboard.content().expect("it is there");
+    let files = content.value(gtk::gdk::FileList::static_type());
+    let files = files.expect("it is a file").get::<gtk::gdk::FileList>();
+    let files = files.expect("it is a file").files();
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].path(), Some(home.join("tractor.tar.zst")));
+    assert!(user.button("Open its folder").is_sensitive());
     user.expect_usable();
     user.picture("sessions-exported-360");
 
     user.back();
     user.expect("Tractor of client B");
     user.expect("Start a session…");
+
+    // Without a complete file there is nothing to share, even if there was before.
+    user.press_nth("Tractor of client B", 0);
+    user.press("Export…");
+    choose_file(&user, "again.tar.zst");
+    user.expect("Copy the file");
+    equipment.stop();
+    user.press("Export…");
+    choose_file(&user, "never.tar.zst");
+    user.expect("Technical details");
+    assert!(!user.sees("Copy the file") && !user.sees("Open its folder"));
 }
 
 fn spanish() {

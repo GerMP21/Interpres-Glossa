@@ -32,6 +32,10 @@ The MCP2221 driver returns `ENXIO` when no device answers. The CP2112 driver ret
 
 The bus is released when the client's name vanishes, with no custom heartbeat.
 
+### Changes are found by comparing
+
+After each request that can alter a bus, and once per second, the daemon compares the state of every bus with the last one announced. No path can forget to announce, not even a kernel call that returns late.
+
 ## Risks / Trade-offs
 
 - [A write may have completed even though it timed out] → The error says the outcome is unknown and the daemon does not retry.

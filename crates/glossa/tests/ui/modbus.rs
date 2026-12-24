@@ -11,11 +11,12 @@ use std::{
 
 use adw::prelude::*;
 use interpres::sim::{I2cBus, SerialLine};
-use interpres_proto::modbus::crc;
+use interpres_decoders::modbus::crc;
 use interpres_testing::Answer;
 
 use crate::{
     Case, ENGLISH, SPANISH,
+    settings::combo,
     stage::{Equipment, User},
 };
 
@@ -86,6 +87,15 @@ fn start_reading(user: &User) {
     user.press("RS-485");
 }
 
+/// The speed and the format, wherever the settings are.
+fn is_locked(user: &User) -> bool {
+    user.open_settings();
+    let locked = ["Speed, in baud", "Format"].map(|title| !combo(user, title).is_sensitive());
+    assert_eq!(locked[0], locked[1]);
+    user.close_settings();
+    locked[0]
+}
+
 fn listens() {
     let (equipment, line, user) = open("Choose by protocol");
     user.expect("The port is opened without permission to send.");
@@ -94,6 +104,7 @@ fn listens() {
     user.press("Listen");
     user.expect("Listening: sends nothing");
     user.expect("Nothing arrived yet.");
+    assert!(is_locked(&user));
     line.send(&frame(&[1, 3, 0, 100, 0, 1]));
     line.send(&frame(&[1, 3, 2, 0x08, 0xfc]));
     user.expect("1: asked 100 · read holding registers");
@@ -117,6 +128,7 @@ fn listens() {
 
     user.press("Close the port");
     user.expect("The port is opened without permission to send.");
+    assert!(!is_locked(&user));
 
     // What starts midway can be a request or a response.
     user.press("Listen");
@@ -162,6 +174,7 @@ fn reads() {
     start_reading(&user);
     user.expect("Reading: transmits");
     assert!(begun.elapsed() >= Duration::from_secs(10));
+    assert!(is_locked(&user));
     user.press("Values");
     user.expect("100 · 40101");
     user.expect("2300");
@@ -289,6 +302,7 @@ fn other_master() {
     user.press("Read: transmits…");
     user.expect("Something else asks on this network");
     user.expect("Listening: sends nothing");
+    assert!(is_locked(&user));
     assert_eq!(asked.lock().expect("no panic").len(), 1);
 }
 

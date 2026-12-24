@@ -15,6 +15,7 @@ mod log;
 mod modbus;
 mod scripts;
 mod sessions;
+mod settings;
 mod shell;
 mod stage;
 mod tour;
@@ -48,6 +49,7 @@ fn cases() -> Vec<Case> {
         modbus::CASES,
         scripts::CASES,
         sessions::CASES,
+        settings::CASES,
         i2c::CASES,
         log::CASES,
         tour::CASES,

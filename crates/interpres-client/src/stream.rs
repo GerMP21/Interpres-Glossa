@@ -1,0 +1,430 @@
+// SPDX-FileCopyrightText: 2026 German Martinez
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Live data. Each packet of the socket holds complete records, described in
+//! `docs/stream.md`.
+
+use std::os::{fd::OwnedFd, unix::net};
+
+use serde::{Deserialize, Serialize};
+use tokio::net::UnixDatagram;
+
+use crate::{ApiError, ErrorCode, Version};
+
+/// Version of the format.
+pub const STREAM_VERSION: Version = Version { major: 1, minor: 0 };
+/// Largest packet.
+pub const MAX_PACKET: usize = 64 * 1024;
+/// Largest data of one record.
+pub const MAX_DATA: usize = 32 * 1024;
+
+const MAGIC: &[u8; 4] = b"IPRS";
+/// Bytes before the content of a record: its type and the length of the content.
+const HEADER: usize = 8;
+
+const HELLO: u32 = 1;
+const DATA: u32 = 2;
+const LOSS: u32 = 3;
+const END: u32 = 4;
+const ERRORS: u32 = 5;
+
+/// What the data of a stream is.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StreamKind {
+    /// Bytes as they arrived.
+    Bytes,
+    /// One CAN frame per record.
+    CanFrames,
+}
+
+impl StreamKind {
+    fn number(self) -> u32 {
+        match self {
+            Self::Bytes => 1,
+            Self::CanFrames => 2,
+        }
+    }
+}
+
+/// Totals since the client subscribed.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Losses {
+    /// Records that this client did not receive because it was slow.
+    pub client: u64,
+    /// Records that the daemon itself did not receive.
+    pub source: u64,
+    /// Whether the source also lost an amount that cannot be known.
+    pub source_unknown: bool,
+}
+
+/// Totals of a serial port since it was opened.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ReceptionErrors {
+    pub framing: u64,
+    pub parity: u64,
+    pub breaks: u64,
+    pub overrun: u64,
+}
+
+/// One record of a stream.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum StreamRecord {
+    Hello {
+        version: Version,
+        kind: StreamKind,
+        bus: String,
+    },
+    Data {
+        /// Number given by the source, without gaps.
+        sequence: u64,
+        /// Nanoseconds since 1970.
+        time_ns: u64,
+        data: Vec<u8>,
+    },
+    /// Replaces the previous totals.
+    Loss(Losses),
+    /// Some bytes near this one are wrong. Replaces the previous totals.
+    Errors(ReceptionErrors),
+    /// Nothing else will come.
+    End { reason: String },
+}
+
+impl StreamRecord {
+    /// Adds this record to a packet.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the content does not fit in a packet.
+    pub fn encode(&self, packet: &mut Vec<u8>) {
+        let start = packet.len();
+        let kind = match self {
+            Self::Hello { .. } => HELLO,
+            Self::Data { .. } => DATA,
+            Self::Loss(_) => LOSS,
+            Self::Errors(_) => ERRORS,
+            Self::End { .. } => END,
+        };
+        packet.extend(kind.to_le_bytes());
+        packet.extend([0; 4]);
+        match self {
+            Self::Hello { version, kind, bus } => {
+                packet.extend(MAGIC);
+                packet.extend(version.major.to_le_bytes());
+                packet.extend(version.minor.to_le_bytes());
+                packet.extend(kind.number().to_le_bytes());
+                packet.extend(bus.as_bytes());
+            }
+            Self::Data {
+                sequence,
+                time_ns,
+                data,
+            } => {
+                packet.extend(sequence.to_le_bytes());
+                packet.extend(time_ns.to_le_bytes());
+                packet.extend(data);
+            }
+            Self::Loss(losses) => {
+                packet.extend(losses.client.to_le_bytes());
+                packet.extend(losses.source.to_le_bytes());
+                packet.push(losses.source_unknown.into());
+            }
+            Self::Errors(errors) => {
+                for total in [errors.framing, errors.parity, errors.breaks, errors.overrun] {
+                    packet.extend(total.to_le_bytes());
+                }
+            }
+            Self::End { reason } => packet.extend(reason.as_bytes()),
+        }
+        let length = packet.len() - start - HEADER;
+        assert!(length <= MAX_PACKET - HEADER, "the record is too large");
+        let length = u32::try_from(length).unwrap_or(u32::MAX);
+        packet[start + 4..start + HEADER].copy_from_slice(&length.to_le_bytes());
+    }
+}
+
+/// Takes the next bytes of a record.
+struct Content<'a>(&'a [u8]);
+
+impl<'a> Content<'a> {
+    fn take<const N: usize>(&mut self) -> Result<[u8; N], String> {
+        let (taken, rest) = self
+            .0
+            .split_first_chunk::<N>()
+            .ok_or("a record is shorter than its type needs")?;
+        self.0 = rest;
+        Ok(*taken)
+    }
+
+    fn u64(&mut self) -> Result<u64, String> {
+        self.take().map(u64::from_le_bytes)
+    }
+
+    fn u16(&mut self) -> Result<u16, String> {
+        self.take().map(u16::from_le_bytes)
+    }
+
+    fn u32(&mut self) -> Result<u32, String> {
+        self.take().map(u32::from_le_bytes)
+    }
+
+    fn text(&self) -> String {
+        String::from_utf8_lossy(self.0).into_owned()
+    }
+}
+
+/// Reads the records of a packet. Types added by later versions are skipped.
+///
+/// # Errors
+///
+/// Fails if a record is incomplete or is not valid.
+pub fn decode_packet(mut packet: &[u8]) -> Result<Vec<StreamRecord>, String> {
+    let mut records = Vec::new();
+    while !packet.is_empty() {
+        let mut header = Content(packet);
+        let kind = header.u32()?;
+        let length = usize::try_from(header.u32()?).unwrap_or(usize::MAX);
+        let (content, rest) = header.0.split_at_checked(length).ok_or("a record is cut")?;
+        packet = rest;
+        let mut content = Content(content);
+        records.push(match kind {
+            HELLO => {
+                if content.take()? != *MAGIC {
+                    return Err("this is not a stream of Interpres".into());
+                }
+                let version = Version {
+                    major: content.u16()?,
+                    minor: content.u16()?,
+                };
+                // The rest may have changed.
+                if version.major != STREAM_VERSION.major {
+                    return Err(format!(
+                        "the stream has version {version} and this program understands \
+                         {STREAM_VERSION}"
+                    ));
+                }
+                let kind = match content.u32()? {
+                    1 => StreamKind::Bytes,
+                    2 => StreamKind::CanFrames,
+                    other => return Err(format!("the kind of data {other} is unknown")),
+                };
+                let bus = content.text();
+                StreamRecord::Hello { version, kind, bus }
+            }
+            DATA => StreamRecord::Data {
+                sequence: content.u64()?,
+                time_ns: content.u64()?,
+                data: content.0.to_vec(),
+            },
+            LOSS => StreamRecord::Loss(Losses {
+                client: content.u64()?,
+                source: content.u64()?,
+                source_unknown: content.take::<1>()? != [0],
+            }),
+            ERRORS => StreamRecord::Errors(ReceptionErrors {
+                framing: content.u64()?,
+                parity: content.u64()?,
+                breaks: content.u64()?,
+                overrun: content.u64()?,
+            }),
+            END => StreamRecord::End {
+                reason: content.text(),
+            },
+            _ => continue,
+        });
+    }
+    Ok(records)
+}
+
+/// The receiving end of a stream.
+#[derive(Debug)]
+pub struct LiveStream {
+    /// Its type is `SOCK_SEQPACKET`, which works like datagrams except that the
+    /// end is known.
+    socket: UnixDatagram,
+    bus: String,
+    kind: StreamKind,
+    pending: std::vec::IntoIter<StreamRecord>,
+    ended: bool,
+}
+
+impl LiveStream {
+    /// Checks the first message of a socket given by the daemon.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the format is not compatible. The socket is closed.
+    pub async fn open(socket: OwnedFd) -> Result<Self, ApiError> {
+        let socket = net::UnixDatagram::from(socket);
+        let socket = socket
+            .set_nonblocking(true)
+            .and_then(|()| UnixDatagram::from_std(socket))
+            .map_err(|error| closed(&error))?;
+        let mut stream = Self {
+            socket,
+            bus: String::new(),
+            kind: StreamKind::Bytes,
+            pending: Vec::new().into_iter(),
+            ended: false,
+        };
+        stream.receive().await?;
+        match stream.pending.next() {
+            Some(StreamRecord::Hello { kind, bus, .. }) => {
+                stream.kind = kind;
+                stream.bus = bus;
+                Ok(stream)
+            }
+            _ => Err(invalid("the first record does not identify the stream")),
+        }
+    }
+
+    #[must_use]
+    pub fn bus(&self) -> &str {
+        &self.bus
+    }
+
+    #[must_use]
+    pub fn kind(&self) -> StreamKind {
+        self.kind
+    }
+
+    /// The next record, or nothing after [`StreamRecord::End`]. Cancelling it
+    /// loses nothing.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the daemon disappears or sends something that is not valid.
+    pub async fn next(&mut self) -> Result<Option<StreamRecord>, ApiError> {
+        loop {
+            if self.ended {
+                return Ok(None);
+            }
+            if let Some(record) = self.pending.next() {
+                self.ended = matches!(record, StreamRecord::End { .. });
+                return Ok(Some(record));
+            }
+            self.receive().await?;
+        }
+    }
+
+    async fn receive(&mut self) -> Result<(), ApiError> {
+        let mut packet = vec![0; MAX_PACKET];
+        let received = self.socket.recv(&mut packet).await;
+        let received = received.map_err(|error| closed(&error))?;
+        if received == 0 {
+            return Err(closed(&"it closed the stream without a reason"));
+        }
+        let records = decode_packet(&packet[..received]).map_err(|error| invalid(&error))?;
+        self.pending = records.into_iter();
+        Ok(())
+    }
+}
+
+fn closed(error: &dyn std::fmt::Display) -> ApiError {
+    ApiError::new(
+        ErrorCode::DaemonUnavailable,
+        format!("The live data from the daemon was interrupted: {error}"),
+        "Check its state with `systemctl status interpres`.",
+    )
+}
+
+fn invalid(error: &str) -> ApiError {
+    ApiError::new(
+        ErrorCode::IncompatibleVersion,
+        format!("The live data cannot be understood: {error}"),
+        "Use the same version of the daemon and this program.",
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hello(version: Version) -> StreamRecord {
+        StreamRecord::Hello {
+            version,
+            kind: StreamKind::CanFrames,
+            bus: "can-0001/can".into(),
+        }
+    }
+
+    fn all() -> Vec<StreamRecord> {
+        vec![
+            hello(STREAM_VERSION),
+            StreamRecord::Data {
+                sequence: 7,
+                time_ns: 1_766_500_000_123_456_789,
+                data: vec![0, 1, 0xff],
+            },
+            StreamRecord::Loss(Losses {
+                client: 12,
+                source: 3,
+                source_unknown: true,
+            }),
+            StreamRecord::Errors(ReceptionErrors {
+                framing: 4,
+                parity: 3,
+                breaks: 2,
+                overrun: 1,
+            }),
+            StreamRecord::End {
+                reason: "stopped".into(),
+            },
+        ]
+    }
+
+    fn packet(records: &[StreamRecord]) -> Vec<u8> {
+        let mut packet = Vec::new();
+        for record in records {
+            record.encode(&mut packet);
+        }
+        packet
+    }
+
+    #[test]
+    fn records_survive_a_round_trip() {
+        assert_eq!(decode_packet(&packet(&all())), Ok(all()));
+        assert_eq!(decode_packet(&[]), Ok(vec![]));
+    }
+
+    #[test]
+    fn a_cut_record_is_an_error() {
+        for record in all() {
+            let whole = packet(&[record]);
+            for length in 1..whole.len() {
+                assert!(decode_packet(&whole[..length]).is_err(), "{length}");
+            }
+        }
+        // Complete, but shorter than a data record needs.
+        let short = [2, 0, 0, 0, 1, 0, 0, 0, 0];
+        assert!(decode_packet(&short).is_err());
+    }
+
+    #[test]
+    fn unknown_types_and_longer_records_are_accepted() {
+        let mut bytes = vec![99, 0, 0, 0, 3, 0, 0, 0, 1, 2, 3];
+        bytes.extend(packet(&all()[2..3]));
+        // A later minor version can add fields at the end.
+        bytes.push(0xaa);
+        let length = bytes.len();
+        bytes[length - 1 - 17 - 4] += 1;
+        assert_eq!(decode_packet(&bytes), Ok(all()[2..3].to_vec()));
+    }
+
+    #[test]
+    fn another_major_version_is_rejected_with_both_versions() {
+        let version = Version { major: 2, minor: 5 };
+        let error = decode_packet(&packet(&[hello(version)])).expect_err("it is later");
+        assert!(error.contains("2.5") && error.contains("1.0"), "{error}");
+        let version = Version { major: 1, minor: 9 };
+        assert!(decode_packet(&packet(&[hello(version)])).is_ok());
+    }
+
+    /// The same sample that `docs/stream.md` decodes with a script.
+    #[test]
+    fn the_document_has_a_real_sample() {
+        let document = include_str!("../../../docs/stream.md");
+        let bytes = packet(&all());
+        let text: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+        assert!(document.contains(&text), "{text}");
+    }
+}

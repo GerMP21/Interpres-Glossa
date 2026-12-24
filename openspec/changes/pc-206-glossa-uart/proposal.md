@@ -10,6 +10,7 @@ The terminal is the most used screen when opening a router. It must show boot ou
 - Speed detection with candidates.
 - Text and byte transmission.
 - Declaration of TTL or RS-232.
+- Optional time marks in the terminal.
 
 ## Capabilities
 

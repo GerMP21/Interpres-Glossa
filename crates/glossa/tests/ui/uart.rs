@@ -7,7 +7,7 @@ use std::{sync::Arc, time::Duration};
 
 use adw::prelude::*;
 use interpres::sim::{I2cBus, SerialLine};
-use interpres_api::ReceptionErrors;
+use interpres_client::ReceptionErrors;
 use interpres_testing::{Answer, misread};
 
 use crate::{
@@ -22,6 +22,8 @@ pub const CASES: &[Case] = &[
     ("uart_finds_one_speed", ENGLISH, one_speed),
     ("uart_does_not_choose_between_two", ENGLISH, two_speeds),
     ("uart_silence_gives_no_speed", ENGLISH, silence),
+    ("uart_settings_move_with_the_width", ENGLISH, settings),
+    ("uart_lines_have_times", ENGLISH, times),
     ("uart_in_spanish", SPANISH, spanish),
 ];
 
@@ -81,8 +83,7 @@ fn bytes(user: &User) -> String {
     let bytes: Vec<_> = texts
         .iter()
         .filter(|text| !text.contains('⚠'))
-        .filter_map(|text| text.split_once("  "))
-        .map(|(_, bytes)| bytes)
+        .map(|text| text.split_once("  ").map_or(&**text, |(_, bytes)| bytes))
         .collect();
     bytes.join(" ")
 }
@@ -224,7 +225,7 @@ fn boot() {
 
 /// Makes the line give at every speed what a real one would.
 fn transmit(line: &SerialLine, sent: &[u8], baud: u32) {
-    for speed in interpres_proto::speed::SPEEDS {
+    for speed in interpres_decoders::speed::SPEEDS {
         let (mut bytes, framing) = misread(sent, baud, speed);
         bytes.truncate(1024);
         let errors = ReceptionErrors {
@@ -233,6 +234,137 @@ fn transmit(line: &SerialLine, sent: &[u8], baud: u32) {
         };
         line.at_speed(speed, bytes, errors);
     }
+}
+
+fn combo(user: &User, title: &str) -> adw::ComboRow {
+    let rows = user.widgets();
+    let mut rows = rows
+        .iter()
+        .filter_map(|w| w.downcast_ref::<adw::ComboRow>());
+    let row = rows.find(|row| row.title() == title);
+    row.expect("it is there").clone()
+}
+
+fn speed(user: &User) -> String {
+    let chosen = combo(user, "Speed, in baud").selected_item();
+    let chosen = chosen.and_downcast::<gtk::StringObject>();
+    chosen.expect("it has text").string().to_string()
+}
+
+fn settings() {
+    let (_equipment, _line, user) = open("Serial port");
+    // In the phone, a bar says them and opens them.
+    user.expect("Voltage: Unknown · 115200 8N1");
+    assert!(!user.sees("Speed, in baud"));
+    user.expect_usable();
+    let bar = user.tab_to("Voltage: Unknown · 115200 8N1");
+    assert!(bar.activate(), "the keyboard opens it");
+    user.expect("Speed, in baud");
+    user.expect_usable();
+    user.picture("uart-open-settings-360");
+    combo(&user, "Format").set_selected(5);
+    user.press("Declare…");
+    user.press("3.3 V");
+    user.expect("Voltage: 3.3 V declared, not measured");
+
+    // Beside the content if there is room, with the same values.
+    user.resize(1200);
+    user.expect("Find the speed");
+    user.expect("Voltage: 3.3 V declared, not measured");
+    assert_eq!(combo(&user, "Format").selected(), 5);
+    user.expect_usable();
+    user.picture("uart-settings-1200");
+    combo(&user, "Speed, in baud").set_selected(3);
+    let chosen = speed(&user);
+    user.press("Listen");
+    user.expect("Stop listening to change these settings.");
+    assert!(!combo(&user, "Format").is_sensitive());
+    assert!(user.button("Declare…").is_sensitive());
+    user.expect_usable();
+    user.picture("uart-locked-1200");
+
+    user.resize(360);
+    user.expect(&format!("not measured · {chosen} 8N2"));
+    user.press("Stop listening");
+    user.open_settings();
+    assert!(combo(&user, "Format").is_sensitive());
+    assert!(!user.sees("Stop listening to change"));
+
+    // Without a speed it cannot listen, and says where to write it.
+    combo(&user, "Speed, in baud").set_selected(u32::MAX - 1);
+    let last = combo(&user, "Speed, in baud")
+        .model()
+        .expect("it has")
+        .n_items()
+        - 1;
+    combo(&user, "Speed, in baud").set_selected(last);
+    user.close_settings();
+    user.expect("speed not chosen 8N2");
+    user.press("Listen");
+    assert!(user.entry("Another speed, in baud").has_css_class("error"));
+}
+
+/// The lines of the text view, without the time that each one must have.
+fn without_times(user: &User) -> (Vec<String>, String) {
+    let (mut times, mut lines) = (Vec::new(), Vec::new());
+    for line in received(user).lines() {
+        let (time, rest) = line.split_once("  ").expect("it has a time");
+        assert_eq!(time.len(), "10:11:12.123".len(), "{line}");
+        times.push(time.to_owned());
+        lines.push(rest.to_owned());
+    }
+    (times, lines.join("\n"))
+}
+
+fn times() {
+    let (_equipment, line, user) = open("Serial port");
+    user.press("Listen");
+    expect_received(&user, "does not report reception errors");
+    line.send(b"one\r\ntwo is ");
+    expect_received(&user, "two is ");
+    user.wait(Duration::from_millis(50));
+    line.send(b"divided\r\nthree\r\n\xc3");
+    expect_received(&user, "three\n\\xc3");
+    let plain = received(&user);
+
+    // Also for what had already arrived.
+    user.press("Show when each line started to arrive");
+    user.expect_usable();
+    user.picture("uart-times-360");
+    let (before, text) = without_times(&user);
+    assert_eq!(text, plain.trim_end_matches('\n'));
+    assert_eq!(before.len(), 5, "{before:?}");
+    // The second line has the time of its first byte.
+    assert_eq!(before[1], before[2]);
+    assert!(
+        before[2] < before[3] && before[3] == before[4],
+        "{before:?}"
+    );
+
+    // A character divided between two blocks does not move its line.
+    user.wait(Duration::from_millis(50));
+    line.send(b"\xb1 and more\r");
+    expect_received(&user, "ñ and more");
+    line.send(b"\nlast");
+    expect_received(&user, "last");
+    let (after, text) = without_times(&user);
+    assert!(text.ends_with("three\nñ and more\nlast"), "{text}");
+    assert_eq!(after[..5], before[..]);
+
+    user.press("Hexadecimal");
+    user.expect(&before[1]);
+    let with = bytes(&user);
+    user.press("Show when each line started to arrive");
+    user.rest();
+    assert!(!user.sees(&before[1]));
+    user.press("Text");
+    assert_eq!(received(&user), text_of_all(&plain));
+    assert!(with.starts_with("6F 6E 65 0D 0A 74 77 6F"), "{with}");
+}
+
+/// What the test of the times receives in total.
+fn text_of_all(first: &str) -> String {
+    format!("{}ñ and more\nlast", first.trim_end_matches("\\xc3"))
 }
 
 fn one_speed() {
@@ -244,18 +376,14 @@ fn one_speed() {
     user.expect("login: admin");
     user.expect_usable();
     user.picture("uart-speed-360");
-    let chosen = |user: &User| {
-        let rows = user.widgets();
-        let mut rows = rows
-            .iter()
-            .filter_map(|w| w.downcast_ref::<adw::ComboRow>());
-        let speed = rows.next().expect("there is a speed").clone();
-        let chosen = speed.selected_item().and_downcast::<gtk::StringObject>();
-        chosen.expect("it has text").string().to_string()
-    };
-    assert_eq!(chosen(&user), "115200", "it is only a proposal");
+    user.open_settings();
+    assert_eq!(speed(&user), "115200", "it is only a proposal");
+    user.close_settings();
     user.press("Use");
-    assert_eq!(chosen(&user), "57600");
+    user.expect("57600 8N1");
+    user.open_settings();
+    assert_eq!(speed(&user), "57600");
+    user.close_settings();
     user.press("Listen");
     user.expect("57600 8N1");
     expect_received(&user, "login: admin");

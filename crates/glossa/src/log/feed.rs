@@ -9,7 +9,7 @@ use std::{
     time::SystemTime,
 };
 
-use interpres_api::{LiveStream, Losses, ReceptionErrors, StreamRecord};
+use interpres_client::{LiveStream, Losses, ReceptionErrors, StreamRecord};
 use tokio::{sync::Notify, task::AbortHandle};
 
 use super::model::{Content, Line};

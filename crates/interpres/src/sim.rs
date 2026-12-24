@@ -14,8 +14,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use interpres_api::{GpioDirection, GpioLine, ReceptionErrors, TimeSource, UartPort, UartSettings};
-use interpres_proto::can::parse_candump;
+use interpres_client::{
+    GpioDirection, GpioLine, ReceptionErrors, TimeSource, UartPort, UartSettings,
+};
+use interpres_decoders::can::parse_candump;
 use rustix::{
     event::PollFlags,
     fs::OFlags,

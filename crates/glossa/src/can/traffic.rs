@@ -5,8 +5,8 @@
 
 use std::collections::BTreeMap;
 
-use interpres_api::{Losses, StreamRecord};
-use interpres_proto::{
+use interpres_client::{Losses, StreamRecord};
+use interpres_decoders::{
     can::{Frame, Statistics},
     isobus::Network,
     j1939::{self, Assembler, Event, Faults, Header, Message},
@@ -244,7 +244,7 @@ pub fn is_faults(pgn: u32) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use interpres_proto::can::parse_candump;
+    use interpres_decoders::can::parse_candump;
 
     use super::*;
 

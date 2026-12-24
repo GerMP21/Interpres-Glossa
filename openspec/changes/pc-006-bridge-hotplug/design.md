@@ -32,6 +32,10 @@ The daemon listens to udev's netlink group without `libudev`. It ignores the con
 
 Each limit says whether it comes from the driver, a datasheet or a measurement.
 
+### Limits of every bridge in the PRD table
+
+RF-02 asks for the known limits of all bridges. Besides I2C they are: RS-485 direction, controlled by software only on MaxLinear; the four pins that the MCP2221 shares between GPIO and ADC; the FT232H, which here is only a serial port; and CAN adapters, usable only if their firmware announces listen-only.
+
 ## Risks / Trade-offs
 
 - [Factory-duplicated serial numbers] → Combine serial and port when they conflict.

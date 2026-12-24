@@ -27,7 +27,9 @@ The dialog still appears and must be confirmed for each circuit. A default that 
 
 ### The renderer applies at the next start
 
-GTK chooses it before the first window, so Glossa reads its preferences first. An explicit `GSK_RENDERER` wins over the preference.
+GTK chooses it before the first window, so Glossa reads its preferences first. An explicit `GSK_RENDERER` or `--renderer` wins over the preference.
+
+Glossa leaves its process number in its cache directory before it starts GTK, and removes it after the first frame. A number that stays, of a process that no longer runs, means that the start failed.
 
 ## Risks / Trade-offs
 

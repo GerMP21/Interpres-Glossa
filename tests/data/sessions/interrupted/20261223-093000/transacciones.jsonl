@@ -1,0 +1,4 @@
+{"seq":1,"time":"2026-12-23T09:30:01.000000+00:00","elapsed_us":876544,"type":"operation","client":"interpres-cli (PID 4021)","bus":"mcp2221-0001/i2c","bridge":"mcp2221-0001","operation":"i2c.read","address":118,"written":"d0","parameters":{"length":1},"result":"ok","read":"60","details":{"method":"raw"},"duration_us":1840}
+{"seq":2,"time":"2026-12-23T09:30:02.000000+00:00","elapsed_us":1876544,"type":"intent","client":"interpres-cli (PID 4021)","bus":"mcp2221-0001/i2c","bridge":"mcp2221-0001","operation":"i2c.write","address":118,"written":"f427","voltage_mv":3300}
+{"seq":3,"time":"2026-12-23T09:30:02.001000+00:00","elapsed_us":1877544,"type":"operation","intent":2,"client":"interpres-cli (PID 4021)","bus":"mcp2221-0001/i2c","bridge":"mcp2221-0001","operation":"i2c.write","address":118,"written":"f427","voltage_mv":3300,"result":"unknown"}
+{"seq":4,"time":"2026-12-23T09:30:02.002000+00:00","elapsed_us":1878544,"type":"loss","reason":"daemon_stopped","amount":null}

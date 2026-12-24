@@ -16,7 +16,7 @@ use adw::prelude::*;
 use gtk::{accessible::Property, glib};
 
 use crate::{
-    log::{Content, Inbox, LIMIT, Line, LogView, announce_note},
+    log::{Content, Inbox, LIMIT, Line, LogView, announce_note, clock},
     text::gettext,
 };
 
@@ -45,6 +45,8 @@ pub struct Decoder {
     after_cr: bool,
     style: Style,
     column: usize,
+    /// Whether something of the current line arrived, even if it cannot be seen.
+    begun: bool,
 }
 
 type Piece = (String, Style);
@@ -56,6 +58,8 @@ impl Decoder {
         let mut rest = &pending[..];
         let mut pieces = Vec::new();
         while !rest.is_empty() {
+            // The second half of an end of line is not of the next one.
+            self.begun |= !(self.after_cr && rest[0] == b'\n');
             if rest[0] == 0x1b {
                 match sequence(rest) {
                     Sequence::Partial => break,
@@ -114,6 +118,7 @@ impl Decoder {
         }
         self.after_cr = false;
         self.column = 0;
+        self.begun = false;
         let bold = Style {
             bold: true,
             color: None,
@@ -126,6 +131,7 @@ impl Decoder {
         // A carriage return alone also starts a line.
         if std::mem::replace(&mut self.after_cr, character == '\r') && !new_line {
             self.end_line(pieces);
+            self.begun = true;
         }
         match character {
             '\r' => {}
@@ -154,6 +160,7 @@ impl Decoder {
     fn end_line(&mut self, pieces: &mut Vec<Piece>) {
         self.append("\n", pieces);
         self.column = 0;
+        self.begun = false;
     }
 
     fn push(&mut self, text: &str, pieces: &mut Vec<Piece>) {
@@ -263,6 +270,12 @@ pub struct Terminal {
     unfinished: Cell<i32>,
     text: gtk::TextView,
     hex: LogView,
+    /// Whether every line starts with its time.
+    times: Cell<bool>,
+    /// When the line that is arriving started, until its time is written.
+    started: Cell<Option<u64>>,
+    /// Whether the next text is the first of a line.
+    at_start: Cell<bool>,
     /// Whether the text shows what arrives.
     follows: Cell<bool>,
 }
@@ -287,6 +300,7 @@ impl Terminal {
             .child(&text)
             .build();
         let hex = LogView::default();
+        hex.show_times(false);
         let root = gtk::Stack::new();
         root.add_named(&scrolled, Some("text"));
         root.add_named(&hex, Some("hex"));
@@ -299,6 +313,9 @@ impl Terminal {
             unfinished: Cell::default(),
             text,
             hex,
+            times: Cell::default(),
+            started: Cell::default(),
+            at_start: Cell::new(true),
             follows: Cell::new(true),
         });
         let position = scrolled.vadjustment();
@@ -351,6 +368,13 @@ impl Terminal {
         self.show_again();
     }
 
+    /// Shows or hides when each line started to arrive. The bytes are the same.
+    pub fn show_times(&self, show: bool) {
+        self.times.set(show);
+        self.hex.show_times(show);
+        self.show_again();
+    }
+
     fn is_hex(&self) -> bool {
         self.root
             .visible_child_name()
@@ -400,6 +424,8 @@ impl Terminal {
         self.hex.clear();
         self.decoder.take();
         self.unfinished.set(0);
+        self.started.set(None);
+        self.at_start.set(true);
         let follows = self.follows.get();
         self.text.buffer().set_text("");
         self.follows.set(follows);
@@ -431,15 +457,44 @@ impl Terminal {
                 Content::Event { text: note, .. } | Content::Note(note) => decoder.note(note),
             };
             for (text, style) in pieces {
-                insert(&buffer, &text, style);
+                if self.times.get() {
+                    self.insert_timed(&buffer, &text, style, line.time_ns);
+                } else {
+                    insert(&buffer, &text, style);
+                }
+            }
+            if self.at_start.get() && decoder.begun && self.started.get().is_none() {
+                self.started.set(Some(line.time_ns));
             }
         }
         let unfinished = decoder.unfinished();
+        let time = self
+            .started
+            .get()
+            .filter(|_| self.times.get() && self.at_start.get() && !unfinished.is_empty())
+            .map(mark);
+        if let Some(time) = &time {
+            insert_mark(&buffer, time);
+        }
         insert(&buffer, &unfinished, Style::default());
-        let count = i32::try_from(unfinished.chars().count()).unwrap_or(0);
+        let count = [time.as_deref().unwrap_or_default(), &unfinished]
+            .map(|text| text.chars().count())
+            .iter()
+            .sum::<usize>();
+        let count = i32::try_from(count).unwrap_or(0);
         self.unfinished.set(count);
         if follows {
             self.go_to_end();
+        }
+    }
+
+    /// Writes the time of each line before it.
+    fn insert_timed(&self, buffer: &gtk::TextBuffer, text: &str, style: Style, now: u64) {
+        for part in text.split_inclusive('\n') {
+            if self.at_start.replace(part.ends_with('\n')) {
+                insert_mark(buffer, &mark(self.started.take().unwrap_or(now)));
+            }
+            insert(buffer, part, style);
         }
     }
 
@@ -451,6 +506,17 @@ impl Terminal {
         self.text.scroll_to_mark(&mark, 0.0, false, 0.0, 1.0);
         self.follows.set(true);
     }
+}
+
+/// How the time of a line is written.
+fn mark(time_ns: u64) -> String {
+    // A millisecond is already less than what the block of a USB bridge takes.
+    let time = clock(time_ns);
+    format!("{}  ", &time[..time.len().saturating_sub(3)])
+}
+
+fn insert_mark(buffer: &gtk::TextBuffer, text: &str) {
+    buffer.insert_with_tags_by_name(&mut buffer.end_iter(), text, &["exact", "time"]);
 }
 
 fn insert(buffer: &gtk::TextBuffer, text: &str, style: Style) {
@@ -471,6 +537,12 @@ fn create_tags(buffer: &gtk::TextBuffer) {
     table.add(&exact.build());
     let bold = gtk::TextTag::builder().name("bold").weight(700);
     table.add(&bold.build());
+    // It must never look like something that arrived.
+    let time = gtk::TextTag::builder()
+        .name("time")
+        .scale(0.8)
+        .style(gtk::pango::Style::Italic);
+    table.add(&time.build());
     let tags: Vec<_> = (0..LIGHT.len())
         .map(|color| gtk::TextTag::new(Some(&format!("color{color}"))))
         .collect();

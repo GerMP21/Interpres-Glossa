@@ -24,15 +24,18 @@ just docker-test        # tests in an isolated container; needs Docker
 
 ## Licenses
 
-The line between the two licenses is the edge of the kernel.
+The tool (Interpres, Glossa and the CLI) is GPL-3.0 or later. The libraries to integrate it (decoders and client) are MIT or Apache-2.0, at your choice. What goes inside the kernel is GPL-2.0. The specification of the session format is CC-BY-4.0, and the sample data is CC0.
 
 | Directory | Content | License |
 |---|---|---|
-| `crates/` | Daemon, app, CLI and libraries | GPL-3.0-or-later |
-| `kernel/` | Kernel modules and patches | GPL-2.0-only |
-| `kernel/`, device tree overlays | Device tree | GPL-2.0-only OR MIT |
+| `crates/interpres`, `crates/glossa`, `crates/cli` | Daemon, app and CLI | GPL-3.0-or-later |
+| `crates/interpres-common`, `crates/testing` | What the programs and the tests share | GPL-3.0-or-later |
+| `crates/interpres-decoders`, `crates/interpres-client` | Decoders and D-Bus client | MIT OR Apache-2.0 |
+| `kernel/` | Kernel modules and patches | GPL-2.0-only; new drivers and device tree overlays, GPL-2.0-only OR MIT |
 | `packaging/` | System integration and package recipes | GPL-3.0-or-later, or that of the target repository |
-| `tests/` | Integration tests | GPL-3.0-or-later |
-| `docs/`, `openspec/`, root documents | Documentation | Not decided; no license granted yet |
+| `tests/` | Tests | GPL-3.0-or-later |
+| `tests/data/` | Sample traffic and sessions | CC0-1.0 |
+| `docs/session-format/` | Specification of the session format | CC-BY-4.0 |
+| The rest of `docs/`, `openspec/`, root documents | Documentation | Not decided; no license granted yet |
 
-Each file states its license in an SPDX header or in `REUSE.toml`. Full texts are in `LICENSES/`.
+Each file states its license in an SPDX header or in `REUSE.toml`. Full texts are in `LICENSES/`. To contribute, read [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -12,10 +12,10 @@ use std::{
 };
 
 use clap::{Args, Subcommand, ValueEnum};
-use interpres_api::{
+use interpres_client::{
     ApiError, Client, ErrorCode, LiveStream, ModbusRequest, ReceptionErrors, StreamRecord,
 };
-use interpres_proto::modbus::{
+use interpres_decoders::modbus::{
     Data, Decoder, Event, Frame, Map, ReadFunction, ReadRequest, Value as Reading, exception_name,
     function_name,
 };

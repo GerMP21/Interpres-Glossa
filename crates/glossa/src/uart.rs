@@ -14,7 +14,7 @@ use std::{
 
 use adw::prelude::*;
 use gtk::glib;
-use interpres_api::{ApiError, StreamRecord, UartCandidate, UartDetection, UartSettings};
+use interpres_client::{ApiError, StreamRecord, UartCandidate, UartDetection, UartSettings};
 
 use crate::{
     bus_page::BusPage,
@@ -123,6 +123,7 @@ pub fn view(page: &BusPage) -> gtk::Widget {
     });
     view.screens.add_named(&view.settings(), Some("settings"));
     view.screens.add_named(&view.monitor(), Some("monitor"));
+    view.port.add_to(page);
     view.connect();
     let weak = Rc::downgrade(&view);
     page.lease().daemon().follow(page, move |page, state| {
@@ -143,7 +144,6 @@ impl View {
             "An RS-232 line destroys a 3.3 V or 5 V adapter, and Glossa cannot see which one it \
              is. Measure the idle line against GND first: a negative voltage means RS-232.",
         )));
-        content.append(&self.port.group);
         self.start.add_css_class("suggested-action");
         content.append(&self.start);
         content.append(&self.detect);
@@ -185,6 +185,17 @@ impl View {
                 terminal.show_hex(button.is_active());
             }
         });
+        let times = gtk::ToggleButton::builder()
+            .icon_name("preferences-system-time-symbolic")
+            .tooltip_text(gettext("Show when each line started to arrive"))
+            .build();
+        let terminal = Rc::downgrade(&self.terminal);
+        times.connect_toggled(move |button| {
+            if let Some(terminal) = terminal.upgrade() {
+                terminal.show_times(button.is_active());
+            }
+        });
+        bar.append(&times);
         root.append(&bar);
         root.append(&self.terminal.root);
 
@@ -331,6 +342,7 @@ impl View {
         self.status.set_label(&status);
         self.set_input(false);
         self.screens.set_visible_child_name("monitor");
+        page.lock_settings(Some(&gettext("Stop listening to change these settings.")));
         self.watch_end(ended);
     }
 
@@ -345,6 +357,9 @@ impl View {
                 view.set_input(false);
                 view.enable.set_visible(false);
                 view.status.set_label(&gettext("Reception ended"));
+                if let Some(page) = view.page.upgrade() {
+                    page.lock_settings(None);
+                }
                 return glib::ControlFlow::Break;
             }
             // Another reception has its own mark.
@@ -359,6 +374,7 @@ impl View {
         self.reception.take();
         self.screens.set_visible_child_name("settings");
         if let Some(page) = self.page.upgrade() {
+            page.lock_settings(None);
             let _ = page.release().await;
         }
     }
@@ -374,7 +390,9 @@ impl View {
             &gettext("Listening at the usual speeds. It can take {n} seconds…"),
             &[("n", &SEARCH_SECONDS.to_string())],
         ));
+        page.lock_settings(Some(&gettext("Glossa is looking for the speed.")));
         let found = detect(&page).await;
+        page.lock_settings(None);
         self.start.set_sensitive(page.is_ready());
         self.say("");
         if let Some(found) = page.report(found) {
@@ -482,12 +500,13 @@ fn padded(orientation: gtk::Orientation) -> gtk::Box {
 async fn open(
     page: &BusPage,
     settings: UartSettings,
-) -> Result<(interpres_api::UartPort, interpres_api::LiveStream), ApiError> {
+) -> Result<(interpres_client::UartPort, interpres_client::LiveStream), ApiError> {
     let lease = page.lease();
     lease.take().await?;
     let bus = lease.bus().to_owned();
-    let open =
-        |client: interpres_api::Client| async move { client.uart_monitor(&bus, &settings).await };
+    let open = |client: interpres_client::Client| async move {
+        client.uart_monitor(&bus, &settings).await
+    };
     lease.daemon().call(open).await
 }
 
@@ -495,7 +514,7 @@ async fn detect(page: &BusPage) -> Result<UartDetection, ApiError> {
     let lease = page.lease();
     lease.take().await?;
     let bus = lease.bus().to_owned();
-    let detect = |client: interpres_api::Client| async move {
+    let detect = |client: interpres_client::Client| async move {
         client.uart_detect(&bus, &[], SEARCH_SECONDS).await
     };
     lease.daemon().call(detect).await

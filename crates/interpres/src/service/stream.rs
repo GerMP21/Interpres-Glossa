@@ -3,13 +3,15 @@
 
 //! The `eco.interpres.Stream` interface.
 
-use interpres_api::{ApiError, ErrorCode};
+use interpres_client::{ApiError, ErrorCode};
 use zbus::{Connection, OwnedFd, interface, message::Header};
 
-use super::{Context, lock};
-use crate::access;
+use super::Context;
 
-pub struct Stream(pub Context);
+pub struct Stream {
+    pub context: Context,
+    pub bus: String,
+}
 
 #[interface(name = "eco.interpres.Stream")]
 impl Stream {
@@ -17,15 +19,12 @@ impl Stream {
     /// number of clients can look at it, and none can alter it.
     async fn subscribe(
         &self,
-        bus: &str,
         #[zbus(header)] header: Header<'_>,
         #[zbus(connection)] connection: &Connection,
     ) -> Result<OwnedFd, ApiError> {
-        self.0.may_read(connection, &header).await?;
-        if lock(&self.0.state).registry.node(bus).is_none() {
-            return Err(access::unknown(bus));
-        }
-        let socket = self.0.captures.subscribe(bus).map_err(|error| {
+        let bus = self.bus.as_str();
+        self.context.may_read(connection, &header).await?;
+        let socket = self.context.captures.subscribe(bus).map_err(|error| {
             let message = format!("The live data could not be opened: {error}");
             let action = "Close another program that shows this bus.";
             ApiError::new(ErrorCode::Busy, message, action).on_bus(bus)

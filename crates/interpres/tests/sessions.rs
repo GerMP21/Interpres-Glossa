@@ -5,12 +5,28 @@
 
 mod common;
 
-use std::fs::File;
+use std::{
+    fs::{self, File},
+    path::Path,
+};
 
 use common::{client, serve_with_polkit};
-use interpres::sim::I2cBus;
-use interpres_api::{ErrorCode, RecordFilter, SessionFilter, SessionState, package};
+use interpres::{
+    sessions::{
+        Recorder,
+        export::export,
+        index::{self, Index},
+        specification::check_line,
+    },
+    sim::I2cBus,
+};
+use interpres_client::{ErrorCode, RecordFilter, SessionFilter, SessionState};
+use interpres_common::{
+    package, report,
+    session::{Line, parse_metadata},
+};
 use interpres_testing::{Bus, Sysfs};
+use serde_json::Value;
 
 #[tokio::test]
 async fn a_session_is_found_annotated_and_exported() {
@@ -45,9 +61,11 @@ async fn a_session_is_found_annotated_and_exported() {
     };
     let error = client.find_sessions(&wrong).await.expect_err("not a day");
     assert_eq!(error.code, ErrorCode::Unsupported);
-    let records = client.session_records(&id, 0, 10, RecordFilter::All).await;
+    let records = client
+        .session_records::<Line>(&id, 0, 10, RecordFilter::All)
+        .await;
     assert_eq!(records.expect("it is empty"), []);
-    let records = client.session_records("../x", 0, 10, RecordFilter::All);
+    let records = client.session_records::<Line>("../x", 0, 10, RecordFilter::All);
     assert!(records.await.is_err());
     let long = "x".repeat(201);
     let error = client.annotate_session(&id, &long, "").await;
@@ -60,4 +78,126 @@ async fn a_session_is_found_annotated_and_exported() {
     let checked = package::verify(&path).expect("it can be read");
     assert_eq!((checked.session, checked.hash), (id, exported.hash));
     assert_eq!(checked.problems, [""; 0]);
+}
+
+const SAMPLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/data/sessions");
+
+/// Copies a sample to a directory of sessions, and returns its identifier.
+fn sample(kind: &str, root: &Path) -> String {
+    let mut directories = fs::read_dir(Path::new(SAMPLES).join(kind)).expect("it exists");
+    let from = directories.next().expect("one session").expect("readable");
+    let id = from.file_name().into_string().expect("it is text");
+    let to = root.join(&id);
+    fs::create_dir_all(&to).expect("it is created");
+    for file in fs::read_dir(from.path()).expect("it exists") {
+        let file = file.expect("readable");
+        fs::copy(file.path(), to.join(file.file_name())).expect("it is copied");
+    }
+    id
+}
+
+#[test]
+fn the_samples_have_what_the_specification_says() {
+    let expected = fs::read_to_string(Path::new(SAMPLES).join("expected.json")).expect("exists");
+    let expected: Value = serde_json::from_str(&expected).expect("it is valid");
+    for (kind, expected) in expected.as_object().expect("an object") {
+        let root = tempfile::tempdir().expect("a temporary directory");
+        let id = sample(kind, root.path());
+        let directory = root.path().join(&id);
+        let metadata = fs::read_to_string(directory.join("sesion.toml")).expect("it exists");
+        let recorder = Recorder::new(root.path()).expect("it works");
+        assert_eq!(recorder.list().expect("it lists").len(), 1);
+        let mut index = Index::new(root.path());
+        let found = index.find(&SessionFilter::default()).expect("it finds");
+        let summary = &found[0];
+        assert_eq!(summary.writes, expected["writes"], "{kind}");
+        if expected["problem"].is_null() {
+            assert_eq!(summary.problem, "", "{kind}");
+            assert_eq!(summary.info.operations, expected["operations"], "{kind}");
+            assert_eq!(summary.info.losses, expected["losses"], "{kind}");
+        } else {
+            let place = expected["problem"].as_str().expect("a text");
+            assert!(summary.problem.contains(place), "{}", summary.problem);
+        }
+        // What this version writes is what the sample has, to the last byte.
+        let parsed = parse_metadata(&metadata, kind).expect("it is valid");
+        let written = toml::to_string(&parsed).expect("it serializes");
+        assert_eq!(written, metadata, "{kind}");
+        let lines = fs::read_to_string(directory.join("transacciones.jsonl")).expect("exists");
+        for line in lines.lines() {
+            let line: Value = serde_json::from_str(line).expect("it is valid");
+            assert_eq!(check_line(&line), Ok(()), "{kind}");
+        }
+        let after = fs::read_to_string(directory.join("sesion.toml")).expect("it exists");
+        assert_eq!(after, metadata, "{kind} was changed");
+    }
+}
+
+#[test]
+fn a_session_of_format_1_is_never_converted() {
+    let root = tempfile::tempdir().expect("a temporary directory");
+    let id = sample("format-1", root.path());
+    let path = root.path().join(&id).join("sesion.toml");
+    let before = fs::read(&path).expect("it exists");
+    let pack = |name: &str| {
+        let path = root.path().join(name);
+        let package = File::create(&path).expect("it is created");
+        let recorder = Recorder::new(root.path()).expect("it works");
+        let directory = recorder.finished(&id).expect("it is closed");
+        let hash = export(&directory, &package).expect("it is exported").hash;
+        let checked = package::verify(&path).expect("it is a package");
+        assert_eq!(checked.problems, Vec::<String>::new());
+        (path, hash)
+    };
+    let (_, first) = pack("first.tar.zst");
+    let mut index = Index::new(root.path());
+    index.find(&SessionFilter::default()).expect("it finds");
+    index::metadata(root.path(), &id).expect("it is readable");
+    let (path_of_second, second) = pack("second.tar.zst");
+    assert_eq!(first, second);
+    assert_eq!(fs::read(&path).expect("it exists"), before);
+
+    let html = report::generate(&path_of_second, &report::Options::default());
+    let html = html.expect("it is generated");
+    for row in ["Computer", "API version", "Opened by", "Active flags"] {
+        let row = format!("<th scope=\"row\">{row}</th><td>Not recorded</td>");
+        assert!(html.contains(&row), "{row}\n{html}");
+    }
+}
+
+#[tokio::test]
+async fn the_session_says_with_what_it_was_recorded() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.write("class/dmi/id", "product_name", "Example Laptop 1");
+    sysfs.plug_mcp2221("1-2", None, 8);
+    let (_service, _polkit) = serve_with_polkit(&bus, &sysfs, "", I2cBus::new().adapters()).await;
+    let client = client(&bus).await;
+    let id = client.open_session("Pump").await.expect("it opens").id;
+    let name = "mcp2221-usb1-2/i2c";
+    client.acquire(name).await.expect("it is free");
+    client.i2c_scan(name).await.expect("it works");
+    client.close_session().await.expect("it closes");
+    let text = client.session_metadata(&id).await.expect("it is there");
+    let metadata = parse_metadata(&text, "it").expect("it is valid");
+    let computer = metadata.computer.expect("it is known");
+    assert_eq!(computer.model.as_deref(), Some("Example Laptop 1"));
+    assert!(computer.kernel.is_some() && computer.architecture.is_some());
+    assert_eq!(metadata.flags["usb_bridges"], "on");
+    assert_eq!(metadata.flags["can_listen"], "off");
+    assert!(metadata.client.expect("it is known").contains("(PID "));
+    assert_eq!(metadata.writes, Some(0));
+    assert_eq!(metadata.bridges[0].serial.as_deref(), Some(""));
+    assert_eq!(metadata.buses[0].id, name);
+    assert_eq!(metadata.buses[0].settings["clock_hz"], 400_000);
+    // The name of the computer is nobody's business.
+    let host = rustix::system::uname()
+        .nodename()
+        .to_string_lossy()
+        .into_owned();
+    assert!(!text.contains(&format!("{host}\"")), "{text}");
+    client
+        .session_metadata("../x")
+        .await
+        .expect_err("no such session");
 }

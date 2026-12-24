@@ -16,6 +16,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  signoff:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: tests/check-signoff "$BASE" "$HEAD"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -29,8 +43,8 @@ jobs:
           printf '%s\n' 'root:x:0:0::/root:/usr/bin/nologin'
           "tester:x:$(id -u):$(id -g)::/tmp:/usr/bin/nologin" > "$RUNNER_TEMP/passwd"
       - run: >
-          docker run --rm --env CARGO_BUILD_JOBS=4 --user "$(id -u):$(id -g)" --volume "$PWD:/src"
-          --volume "$RUNNER_TEMP/passwd:/etc/passwd:ro" interpres-check just check
+          docker run --rm --env CARGO_BUILD_JOBS=4 --env CARGO_TARGET_DIR=/src/target
+          --user "$(id -u):$(id -g)" --volume "$PWD:/src" --volume "$RUNNER_TEMP/passwd:/etc/passwd:ro" interpres-check just check
       # What a screen looked like when it is not like its reference picture.
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

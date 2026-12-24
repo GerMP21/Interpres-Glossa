@@ -6,9 +6,11 @@
 use std::time::Duration;
 
 use clap::Subcommand;
-use interpres_api::{ApiError, Client, ErrorCode, I2cMessage, I2cReadRequest, I2cTransferRequest};
-pub use interpres_proto::commands::circuit_voltage as millivolts;
-use interpres_proto::profiles::{self, Profile};
+use interpres_client::{
+    ApiError, Client, ErrorCode, I2cMessage, I2cReadRequest, I2cTransferRequest,
+};
+pub use interpres_common::commands::circuit_voltage as millivolts;
+use interpres_decoders::profiles::{self, Profile};
 
 use crate::{agent::Agent, output::Report, profile};
 

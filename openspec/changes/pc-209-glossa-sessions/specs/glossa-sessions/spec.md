@@ -50,3 +50,17 @@ Glossa SHALL open sessions from previous format versions.
 
 - **WHEN** a session with an earlier supported version is opened
 - **THEN** it is shown without modifying its files
+
+### Requirement: Share
+
+Glossa SHALL let the user hand an exported session to another program, and MUST NOT send it anywhere by itself.
+
+#### Scenario: Share with a client
+
+- **WHEN** an export finished and was verified
+- **THEN** the user can copy the file to paste it in another program, or open its folder
+
+#### Scenario: Failed verification
+
+- **WHEN** the exported file is not correct
+- **THEN** no option to share it appears

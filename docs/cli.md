@@ -12,7 +12,7 @@ The program is provisionally called `interpres-cli`. It never opens hardware its
 | `interpres-cli status` | Whether the daemon is running and compatible |
 | `interpres-cli capabilities` | Versions, buses and feature flags |
 | `interpres-cli bridges` | Connected [bridges](bridges.md) with their buses and limits |
-| `interpres-cli watch` | Bridges as they are connected and disconnected, until interrupted |
+| `interpres-cli watch` | Bridges as they are connected and disconnected, and [USB power](bridges.md#usb-power) problems, until interrupted |
 | `interpres-cli i2c scan BUS` | Looks for [I2C](protocols/i2c.md) devices |
 | `interpres-cli i2c read BUS ADDRESS` | Reads from an I2C device |
 | `interpres-cli i2c write BUS ADDRESS BYTES` | Writes to an I2C device, after a [confirmation](security.md) |
@@ -36,6 +36,7 @@ The program is provisionally called `interpres-cli`. It never opens hardware its
 | `interpres-cli session open NAME` | Starts a [session](sessions.md) with a name |
 | `interpres-cli session close` | Closes the current session |
 | `interpres-cli session list` | Sessions from the newest |
+| `interpres-cli session show [ID]` | With what computer, bridges, buses and flags a session was recorded |
 | `interpres-cli session export [ID]` | Saves a session in [one file](sessions.md#export-a-session) |
 | `interpres-cli session verify FILE` | Checks that an exported file did not change |
 | `interpres-cli session report [ID or FILE]` | Writes a [report for a client](sessions.md#report-for-a-client) |

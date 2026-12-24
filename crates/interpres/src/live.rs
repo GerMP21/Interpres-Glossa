@@ -17,7 +17,7 @@ use std::{
     time::Duration,
 };
 
-use interpres_api::{
+use interpres_client::{
     Losses, MAX_DATA, MAX_PACKET, ReceptionErrors, STREAM_VERSION, StreamKind, StreamRecord,
 };
 use rustix::net::{AddressFamily, SocketFlags, SocketType, socketpair};
@@ -501,7 +501,7 @@ fn capture(
 mod tests {
     use std::time::Instant;
 
-    use interpres_api::LiveStream;
+    use interpres_client::LiveStream;
 
     use super::*;
 

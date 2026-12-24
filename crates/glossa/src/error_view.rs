@@ -4,7 +4,7 @@
 //! An error, always shown in the same way.
 
 use gtk::{glib, prelude::*, subclass::prelude::*};
-use interpres_api::ApiError;
+use interpres_client::ApiError;
 
 use crate::text::{self, fill, gettext};
 

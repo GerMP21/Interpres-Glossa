@@ -39,7 +39,8 @@ for _ in {1..50}; do
     grep -q ready "$work/log" && break
     sleep 0.1
 done
-grep '^busctl ' docs/api.md | while read -r line; do
+# There is no bridge here. `tests/buses.rs` runs the commands that need one.
+grep '^busctl ' docs/api.md | grep -v '/Bus/' | while read -r line; do
     echo "\$ $line"
     # shellcheck disable=SC2086 # The documented commands have no quoting.
     $line --no-pager

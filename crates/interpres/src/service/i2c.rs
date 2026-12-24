@@ -3,31 +3,31 @@
 
 //! The `eco.interpres.I2c` interface.
 
-use interpres_api::{ApiError, ErrorCode, I2cData, I2cReadRequest, I2cScan, I2cTransferRequest};
+use interpres_client::{ApiError, ErrorCode, I2cData, I2cReadRequest, I2cScan, I2cTransferRequest};
 use serde_json::json;
 use zbus::{Connection, interface, message::Header};
 
 use super::Context;
 use crate::{bridges::Protocol, failures, i2c, sessions::format::hex};
 
-pub struct I2c(pub Context);
+pub struct I2c {
+    pub context: Context,
+    pub bus: String,
+}
 
 #[interface(name = "eco.interpres.I2c")]
 impl I2c {
     /// Looks for devices at every address of a bus that the caller acquired.
-    async fn scan(
-        &self,
-        bus: &str,
-        #[zbus(header)] header: Header<'_>,
-    ) -> Result<I2cScan, ApiError> {
-        let open = self.0.adapters.i2c.clone();
+    async fn scan(&self, #[zbus(header)] header: Header<'_>) -> Result<I2cScan, ApiError> {
+        let bus = self.bus.as_str();
+        let open = self.context.adapters.i2c.clone();
         let device = self
-            .0
+            .context
             .device(bus, &header, Protocol::I2c, move |node| open(node))?;
         let mut request = device.request;
         request.operation = "i2c.scan".into();
         let bridge = device.bridge;
-        self.0
+        self.context
             .operator
             .read(&device.worker, bridge, i2c::SCAN_LIMIT, request, |a| {
                 i2c::scan(&mut **a, bridge)
@@ -38,13 +38,13 @@ impl I2c {
     /// Reads bytes from a device on a bus that the caller acquired.
     async fn read(
         &self,
-        bus: &str,
         read: I2cReadRequest,
         #[zbus(header)] header: Header<'_>,
     ) -> Result<I2cData, ApiError> {
-        let open = self.0.adapters.i2c.clone();
+        let bus = self.bus.as_str();
+        let open = self.context.adapters.i2c.clone();
         let device = self
-            .0
+            .context
             .device(bus, &header, Protocol::I2c, move |node| open(node))?;
         i2c::check(&read, device.bridge).map_err(|error| failures::unsupported(bus, error))?;
         let mut request = device.request;
@@ -52,7 +52,7 @@ impl I2c {
         request.address = Some(read.address.into());
         request.written = hex(&i2c::register(&read));
         request.parameters = json!({ "length": read.length });
-        self.0
+        self.context
             .operator
             .read(
                 &device.worker,
@@ -68,14 +68,14 @@ impl I2c {
     /// declared the voltage, and the user confirms the first one of the session.
     async fn transfer(
         &self,
-        bus: &str,
         transfer: I2cTransferRequest,
         #[zbus(header)] header: Header<'_>,
         #[zbus(connection)] connection: &Connection,
     ) -> Result<I2cData, ApiError> {
-        let open = self.0.adapters.i2c.clone();
+        let bus = self.bus.as_str();
+        let open = self.context.adapters.i2c.clone();
         let device = self
-            .0
+            .context
             .device(bus, &header, Protocol::I2c, move |node| open(node))?;
         let bridge = device.bridge;
         let plan =
@@ -86,7 +86,7 @@ impl I2c {
         if plan.read_length > 0 {
             request.parameters = json!({ "length": plan.read_length });
         }
-        let operator = &self.0.operator;
+        let operator = &self.context.operator;
         if plan.written.is_empty() {
             request.operation = "i2c.read".into();
             return operator
@@ -111,7 +111,7 @@ impl I2c {
         } else {
             "i2c.write".into()
         };
-        let permit = self.0.permit(connection, &header, bus).await?;
+        let permit = self.context.permit(connection, &header, bus).await?;
         operator
             .write(
                 permit,

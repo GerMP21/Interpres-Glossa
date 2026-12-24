@@ -14,6 +14,7 @@ pub mod bridges;
 pub mod can;
 pub mod devices;
 pub mod discovery;
+pub mod equipment;
 pub mod failures;
 pub mod flags;
 pub mod gpio;
@@ -23,6 +24,7 @@ pub mod live;
 #[cfg(feature = "modbus")]
 pub mod modbus;
 pub mod operations;
+pub mod power;
 pub mod service;
 pub mod sessions;
 #[cfg(any(test, feature = "sim"))]

@@ -20,6 +20,11 @@ template $GlossaWindow: Adw.ApplicationWindow {
   }
 
   content: Adw.ToolbarView {
+    [top]
+    Adw.Banner power {
+      button-label: _("Hide");
+    }
+
     [bottom]
     Adw.Banner outputs {
       button-label: _("Release all");
@@ -73,6 +78,7 @@ template $GlossaWindow: Adw.ApplicationWindow {
 
 menu main_menu {
   section {
+    item (_("Settings"), "win.settings")
     item (_("About Glossa"), "win.about")
   }
 }

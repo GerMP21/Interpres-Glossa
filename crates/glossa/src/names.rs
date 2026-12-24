@@ -143,7 +143,7 @@ pub fn listed() -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use interpres_proto::{
+    use interpres_decoders::{
         isobus::Name,
         j1939::{Fault, Table},
         modbus,
@@ -180,7 +180,7 @@ mod tests {
             check(modbus::function_name(code));
             check(modbus::exception_name(code));
         }
-        for (lamp, _) in interpres_proto::j1939::faults(&[0; 8])
+        for (lamp, _) in interpres_decoders::j1939::faults(&[0; 8])
             .expect("it is valid")
             .lamps
         {

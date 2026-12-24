@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 German Martinez
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Plays traffic/network.txt on a serial port of the bench. It SENDS, so use it only
+# Plays ../data/network.txt on a serial port of the bench. It SENDS, so use it only
 # on an isolated bench, with an adapter that Interpres does not manage.
 #
 #   tests/bench/send-modbus /dev/ttyUSB1 [SPEED]
@@ -21,4 +21,4 @@ while read -r silence frame; do
     # The shell alone does this in different ways, depending on its version.
     # shellcheck disable=SC2001
     printf '%b' "$(sed 's/../\\x&/g' <<< "$frame")" >&3
-done < "$(dirname "$0")/traffic/network.txt"
+done < "$(dirname "$0")/../data/network.txt"

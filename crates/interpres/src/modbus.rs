@@ -10,8 +10,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use interpres_api::{ApiError, ErrorCode};
-use interpres_proto::modbus::{Data, Decoder, Event, Frame, ReadRequest, exception_name};
+use interpres_client::{ApiError, ErrorCode};
+use interpres_decoders::modbus::{Data, Decoder, Event, Frame, ReadRequest, exception_name};
 
 use crate::{
     authorization::WritePermit,
@@ -430,7 +430,7 @@ impl<F> Drop for Watched<F> {
 
 #[cfg(test)]
 mod tests {
-    use interpres_proto::modbus::{ReadFunction, crc};
+    use interpres_decoders::modbus::{ReadFunction, crc};
 
     use super::*;
 

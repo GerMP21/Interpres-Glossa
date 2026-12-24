@@ -1,0 +1,12 @@
+format = 1
+id = "20261223-093000"
+name = "Pump of client A"
+automatic = false
+state = "closed"
+started = "2026-12-23T09:30:00.123456+00:00"
+ended = "2026-12-23T10:02:41.000417+00:00"
+time_zone = "Etc/UTC"
+program_version = "0.1.0"
+operations = 2
+losses = 0
+discarded_bytes = 0

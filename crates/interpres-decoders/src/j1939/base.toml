@@ -1,0 +1,278 @@
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# J1939 parameters from documents that engine manufacturers publish. The complete
+# list belongs to SAE and must not be copied here.
+#
+# A parameter with one source is shown as not verified. Do not add one without a
+# source, and check the numbers in the document itself.
+
+[sources]
+# https://dsp.hatz.com/images/docu-files/SPNFMI-CAN/H50_CAN-Protokoll.pdf
+hatz = "Hatz 3/4H50 T-TICD, CAN Protokoll Liste C81, 05653306.1654"
+# https://www.scania.com, CAN-Interface_Issue-6-3.pdf
+scania = "Scania, CAN interface, industrial and marine engines, issue 6.3"
+
+[[parameter]]
+spn = 512
+name = "Driver's demand engine torque"
+pgn = 61444
+byte = 2
+length = 1
+resolution = 1.0
+offset = -125.0
+unit = "%"
+sources = ["scania"]
+
+[[parameter]]
+spn = 513
+name = "Actual engine torque"
+pgn = 61444
+byte = 3
+length = 1
+resolution = 1.0
+offset = -125.0
+unit = "%"
+sources = ["hatz", "scania"]
+
+[[parameter]]
+spn = 190
+name = "Engine speed"
+pgn = 61444
+byte = 4
+length = 2
+resolution = 0.125
+offset = 0.0
+unit = "rpm"
+sources = ["hatz", "scania"]
+
+[[parameter]]
+spn = 91
+name = "Accelerator pedal position"
+pgn = 61443
+byte = 2
+length = 1
+resolution = 0.4
+offset = 0.0
+unit = "%"
+sources = ["scania"]
+
+[[parameter]]
+spn = 92
+name = "Engine load at current speed"
+pgn = 61443
+byte = 3
+length = 1
+resolution = 1.0
+offset = 0.0
+unit = "%"
+sources = ["hatz", "scania"]
+
+[[parameter]]
+spn = 514
+name = "Nominal friction torque"
+pgn = 65247
+byte = 1
+length = 1
+resolution = 1.0
+offset = -125.0
+unit = "%"
+sources = ["hatz", "scania"]
+
+[[parameter]]
+spn = 247
+name = "Engine total hours"
+pgn = 65253
+byte = 1
+length = 4
+resolution = 0.05
+offset = 0.0
+unit = "h"
+sources = ["hatz", "scania"]
+
+[[parameter]]
+spn = 250
+name = "Engine total fuel used"
+pgn = 65257
+byte = 5
+length = 4
+resolution = 0.5
+offset = 0.0
+unit = "L"
+sources = ["scania"]
+
+[[parameter]]
+spn = 110
+name = "Engine coolant temperature"
+pgn = 65262
+byte = 1
+length = 1
+resolution = 1.0
+offset = -40.0
+unit = "°C"
+sources = ["hatz", "scania"]
+
+[[parameter]]
+spn = 174
+name = "Engine fuel temperature"
+pgn = 65262
+byte = 2
+length = 1
+resolution = 1.0
+offset = -40.0
+unit = "°C"
+sources = ["hatz"]
+
+[[parameter]]
+spn = 175
+name = "Engine oil temperature"
+pgn = 65262
+byte = 3
+length = 2
+resolution = 0.03125
+offset = -273.0
+unit = "°C"
+sources = ["hatz", "scania"]
+
+[[parameter]]
+spn = 94
+name = "Engine fuel delivery pressure"
+pgn = 65263
+byte = 1
+length = 1
+resolution = 4.0
+offset = 0.0
+unit = "kPa"
+sources = ["hatz"]
+
+[[parameter]]
+spn = 98
+name = "Engine oil level"
+pgn = 65263
+byte = 3
+length = 1
+resolution = 0.4
+offset = 0.0
+unit = "%"
+sources = ["scania"]
+
+[[parameter]]
+spn = 100
+name = "Engine oil pressure"
+pgn = 65263
+byte = 4
+length = 1
+resolution = 4.0
+offset = 0.0
+unit = "kPa"
+sources = ["hatz", "scania"]
+
+[[parameter]]
+spn = 111
+name = "Engine coolant level"
+pgn = 65263
+byte = 8
+length = 1
+resolution = 0.4
+offset = 0.0
+unit = "%"
+sources = ["scania"]
+
+[[parameter]]
+spn = 84
+name = "Wheel-based vehicle speed"
+pgn = 65265
+byte = 2
+length = 2
+resolution = 0.00390625
+offset = 0.0
+unit = "km/h"
+sources = ["hatz", "scania"]
+
+[[parameter]]
+spn = 183
+name = "Engine fuel rate"
+pgn = 65266
+byte = 1
+length = 2
+resolution = 0.05
+offset = 0.0
+unit = "L/h"
+sources = ["hatz", "scania"]
+
+[[parameter]]
+spn = 108
+name = "Barometric pressure"
+pgn = 65269
+byte = 1
+length = 1
+resolution = 0.5
+offset = 0.0
+unit = "kPa"
+sources = ["hatz"]
+
+[[parameter]]
+spn = 102
+name = "Engine intake manifold pressure"
+pgn = 65270
+byte = 2
+length = 1
+resolution = 2.0
+offset = 0.0
+unit = "kPa"
+sources = ["scania"]
+
+[[parameter]]
+spn = 105
+name = "Engine intake manifold temperature"
+pgn = 65270
+byte = 3
+length = 1
+resolution = 1.0
+offset = -40.0
+unit = "°C"
+sources = ["hatz", "scania"]
+
+[[parameter]]
+spn = 106
+name = "Engine intake air pressure"
+pgn = 65270
+byte = 4
+length = 1
+resolution = 2.0
+offset = 0.0
+unit = "kPa"
+sources = ["hatz"]
+
+[[parameter]]
+spn = 173
+name = "Engine exhaust gas temperature"
+pgn = 65270
+byte = 6
+length = 2
+resolution = 0.03125
+offset = -273.0
+unit = "°C"
+sources = ["hatz"]
+
+[[parameter]]
+spn = 168
+name = "Battery potential"
+pgn = 65271
+byte = 5
+length = 2
+resolution = 0.05
+offset = 0.0
+unit = "V"
+sources = ["hatz"]
+
+[[parameter]]
+spn = 158
+name = "Key switch battery potential"
+pgn = 65271
+byte = 7
+length = 2
+resolution = 0.05
+offset = 0.0
+unit = "V"
+sources = ["hatz", "scania"]

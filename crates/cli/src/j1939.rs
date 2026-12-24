@@ -6,8 +6,8 @@
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
 use clap::Subcommand;
-use interpres_api::{ApiError, Client, Losses};
-use interpres_proto::{
+use interpres_client::{ApiError, Client, Losses};
+use interpres_decoders::{
     can::Frame,
     j1939::{
         self, Assembler, Definition, Event, Faults, Header, Lamp, Message, Table, Value as Reading,

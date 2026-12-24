@@ -57,6 +57,7 @@ mod imp {
         pub inbox: OnceCell<Inbox>,
         pub format: RefCell<Option<Format>>,
         pub searching: Cell<bool>,
+        pub without_times: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -160,6 +161,15 @@ impl LogView {
         self.imp().format.replace(Some(format));
     }
 
+    /// Chooses whether every row starts with its time, as it does at first.
+    pub fn show_times(&self, show: bool) {
+        let own = self.imp();
+        if own.without_times.replace(!show) == show {
+            // The rows are written again.
+            own.list.set_factory(Some(&self.factory()));
+        }
+    }
+
     /// The text of a row.
     #[must_use]
     pub fn describe(&self, line: &Line) -> String {
@@ -171,6 +181,9 @@ impl LogView {
                 None => hex(data),
             },
         };
+        if self.imp().without_times.get() {
+            return printable(&text);
+        }
         format!("{}  {}", clock(line.time_ns), printable(&text))
     }
 

@@ -1,0 +1,39 @@
+format = 2
+id = "20261223-093000"
+name = "Pump of client A"
+automatic = false
+state = "closed"
+started = "2026-12-23T09:30:00.123456+00:00"
+ended = "2026-12-23T10:02:41.000417+00:00"
+time_zone = "Etc/UTC"
+program_version = "0.1.0"
+api_version = "1.0"
+client = "interpres-cli (PID 4021)"
+operations = 2
+losses = 0
+writes = 0
+requests = 0
+discarded_bytes = 0
+
+[computer]
+model = "Example Laptop 1"
+kernel = "6.18.68-1-lts"
+architecture = "x86_64"
+
+[flags]
+can_listen = "off"
+usb_bridges = "on"
+
+[[bridges]]
+id = "mcp2221-0001"
+model = "MCP2221"
+vendor = "04d8"
+product = "00dd"
+serial = "0001"
+
+[[buses]]
+id = "mcp2221-0001/i2c"
+bridge = "mcp2221-0001"
+
+[buses.settings]
+clock_hz = 400000

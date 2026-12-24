@@ -1,0 +1,80 @@
+// SPDX-FileCopyrightText: 2026 German Martinez
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Types, version and D-Bus client of the Interpres daemon, for any program.
+
+mod client;
+mod error;
+mod stream;
+mod types;
+
+pub use client::{Client, StateWatch, Watch};
+pub use error::{ApiError, ErrorCode};
+pub use stream::{
+    LiveStream, Losses, MAX_DATA, MAX_PACKET, ReceptionErrors, STREAM_VERSION, StreamKind,
+    StreamRecord, decode_packet,
+};
+pub use types::{
+    AdcReading, Bridge, BridgeChange, Bus, BusState, BusStatus, CanActivity, CanPort,
+    CanStatistics, Capabilities, ChangeKind, ExportedSession, FlagState, FlagStatus, GpioDirection,
+    GpioLine, I2cData, I2cMessage, I2cMethod, I2cProbeFailure, I2cReadRequest, I2cScan,
+    I2cTransferRequest, Limit, LimitSource, ModbusData, ModbusRequest, PowerWarning, RS232_MV,
+    RS485_MV, RecordFilter, SessionFilter, SessionInfo, SessionNotes, SessionState, SessionSummary,
+    TimeSource, UartCandidate, UartDetection, UartParity, UartPort, UartSettings, Version,
+    VoltageCheck,
+};
+
+/// D-Bus name of the daemon.
+///
+/// Provisional until the project has a domain. The `zbus` macros and the files
+/// in `packaging/` need their own copy, and the `names_agree` test fails if any
+/// of them differs.
+pub const BUS_NAME: &str = "eco.interpres";
+/// Path of the daemon's main object.
+pub const OBJECT_PATH: &str = "/eco/interpres";
+/// Path of the object of a bus. D-Bus only accepts letters, digits and `_`, so the
+/// rest is written as `_` and its hexadecimal code.
+#[must_use]
+pub fn bus_path(bus: &str) -> String {
+    use std::fmt::Write as _;
+
+    let mut path = format!("{OBJECT_PATH}/Bus/");
+    if bus.is_empty() {
+        path.push('_');
+    }
+    for byte in bus.bytes() {
+        if byte.is_ascii_alphanumeric() {
+            path.push(byte.into());
+        } else {
+            // Writing to a `String` cannot fail.
+            let _ = write!(path, "_{byte:02x}");
+        }
+    }
+    path
+}
+
+/// Interface with the daemon's version and capabilities.
+pub const DAEMON_INTERFACE: &str = "eco.interpres.Daemon";
+
+/// Version of this API, independent from the program version.
+///
+/// From the first release, the major part changes when existing clients would stop
+/// working, which includes any change to the fields of a type sent over D-Bus.
+pub const API_VERSION: Version = Version { major: 1, minor: 0 };
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_bus_has_its_own_valid_path() {
+        assert_eq!(
+            bus_path("mcp2221-0001/i2c"),
+            "/eco/interpres/Bus/mcp2221_2d0001_2fi2c"
+        );
+        assert_ne!(bus_path("a-b"), bus_path("a_b"));
+        for bus in ["", "a_b", "ñ/ /..", "ftdi-usb1-2.4/uart0"] {
+            assert!(zbus::ObjectPath::try_from(bus_path(bus)).is_ok());
+        }
+    }
+}

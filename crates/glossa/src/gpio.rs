@@ -11,7 +11,7 @@ use std::{
 
 use adw::prelude::*;
 use gtk::glib;
-use interpres_api::{ApiError, GpioDirection, GpioLine};
+use interpres_client::{ApiError, GpioDirection, GpioLine};
 
 use crate::{
     bus_page::BusPage,
@@ -276,7 +276,7 @@ async fn read_lines(page: &BusPage) -> Result<Vec<(GpioLine, Known)>, ApiError> 
     let lease = page.lease();
     lease.take().await?;
     let bus = lease.bus().to_owned();
-    let read = |client: interpres_api::Client| async move {
+    let read = |client: interpres_client::Client| async move {
         let mut known = Vec::new();
         for line in client.gpio_lines(&bus).await? {
             let output = line.direction == GpioDirection::Output;

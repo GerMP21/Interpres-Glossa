@@ -4,16 +4,16 @@
 //! The `eco.interpres.Uart` interface.
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::BTreeMap,
     io,
     sync::{Mutex, PoisonError},
     time::{Duration, Instant},
 };
 
-use interpres_api::{
+use interpres_client::{
     ApiError, ErrorCode, StreamKind, UartCandidate, UartDetection, UartPort, UartSettings,
 };
-use interpres_proto::speed::{self, Candidate, Sample};
+use interpres_decoders::speed::{self, Candidate, Sample};
 use serde_json::json;
 use zbus::{Connection, OwnedFd, interface, message::Header};
 
@@ -35,20 +35,22 @@ const SAMPLE: usize = 64;
 
 pub struct Uart {
     context: Context,
-    /// Speed of each open port.
-    speeds: Mutex<HashMap<String, u32>>,
+    bus: String,
+    /// Speed of the open port.
+    speed: Mutex<Option<u32>>,
 }
 
 impl Uart {
-    pub fn new(context: Context) -> Self {
+    pub fn new(context: Context, bus: String) -> Self {
         Self {
             context,
-            speeds: Mutex::default(),
+            bus,
+            speed: Mutex::default(),
         }
     }
 
-    fn speeds(&self) -> std::sync::MutexGuard<'_, HashMap<String, u32>> {
-        self.speeds.lock().unwrap_or_else(PoisonError::into_inner)
+    fn speed(&self) -> std::sync::MutexGuard<'_, Option<u32>> {
+        self.speed.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn device(&self, bus: &str, header: &Header<'_>) -> Result<Device<Port>, ApiError> {
@@ -151,10 +153,10 @@ impl Uart {
     /// live data from the first byte. Nothing is sent.
     async fn monitor(
         &self,
-        bus: &str,
         settings: UartSettings,
         #[zbus(header)] header: Header<'_>,
     ) -> Result<(UartPort, OwnedFd), ApiError> {
+        let bus = self.bus.as_str();
         let open = |port: &mut Port, settings: &UartSettings| port.open(settings);
         let context = &self.context;
         let opened = capture(
@@ -167,7 +169,7 @@ impl Uart {
             |all| all,
         )
         .await?;
-        self.speeds().insert(bus.into(), opened.0.baud);
+        *self.speed() = Some(opened.0.baud);
         Ok(opened)
     }
 
@@ -175,11 +177,11 @@ impl Uart {
     /// or the evidence is enough, and orders them. Nothing is sent.
     async fn detect(
         &self,
-        bus: &str,
         speeds: Vec<u32>,
         seconds: u32,
         #[zbus(header)] header: Header<'_>,
     ) -> Result<UartDetection, ApiError> {
+        let bus = self.bus.as_str();
         let mut speeds = if speeds.is_empty() {
             speed::SPEEDS.to_vec()
         } else {
@@ -247,13 +249,13 @@ impl Uart {
     /// Sends bytes through a port that the caller has open.
     async fn send(
         &self,
-        bus: &str,
         data: Vec<u8>,
         #[zbus(header)] header: Header<'_>,
         #[zbus(connection)] connection: &Connection,
     ) -> Result<(), ApiError> {
+        let bus = self.bus.as_str();
         let device = self.device(bus, &header)?;
-        let speed = self.speeds().get(bus).copied();
+        let speed = *self.speed();
         let Some(speed) = speed.filter(|_| self.context.captures.is_active(bus)) else {
             let mut error = failures::unsupported(bus, "The port is not open");
             error.action = "Start to monitor it first, with its speed and format.".into();

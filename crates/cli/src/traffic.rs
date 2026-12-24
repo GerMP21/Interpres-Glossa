@@ -11,8 +11,8 @@ use std::{
 };
 
 use clap::Args;
-use interpres_api::{ApiError, Client, ErrorCode, LiveStream, Losses, StreamRecord};
-use interpres_proto::can::{Frame, parse_candump};
+use interpres_client::{ApiError, Client, ErrorCode, LiveStream, Losses, StreamRecord};
+use interpres_decoders::can::{Frame, parse_candump};
 use jiff::Timestamp;
 use serde_json::Value;
 

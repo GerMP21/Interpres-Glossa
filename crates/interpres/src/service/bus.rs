@@ -1,0 +1,282 @@
+// SPDX-FileCopyrightText: 2026 German Martinez
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The object of each bus, with the `eco.interpres.Bus` interface and the ones of
+//! its protocol.
+
+use std::{collections::BTreeMap, sync::Arc};
+
+use interpres_client::{ApiError, BusStatus, RS232_MV, RS485_MV, VoltageCheck, bus_path};
+use zbus::{
+    Connection, fdo::DBusProxy, interface, message::Header, names::BusName,
+    object_server::SignalEmitter,
+};
+
+use super::{Context, State, adc, gpio, i2c, sender, stream, uart};
+use crate::{access::Client, bridges::Protocol, failures};
+
+/// Voltages that a circuit can be declared to have.
+const VOLTAGES_MV: [u32; 2] = [3300, 5000];
+
+struct Bus {
+    context: Context,
+    bus: String,
+}
+
+#[interface(name = "eco.interpres.Bus")]
+impl Bus {
+    /// Gives a bus to the caller until it releases it or leaves.
+    async fn acquire(
+        &self,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] connection: &Connection,
+    ) -> Result<(), ApiError> {
+        let bus = self.bus.as_str();
+        self.context.may_read(connection, &header).await?;
+        let sender = sender(&header)?;
+        let dbus = DBusProxy::new(connection).await?;
+        let client = Client {
+            name: sender.to_string(),
+            label: super::describe(&dbus, sender).await,
+        };
+        {
+            let mut state = super::lock(&self.context.state);
+            let State {
+                registry, access, ..
+            } = &mut *state;
+            access.acquire(registry, bus, client)?;
+        }
+        // It may have left before the bus was its own, when there was nothing to
+        // release yet.
+        let name = BusName::from(sender.to_owned());
+        if !dbus.name_has_owner(name).await.unwrap_or(false) {
+            super::lock(&self.context.state)
+                .access
+                .release_client(sender.as_str());
+        }
+        self.context.changed.notify_one();
+        Ok(())
+    }
+
+    /// Takes the bus back from the caller.
+    async fn release(&self, #[zbus(header)] header: Header<'_>) -> Result<(), ApiError> {
+        let bus = self.bus.as_str();
+        let client = sender(&header)?.as_str();
+        let owned = super::lock(&self.context.state).access.buses_of(client);
+        if owned.iter().any(|owned| owned == bus) {
+            self.context.captures.stop(bus).await;
+        }
+        let freed = self.context.free_outputs(bus, client).await;
+        super::lock(&self.context.state)
+            .access
+            .release(bus, client)?;
+        self.context.changed.notify_one();
+        freed
+    }
+
+    /// Declares the voltage of the circuit, in millivolts, until the caller
+    /// releases the bus. Writes need it.
+    async fn declare_voltage(
+        &self,
+        millivolts: u32,
+        #[zbus(header)] header: Header<'_>,
+    ) -> Result<VoltageCheck, ApiError> {
+        let bus = self.bus.as_str();
+        let serial = super::lock(&self.context.state)
+            .registry
+            .node(bus)
+            .is_some_and(|node| node.protocol() == Protocol::Uart);
+        if !VOLTAGES_MV.contains(&millivolts)
+            && !(serial && [RS232_MV, RS485_MV].contains(&millivolts))
+        {
+            let message = "The voltage must be 3.3 V or 5 V";
+            return Err(failures::unsupported(bus, message));
+        }
+        let client = sender(&header)?.as_str();
+        let node = super::lock(&self.context.state)
+            .access
+            .declare_voltage(bus, client, millivolts)?;
+        self.context.changed.notify_one();
+        let measure = Arc::clone(&self.context.adapters.target_voltage);
+        let measured = tokio::task::spawn_blocking(move || measure(&node)).await;
+        let measured_mv = measured.ok().flatten();
+        let warning = match measured_mv {
+            Some(measured) if measured.abs_diff(millivolts) > millivolts / 10 => format!(
+                "{} V was declared, but the bridge measures {:.2} V. Check the circuit before \
+                 writing.",
+                f64::from(millivolts) / 1000.0,
+                f64::from(measured) / 1000.0
+            ),
+            _ => String::new(),
+        };
+        Ok(VoltageCheck {
+            declared_mv: millivolts,
+            measured_mv: measured_mv.unwrap_or_default(),
+            warning,
+        })
+    }
+
+    /// Whether the bus can be used, who has it and the declared voltage.
+    fn get_status(&self) -> BusStatus {
+        super::lock(&self.context.state).access.status(&self.bus)
+    }
+
+    /// The state, the client or the declared voltage changed.
+    #[zbus(signal)]
+    async fn state_changed(emitter: &SignalEmitter<'_>, status: &BusStatus) -> zbus::Result<()>;
+}
+
+/// The published objects, and what was last announced about each one.
+pub struct Objects {
+    connection: Connection,
+    context: Context,
+    #[cfg(feature = "can-listen")]
+    can: (bool, super::can::Reminded),
+    #[cfg(feature = "modbus")]
+    modbus: bool,
+    published: BTreeMap<String, (Protocol, BusStatus)>,
+}
+
+impl Objects {
+    pub fn new(connection: Connection, context: Context, can: bool, modbus: bool) -> Self {
+        Self {
+            connection,
+            context,
+            #[cfg(feature = "can-listen")]
+            can: (can, Arc::default()),
+            #[cfg(feature = "modbus")]
+            modbus,
+            published: BTreeMap::new(),
+        }
+    }
+
+    /// Makes the objects match the connected buses.
+    pub async fn update(&mut self) -> zbus::Result<()> {
+        let buses: BTreeMap<_, _> = {
+            let state = super::lock(&self.context.state);
+            let buses = state.registry.buses();
+            buses
+                .map(|(bus, protocol)| {
+                    let status = state.access.status(bus);
+                    (bus.to_owned(), (protocol, status))
+                })
+                .collect()
+        };
+        let gone: Vec<_> = self
+            .published
+            .iter()
+            .filter(|(bus, _)| !buses.contains_key(*bus))
+            .map(|(bus, (protocol, _))| (bus.clone(), *protocol))
+            .collect();
+        for (bus, protocol) in gone {
+            self.published.remove(&bus);
+            self.remove(&bus, protocol).await?;
+        }
+        for (bus, (protocol, status)) in buses {
+            if !self.published.contains_key(&bus) {
+                self.add(&bus, protocol).await?;
+                self.published.insert(bus, (protocol, status));
+            }
+        }
+        Ok(())
+    }
+
+    async fn add(&self, bus: &str, protocol: Protocol) -> zbus::Result<()> {
+        let server = self.connection.object_server();
+        let path = bus_path(bus);
+        let (context, bus) = (self.context.clone(), bus.to_owned());
+        match protocol {
+            Protocol::I2c => {
+                let (context, bus) = (context.clone(), bus.clone());
+                server.at(path.as_str(), i2c::I2c { context, bus }).await?;
+            }
+            Protocol::Gpio => {
+                let (context, bus) = (context.clone(), bus.clone());
+                server
+                    .at(path.as_str(), gpio::Gpio { context, bus })
+                    .await?;
+            }
+            Protocol::Adc => {
+                let (context, bus) = (context.clone(), bus.clone());
+                server.at(path.as_str(), adc::Adc { context, bus }).await?;
+            }
+            Protocol::Uart => {
+                let port = uart::Uart::new(context.clone(), bus.clone());
+                server.at(path.as_str(), port).await?;
+                #[cfg(feature = "modbus")]
+                {
+                    let port =
+                        super::modbus::Modbus::new(context.clone(), bus.clone(), self.modbus);
+                    server.at(path.as_str(), port).await?;
+                }
+            }
+            Protocol::Can => {
+                #[cfg(feature = "can-listen")]
+                {
+                    let (enabled, reminded) = self.can.clone();
+                    let can = super::can::Can::new(context.clone(), bus.clone(), enabled, reminded);
+                    server.at(path.as_str(), can).await?;
+                }
+            }
+        }
+        if matches!(protocol, Protocol::Uart | Protocol::Can) {
+            let (context, bus) = (context.clone(), bus.clone());
+            server
+                .at(path.as_str(), stream::Stream { context, bus })
+                .await?;
+        }
+        server.at(path.as_str(), Bus { context, bus }).await?;
+        Ok(())
+    }
+
+    async fn remove(&self, bus: &str, protocol: Protocol) -> zbus::Result<()> {
+        let server = self.connection.object_server();
+        let path = bus_path(bus);
+        server.remove::<Bus, _>(path.as_str()).await?;
+        if matches!(protocol, Protocol::Uart | Protocol::Can) {
+            server.remove::<stream::Stream, _>(path.as_str()).await?;
+        }
+        match protocol {
+            Protocol::I2c => server.remove::<i2c::I2c, _>(path.as_str()).await?,
+            Protocol::Gpio => server.remove::<gpio::Gpio, _>(path.as_str()).await?,
+            Protocol::Adc => server.remove::<adc::Adc, _>(path.as_str()).await?,
+            Protocol::Uart => {
+                #[cfg(feature = "modbus")]
+                server
+                    .remove::<super::modbus::Modbus, _>(path.as_str())
+                    .await?;
+                server.remove::<uart::Uart, _>(path.as_str()).await?
+            }
+            #[cfg(feature = "can-listen")]
+            Protocol::Can => server.remove::<super::can::Can, _>(path.as_str()).await?,
+            #[cfg(not(feature = "can-listen"))]
+            Protocol::Can => false,
+        };
+        Ok(())
+    }
+
+    /// Announces every bus whose state is not the last one announced. Comparing
+    /// them all leaves no way to forget one.
+    pub async fn announce(&mut self) {
+        let mut changes = Vec::new();
+        {
+            let state = super::lock(&self.context.state);
+            for (bus, (_, announced)) in &mut self.published {
+                let status = state.access.status(bus);
+                if *announced != status {
+                    announced.clone_from(&status);
+                    changes.push(status);
+                }
+            }
+        }
+        for status in changes {
+            let announced = async {
+                let emitter = SignalEmitter::new(&self.connection, bus_path(&status.bus))?;
+                Bus::state_changed(&emitter, &status).await
+            };
+            if let Err(error) = announced.await {
+                eprintln!("interpres: cannot announce the state of a bus: {error}");
+            }
+        }
+    }
+}

@@ -3,12 +3,9 @@
 
 //! The `eco.interpres.Can` interface. It only listens.
 
-use std::{
-    collections::HashMap,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
-};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use interpres_api::{ApiError, CanPort, CanStatistics, ErrorCode, StreamKind};
+use interpres_client::{ApiError, CanPort, CanStatistics, ErrorCode, StreamKind};
 use serde_json::json;
 use zbus::{Connection, OwnedFd, interface, message::Header};
 
@@ -24,12 +21,15 @@ use crate::{
 const REMINDER: &str = "On machinery with 12 V or 24 V, use only an adapter with galvanic \
                         isolation. See the accepted ones in `docs/protocols/can.md`.";
 
+/// Last session that showed the reminder, on any bus.
+pub type Reminded = Arc<Mutex<String>>;
+
 pub struct Can {
     context: Context,
+    bus: String,
     enabled: bool,
-    totals: Mutex<HashMap<String, Totals>>,
-    /// Last session that showed the reminder.
-    reminded: Mutex<String>,
+    totals: Mutex<Option<Totals>>,
+    reminded: Reminded,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -37,12 +37,13 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Can {
-    pub fn new(context: Context, enabled: bool) -> Self {
+    pub fn new(context: Context, bus: String, enabled: bool, reminded: Reminded) -> Self {
         Self {
             context,
+            bus,
             enabled,
             totals: Mutex::default(),
-            reminded: Mutex::default(),
+            reminded,
         }
     }
 
@@ -81,10 +82,10 @@ impl Can {
     /// speed that the adapter uses, and a socket with every frame.
     async fn monitor(
         &self,
-        bus: &str,
         bitrate: u32,
         #[zbus(header)] header: Header<'_>,
     ) -> Result<(CanPort, OwnedFd), ApiError> {
+        let bus = self.bus.as_str();
         let device = self.device(bus, &header)?;
         if self.context.captures.is_active(bus) {
             return Err(super::already_open(bus));
@@ -125,7 +126,7 @@ impl Can {
             .captures
             .start(bus, StreamKind::CanFrames, reception, recording)
             .map_err(|error| super::not_started(bus, &error))?;
-        lock(&self.totals).insert(bus.into(), totals);
+        *lock(&self.totals) = Some(totals);
         port.reminder = self.reminder(&session).into();
         Ok((port, socket.into()))
     }
@@ -133,12 +134,12 @@ impl Can {
     /// Activity of each identifier since the last capture of a bus started.
     async fn get_statistics(
         &self,
-        bus: &str,
         #[zbus(header)] header: Header<'_>,
         #[zbus(connection)] connection: &Connection,
     ) -> Result<CanStatistics, ApiError> {
+        let bus = self.bus.as_str();
         self.context.may_read(connection, &header).await?;
-        let totals = lock(&self.totals).get(bus).cloned();
+        let totals = lock(&self.totals).clone();
         totals.map(|totals| totals.summary()).ok_or_else(|| {
             ApiError::new(
                 ErrorCode::Unsupported,

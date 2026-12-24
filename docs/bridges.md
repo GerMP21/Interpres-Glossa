@@ -34,6 +34,35 @@ Read in the kernel drivers `hid-mcp2221` and `hid-cp2112`. The last column appli
 - A first-revision CP2112 cannot write and then read without releasing the bus.
 - The MCP2221 may give its pins to the ADC. In that case they cannot be used as GPIO.
 
+## Other limits
+
+| Model | Limit | Value |
+|---|---|---|
+| MCP2221 | i2c transfer | one message, or a write followed by a read |
+| MCP2221 | gpio and adc | share four pins, and the ones of the ADC are not GPIO |
+| MCP2221 | rs485 direction | not controlled; use an adapter that changes it by itself |
+| CP2112 | i2c transfer | one message, or a write followed by a read |
+| FTDI serial | i2c and spi | none, only its serial ports, also in an FT232H |
+| FTDI serial | rs485 direction | not controlled; use an adapter that changes it by itself |
+| CP210x serial | rs485 direction | not controlled; use an adapter that changes it by itself |
+| CH340 serial | rs485 direction | not controlled; use an adapter that changes it by itself |
+| MaxLinear serial | rs485 direction | the driver can control it, but Interpres does not; use an adapter that changes it by itself |
+| candleLight CAN | can mode | listen-only, and only if the firmware announces it |
+| CANnectivity CAN | can mode | listen-only, and only if the firmware announces it |
+
+## USB power
+
+A short circuit, or a circuit that needs too much, can make a bridge fail or disconnect. Some USB ports notice it and tell the computer. Then Interpres warns with the port, the time and the bridges connected to the same hub, in Glossa, in `interpres-cli status` and in `interpres-cli watch`. The open [session](sessions.md) records it too.
+
+1. Disconnect the circuit from the bridge.
+2. Check it for a short circuit, with its power off.
+3. Connect the bridge to a hub with its own power supply, or feed the circuit from its own supply, with a common GND.
+
+- **It does not say which device caused it.** Many hubs report for all their ports together.
+- **No warning does not mean that the power is enough.** Many hubs report nothing, and a low voltage without overcurrent is never reported.
+- Interpres only reads the counter of the kernel. It does not measure the current, turn off ports or close other buses.
+- It has not been tested with a real short circuit. Do not cause one to try it.
+
 ## Speed
 
 Every effective speed is `unmeasured` until our bench measures it.

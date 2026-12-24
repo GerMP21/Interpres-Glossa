@@ -7,7 +7,7 @@ use std::{fs, path::PathBuf};
 
 use adw::prelude::*;
 use interpres::sim::I2cBus;
-use interpres_api::Client;
+use interpres_client::Client;
 
 use crate::{
     Case, ENGLISH, SPANISH,
@@ -189,7 +189,7 @@ fn history() {
         stored,
         "bus i2c\n[0x76 0xd0 r:1]\nvoltage 3.3\n[0x76 0xf4 0x27]\n"
     );
-    assert!(interpres_proto::script::parse(&stored).is_ok());
+    assert!(interpres_common::script::parse(&stored).is_ok());
 }
 
 fn spanish() {

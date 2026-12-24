@@ -50,3 +50,17 @@ Glossa MUST prevent sending an invalid value and explain the accepted format.
 
 - **WHEN** the user enters 0xA0
 - **THEN** sending is disabled and a 7-bit address is requested
+
+### Requirement: Console history
+
+The console SHALL list what was done since the page was opened, with the time, the operation and its result or error, from the newest.
+
+#### Scenario: Read after a failure
+
+- **WHEN** a read fails and the next one succeeds
+- **THEN** both are listed, the first with its error and the second with its bytes
+
+#### Scenario: Repeat
+
+- **WHEN** the user chooses an earlier operation
+- **THEN** its values return to the fields and nothing is sent

@@ -11,11 +11,9 @@ use std::{
 };
 
 use clap::Subcommand;
-use interpres_api::{
-    ApiError, Client, ErrorCode,
-    script::{Outcome, Plan, Stopped, Write, writes},
-};
-use interpres_proto::script::{self, Script, Step};
+use interpres_client::{ApiError, Client, ErrorCode};
+use interpres_common::runner::{Outcome, Plan, Stopped, Write, writes};
+use interpres_common::script::{self, Script, Step};
 use serde_json::json;
 
 use crate::{

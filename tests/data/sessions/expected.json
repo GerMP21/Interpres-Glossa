@@ -1,0 +1,47 @@
+{
+  "complete": {
+    "format": 2,
+    "state": "closed",
+    "operations": 4,
+    "losses": 0,
+    "writes": 1,
+    "unknown": 0,
+    "problem": null
+  },
+  "interrupted": {
+    "format": 2,
+    "state": "interrupted",
+    "operations": 2,
+    "losses": 1,
+    "writes": 1,
+    "unknown": 1,
+    "problem": null
+  },
+  "damaged": {
+    "format": 2,
+    "state": "closed",
+    "operations": 1,
+    "losses": 0,
+    "writes": 0,
+    "unknown": 0,
+    "problem": "line 2"
+  },
+  "lossy": {
+    "format": 2,
+    "state": "closed",
+    "operations": 2,
+    "losses": 2,
+    "writes": 0,
+    "unknown": 0,
+    "problem": null
+  },
+  "format-1": {
+    "format": 1,
+    "state": "closed",
+    "operations": 2,
+    "losses": 0,
+    "writes": 1,
+    "unknown": 0,
+    "problem": null
+  }
+}

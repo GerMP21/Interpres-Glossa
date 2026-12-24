@@ -16,10 +16,8 @@ use std::{
 
 use adw::prelude::*;
 use gtk::{gio, glib};
-use interpres_api::{
-    ApiError, ErrorCode,
-    report::{Language, Options, Section, generate},
-};
+use interpres_client::{ApiError, ErrorCode};
+use interpres_common::report::{Language, Options, Section, generate};
 
 use crate::{
     daemon::Daemon,
@@ -208,9 +206,15 @@ impl Form {
             .title(gettext("Save the report"))
             .initial_name(format!("report-{}.html", self.id))
             .build();
-        // Closing the dialog is not an error.
-        let Ok(file) = dialog.save_future(self.window().as_ref()).await else {
-            return;
+        let file = match dialog.save_future(self.window().as_ref()).await {
+            Ok(file) => file,
+            // Closing the dialog is not an error.
+            Err(error) if error.matches(gtk::DialogError::Dismissed) => return,
+            Err(error) => {
+                self.error
+                    .report(Err::<(), _>(report_error(&error.to_string())));
+                return;
+            }
         };
         let result = match (self.generate().await, file.path()) {
             (Ok(html), Some(path)) => write(&path, &html)

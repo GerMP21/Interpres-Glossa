@@ -10,3 +10,8 @@
 - [x] 2.1 Create the map; verify complete, partial and failed scans.
 - [x] 2.2 Connect reading, writing and profiles; verify with the fake adapter; the kernel check is in `pc-900`.
 - [x] 2.3 Add I2C to `docs/glossa.md`; verify CU-02 by following the guide without a terminal.
+
+## 3. Match the PRD of 2026-12-23
+
+- [x] 3.1 Add the history to the common console; verify success, error, repeat without sending, the limit and saving as a script.
+- [x] 3.2 Move the I2C settings to the common place; verify that the bus clock and the limits appear there.

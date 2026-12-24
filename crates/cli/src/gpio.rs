@@ -6,7 +6,7 @@
 use std::time::Duration;
 
 use clap::{Subcommand, ValueEnum};
-use interpres_api::{ApiError, Client};
+use interpres_client::{ApiError, Client};
 
 use crate::{
     agent::Agent,

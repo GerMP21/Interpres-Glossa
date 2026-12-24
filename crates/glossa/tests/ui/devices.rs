@@ -77,6 +77,7 @@ fn voltage() {
     let user = User::start(&equipment, 360);
     user.press("I2C");
     user.expect("Voltage: Unknown");
+    user.open_settings();
     user.press("Declare…");
     user.expect("Measure it before you choose.");
     user.picture("voltage-choice");
@@ -85,6 +86,8 @@ fn voltage() {
     assert!(user.sees("Voltage: Unknown"));
     user.press("Declare…");
     user.press("3.3 V");
+    user.expect("Voltage: 3.3 V declared, not measured");
+    user.close_settings();
     user.expect("Voltage: 3.3 V declared, not measured");
     user.back();
     user.expect("Open in Glossa");
@@ -110,6 +113,7 @@ fn mismatch() {
         equipment.start("", adapters);
         let user = User::start(&equipment, 360);
         user.press("I2C");
+        user.open_settings();
         user.press("Declare…");
         user.press("5 V");
         user.expect(text);

@@ -10,7 +10,7 @@ use std::{
 
 use adw::prelude::*;
 use glossa::log::{Content, Inbox, Line, LogView, Marks};
-use interpres_api::{Losses, StreamRecord};
+use interpres_client::{Losses, StreamRecord};
 
 use crate::{
     Case, ENGLISH,
@@ -80,7 +80,9 @@ fn scroll() {
     stand.expect("00 00 EA 5F");
     inbox.push(line(60_000));
     stand.expect("00 00 EA 60");
-    // Reading something old, more rows arrive and as many leave.
+    // Reading something old, more rows arrive and as many leave. The list first has
+    // to finish going to the last row, which takes longer in a busy computer.
+    stand.rest();
     let place = position(&stand);
     place.set_value(place.upper() / 2.0);
     stand.rest();

@@ -13,3 +13,7 @@
 ## 3. Acceptance
 
 - [ ] 3.1 Run CU-01, CU-02, CU-04, CU-05 and CU-10 on the bench without a terminal, at both sizes; verify and save the M2 report.
+
+## 4. Match the PRD of 2026-12-23
+
+- [x] 4.1 Repeat the tour with the common settings, history, time marks and sharing; verify names, keyboard, both languages and the reference pictures.

@@ -9,7 +9,10 @@ use std::time::Duration;
 
 use common::client;
 use interpres::sim::I2cBus;
-use interpres_api::{BridgeChange, BusState, ChangeKind, Client, ErrorCode, SessionState, Watch};
+use interpres_client::{
+    BridgeChange, BusState, ChangeKind, Client, ErrorCode, RecordFilter, SessionState, Watch,
+};
+use interpres_common::session::{Line, Record};
 use interpres_testing::{Bus, Sysfs};
 use tokio::{sync::mpsc::Sender, time::timeout};
 
@@ -42,6 +45,51 @@ async fn every_client_receives_the_same_changes() {
     assert_eq!(changes[0].kind, ChangeKind::Connected);
     assert_eq!(changes[0].bridge.id, "mcp2221-0001");
     assert_eq!(changes[0].bridge.buses.len(), 4);
+}
+
+#[tokio::test]
+async fn overcurrent_is_announced_recorded_and_remembered() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_mcp2221("1-2", Some("0001"), 8);
+    sysfs.plug_cp2112("1-3", None, 9);
+    sysfs.overcurrent("usb1", 2, 4);
+    let notify = serve(&bus, &sysfs, "").await;
+    let client = client(&bus).await;
+    let mut watch = client.watch_power().await.expect("it subscribes");
+    let id = client.open_session("Short").await.expect("it opens").id;
+
+    sysfs.overcurrent("usb1", 2, 5);
+    notify.send(()).await.expect("the service runs");
+    let warning = timeout(Duration::from_secs(10), watch.next()).await;
+    let warning = warning.expect("in time").expect("the daemon runs");
+    assert_eq!(
+        (&*warning.port, warning.events, warning.number),
+        ("1-2", 1, 1)
+    );
+    assert_eq!(warning.bridges, ["cp2112-usb1-3", "mcp2221-0001"]);
+    // Whoever connects later also knows.
+    let capabilities = client.capabilities().await.expect("it answers");
+    assert_eq!(capabilities.power_warnings, [warning]);
+    let records = client
+        .session_records::<Line>(&id, 0, 10, RecordFilter::Problems)
+        .await
+        .expect("it is readable");
+    assert!(matches!(
+        &records[0].record,
+        Record::Overcurrent { port, events: 1, bridges } if port == "1-2" && bridges.len() == 2
+    ));
+    // The bridges were not touched.
+    assert_eq!(capabilities.bridges.len(), 2);
+
+    // A short circuit usually disconnects the bridge at the same time.
+    sysfs.overcurrent("usb1", 2, 6);
+    sysfs.unplug("1-2");
+    notify.send(()).await.expect("the service runs");
+    let warning = timeout(Duration::from_secs(10), watch.next()).await;
+    let warning = warning.expect("in time").expect("the daemon runs");
+    assert_eq!(warning.number, 2);
+    assert_eq!(warning.bridges, ["cp2112-usb1-3", "mcp2221-0001"]);
 }
 
 #[tokio::test]
@@ -147,7 +195,9 @@ async fn unplugging_a_bridge_takes_its_bus_from_the_client() {
     notify.send(()).await.expect("the service runs");
     assert_eq!(next(&mut watch).await.kind, ChangeKind::Disconnected);
     let error = client.release(BUS).await.expect_err("it is gone");
-    assert_eq!(error.code, ErrorCode::NotAcquired);
+    assert_eq!(error.code, ErrorCode::UnknownBus);
+    assert_eq!(error.bus.as_deref(), Some(BUS));
+    assert!(error.action.contains("Check the connection"), "{error}");
     let error = client.acquire(BUS).await.expect_err("it is gone");
     assert_eq!(error.code, ErrorCode::UnknownBus);
 }

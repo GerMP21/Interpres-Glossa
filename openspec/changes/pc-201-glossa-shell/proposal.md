@@ -11,6 +11,7 @@ Glossa is the main way to use the product. It needs an adaptive window, a reliab
 - Common error presentation with technical detail.
 - Gettext, with English and Spanish.
 - Renderer setting in the launcher.
+- A common place for the settings of a bus: bottom sheet on the phone, side panel on the laptop.
 
 ## Capabilities
 

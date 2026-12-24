@@ -11,63 +11,24 @@ Everything Interpres does on a bus is recorded in a session: a directory with op
 - `interpres-cli session open NAME` opens one with a name, for example for a client. It closes the automatic one.
 - Only one session is open at a time, and it records the operations of every program.
 
-The file names are in Spanish because they are part of the format.
+## The files of a session
 
-## `sesion.toml`
+The [session format](session-format/README.md) defines every file and field, so that other programs can read sessions too.
 
-```toml
-format = 1
-id = "20261223-093000"
-name = "Bomba del cliente A"
-automatic = false
-state = "closed"
-started = "2026-12-23T09:30:00.123456-03:00"
-ended = "2026-12-23T10:02:41.000417-03:00"
-time_zone = "America/Argentina/Buenos_Aires"
-program_version = "0.1.0"
-operations = 2
-losses = 1
-discarded_bytes = 0
-```
+| File | What it has |
+|---|---|
+| `sesion.toml` | Name, dates, versions, computer, bridges with their serial numbers, buses with their last settings, flags, who opened it and how much was written. What you add later in Glossa is apart, in `[notes]`. |
+| `transacciones.jsonl` | Everything that happened, in order, with one JSON object in each line |
+| `escrituras.log` | One line for each write, with its result. It only exists if something was written. |
+| `can0.log` | The frames of a [CAN](protocols/can.md) interface, in the format of `candump`. It only exists if something arrived. |
 
-What you add later, in Glossa, goes in its own table, with its date. Nothing that was recorded changes.
-
-```toml
-
-[notes]
-name = "Bomba 2"
-text = "Cable cambiado"
-edited = "2026-12-24T08:00:00.000000-03:00"
-```
-
-`format` is the version of all the files. A program that finds a later version says so and leaves the session alone.
+`interpres-cli session show` says what `sesion.toml` has.
 
 | State | Meaning |
 |---|---|
 | `open` | Being recorded. The counters are only updated when it is closed. |
 | `closed` | Complete |
-| `interrupted` | The daemon stopped suddenly. Every complete record was kept. `discarded_bytes` is the size of the incomplete last lines, if there were any. |
-
-## `transacciones.jsonl`
-
-One JSON object per line, in order.
-
-```json
-{"seq":1,"time":"2026-12-23T09:30:01.000210-03:00","elapsed_us":876754,"type":"operation","client":"interpres-cli (PID 4021)","bus":"mcp2221-0001/i2c","bridge":"mcp2221-0001","operation":"i2c.read","address":118,"written":"d0","result":"ok","read":"60","duration_us":1840}
-{"seq":2,"time":"2026-12-23T09:30:09.114002-03:00","elapsed_us":8990546,"type":"intent","client":"interpres-cli (PID 4030)","bus":"mcp2221-0001/i2c","bridge":"mcp2221-0001","operation":"i2c.write","address":118,"written":"f427","voltage_mv":3300}
-{"seq":3,"time":"2026-12-23T09:30:09.116388-03:00","elapsed_us":8992932,"type":"operation","intent":2,"client":"interpres-cli (PID 4030)","bus":"mcp2221-0001/i2c","bridge":"mcp2221-0001","operation":"i2c.write","address":118,"written":"f427","voltage_mv":3300,"result":"error","error":{"code":"no_response","message":"No response observed (No such device or address (os error 6))","errno":6},"duration_us":1902}
-{"seq":4,"time":"2026-12-23T09:31:00.500000-03:00","elapsed_us":60376544,"type":"loss","source":"mcp2221-0001","reason":"bridge_disconnected","amount":null}
-```
-
-Every line has a number that starts at 1 and never skips, the time with its offset, and the microseconds since the session started. Use the second for intervals, since the wall clock can be corrected. Bytes are hexadecimal, and `address` is decimal because JSON has no hexadecimal numbers.
-
-| Type | Meaning |
-|---|---|
-| `operation` | Something that was done, with its result |
-| `intent` | A write that is about to happen. It reaches the disk **before** the bus is touched. |
-| `data` | Bytes that a serial port received. `received` is when, and `read` has them. |
-| `reception_errors` | Errors that the driver counted since the port was opened. Some bytes before this line are wrong, and nobody knows which. |
-| `loss` | Data that is missing. `amount` is `null` if it cannot be known. With the reason `output_state_unknown`, a GPIO bus was disconnected while in use. With `overrun`, the computer did not read a port in time. With `disk_too_slow`, `amount` bytes or CAN frames were not recorded. |
+| `interrupted` | The daemon stopped suddenly. Every complete record was kept, and the incomplete last lines were discarded and counted. |
 
 | Result | Meaning |
 |---|---|
@@ -75,25 +36,9 @@ Every line has a number that starts at 1 and never skips, the time with its offs
 | `error` | It failed. `error` says why, and no bytes are recorded as read. |
 | `unknown` | It may have happened or not: there was a timeout, a disconnection or a crash. Interpres never repeats it. |
 
-Listening to a serial port starts with a `uart.monitor` operation, which has the settings and whether the driver counts errors, and ends with `uart.stop` and the reason. If the session changes meanwhile, the new one also starts with `uart.monitor`.
+A write has two records: `intent`, which reaches the disk **before** the bus is touched, and `operation`, with its result. Data that is missing has a `loss` record with the reason.
 
-Listening to [Modbus](protocols/modbus.md) is the same, with `modbus.monitor` and `modbus.stop`.
-
-Listening to CAN starts with a `can.monitor` operation and ends with `can.stop`. The first says in which file the frames are and the `time_source`: `adapter` if it measured the intervals, or `system`.
-
-## `can0.log`
-
-The frames of a [CAN](protocols/can.md) interface, with its name, in the format of `candump`. The date is in seconds since 1970. It only exists if something arrived, and the losses are in `transacciones.jsonl`.
-
-## `escrituras.log`
-
-One line for each write, with its result. It only exists if something was written.
-
-```text
-2026-12-23T09:30:09.116388-03:00 #2 client="interpres-cli (PID 4030)" mcp2221-0001/i2c i2c.write address=0x76 data=f427 voltage=3.3V result=error no_response errno=6
-```
-
-`#2` is the number of its `intent` line in `transacciones.jsonl`. The voltage is the one that the user declared. After a crash, Interpres adds the writes that were missing, as `unknown`.
+**A field that is missing was not recorded.** Sessions of format 1, made before December 2026, do not say with which computer, serial numbers and flags they were made. Interpres opens them, shows those fields as not recorded and never converts them. A program that finds a later format says so and leaves the session alone.
 
 ## `index.json`
 

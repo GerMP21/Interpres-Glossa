@@ -5,7 +5,7 @@
 
 use std::{fs, io, path::Path};
 
-use interpres_api::{FlagState, FlagStatus};
+use interpres_client::{FlagState, FlagStatus};
 
 /// Where the installed daemon reads its flags.
 pub const DEFAULT_PATH: &str = "/etc/interpres/flags.toml";

@@ -4,8 +4,8 @@
 //! The `adc` commands.
 
 use clap::Subcommand;
-use interpres_api::{ApiError, Client};
-use interpres_proto::commands::reference;
+use interpres_client::{ApiError, Client};
+use interpres_common::commands::reference;
 
 use crate::output::Report;
 

@@ -23,8 +23,9 @@ futures-util.workspace = true
 gpiocdev-uapi.workspace = true
 gpiocdev.workspace = true
 i2cdev.workspace = true
-interpres-api.workspace = true
-interpres-proto.workspace = true
+interpres-client.workspace = true
+interpres-common.workspace = true
+interpres-decoders.workspace = true
 jiff.workspace = true
 nix = { workspace = true, optional = true }
 rustix.workspace = true

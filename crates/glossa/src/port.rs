@@ -3,13 +3,14 @@
 
 //! The speed and format of a serial line.
 
-use std::rc::Rc;
+use std::{cell::RefCell, rc::Rc};
 
 use adw::prelude::*;
-use interpres_api::{UartParity, UartSettings};
-use interpres_proto::speed::SPEEDS;
+use gtk::glib;
+use interpres_client::{UartParity, UartSettings};
+use interpres_decoders::speed::SPEEDS;
 
-use crate::text::gettext;
+use crate::{bus_page::BusPage, text::gettext};
 
 /// Usual formats. The first is the most common.
 pub const FORMATS: &[&str] = &["8N1", "7E1", "7O1", "8E1", "8O1", "8N2"];
@@ -21,6 +22,7 @@ pub struct PortForm {
     other: adw::EntryRow,
     formats: &'static [&'static str],
     format: adw::ComboRow,
+    page: RefCell<glib::WeakRef<BusPage>>,
 }
 
 impl PortForm {
@@ -59,23 +61,62 @@ impl PortForm {
             other,
             formats,
             format,
+            page: RefCell::default(),
         });
         let weak = Rc::downgrade(&form);
         form.speed.connect_selected_notify(move |speed| {
             if let Some(form) = weak.upgrade() {
                 let other = speed.selected() as usize == form.speeds.len();
                 form.other.set_visible(other);
+                form.summarize();
             }
         });
-        form.other.connect_changed(|other| {
+        let weak = Rc::downgrade(&form);
+        form.format.connect_selected_notify(move |_| {
+            if let Some(form) = weak.upgrade() {
+                form.summarize();
+            }
+        });
+        let weak = Rc::downgrade(&form);
+        form.other.connect_changed(move |other| {
             if other.text().is_empty() || parse_speed(&other.text()).is_some() {
                 other.remove_css_class("error");
             } else {
                 other.add_css_class("error");
             }
+            if let Some(form) = weak.upgrade() {
+                form.summarize();
+            }
         });
         form.set(baud, formats[0]);
         form
+    }
+
+    /// Puts the form with the settings of a page.
+    pub fn add_to(&self, page: &BusPage) {
+        page.add_settings(&self.group);
+        self.page.replace(page.downgrade());
+        self.summarize();
+    }
+
+    fn summarize(&self) {
+        let page = self.page.borrow().upgrade();
+        let Some(page) = page else { return };
+        let speed = match self.speed() {
+            Some(baud) => baud.to_string(),
+            None => gettext("speed not chosen"),
+        };
+        page.summarize(&format!("{speed} {}", self.format()));
+    }
+
+    fn speed(&self) -> Option<u32> {
+        let known = self.speeds.get(self.speed.selected() as usize).copied();
+        known.or_else(|| parse_speed(&self.other.text()))
+    }
+
+    fn format(&self) -> &'static str {
+        let chosen = self.formats.get(self.format.selected() as usize);
+        chosen.unwrap_or(&self.formats[0])
     }
 
     pub fn set(&self, baud: u32, format: &str) {
@@ -95,13 +136,15 @@ impl PortForm {
     /// What the user chose, or nothing if the speed is not a number.
     #[must_use]
     pub fn settings(&self) -> Option<UartSettings> {
-        let known = self.speeds.get(self.speed.selected() as usize).copied();
-        let baud = known.or_else(|| parse_speed(&self.other.text()));
+        let baud = self.speed();
         if baud.is_none() {
+            if let Some(page) = self.page.borrow().upgrade() {
+                page.open_settings();
+            }
             self.other.add_css_class("error");
             self.other.grab_focus();
         }
-        settings(baud?, self.formats.get(self.format.selected() as usize)?)
+        settings(baud?, self.format())
     }
 }
 

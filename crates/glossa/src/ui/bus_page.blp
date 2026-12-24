@@ -15,30 +15,6 @@ template $GlossaBusPage: Adw.NavigationPage {
     Adw.Banner banner {}
 
     [top]
-    Gtk.Box voltage_bar {
-      spacing: 6;
-      margin-start: 12;
-      margin-end: 6;
-
-      Gtk.Label voltage {
-        wrap: true;
-        wrap-mode: word_char;
-        xalign: 0;
-        hexpand: true;
-      }
-
-      Gtk.Button declare {
-        label: _("Declare…");
-        valign: center;
-        tooltip-text: _("Say which voltage the circuit has");
-
-        styles [
-          "flat",
-        ]
-      }
-    }
-
-    [top]
     $GlossaErrorView error {
       visible: false;
       margin-start: 12;
@@ -46,6 +22,123 @@ template $GlossaBusPage: Adw.NavigationPage {
       margin-bottom: 6;
     }
 
-    content: Adw.Bin body {};
+    content: Adw.BreakpointBin {
+      width-request: 300;
+      height-request: 100;
+
+      Adw.Breakpoint {
+        condition ("min-width: 760sp")
+
+        setters {
+          layouts.layout-name: "side";
+        }
+      }
+
+      child: Adw.MultiLayoutView layouts {
+        Adw.Layout {
+          name: "sheet";
+
+          content: Adw.BottomSheet sheet {
+            content: Adw.LayoutSlot {
+              id: "content";
+              // The bar is over the content.
+              margin-bottom: bind sheet.bottom-bar-height;
+            };
+
+            [bottom-bar]
+            Gtk.Box {
+              spacing: 6;
+              margin-top: 9;
+              margin-bottom: 9;
+              margin-start: 12;
+              margin-end: 12;
+
+              Gtk.Label summary {
+                wrap: true;
+                wrap-mode: word_char;
+                xalign: 0;
+                hexpand: true;
+              }
+
+              Gtk.Image {
+                icon-name: "pan-up-symbolic";
+                accessible-role: presentation;
+              }
+            }
+
+            sheet: Adw.LayoutSlot {
+              id: "settings";
+            };
+          };
+        }
+
+        Adw.Layout {
+          name: "side";
+
+          content: Adw.OverlaySplitView side {
+            sidebar-position: end;
+            min-sidebar-width: 280;
+            max-sidebar-width: 320;
+            sidebar-width-fraction: 0.36;
+
+            content: Adw.LayoutSlot {
+              id: "content";
+            };
+
+            sidebar: Adw.LayoutSlot {
+              id: "settings";
+            };
+          };
+        }
+
+        [content]
+        Adw.Bin body {}
+
+        [settings]
+        Gtk.ScrolledWindow {
+          hscrollbar-policy: never;
+          propagate-natural-height: true;
+
+          child: Gtk.Box settings {
+            orientation: vertical;
+            spacing: 18;
+            margin-top: 24;
+            margin-bottom: 18;
+            margin-start: 12;
+            margin-end: 12;
+
+            Gtk.Label reason {
+              visible: false;
+              wrap: true;
+              wrap-mode: word_char;
+              xalign: 0;
+
+              styles [
+                "caption",
+              ]
+            }
+
+            Adw.PreferencesGroup circuit {
+              title: _("Circuit");
+
+              header-suffix: Gtk.Button declare {
+                label: _("Declare…");
+                valign: center;
+                tooltip-text: _("Say which voltage the circuit has");
+
+                styles [
+                  "flat",
+                ]
+              };
+
+              Adw.ActionRow voltage {
+                use-markup: false;
+                title-lines: 0;
+              }
+            }
+          };
+        }
+      };
+    };
   };
 }

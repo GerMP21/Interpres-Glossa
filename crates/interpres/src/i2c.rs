@@ -14,7 +14,7 @@ use i2cdev::{
     core::{I2CDevice, I2CMessage, I2CTransfer},
     linux::{LinuxI2CDevice, LinuxI2CMessage},
 };
-use interpres_api::{
+use interpres_client::{
     I2cData, I2cMethod, I2cProbeFailure, I2cReadRequest, I2cScan, I2cTransferRequest,
 };
 use rustix::{io::Errno, ioctl};

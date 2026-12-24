@@ -36,6 +36,10 @@ What arrived is kept once, up to 50,000 rows. Changing the view writes it again 
 
 They could make text invisible. The sequence is shown instead.
 
+### Marks are not part of the text
+
+Screen 6 asks for time marks. They come from the time that the daemon gives to each block, so a line has the time of the block with its first byte. They have their own style and are never mixed with what arrived.
+
 ## Risks / Trade-offs
 
 - [The keyboard covers the last line] → Test with a reduced height and keep the end visible.

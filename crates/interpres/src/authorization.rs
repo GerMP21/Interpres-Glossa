@@ -13,7 +13,7 @@ use std::{
     time::Duration,
 };
 
-use interpres_api::{ApiError, ErrorCode};
+use interpres_client::{ApiError, ErrorCode};
 use tokio::time::timeout;
 use zbus::{Connection, message::Header};
 use zbus_polkit::policykit1::{AuthorityProxy, CheckAuthorizationFlags, Subject};

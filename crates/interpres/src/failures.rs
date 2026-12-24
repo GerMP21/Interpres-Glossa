@@ -5,7 +5,7 @@
 
 use std::{io, time::Duration};
 
-use interpres_api::{ApiError, ErrorCode};
+use interpres_client::{ApiError, ErrorCode};
 use rustix::io::Errno;
 
 use crate::{bridges::Bridge, worker::Failure};

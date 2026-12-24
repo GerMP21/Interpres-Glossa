@@ -9,7 +9,7 @@ use gpiocdev::{
     Chip, Request,
     line::{Direction, Value},
 };
-use interpres_api::{GpioDirection, GpioLine};
+use interpres_client::{GpioDirection, GpioLine};
 use rustix::io::Errno;
 use serde_json::json;
 

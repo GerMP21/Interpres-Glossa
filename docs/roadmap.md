@@ -66,7 +66,7 @@ The table order respects every dependency. Hardware changes can wait while softw
 
 ## Stage 2: Glossa and licenses (PRD M2)
 
-`pc-201` to `pc-211` are implemented, and `pc-212` waits for Orca and the bench. `pc-213` to `pc-216` come from the review of the PDFs of 2026-12-23, and `pc-213` goes before stage 3.
+All are implemented. `pc-212` waits for Orca and the bench, and `pc-216` for a hub that limits the current. `pc-213` to `pc-216` come from the review of the PDFs of 2026-12-23.
 
 | # | Change | Delivers | Depends on |
 |---|---|---|---|
@@ -237,4 +237,5 @@ From the licensing document and the PRD. This project gives no legal advice; the
 - **New stages:** the phone (`op6-401` to `op6-408`) and the field (`field-601` to `field-605`, before reserved as `campo-6xx`).
 - **Rewritten:** `pc-307` uses our own decoders instead of sigrok's.
 - **Corrected:** `pc-301`, `pc-303`, `pc-305`, `pc-306`, `pc-309`, `pc-501`, `pc-504` to `pc-506` and `pc-900` to `pc-905`.
-- **Not changed:** completed changes keep their text, so they still name `interpres-api` and `interpres-proto`, which `pc-213` renames.
+- **Reapplied on 2026-12-24:** `pc-003`, `pc-006`, `pc-007`, `pc-201`, `pc-204` to `pc-209` and `pc-212` were compared with the PDFs and got new tasks, already done except those of the bench.
+- **Not changed:** the finished parts of older changes still name `interpres-api` and `interpres-proto`, which `pc-213` renamed.

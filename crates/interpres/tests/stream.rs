@@ -12,7 +12,7 @@ use interpres::{
     live::{Batch, Feed, Item, Store},
     sim::I2cBus,
 };
-use interpres_api::{ErrorCode, StreamKind, StreamRecord};
+use interpres_client::{ErrorCode, StreamKind, StreamRecord};
 use interpres_testing::{Bus, Sysfs};
 
 const BUS: &str = "mcp2221-usb1-2/uart0";

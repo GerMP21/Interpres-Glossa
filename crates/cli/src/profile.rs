@@ -3,8 +3,9 @@
 
 //! Reads a known chip and shows values with units.
 
-use interpres_api::{ApiError, Client, read_chip};
-use interpres_proto::profiles::Profile;
+use interpres_client::{ApiError, Client};
+use interpres_common::read_chip;
+use interpres_decoders::profiles::Profile;
 
 use crate::{agent::Agent, i2c::declare, output::Report};
 

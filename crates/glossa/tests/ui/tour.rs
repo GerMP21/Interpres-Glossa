@@ -16,11 +16,11 @@ use glossa::text::gettext;
 use gtk::gdk;
 use interpres::{
     hardware::Adapters,
-    sessions::Recorder,
+    sessions::{Environment, Recorder},
     sim::{AdcInput, CanBus, GpioChip, I2cBus, SerialLine, adapters},
 };
-use interpres_api::session::{Outcome, Request, Status};
-use interpres_proto::modbus::crc;
+use interpres_common::session::{Computer, Outcome, Request, Status};
+use interpres_decoders::modbus::crc;
 
 use crate::{
     Case, ENGLISH, SPANISH,
@@ -39,7 +39,7 @@ pub const CASES: &[Case] = &[
 ];
 
 const REFERENCES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/screenshots");
-const RECORDING: &str = include_str!("../../../../tests/bench/traffic/machine.log");
+const RECORDING: &str = include_str!("../../../../tests/data/machine.log");
 
 struct Bench {
     equipment: Equipment,
@@ -52,7 +52,17 @@ fn bench() -> Bench {
     let mut equipment = Equipment::new();
     let root = equipment.bus.directory().join("sessions");
     let mut recorder = Recorder::new(root).expect("it works");
-    recorder.open("Pump of client A").expect("it opens");
+    recorder.set_environment(Environment {
+        computer: Computer {
+            model: Some("Bench computer".into()),
+            kernel: Some("7.3.9".into()),
+            architecture: Some("x86_64".into()),
+        },
+        flags: [("can_listen", "on"), ("ch347", "off")]
+            .map(|(name, state)| (name.into(), state.into()))
+            .into(),
+    });
+    recorder.open("Pump of client A", "test").expect("it opens");
     let request = Request {
         client: "test".into(),
         bus: "cp2112-0001/i2c".into(),
@@ -119,6 +129,10 @@ fn tour(bench: &Bench, user: &User, look: &dyn Fn(&str)) {
     user.expect("76\n●");
     look("i2c");
     user.press("76\n●");
+    press("Read from the device");
+    expect("History");
+    // It has the time, so its picture would always be different.
+    user.expect_usable();
     press("Write");
     look("i2c-write");
     user.back();
@@ -134,6 +148,9 @@ fn tour(bench: &Bench, user: &User, look: &dyn Fn(&str)) {
 
     press("Serial port");
     look("uart-settings");
+    user.open_settings();
+    look("uart-open-settings");
+    user.close_settings();
     press("Listen");
     bench.line.send(b"U-Boot 2024.01\r\nHit any key\r\n");
     user.until("it arrives", |user| {
@@ -147,6 +164,10 @@ fn tour(bench: &Bench, user: &User, look: &dyn Fn(&str)) {
             })
     });
     look("uart");
+    press("Show when each line started to arrive");
+    // The times are different every time.
+    user.expect_usable();
+    press("Show when each line started to arrive");
     user.back();
 
     press("Choose by protocol");
@@ -203,8 +224,17 @@ fn tour(bench: &Bench, user: &User, look: &dyn Fn(&str)) {
     user.press("Pump of client A");
     expect("Report for a client…");
     look("session");
+    press("Equipment and settings");
+    look("session-equipment");
+    press("Equipment and settings");
     press("Report for a client…");
     look("report");
+    user.back();
+
+    crate::settings::open(user);
+    look("settings");
+    press("CAN, J1939 and ISOBUS");
+    look("settings-flag");
     user.back();
 }
 

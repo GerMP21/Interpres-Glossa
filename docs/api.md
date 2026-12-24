@@ -5,15 +5,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # Interpres API
 
-Interpres publishes its API on the D-Bus system bus. Rust programs should use `interpres_api::Client`, which checks versions and errors.
+Interpres publishes its API on the D-Bus system bus. Rust programs should use `interpres_client::Client`, which checks versions and errors.
 
 | | |
 |---|---|
 | Bus name | `eco.interpres` |
-| Object | `/eco/interpres` |
-| Interface | `eco.interpres.Daemon` |
+| Object of the daemon | `/eco/interpres`, with the interface `eco.interpres.Daemon` |
+| Object of each bus | `/eco/interpres/Bus/…`, with `eco.interpres.Bus` and the interfaces of its protocol |
 
 The name is provisional until the project has a domain.
+
+The path of a bus is its identifier, where every character that is not a letter or a digit is `_` and its hexadecimal code. `mcp2221-0001/i2c` is `/eco/interpres/Bus/mcp2221_2d0001_2fi2c`. In Rust, `interpres_client::bus_path` writes it.
 
 ## Version
 
@@ -34,10 +36,10 @@ busctl --system call eco.interpres /eco/interpres eco.interpres.Daemon GetCapabi
 ```
 
 ```
-(qq)sa(sss)a(ss) 1 0 "0.1.0-dev" 0 7 "usb_bridges" "on" "logic_analyzer" "not_compiled" "ble" "not_compiled" "ch347" "not_compiled" "net_api" "not_compiled" "can_listen" "off" "modbus_read" "off"
+(qq)sa(sssssa(sss)a(sss))a(sssu)a(ss)a(ussuas) 1 0 "0.1.0-dev" 0 0 7 "usb_bridges" "on" "logic_analyzer" "not_compiled" "ble" "not_compiled" "ch347" "not_compiled" "net_api" "not_compiled" "can_listen" "off" "modbus_read" "off" 0
 ```
 
-In order: API version, program version, buses (identifier, protocol and kernel name) and flags (name and state). Here no bridge is connected.
+In order: API version, program version, [bridges](#bridges) with their buses and limits, the [state of each bus](#using-a-bus), flags (name and state), and the last 20 [USB power problems](#usb-power). Here no bridge is connected.
 
 | Flag state | Meaning |
 |---|---|
@@ -61,28 +63,46 @@ For each [bridge](bridges.md): identifier, model, USB identifier, serial number 
 
 The `BridgeChanged` signal carries `connected`, `changed` or `disconnected`, followed by the complete bridge. To miss nothing, subscribe before calling `GetBridges`.
 
+## USB power
+
+The `PowerWarned` signal of `eco.interpres.Daemon` says that the kernel [reported overcurrent](bridges.md#usb-power) in a USB port since the last time. It carries a number that grows with each one, the time, the port, how many events, and the bridges in the same hub. Any of them may be affected; none is known to be the cause.
+
+`GetCapabilities` returns the last ones, for a client that connects later.
+
 ## Using a bus
 
-A client must acquire a bus before operating it, and only one can have it at a time.
+Each bus has an object while its bridge is connected. It only has the interfaces of its protocol, so asking for a CAN bus to write to I2C is not possible. Calling a bus that is not connected returns `org.freedesktop.DBus.Error.UnknownObject`: check the connection.
+
+A client must acquire a bus before operating it, and only one can have it at a time. These are the methods of `eco.interpres.Bus`:
 
 | Method | Effect |
 |---|---|
-| `AcquireBus(s)` | Takes the bus. Fails with `busy` and the name of the program that has it. |
-| `ReleaseBus(s)` | Gives it back. This also happens when the client leaves D-Bus or the bridge is disconnected. |
-| `DeclareVoltage(su)` | Declares the voltage of the circuit, 3300 or 5000 mV, until the bus is released. On a serial port, 12000 means RS-232 levels and 485 means RS-485. [Writes need it](security.md#what-every-write-needs). Returns the declared and measured voltages (0 if not measured) and a warning. |
-| `GetBusStatus()` | State of every bus: `free`, `in_use` or `degraded`, and the program that has it |
+| `Acquire()` | Takes the bus. Fails with `busy` and the name of the program that has it. |
+| `Release()` | Gives it back. This also happens when the client leaves D-Bus or the bridge is disconnected. |
+| `DeclareVoltage(u)` | Declares the voltage of the circuit, 3300 or 5000 mV, until the bus is released. On a serial port, 12000 means RS-232 levels and 485 means RS-485. [Writes need it](security.md#what-every-write-needs). Returns the declared and measured voltages (0 if not measured) and a warning. |
+| `GetStatus()` | Its identifier; `free`, `in_use` or `degraded`; the program that has it; and the declared voltage, or 0 |
+
+```bash
+busctl --system call eco.interpres /eco/interpres/Bus/mcp2221_2d0001_2fi2c eco.interpres.Bus GetStatus
+```
+
+```
+sssu "mcp2221-0001/i2c" "free" "" 0
+```
+
+The `StateChanged` signal of each bus carries the same as `GetStatus` whenever any of it changes, within two seconds. To miss nothing, subscribe before asking. `GetBusStatus`, of `eco.interpres.Daemon`, returns the state of every bus at once.
 
 Every operation has a time limit. If it expires, the bus becomes `degraded` and accepts nothing else until the kernel returns or the bridge is disconnected. The other buses keep working. **A timeout means that the outcome is unknown: Interpres never repeats the operation.**
 
 ## I2C
 
-The `eco.interpres.I2c` interface, on the same object, operates [I2C](protocols/i2c.md) buses that the caller acquired.
+The `eco.interpres.I2c` interface operates [I2C](protocols/i2c.md) buses that the caller acquired.
 
 | Method | Arguments | Result |
 |---|---|---|
-| `Scan` | Bus | Addresses that answered, are used by the kernel, failed, were not tested and were probed by reading; and notes for the user |
-| `Read` | Bus, and address, register, size of the register in bytes (0, 1 or 2), length and clock (0 for the bridge's own) | Bytes, and `raw` or `smbus` |
-| `Transfer` | Bus, and address, messages, clock and whether a memory may be changed. Each message has bytes to write or a number of bytes to read. | Bytes, and `raw` or `smbus` |
+| `Scan` | None | Addresses that answered, are used by the kernel, failed, were not tested and were probed by reading; and notes for the user |
+| `Read` | Address, register, size of the register in bytes (0, 1 or 2), length and clock (0 for the bridge's own) | Bytes, and `raw` or `smbus` |
+| `Transfer` | Address, messages, clock and whether a memory may be changed. Each message has bytes to write or a number of bytes to read. | Bytes, and `raw` or `smbus` |
 
 A transfer with a message that writes needs a declared voltage, and may wait up to 120 s for the user's confirmation, so use a longer timeout.
 
@@ -92,16 +112,16 @@ The `eco.interpres.Gpio` interface operates [GPIO](protocols/gpio.md) buses that
 
 | Method | Arguments | Result |
 |---|---|---|
-| `Lines` | Bus | Number, name, direction (`input` or `output`) and user of each line |
-| `Get` | Bus and line | Whether it is high |
-| `Set` | Bus, line and whether it must be high | Nothing. The line is an output until the caller releases the bus or leaves D-Bus. It is a write, so it needs a voltage and a confirmation. |
-| `WatchEdges` | Bus and line | Always `unsupported`, with the reason: no known bridge can announce edges |
+| `Lines` | None | Number, name, direction (`input` or `output`) and user of each line |
+| `Get` | Line | Whether it is high |
+| `Set` | Line and whether it must be high | Nothing. The line is an output until the caller releases the bus or leaves D-Bus. It is a write, so it needs a voltage and a confirmation. |
+| `WatchEdges` | Line | Always `unsupported`, with the reason: no known bridge can announce edges |
 
-If an output cannot be returned to input, `ReleaseBus` fails with the reason, but the bus is released.
+If an output cannot be returned to input, `Release` fails with the reason, but the bus is released.
 
 ## ADC
 
-The `eco.interpres.Adc` interface has one method, `Read`, with the bus, the channel and the reference in millivolts that the user declares (0 for none). It returns the channel, the raw value and its maximum, whether the scale is known, the scale and the voltage in millivolts, the reference, whether it is saturated and notes for the user. **Ignore the scale and the voltage if the scale is not known.**
+The `eco.interpres.Adc` interface has one method, `Read`, with the channel and the reference in millivolts that the user declares (0 for none). It returns the channel, the raw value and its maximum, whether the scale is known, the scale and the voltage in millivolts, the reference, whether it is saturated and notes for the user. **Ignore the scale and the voltage if the scale is not known.**
 
 ## UART
 
@@ -109,9 +129,9 @@ The `eco.interpres.Uart` interface operates [serial ports](protocols/uart.md) th
 
 | Method | Arguments | Result |
 |---|---|---|
-| `Monitor` | Bus, and speed, data bits, parity (`none`, `even` or `odd`) and stop bits | The speed that the driver uses, whether it counts reception errors and whether DTR and RTS were deactivated; and a socket with the [live data](stream.md) from the first byte |
-| `Detect` | Bus, speeds (none for the usual ones) and seconds, 120 at most | The speed to propose (0 if undecided), the candidates with their confidence, format, evidence and first bytes, and the speeds that the driver refused |
-| `Send` | Bus and bytes, 4096 at most | Nothing. It is a write, so it needs a level and a confirmation. |
+| `Monitor` | Speed, data bits, parity (`none`, `even` or `odd`) and stop bits | The speed that the driver uses, whether it counts reception errors and whether DTR and RTS were deactivated; and a socket with the [live data](stream.md) from the first byte |
+| `Detect` | Speeds (none for the usual ones) and seconds, 120 at most | The speed to propose (0 if undecided), the candidates with their confidence, format, evidence and first bytes, and the speeds that the driver refused |
+| `Send` | Bytes, 4096 at most | Nothing. It is a write, so it needs a level and a confirmation. |
 
 `Monitor` and `Detect` send nothing. `Monitor` lasts until the caller releases the bus or leaves D-Bus. `Send` needs it. To change the settings, release the bus first.
 
@@ -121,8 +141,8 @@ The `eco.interpres.Modbus` interface listens to [Modbus RTU](protocols/modbus.md
 
 | Method | Description |
 |---|---|
-| `StartReading(s(uyyy)u)` | Listens for the given seconds, from 10 to 600, without permission to write. Fails with `busy` if anything arrives. Then asks the user to confirm, and leaves the port ready to send requests that read. The voltage must be declared. |
-| `Read(s(yyqqu))` | Asks a device: its address, function 1 to 4, first address, count and milliseconds to wait. Returns registers or bits. Any other function is `unsupported`, and nothing is sent. The request is sent once. |
+| `StartReading((uyyy)u)` | Listens for the given seconds, from 10 to 600, without permission to write. Fails with `busy` if anything arrives. Then asks the user to confirm, and leaves the port ready to send requests that read. The voltage must be declared. |
+| `Read((yyqqu))` | Asks a device: its address, function 1 to 4, first address, count and milliseconds to wait. Returns registers or bits. Any other function is `unsupported`, and nothing is sent. The request is sent once. |
 
 If another master speaks, `Read` returns `busy`, the port is closed and `StartReading` is needed again.
 
@@ -132,20 +152,22 @@ The `eco.interpres.Can` interface listens to [CAN buses](protocols/can.md) that 
 
 | Method | Arguments | Result |
 |---|---|---|
-| `Monitor` | Bus and speed in bits per second | The name of the interface, the speed that the adapter uses, the source of the time (`adapter` or `system`) and a safety reminder the first time in each session; and a socket with the [live data](stream.md) |
-| `GetStatistics` | Bus | Frames, errors, losses and the activity of each identifier since the last capture of that bus started |
+| `Monitor` | Speed in bits per second | The name of the interface, the speed that the adapter uses, the source of the time (`adapter` or `system`) and a safety reminder the first time in each session; and a socket with the [live data](stream.md) |
+| `GetStatistics` | None | Frames, errors, losses and the activity of each identifier since the last capture of that bus started |
 
 `Monitor` lasts until the caller releases the bus or leaves D-Bus, and then the interface goes down.
 
 ## Live data
 
-`Subscribe`, of the `eco.interpres.Stream` interface, takes a bus that some client captures and returns a socket. [Live data](stream.md) describes its format.
+`Subscribe`, of the `eco.interpres.Stream` interface of serial and CAN buses, returns a socket with what some client captures there. [Live data](stream.md) describes its format.
 
 ## Sessions
 
 `OpenSession(s)`, `CloseSession()` and `GetSessions()` control the [sessions](sessions.md). Each one returns sessions: identifier, name, state, start, end, operations and losses.
 
 `FindSessions` takes a filter with five texts: part of a name, note or identifier; part of a bridge; part of a bus; and the first and last day, such as `2026-12-23`. An empty one accepts everything. For each session it returns what the others do, plus the notes of the user, the bridges and buses, how many writes and failures it has, its seconds, why data is missing, the incomplete bytes that a crash left and why its records cannot be read.
+
+`GetSessionMetadata(s)` returns the text of `sesion.toml`, which says with what computer, bridges, buses, settings and flags the session was recorded. The counters of an open session are only stored when it is closed.
 
 `GetSessionRecords(stus)` returns up to 500 lines of `transacciones.jsonl` that follow a number. The last argument is `all`, `writes` or `problems`.
 
@@ -157,11 +179,8 @@ The `eco.interpres.Can` interface listens to [CAN buses](protocols/can.md) that 
 
 ```bash
 busctl --system introspect eco.interpres /eco/interpres eco.interpres.Daemon
-busctl --system introspect eco.interpres /eco/interpres eco.interpres.I2c
-busctl --system introspect eco.interpres /eco/interpres eco.interpres.Gpio
-busctl --system introspect eco.interpres /eco/interpres eco.interpres.Adc
-busctl --system introspect eco.interpres /eco/interpres eco.interpres.Stream
-busctl --system introspect eco.interpres /eco/interpres eco.interpres.Uart
+busctl --system introspect eco.interpres /eco/interpres/Bus/mcp2221_2d0001_2fi2c
+busctl --system introspect eco.interpres /eco/interpres/Bus/mcp2221_2d0001_2fuart0
 ```
 
 ## Errors

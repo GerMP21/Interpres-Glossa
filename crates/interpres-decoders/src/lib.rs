@@ -1,0 +1,26 @@
+// SPDX-FileCopyrightText: 2026 German Martinez
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Protocol decoders, written only from the documents that `SOURCES.md` names.
+//! This crate performs no I/O.
+
+pub mod can;
+pub mod isobus;
+pub mod j1939;
+pub mod modbus;
+pub mod profiles;
+pub mod speed;
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn every_decoder_names_its_source() {
+        let sources = include_str!("../SOURCES.md");
+        let modules = include_str!("lib.rs")
+            .lines()
+            .filter_map(|line| line.strip_prefix("pub mod ")?.strip_suffix(';'));
+        for module in modules {
+            assert!(sources.contains(&format!("\n| `{module}` | ")), "{module}");
+        }
+    }
+}

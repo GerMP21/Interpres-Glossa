@@ -15,10 +15,11 @@ use std::{
 
 use adw::prelude::*;
 use gtk::{gio, glib};
-use interpres_api::{
-    ApiError, ErrorCode, LiveStream, ModbusRequest, StreamRecord, UartSettings, command,
+use interpres_client::{
+    ApiError, ErrorCode, LiveStream, ModbusRequest, StreamRecord, UartSettings,
 };
-use interpres_proto::modbus::{
+use interpres_common::command;
+use interpres_decoders::modbus::{
     Data, Decoder, Event, Frame, Map, ReadFunction, ReadRequest, Value, exception_name,
     function_name,
 };
@@ -242,6 +243,7 @@ pub fn view(page: &BusPage) -> gtk::Widget {
     });
     view.screens.add_named(&view.preparation(), Some("start"));
     view.screens.add_named(&view.monitor(), Some("monitor"));
+    view.port.add_to(page);
     view.connect(page);
     let screens = view.screens.clone();
     page.keep(view);
@@ -297,7 +299,6 @@ fn directory() -> PathBuf {
 impl View {
     fn preparation(&self) -> gtk::Widget {
         let content = column();
-        content.append(&self.port.group);
         self.start.add_css_class("suggested-action");
         content.append(&self.start);
         content.append(&note(&gettext(
@@ -528,6 +529,10 @@ impl View {
         self.only_listen.set_visible(reading);
         self.repeat.set_sensitive(reading);
         self.interval.set_sensitive(reading);
+        if let Some(page) = self.page.upgrade() {
+            let reason = gettext("Close the port to change these settings.");
+            page.lock_settings((mode != Mode::Closed).then_some(&*reason));
+        }
     }
 
     fn explain(&self, reason: &str) {
@@ -705,7 +710,7 @@ impl View {
                 return Ok(false);
             }
             let bus = page.lease().bus().to_owned();
-            let start = |client: interpres_api::Client| async move {
+            let start = |client: interpres_client::Client| async move {
                 client
                     .modbus_start_reading(&bus, &settings, LISTEN_SECONDS)
                     .await
@@ -840,8 +845,10 @@ async fn add_map(near: &adw::ComboRow) -> Result<bool, String> {
         .filters(&filters)
         .build();
     let window = near.root().and_downcast::<gtk::Window>();
-    let Ok(file) = dialog.open_future(window.as_ref()).await else {
-        return Ok(false);
+    let file = match dialog.open_future(window.as_ref()).await {
+        Ok(file) => file,
+        Err(error) if error.matches(gtk::DialogError::Dismissed) => return Ok(false),
+        Err(error) => return Err(error.to_string()),
     };
     let (Some(from), Some(name)) = (file.path(), file.basename()) else {
         return Err(gettext("The file cannot be read."));
@@ -862,8 +869,9 @@ async fn open(page: &BusPage, settings: UartSettings) -> Result<LiveStream, ApiE
     let lease = page.lease();
     lease.take().await?;
     let bus = lease.bus().to_owned();
-    let open =
-        |client: interpres_api::Client| async move { client.modbus_monitor(&bus, &settings).await };
+    let open = |client: interpres_client::Client| async move {
+        client.modbus_monitor(&bus, &settings).await
+    };
     lease.daemon().call(open).await.map(|(_, stream)| stream)
 }
 
@@ -878,7 +886,7 @@ async fn ask_device(page: &BusPage, request: &ReadRequest) -> Result<Data, ApiEr
     };
     let bus = page.lease().bus().to_owned();
     let read =
-        |client: interpres_api::Client| async move { client.modbus_read(&bus, &asked).await };
+        |client: interpres_client::Client| async move { client.modbus_read(&bus, &asked).await };
     let answer = page.lease().daemon().call(read).await?;
     let start = request.start();
     Ok(if answer.bits.is_empty() {

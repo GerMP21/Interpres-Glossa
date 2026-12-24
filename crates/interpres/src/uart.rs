@@ -11,8 +11,8 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use interpres_api::{ReceptionErrors, UartParity, UartPort, UartSettings};
-use interpres_proto::{modbus::ReadRequest, speed::Sample};
+use interpres_client::{ReceptionErrors, UartParity, UartPort, UartSettings};
+use interpres_decoders::{modbus::ReadRequest, speed::Sample};
 use rustix::{
     event::{PollFd, PollFlags, Timespec, poll},
     io::Errno,

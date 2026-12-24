@@ -5,7 +5,7 @@
 
 use std::fmt::Write as _;
 
-use interpres_api::{Limit, LimitSource};
+use interpres_client::{Limit, LimitSource};
 use rustix::io::Errno;
 
 /// A kind of bus, with the kernel interface that carries it.
@@ -132,6 +132,45 @@ impl I2cLimits {
 }
 
 impl Bridge {
+    /// Limits that are not a number, from the PRD table (RF-02) and the drivers.
+    #[must_use]
+    pub fn other_limits(&self) -> Vec<(&'static str, &'static str)> {
+        let mut limits = Vec::new();
+        if self.i2c.is_some() {
+            limits.push(("i2c transfer", "one message, or a write followed by a read"));
+        }
+        if self.slug == "mcp2221" {
+            limits.push((
+                "gpio and adc",
+                "share four pins, and the ones of the ADC are not GPIO",
+            ));
+        }
+        if self.slug == "ftdi" {
+            limits.push((
+                "i2c and spi",
+                "none, only its serial ports, also in an FT232H",
+            ));
+        }
+        if self.protocols.contains(&Protocol::Uart) {
+            limits.push((
+                "rs485 direction",
+                if self.slug == "maxlinear" {
+                    "the driver can control it, but Interpres does not; use an adapter that \
+                     changes it by itself"
+                } else {
+                    "not controlled; use an adapter that changes it by itself"
+                },
+            ));
+        }
+        if self.protocols.contains(&Protocol::Can) {
+            limits.push((
+                "can mode",
+                "listen-only, and only if the firmware announces it",
+            ));
+        }
+        limits
+    }
+
     /// Limits as shown to the user. Only the bench can provide a real speed.
     #[must_use]
     pub fn limits(&self) -> Vec<Limit> {
@@ -154,6 +193,9 @@ impl Bridge {
             ] {
                 limits.push(limit(name, format!("{bytes} bytes"), LimitSource::Driver));
             }
+        }
+        for (name, value) in self.other_limits() {
+            limits.push(limit(name, value.into(), LimitSource::Driver));
         }
         for protocol in self.protocols {
             limits.push(limit(
@@ -395,6 +437,10 @@ mod tests {
                     i2c.max_write_before_read
                 ))
             }))
+            .chain(BRIDGES.iter().flat_map(|bridge| {
+                let limits = bridge.other_limits().into_iter();
+                limits.map(|(name, value)| format!("| {} | {name} | {value} |", bridge.name))
+            }))
             .collect()
     }
 
@@ -406,6 +452,40 @@ mod tests {
                 document.contains(&row),
                 "missing from docs/bridges.md: {row}"
             );
+        }
+    }
+
+    #[test]
+    fn every_bridge_declares_the_limits_of_the_prd() {
+        let value = |slug: &str, name: &str| {
+            let bridge = BRIDGES.iter().find(|bridge| bridge.slug == slug);
+            let limits = bridge.expect("it exists").limits();
+            let limit = limits.into_iter().find(|limit| limit.name == name)?;
+            assert_eq!(limit.source, LimitSource::Driver);
+            Some(limit.value)
+        };
+        for (slug, name, text) in [
+            ("mcp2221", "i2c clock", "400 kHz, fixed"),
+            ("mcp2221", "i2c transfer", "a write followed by a read"),
+            ("mcp2221", "gpio and adc", "share four pins"),
+            ("cp2112", "i2c longest write", "61 bytes"),
+            ("cp2112", "i2c longest read", "512 bytes"),
+            ("cp2112", "i2c clock", "100 kHz"),
+            ("ftdi", "i2c and spi", "FT232H"),
+            ("maxlinear", "rs485 direction", "the driver can control it"),
+            (
+                "candlelight",
+                "can mode",
+                "only if the firmware announces it",
+            ),
+            ("cannectivity", "can mode", "listen-only"),
+        ] {
+            let value = value(slug, name).unwrap_or_default();
+            assert!(value.contains(text), "{slug}, {name}: {value}");
+        }
+        for slug in ["ftdi", "cp210x", "ch340", "mcp2221"] {
+            let value = value(slug, "rs485 direction").unwrap_or_default();
+            assert!(value.starts_with("not controlled"), "{slug}: {value}");
         }
     }
 

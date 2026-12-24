@@ -4,6 +4,7 @@
 //! D-Bus objects of the daemon.
 
 mod adc;
+mod bus;
 #[cfg(feature = "can-listen")]
 mod can;
 mod gpio;
@@ -23,12 +24,12 @@ use std::{
 };
 
 use futures_util::StreamExt;
-use interpres_api::{
+use interpres_client::{
     API_VERSION, ApiError, BUS_NAME, Bridge, BridgeChange, BusStatus, Capabilities, ChangeKind,
-    ErrorCode, ExportedSession, FlagState, FlagStatus, OBJECT_PATH, RS232_MV, RS485_MV,
-    RecordFilter, SessionFilter, SessionInfo, SessionNotes, SessionSummary, Version, VoltageCheck,
+    ErrorCode, ExportedSession, FlagState, FlagStatus, OBJECT_PATH, PowerWarning, RecordFilter,
+    SessionFilter, SessionInfo, SessionNotes, SessionSummary, Version,
 };
-use tokio::time::MissedTickBehavior;
+use tokio::{sync::Notify, time::MissedTickBehavior};
 use zbus::{
     Connection, connection,
     fdo::{DBusProxy, NameOwnerChangedStream, RequestNameFlags},
@@ -41,31 +42,34 @@ use zbus::{
 #[cfg(feature = "modbus")]
 use crate::authorization::RequestPermission;
 use crate::{
-    access::{Access, Client, unknown},
+    access::{Access, unknown},
     authorization::{Authorizer, READ, WritePermit},
     bridges::{self, Protocol},
     devices::Node,
     discovery::Registry,
-    failures, gpio as gpio_engine,
+    equipment, failures, gpio as gpio_engine,
     hardware::{Adapters, Hardware},
     live::Captures,
     operations::Operator,
-    sessions::{self, Recorder, format::Request, index::Index},
+    power::Ports,
+    sessions::{self, Environment, Recorder, format::Request, index::Index},
     worker::Worker,
 };
 
 /// How often reads are sent to the disk.
 const SYNC_INTERVAL: Duration = Duration::from_secs(1);
+/// USB power problems that a client which connects later still hears about.
+const MAX_WARNINGS: usize = 20;
 /// Most characters of what the user adds to a session.
 const MAX_NAME: usize = 200;
 const MAX_NOTES: usize = 20_000;
-/// Voltages that a circuit can be declared to have.
-const VOLTAGES_MV: [u32; 2] = [3300, 5000];
 
 /// What the daemon knows about its hardware and who uses it.
 struct State {
     registry: Registry,
     access: Access,
+    ports: Ports,
+    warnings: Vec<PowerWarning>,
 }
 
 type SharedState = Arc<Mutex<State>>;
@@ -78,6 +82,8 @@ struct Context {
     adapters: Adapters,
     authorizer: Authorizer,
     captures: Captures,
+    /// Something may have changed the state of a bus.
+    changed: Arc<Notify>,
 }
 
 /// A bus that its client may operate now.
@@ -134,6 +140,7 @@ impl Context {
             }
         }
         lock(&self.state).access.release_client(client);
+        self.changed.notify_one();
     }
 
     async fn may_read(&self, connection: &Connection, header: &Header<'_>) -> Result<(), ApiError> {
@@ -232,17 +239,15 @@ impl Daemon {
         API_VERSION
     }
 
-    /// Versions, available buses and the state of every flag.
+    /// Versions, connected bridges with their limits, the state of every bus and flag.
     fn get_capabilities(&self) -> Capabilities {
-        let bridges = lock(&self.context.state).registry.bridges();
         Capabilities {
             api_version: API_VERSION,
             program_version: env!("CARGO_PKG_VERSION").into(),
-            buses: bridges
-                .into_iter()
-                .flat_map(|bridge| bridge.buses)
-                .collect(),
+            status: self.get_bus_status(),
+            bridges: self.get_bridges(),
             flags: self.flags.clone(),
+            power_warnings: lock(&self.context.state).warnings.clone(),
         }
     }
 
@@ -251,102 +256,11 @@ impl Daemon {
         lock(&self.context.state).registry.bridges()
     }
 
-    /// Gives a bus to the caller until it releases it or leaves.
-    async fn acquire_bus(
-        &self,
-        bus: &str,
-        #[zbus(header)] header: Header<'_>,
-        #[zbus(connection)] connection: &Connection,
-    ) -> Result<(), ApiError> {
-        self.context.may_read(connection, &header).await?;
-        let sender = sender(&header)?;
-        let dbus = DBusProxy::new(connection).await?;
-        let client = Client {
-            name: sender.to_string(),
-            label: describe(&dbus, sender).await,
-        };
-        {
-            let mut state = lock(&self.context.state);
-            let State { registry, access } = &mut *state;
-            access.acquire(registry, bus, client)?;
-        }
-        // It may have left before the bus was its own, when there was nothing to
-        // release yet.
-        let name = BusName::from(sender.to_owned());
-        if !dbus.name_has_owner(name).await.unwrap_or(false) {
-            lock(&self.context.state)
-                .access
-                .release_client(sender.as_str());
-        }
-        Ok(())
-    }
-
-    /// Takes the bus back from the caller.
-    async fn release_bus(
-        &self,
-        bus: &str,
-        #[zbus(header)] header: Header<'_>,
-    ) -> Result<(), ApiError> {
-        let client = sender(&header)?.as_str();
-        let owned = lock(&self.context.state).access.buses_of(client);
-        if owned.iter().any(|owned| owned == bus) {
-            self.context.captures.stop(bus).await;
-        }
-        let freed = self.context.free_outputs(bus, client).await;
-        lock(&self.context.state).access.release(bus, client)?;
-        freed
-    }
-
-    /// Declares the voltage of the circuit, in millivolts, until the caller
-    /// releases the bus. Writes need it.
-    async fn declare_voltage(
-        &self,
-        bus: &str,
-        millivolts: u32,
-        #[zbus(header)] header: Header<'_>,
-    ) -> Result<VoltageCheck, ApiError> {
-        let serial = lock(&self.context.state)
-            .registry
-            .node(bus)
-            .is_some_and(|node| node.protocol() == Protocol::Uart);
-        if !VOLTAGES_MV.contains(&millivolts)
-            && !(serial && [RS232_MV, RS485_MV].contains(&millivolts))
-        {
-            let message = "The voltage must be 3.3 V or 5 V";
-            return Err(failures::unsupported(bus, message));
-        }
-        let client = sender(&header)?.as_str();
-        let node = lock(&self.context.state)
-            .access
-            .declare_voltage(bus, client, millivolts)?;
-        let measure = Arc::clone(&self.context.adapters.target_voltage);
-        let measured = tokio::task::spawn_blocking(move || measure(&node)).await;
-        let measured_mv = measured.ok().flatten();
-        let warning = match measured_mv {
-            Some(measured) if measured.abs_diff(millivolts) > millivolts / 10 => format!(
-                "{} V was declared, but the bridge measures {:.2} V. Check the circuit before \
-                 writing.",
-                f64::from(millivolts) / 1000.0,
-                f64::from(measured) / 1000.0
-            ),
-            _ => String::new(),
-        };
-        Ok(VoltageCheck {
-            declared_mv: millivolts,
-            measured_mv: measured_mv.unwrap_or_default(),
-            warning,
-        })
-    }
-
     /// State of every connected bus.
     fn get_bus_status(&self) -> Vec<BusStatus> {
         let state = lock(&self.context.state);
-        let bridges = state.registry.bridges();
-        bridges
-            .iter()
-            .flat_map(|bridge| &bridge.buses)
-            .map(|bus| state.access.status(&bus.id))
-            .collect()
+        let buses = state.registry.buses();
+        buses.map(|(bus, _)| state.access.status(bus)).collect()
     }
 
     /// Opens a session with a name.
@@ -357,7 +271,10 @@ impl Daemon {
         #[zbus(connection)] connection: &Connection,
     ) -> Result<SessionInfo, ApiError> {
         self.context.may_read(connection, &header).await?;
-        let result = self.context.operator.recorder(move |r| r.open(&name)).await;
+        let dbus = DBusProxy::new(connection).await.map_err(ApiError::from)?;
+        let client = describe(&dbus, sender(&header)?).await;
+        let open = move |recorder: &mut Recorder| recorder.open(&name, &client);
+        let result = self.context.operator.recorder(open).await;
         result.map_err(|error| session_error(&error))
     }
 
@@ -394,6 +311,20 @@ impl Daemon {
         let index = Arc::clone(&self.index);
         let find = move || lock_index(&index).find(&filter);
         blocking(find).await.map_err(|error| lookup_error(&error))
+    }
+
+    /// The content of `sesion.toml`, which says with what a session was recorded.
+    async fn get_session_metadata(
+        &self,
+        id: String,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] connection: &Connection,
+    ) -> Result<String, ApiError> {
+        self.context.may_read(connection, &header).await?;
+        let root = self.context.operator.recorder(|r| Ok(r.root().to_owned()));
+        let root = root.await.map_err(|error| lookup_error(&error))?;
+        let read = move || sessions::index::metadata(&root, &id);
+        blocking(read).await.map_err(|error| lookup_error(&error))
     }
 
     /// Some records of a session, as they are in its file.
@@ -472,6 +403,10 @@ impl Daemon {
     /// A bridge was connected, disconnected or changed its buses.
     #[zbus(signal)]
     async fn bridge_changed(emitter: &SignalEmitter<'_>, change: BridgeChange) -> zbus::Result<()>;
+
+    /// The kernel reported overcurrent in a USB port.
+    #[zbus(signal)]
+    async fn power_warned(emitter: &SignalEmitter<'_>, warning: PowerWarning) -> zbus::Result<()>;
 }
 
 /// Runs something that waits for the disk.
@@ -602,6 +537,7 @@ pub struct Service {
     connection: Connection,
     /// Programs that connect to D-Bus or leave it.
     clients: NameOwnerChangedStream,
+    objects: bus::Objects,
     context: Context,
     /// Nothing is watched when USB bridges are disabled.
     hardware: Option<Hardware>,
@@ -624,17 +560,29 @@ impl Service {
             flags.any(|flag| flag.name == name && flag.state == FlagState::On)
         };
         let enabled = is_on("usb_bridges");
-        #[cfg(feature = "can-listen")]
-        let can_enabled = is_on("can_listen");
-        #[cfg(feature = "modbus")]
-        let modbus_enabled = is_on("modbus_read");
+        let (can, modbus) = (is_on("can_listen"), is_on("modbus_read"));
         let mut registry = Registry::new(&hardware.sysfs);
         if enabled {
             registry.refresh();
         }
+        let environment = Environment {
+            computer: equipment::computer(&hardware.sysfs),
+            flags: flags
+                .iter()
+                .map(|flag| (flag.name.clone(), flag.state.as_str().into()))
+                .collect(),
+        };
+        let connected = equipment::describe(&registry.bridges());
+        operator.recorder_now(|recorder| {
+            recorder.set_environment(environment);
+            recorder.add_equipment(connected);
+            Ok(())
+        })?;
         let state = Arc::new(Mutex::new(State {
             registry,
             access: Access::default(),
+            ports: Ports::new(&hardware.sysfs),
+            warnings: Vec::new(),
         }));
         let index = Index::new(operator.recorder_now(|r| Ok(r.root().to_owned()))?);
         let context = Context {
@@ -643,27 +591,16 @@ impl Service {
             adapters: hardware.adapters.clone(),
             authorizer: Authorizer::default(),
             captures: Captures::default(),
+            changed: Arc::default(),
         };
         let daemon = Daemon {
             flags,
             context: context.clone(),
             index: Arc::new(Mutex::new(index)),
         };
-        #[cfg(feature = "can-listen")]
-        let builder = builder.serve_at(OBJECT_PATH, can::Can::new(context.clone(), can_enabled));
-        #[cfg(feature = "modbus")]
-        let modbus = modbus::Modbus::new(context.clone(), modbus_enabled);
-        #[cfg(feature = "modbus")]
-        let builder = builder.serve_at(OBJECT_PATH, modbus);
-        let connection = builder
-            .serve_at(OBJECT_PATH, daemon)
-            .serve_at(OBJECT_PATH, i2c::I2c(context.clone()))
-            .serve_at(OBJECT_PATH, gpio::Gpio(context.clone()))
-            .serve_at(OBJECT_PATH, adc::Adc(context.clone()))
-            .serve_at(OBJECT_PATH, stream::Stream(context.clone()))
-            .serve_at(OBJECT_PATH, uart::Uart::new(context.clone()))
-            .build()
-            .await?;
+        let connection = builder.serve_at(OBJECT_PATH, daemon).build().await?;
+        let mut objects = bus::Objects::new(connection.clone(), context.clone(), can, modbus);
+        objects.update().await?;
         // Before the name exists, so no client can leave unnoticed.
         let clients = DBusProxy::new(&connection)
             .await?
@@ -676,6 +613,7 @@ impl Service {
         Ok(Self {
             connection,
             clients,
+            objects,
             context,
             hardware: enabled.then_some(hardware),
         })
@@ -691,6 +629,18 @@ impl Service {
     #[must_use]
     pub fn stopper(&self) -> Stopper {
         Stopper(self.context.clone())
+    }
+
+    async fn warn_of_power(&self, emitter: &SignalEmitter<'_>, warning: PowerWarning) {
+        let (port, bridges) = (warning.port.clone(), warning.bridges.clone());
+        let events = warning.events;
+        let record = move |recorder: &mut Recorder| recorder.overcurrent(&port, events, &bridges);
+        if let Err(error) = self.context.operator.recorder(record).await {
+            eprintln!("interpres: cannot record overcurrent: {error}");
+        }
+        if let Err(error) = Daemon::power_warned(emitter, warning).await {
+            eprintln!("interpres: cannot announce overcurrent: {error}");
+        }
     }
 
     /// Announces hardware changes until something essential fails.
@@ -715,6 +665,11 @@ impl Service {
                     if let Err(error) = self.context.operator.recorder(Recorder::sync).await {
                         eprintln!("interpres: cannot store the session: {error}");
                     }
+                    self.objects.announce().await;
+                    continue;
+                }
+                () = self.context.changed.notified() => {
+                    self.objects.announce().await;
                     continue;
                 }
                 change = self.clients.next() => {
@@ -738,7 +693,7 @@ impl Service {
                     return Err("device changes are no longer announced".into());
                 },
             }
-            let (changes, lost) = {
+            let (changes, lost, warnings) = {
                 let mut state = lock(&self.context.state);
                 let changes = state.registry.refresh();
                 let gone: Vec<_> = changes
@@ -747,13 +702,34 @@ impl Service {
                     .flat_map(|change| &change.bridge.buses)
                     .map(|bus| bus.id.as_str())
                     .collect();
-                let State { registry, access } = &mut *state;
+                let State {
+                    registry, access, ..
+                } = &mut *state;
                 let lost = access.forget_missing(registry, &gone);
-                (changes, lost)
+                let warnings = state.power_warnings(&changes);
+                (changes, lost, warnings)
             };
+            // First of all, since it can explain everything that follows.
+            for warning in warnings {
+                self.warn_of_power(&emitter, warning).await;
+            }
             for bus in &lost {
                 self.context.captures.stop(bus).await;
             }
+            let bridges: Vec<_> = changes.iter().map(|c| c.bridge.clone()).collect();
+            let connected = equipment::describe(&bridges);
+            let known = self.context.operator.recorder(move |recorder| {
+                recorder.add_equipment(connected);
+                Ok(())
+            });
+            if let Err(error) = known.await {
+                eprintln!("interpres: sessions will not describe a bridge: {error}");
+            }
+            // Whoever hears about a bridge can already use its buses.
+            if let Err(error) = self.objects.update().await {
+                eprintln!("interpres: cannot publish a bus: {error}");
+            }
+            self.objects.announce().await;
             for bus in lost.into_iter().filter(|bus| bus.ends_with("/gpio")) {
                 let record = move |recorder: &mut Recorder| {
                     recorder.loss(Some(&bus), "output_state_unknown", None)
@@ -777,6 +753,35 @@ impl Service {
                 }
             }
         }
+    }
+}
+
+impl State {
+    /// What the kernel reported about USB power since the last time.
+    fn power_warnings(&mut self, changes: &[BridgeChange]) -> Vec<PowerWarning> {
+        let mut bridges = self.registry.bridges();
+        // The kernel cuts the power, so the affected bridge may be gone already.
+        let gone = changes
+            .iter()
+            .filter(|change| change.kind == ChangeKind::Disconnected);
+        bridges.extend(gone.map(|change| change.bridge.clone()));
+        let time = sessions::format::timestamp(&jiff::ZonedDateTime::now());
+        let mut new = Vec::new();
+        for found in self.ports.refresh(&bridges) {
+            let last = self.warnings.last().map_or(0, |warning| warning.number);
+            let warning = PowerWarning {
+                number: last + 1,
+                time: time.clone(),
+                port: found.port,
+                events: found.events,
+                bridges: found.bridges,
+            };
+            self.warnings.push(warning.clone());
+            new.push(warning);
+        }
+        let old = self.warnings.len().saturating_sub(MAX_WARNINGS);
+        self.warnings.drain(..old);
+        new
     }
 }
 

@@ -9,7 +9,7 @@ use std::{sync::Arc, time::Duration};
 
 use common::{client, serve_with_polkit};
 use interpres::sim::{I2cBus, SerialLine};
-use interpres_api::{
+use interpres_client::{
     Client, ErrorCode, LiveStream, RS232_MV, ReceptionErrors, StreamRecord, UartParity,
     UartSettings,
 };
@@ -217,7 +217,7 @@ async fn reception_errors_and_refused_speeds_are_shown() {
 
 /// Makes the line give at every speed what a real one would.
 fn transmit(line: &SerialLine, sent: &[u8], baud: u32) {
-    for speed in interpres_proto::speed::SPEEDS {
+    for speed in interpres_decoders::speed::SPEEDS {
         let (mut bytes, framing) = misread(sent, baud, speed);
         bytes.truncate(1024);
         let errors = ReceptionErrors {

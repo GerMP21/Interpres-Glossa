@@ -10,3 +10,7 @@
 
 - [x] 2.1 Configure gettext and both languages; verify a test finds untranslated strings.
 - [x] 2.2 Add launcher and `GSK_RENDERER` setting; verify it starts with `ngl`, `vulkan` and `cairo`, recording any that this PC does not support. All three start; GTK 4.24 calls `ngl` `gl`.
+
+## 3. Match the PRD of 2026-12-23
+
+- [x] 3.1 Add the settings place to the bus page, with the voltage; verify at 360 and 1200 pixels, on resizing, by keyboard and with 200 percent text.

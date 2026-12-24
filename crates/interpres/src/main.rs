@@ -8,7 +8,7 @@ use std::{env, path::PathBuf, process::ExitCode};
 use interpres::{
     flags, hardware::Hardware, operations::Operator, service::Service, sessions::Recorder,
 };
-use interpres_api::FlagStatus;
+use interpres_client::FlagStatus;
 use tokio::signal::unix::{SignalKind, signal};
 use zbus::connection;
 

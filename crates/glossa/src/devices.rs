@@ -7,7 +7,7 @@ use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use adw::{prelude::*, subclass::prelude::*};
 use gtk::glib;
-use interpres_api::{Bridge, BusState, FlagState};
+use interpres_client::{Bridge, BusState, FlagState};
 
 use crate::{
     daemon::{Daemon, Equipment, State},
@@ -21,6 +21,7 @@ pub enum Destination {
     Protocols,
     Sessions,
     Scripts,
+    Settings,
     Bus { id: String, protocol: Protocol },
 }
 
@@ -241,7 +242,7 @@ fn warning(equipment: &Equipment, bridge: &Bridge) -> Option<String> {
             "A bus is stuck. Disconnect the bridge and connect it again.",
         ));
     }
-    let off = |bus: &&interpres_api::Bus| {
+    let off = |bus: &&interpres_client::Bus| {
         let flag = Protocol::of_bus(&bus.protocol).map(Protocol::flag);
         flag.and_then(|flag| equipment.flag(flag)) != Some(FlagState::On)
     };

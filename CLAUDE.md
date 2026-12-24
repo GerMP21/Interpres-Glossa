@@ -21,9 +21,8 @@ The first user is Germán, who will use it for paid diagnostic work. Results mus
 
 ## Current state
 
-- Stages 0 (`pc-001` to `pc-016`), 1 (`pc-101` to `pc-111`) and 2 (`pc-201` to `pc-212`) are implemented as far as possible without hardware.
-- The plan was reviewed on 2026-12-23 against new PDFs. **Next: `pc-213`**, which applies the mixed license before stage 3.
-- **Nothing has been accepted on real hardware.** Tests use fake buses and pseudoterminals. Unticked tasks in `pc-010`, `pc-012`, `pc-016`, `pc-111` and `pc-212` need the bench or Germán; see `tests/bench/README.md`.
+- Stages 0 (`pc-001` to `pc-016`), 1 (`pc-101` to `pc-111`) and 2 (`pc-201` to `pc-216`) are implemented as far as possible without hardware, and match the PDFs of 2026-12-23. **Next: `pc-301`.**
+- **Nothing has been accepted on real hardware.** Tests use fake buses and pseudoterminals. Unticked tasks in `pc-010`, `pc-012`, `pc-016`, `pc-111`, `pc-212` and `pc-216` need the bench or Germán; see `tests/bench/README.md`.
 - `tests/vm/` holds an unfinished draft for `pc-900`.
 - New flags add a Cargo feature in `crates/interpres/src/flags.rs`. The D-Bus API is in `docs/api.md`.
 - Commands and paths marked *(planned)* do not exist until their change is implemented. Check before relying on them.
@@ -72,7 +71,7 @@ network ---+    (sole owner)
 - Clients never open a hardware node.
 - Kernel interfaces only: i2c-dev, spidev, gpiochip v2, IIO, SocketCAN, tty and BlueZ. The one declared exception is the logic analyzer, which sigrok drives over USB.
 - One thread per open bus. Every operation has a timeout, and a stuck bus becomes `degraded` without blocking the others.
-- Protocol logic is pure and lives in `interpres-proto` (`interpres-decoders` after `pc-213`), so live traffic and recordings use the same code.
+- Protocol logic is pure and lives in `interpres-decoders`, so live traffic and recordings use the same code.
 - Session files are the source of truth. Indexes must be rebuildable from them.
 - Flags in `/etc/interpres/flags.toml`. Off by default at release: `can_listen`, `modbus_read`, `ch347`, `net_api`.
 
@@ -81,15 +80,19 @@ network ---+    (sole owner)
 | Path | Content | License |
 |---|---|---|
 | `crates/interpres` | Daemon | GPL-3.0-or-later |
-| `crates/interpres-api` | API types, client library, session files, reports, running scripts. `pc-213` splits it into `interpres-client` and `interpres-common`. | GPL-3.0-or-later |
-| `crates/interpres-proto` | Parsers and decoders, no I/O. `pc-213` renames it `interpres-decoders` and moves its syntax and scripts to `interpres-common`. | GPL-3.0-or-later |
+| `crates/interpres-client` | API types and client library | MIT OR Apache-2.0 |
+| `crates/interpres-decoders` | Decoders, no I/O. `SOURCES.md` has the document behind each one. | MIT OR Apache-2.0 |
+| `crates/interpres-common` | Session files, reports, syntax and scripts, for the daemon and both clients | GPL-3.0-or-later |
 | `crates/glossa` | GTK app, outside `default-members` | GPL-3.0-or-later |
 | `crates/cli` | CLI | GPL-3.0-or-later |
 | `crates/testing` | Fakes for the tests: D-Bus, polkit, sysfs | GPL-3.0-or-later |
 | `kernel/` | CH347 module and patches | GPL-2.0-only |
 | `packaging/` | systemd, udev, polkit, D-Bus, PKGBUILD | That of the target repository |
+| `docs/session-format/` | Published format of the sessions. A test fails if the program writes a field that it does not define. | CC-BY-4.0 |
+| `tests/data` | Samples: sessions and traffic with known results | CC0-1.0 |
+| `tests/session-format` | Reader written only from the published format | GPL-3.0-or-later |
 | `tests/docker` | Isolated container tests | GPL-3.0-or-later |
-| `tests/bench` | Guided hardware tests, and traffic with known results | GPL-3.0-or-later |
+| `tests/bench` | Guided hardware tests | GPL-3.0-or-later |
 | `tests/vm` *(draft)* | Kernel interface tests | GPL-3.0-or-later |
 
 ### Main libraries
@@ -98,7 +101,7 @@ network ---+    (sole owner)
 
 ## Licensing
 
-Decided by Germán on 2026-12-23 ([ADR 0011](docs/adr/0011-the-tool-is-gpl-and-two-libraries-are-permissive.md)). `pc-213` applies it; until then every crate is still GPL-3.0-or-later.
+Decided by Germán on 2026-12-23 ([ADR 0011](docs/adr/0011-the-tool-is-gpl-and-two-libraries-are-permissive.md)). `pc-213` applied it.
 
 | Part | License |
 |---|---|
@@ -108,7 +111,7 @@ Decided by Germán on 2026-12-23 ([ADR 0011](docs/adr/0011-the-tool-is-gpl-and-t
 | `docs/session-format/` | CC-BY-4.0 |
 | `tests/data/` | CC0-1.0 |
 
-- **Write decoders only from specifications.** Never read or translate the code of sigrok or Wireshark for them. This already applies.
+- **Write decoders only from specifications.** Never read or translate the code of sigrok or Wireshark for them.
 - The two permissive crates depend on nothing under the GPL or LGPL, nor on the rest of the workspace.
 - sigrok's decoders can only be used inside Interpres, and not in the MVP.
 - Never copy code between the kernel and user space in either direction. What both need is written as MIT.
@@ -133,7 +136,7 @@ CachyOS laptop, i5-8250U (4 cores), 15 GB RAM, Intel UHD 620, niri on Wayland. F
 ## Commands
 
 ```bash
-just check                 # fmt, reuse, deny, audit, clippy, tests; includes Glossa
+just check                 # fmt, reuse, session format, deny, audit, clippy, tests; includes Glossa
 cargo build                # daemon, CLI and libraries, without GTK
 cargo build -p glossa      # graphical app
 just screenshots           # compare every screen of Glossa with its reference picture

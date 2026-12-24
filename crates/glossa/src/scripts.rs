@@ -17,11 +17,12 @@ use std::{
 
 use adw::prelude::*;
 use gtk::glib;
-use interpres_api::{
-    Answer, ApiError, ErrorCode, command,
-    script::{Outcome, Plan, Stopped, writes},
+use interpres_client::{ApiError, ErrorCode};
+use interpres_common::script::{self, Action, PROTOCOLS, Script};
+use interpres_common::{
+    Answer, command,
+    runner::{Outcome, Plan, Stopped, writes},
 };
-use interpres_proto::script::{self, Action, PROTOCOLS, Script};
 use tokio::sync::mpsc;
 
 use crate::{
@@ -471,7 +472,7 @@ impl Editor {
         self.text.set_editable(false);
         self.check();
         let (sender, mut steps) = mpsc::unbounded_channel();
-        let work = move |client: interpres_api::Client| async move {
+        let work = move |client: interpres_client::Client| async move {
             let each = |step: &script::Step, outcome: &Outcome| {
                 // Without a window, nobody waits for it.
                 let _ = sender.send((step.clone(), outcome.clone()));

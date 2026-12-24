@@ -8,12 +8,13 @@
 use std::{fs::File, path::PathBuf};
 
 use interpres::sessions::{Recorder, export::export};
-use interpres_api::{
-    RS485_MV, package,
+use interpres_client::RS485_MV;
+use interpres_common::{
+    package,
     report::{Language, Options, Section, generate},
     session::{ErrorRecord, Outcome, Request, Status},
 };
-use interpres_proto::modbus::crc;
+use interpres_decoders::modbus::crc;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -22,7 +23,7 @@ const BUS: &str = "mcp2221-0001/i2c";
 fn setup(name: &str) -> (TempDir, Recorder) {
     let root = tempfile::tempdir().expect("a temporary directory");
     let mut recorder = Recorder::new(root.path().join("sessions")).expect("it works");
-    recorder.open(name).expect("it opens");
+    recorder.open(name, "test").expect("it opens");
     (root, recorder)
 }
 
@@ -57,7 +58,7 @@ fn ok(read: &str) -> Outcome {
 }
 
 fn hex(bytes: &[u8]) -> String {
-    interpres_api::session::hex(bytes)
+    interpres_common::session::hex(bytes)
 }
 
 /// Reads a BME280 with the example of its datasheet: records `first` to `first + 3`.
@@ -85,6 +86,13 @@ fn keep(name: &str, html: &str) {
 fn whole() -> (TempDir, PathBuf) {
     let (root, mut recorder) = setup("Pump of client A");
     read_chip(&mut recorder);
+    let level = Outcome {
+        details: json!({ "line": 2, "high": true }),
+        ..ok("")
+    };
+    let mut line = request("gpio.get", None, "");
+    line.parameters = json!({ "line": 2 });
+    recorder.operation(line, level).expect("it records");
     let mut write = request("i2c.write", Some(0x50), "00ff");
     write.voltage_mv = Some(3300);
     let intent = recorder.intent(write.clone()).expect("it records");
@@ -109,6 +117,9 @@ fn whole() -> (TempDir, PathBuf) {
     recorder.operation(missing, failed).expect("it records");
     recorder
         .loss(Some("mcp2221-0001"), "disk_too_slow", Some(9))
+        .expect("it records");
+    recorder
+        .overcurrent("1-2", 1, &["mcp2221-0001".into()])
         .expect("it records");
     let monitor = Request {
         bus: "ftdi-1/uart0".into(),
@@ -166,10 +177,15 @@ fn every_value_leads_to_its_record() {
         "<td>BME280 · Temperature</td><td class=\"number\">25.08 °C</td>",
         "<a href=\"#r4\">#4</a>",
         "<tr id=\"r4\"><td class=\"key\">#4</td>",
+        "<td>GPIO 2</td><td class=\"number\">1</td>",
+        "<th scope=\"row\">Opened by</th><td>test</td>",
+        "<th scope=\"row\">Computer</th><td>Not recorded</td>",
         "<td>Modbus 1 · holding register 100</td><td class=\"number\">2300 (raw)</td>",
         "<th scope=\"row\">Failed</th><td>1</td>",
         "<th scope=\"row\">Result unknown</th><td>1</td>",
         "Data is missing: the disk was too slow",
+        "The computer reported too much current in its USB port 1-2",
+        "May be affected: mcp2221-0001",
         "No response observed",
         "3.3\u{a0}V",
         "<th scope=\"row\">Writes</th><td>2</td>",

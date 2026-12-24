@@ -13,10 +13,13 @@ use std::{
 };
 
 use adw::prelude::*;
-use gtk::{gio, glib};
-use interpres_api::{
-    ApiError, ErrorCode, RecordFilter, SessionFilter, SessionState, SessionSummary, package,
-    session::{Line, Outcome, Record, Request, Status},
+use gtk::{gdk, gio, glib};
+use interpres_client::{
+    ApiError, ErrorCode, RecordFilter, SessionFilter, SessionState, SessionSummary,
+};
+use interpres_common::{
+    package,
+    session::{Line, METADATA, Metadata, Outcome, Record, Request, Status, parse_metadata},
 };
 
 use crate::{
@@ -26,7 +29,8 @@ use crate::{
     report,
     text::{fill, gettext, level, ngettext},
     widgets::{
-        action_button, column, name_field, note, scrolled, switcher, text_box, when_pressed,
+        action_button, announce_changes, column, line_direction, name_field, note, scrolled,
+        switcher, text_box, when_pressed,
     },
 };
 
@@ -186,7 +190,8 @@ impl List {
         let Some(name) = ask_text(&self.rows, &title, &text, &gettext("Start")).await else {
             return;
         };
-        let open = |client: interpres_api::Client| async move { client.open_session(&name).await };
+        let open =
+            |client: interpres_client::Client| async move { client.open_session(&name).await };
         self.error.report(self.daemon.call(open).await);
         self.search();
     }
@@ -218,8 +223,9 @@ impl List {
         let filtered = filter != SessionFilter::default();
         let list = Rc::clone(self);
         glib::spawn_future_local(async move {
-            let find =
-                |client: interpres_api::Client| async move { client.find_sessions(&filter).await };
+            let find = |client: interpres_client::Client| async move {
+                client.find_sessions(&filter).await
+            };
             let found = list.daemon.call(find).await;
             if list.search.get() == number
                 && let Some(found) = list.error.report(found)
@@ -405,6 +411,9 @@ struct Detail {
     warnings: gtk::Box,
     facts: adw::PreferencesGroup,
     fact_rows: RefCell<Vec<adw::ActionRow>>,
+    /// With what it was recorded, which few people need.
+    equipment: adw::ExpanderRow,
+    equipment_rows: RefCell<Vec<adw::ActionRow>>,
     /// What only a session that can be read has.
     own: gtk::Box,
     name: adw::EntryRow,
@@ -416,6 +425,10 @@ struct Detail {
     report: gtk::Button,
     exported: adw::PreferencesGroup,
     hash: adw::ActionRow,
+    /// The exported file, only once it was verified.
+    file: RefCell<Option<gio::File>>,
+    /// What happened when sharing it.
+    shared: gtk::Label,
     records: gtk::ListBox,
     nothing: gtk::Label,
     more: gtk::Button,
@@ -434,6 +447,11 @@ fn detail(daemon: &Daemon, session: &SessionSummary) -> adw::NavigationPage {
         warnings: gtk::Box::new(gtk::Orientation::Vertical, 6),
         facts: adw::PreferencesGroup::new(),
         fact_rows: RefCell::default(),
+        equipment: adw::ExpanderRow::builder()
+            .title(gettext("Equipment and settings"))
+            .use_markup(false)
+            .build(),
+        equipment_rows: RefCell::default(),
         own: gtk::Box::new(gtk::Orientation::Vertical, 12),
         name: adw::EntryRow::builder().title(gettext("Name")).build(),
         notes: text_box(&gettext("Notes")),
@@ -449,6 +467,8 @@ fn detail(daemon: &Daemon, session: &SessionSummary) -> adw::NavigationPage {
             &gettext("Report for a client…"),
         ),
         exported: adw::PreferencesGroup::new(),
+        file: RefCell::default(),
+        shared: note(""),
         hash: adw::ActionRow::builder()
             .title("SHA-256")
             .use_markup(false)
@@ -469,6 +489,7 @@ fn detail(daemon: &Daemon, session: &SessionSummary) -> adw::NavigationPage {
     view.page.set(Some(&page));
     view.connect();
     view.show_session();
+    view.start_equipment();
     let owner = Rc::clone(&view);
     page.connect_destroy(move |_| {
         let _ = &owner;
@@ -488,12 +509,15 @@ pub fn heading(text: &str) -> gtk::Label {
 }
 
 impl Detail {
-    fn build(&self) -> gtk::Box {
+    fn build(self: &Rc<Self>) -> gtk::Box {
         let content = column();
         self.error.set_visible(false);
         content.append(&self.error);
         content.append(&self.warnings);
         content.append(&self.facts);
+        let equipment = adw::PreferencesGroup::new();
+        equipment.add(&self.equipment);
+        content.append(&equipment);
 
         let own = &self.own;
         own.append(&heading(&gettext("Give it to somebody")));
@@ -519,6 +543,45 @@ impl Detail {
         ));
         self.hash.add_suffix(&copy);
         self.exported.add(&self.hash);
+        let share = gtk::Box::builder()
+            .orientation(line_direction())
+            .spacing(6)
+            .homogeneous(true)
+            .margin_top(12)
+            .build();
+        let copy_file = action_button("edit-copy-symbolic", &gettext("Copy the file"));
+        let folder = action_button("folder-open-symbolic", &gettext("Open its folder"));
+        share.append(&copy_file);
+        share.append(&folder);
+        self.exported.add(&share);
+        when_pressed(&copy_file, self, async |view: Rc<Self>| {
+            let Some(file) = view.file.borrow().clone() else {
+                return;
+            };
+            let files = gdk::FileList::from_array(&[file]);
+            view.hash.clipboard().set(&files);
+            let text = gettext("Copied. Paste it in a folder, an e-mail or a chat.");
+            view.shared.set_label(&text);
+            view.shared.set_visible(true);
+        });
+        when_pressed(&folder, self, async |view: Rc<Self>| {
+            let Some(file) = view.file.borrow().clone() else {
+                return;
+            };
+            let window = view.hash.root().and_downcast::<gtk::Window>();
+            let launcher = gtk::FileLauncher::new(Some(&file));
+            let opened = launcher
+                .open_containing_folder_future(window.as_ref())
+                .await;
+            if let Err(error) = opened {
+                let text = gettext("The folder cannot be opened: {reason}");
+                let text = fill(&text, &[("reason", &error.to_string())]);
+                view.shared.set_label(&text);
+                view.shared.set_visible(true);
+            }
+        });
+        announce_changes(&self.shared);
+        self.exported.add(&self.shared);
         self.exported.set_visible(false);
         own.append(&self.exported);
 
@@ -559,7 +622,8 @@ impl Detail {
     fn connect(self: &Rc<Self>) {
         when_pressed(&self.save, self, async |view| view.save().await);
         when_pressed(&self.close, self, async |view| {
-            let close = |client: interpres_api::Client| async move { client.close_session().await };
+            let close =
+                |client: interpres_client::Client| async move { client.close_session().await };
             view.error.report(view.daemon.call(close).await);
             view.refresh().await;
         });
@@ -615,13 +679,7 @@ impl Detail {
             self.facts.remove(&row);
         }
         for (title, value) in facts(&session) {
-            let row = adw::ActionRow::builder()
-                .use_markup(false)
-                .title(title)
-                .subtitle(value)
-                .subtitle_selectable(true)
-                .css_classes(["property"])
-                .build();
+            let row = property(&title, &value);
             self.facts.add(&row);
             self.fact_rows.borrow_mut().push(row);
         }
@@ -638,6 +696,31 @@ impl Detail {
         self.report.set_visible(info.state != SessionState::Open);
     }
 
+    fn start_equipment(self: &Rc<Self>) {
+        self.equipment.set_visible(false);
+        let view = Rc::clone(self);
+        glib::spawn_future_local(async move { view.show_equipment().await });
+    }
+
+    /// Says with what it was recorded. Without an answer the part is not shown,
+    /// since the rest of the page already explains a damaged session.
+    async fn show_equipment(&self) {
+        let id = self.id.clone();
+        let read =
+            |client: interpres_client::Client| async move { client.session_metadata(&id).await };
+        let text = self.daemon.call(read).await.ok();
+        let metadata = text.and_then(|text| parse_metadata(&text, METADATA).ok());
+        for row in self.equipment_rows.take() {
+            self.equipment.remove(&row);
+        }
+        self.equipment.set_visible(metadata.is_some());
+        for (title, value) in metadata.iter().flat_map(equipment) {
+            let row = property(&title, &value);
+            self.equipment.add_row(&row);
+            self.equipment_rows.borrow_mut().push(row);
+        }
+    }
+
     fn show_edited(&self, time: &str) {
         let text = fill(&gettext("Changed on {date}"), &[("date", &date(time))]);
         self.edited.set_label(&text);
@@ -650,13 +733,14 @@ impl Detail {
             ..SessionFilter::default()
         };
         let find =
-            |client: interpres_api::Client| async move { client.find_sessions(&filter).await };
+            |client: interpres_client::Client| async move { client.find_sessions(&filter).await };
         // The last error stays visible.
         if let Ok(found) = self.daemon.call(find).await
             && let Some(session) = found.into_iter().find(|s| s.info.id == self.id)
         {
             self.session.replace(session);
             self.show_session();
+            self.start_equipment();
             self.start_reading();
         }
     }
@@ -671,7 +755,7 @@ impl Detail {
             new.clear();
         }
         let id = self.id.clone();
-        let save = |client: interpres_api::Client| async move {
+        let save = |client: interpres_client::Client| async move {
             client.annotate_session(&id, &new, &text).await
         };
         if let Some(notes) = self.error.report(self.daemon.call(save).await) {
@@ -691,11 +775,18 @@ impl Detail {
             .initial_name(format!("interpres-{}.tar.zst", self.id))
             .build();
         let window = self.records.root().and_downcast::<gtk::Window>();
-        // Closing the dialog is not an error.
-        let Ok(file) = dialog.save_future(window.as_ref()).await else {
-            return;
+        let file = match dialog.save_future(window.as_ref()).await {
+            Ok(file) => file,
+            // Closing the dialog is not an error.
+            Err(error) if error.matches(gtk::DialogError::Dismissed) => return,
+            Err(error) => {
+                self.error
+                    .report(Err::<(), _>(file_error(&error.to_string())));
+                return;
+            }
         };
         self.exported.set_visible(false);
+        self.file.take();
         let result = match file.path() {
             Some(path) => export_to(&self.daemon, &self.id, path).await,
             None => Err(file_error("this place has no path")),
@@ -715,6 +806,8 @@ impl Detail {
             self.exported
                 .set_description(Some(&format!("{text} {advice}")));
             self.hash.set_subtitle(&checked.hash);
+            self.file.replace(Some(file));
+            self.shared.set_visible(false);
             self.exported.set_visible(true);
         }
     }
@@ -734,7 +827,7 @@ impl Detail {
         let number = self.reading.get() + 1;
         self.reading.set(number);
         let (id, last, filter) = (self.id.clone(), self.last.get(), self.filter.get());
-        let read = |client: interpres_api::Client| async move {
+        let read = |client: interpres_client::Client| async move {
             let count = u32::try_from(PART).unwrap_or(u32::MAX);
             client.session_records(&id, last, count, filter).await
         };
@@ -790,7 +883,7 @@ pub async fn export_to(
     };
     let file = write(&path).map_err(|error| file_error(&error.to_string()))?;
     let id = id.to_owned();
-    let export = |client: interpres_api::Client| async move {
+    let export = |client: interpres_client::Client| async move {
         client.export_session(&id, file.into()).await
     };
     let exported = match daemon.call(export).await {
@@ -848,6 +941,97 @@ fn warnings(session: &SessionSummary) -> Vec<String> {
         ));
     }
     texts
+}
+
+fn property(title: &str, value: &str) -> adw::ActionRow {
+    adw::ActionRow::builder()
+        .use_markup(false)
+        .title(title)
+        .subtitle(value)
+        .subtitle_selectable(true)
+        .css_classes(["property"])
+        .build()
+}
+
+/// With what a session was recorded. What it does not say is never left out, since
+/// it could be taken for something that was not there.
+fn equipment(metadata: &Metadata) -> Vec<(String, String)> {
+    let unknown = || gettext("Not recorded");
+    let known = |text: Option<&String>| text.map_or_else(unknown, |text| printable(text));
+    let computer = metadata.computer.as_ref();
+    let mut rows = Vec::new();
+    for bridge in &metadata.bridges {
+        let mut parts: Vec<_> = bridge.model.iter().map(|model| printable(model)).collect();
+        if let (Some(vendor), Some(product)) = (&bridge.vendor, &bridge.product) {
+            parts.push(printable(&format!("USB {vendor}:{product}")));
+        }
+        parts.push(match bridge.serial.as_deref() {
+            None => gettext("serial number not recorded"),
+            Some("") => gettext("without a serial number"),
+            Some(serial) => fill(
+                &gettext("serial number {serial}"),
+                &[("serial", &printable(serial))],
+            ),
+        });
+        rows.push((printable(&bridge.id), parts.join(" · ")));
+    }
+    for bus in &metadata.buses {
+        let mut parts = Vec::new();
+        if let Some(millivolts) = bus.voltage_mv {
+            let level = crate::text::level(millivolts);
+            parts.push(fill(&gettext("{level} declared"), &[("level", &level)]));
+        }
+        for (name, value) in &bus.settings {
+            parts.push(match (name.as_str(), value.as_u64(), value.as_str()) {
+                ("clock_hz", Some(hertz), _) => format!("{} kHz", hertz as f64 / 1000.0),
+                ("bitrate", Some(bits), _) => format!("{} kbit/s", bits as f64 / 1000.0),
+                ("baud", Some(baud), _) => format!("{baud} baud"),
+                ("format", _, Some(format)) => printable(format),
+                (_, _, Some(text)) => printable(&format!("{name}: {text}")),
+                _ => printable(&format!("{name}: {value}")),
+            });
+        }
+        if parts.is_empty() {
+            parts.push(gettext("Without settings"));
+        }
+        rows.push((printable(&bus.id), parts.join(" · ")));
+    }
+    if !metadata.describes_equipment() {
+        rows.push((gettext("Bridges and settings"), unknown()));
+    }
+    let on: Vec<_> = metadata
+        .flags
+        .iter()
+        .filter(|(_, state)| *state == "on")
+        .map(|(name, _)| printable(name))
+        .collect();
+    let flags = match (metadata.flags.is_empty(), on.is_empty()) {
+        (true, _) => unknown(),
+        (false, true) => gettext("None"),
+        (false, false) => on.join(", "),
+    };
+    rows.extend([
+        (gettext("Opened by"), known(metadata.client.as_ref())),
+        (
+            gettext("Computer"),
+            known(computer.and_then(|computer| computer.model.as_ref())),
+        ),
+        (
+            gettext("Linux kernel"),
+            known(computer.and_then(|computer| computer.kernel.as_ref())),
+        ),
+        (
+            gettext("Architecture"),
+            known(computer.and_then(|computer| computer.architecture.as_ref())),
+        ),
+        (
+            gettext("Interpres version"),
+            printable(&metadata.program_version),
+        ),
+        (gettext("API version"), known(metadata.api_version.as_ref())),
+        (gettext("Active flags"), flags),
+    ]);
+    rows
 }
 
 fn facts(session: &SessionSummary) -> Vec<(String, String)> {
@@ -925,6 +1109,23 @@ fn describe(line: &Line) -> (String, String) {
         Record::ReceptionErrors { bus, .. } => (
             title(&gettext("reception errors")),
             format!("{bus}\n{}", gettext("Some bytes before this are wrong.")),
+        ),
+        Record::Overcurrent {
+            port,
+            events,
+            bridges,
+        } => (
+            title(&format!("⚠ {}", gettext("USB power problem"))),
+            fill(
+                &gettext(
+                    "Too much current in the USB port {port}, {n} times. May be affected: {bridges}",
+                ),
+                &[
+                    ("port", port),
+                    ("n", &events.to_string()),
+                    ("bridges", &bridges.join(", ")),
+                ],
+            ),
         ),
         Record::Loss {
             source,

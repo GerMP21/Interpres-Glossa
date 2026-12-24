@@ -9,8 +9,8 @@ use std::{
     time::Duration,
 };
 
-use interpres_api::TimeSource;
-use interpres_proto::can::Frame;
+use interpres_client::TimeSource;
+use interpres_decoders::can::Frame;
 use nix::sys::socket::{ControlMessageOwned, MsgFlags, Timestamps, recvmsg};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use socketcan::{

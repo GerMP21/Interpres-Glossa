@@ -11,8 +11,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use interpres_api::{
-    ApiError, Client, ErrorCode, SessionState, package,
+use interpres_client::{ApiError, Client, ErrorCode, SessionState};
+use interpres_common::{
+    package,
     report::{self, Section},
 };
 use serde_json::json;

@@ -17,6 +17,8 @@ pub const CASES: &[Case] = &[
     ("i2c_registers_are_read_and_written", ENGLISH, registers),
     ("i2c_memory_needs_its_own_answer", ENGLISH, memory),
     ("i2c_chip_values_have_units", ENGLISH, chip),
+    ("i2c_history_only_fills_the_form", ENGLISH, history),
+    ("i2c_settings_say_the_limits", ENGLISH, settings),
     ("i2c_in_spanish", SPANISH, spanish),
 ];
 
@@ -120,10 +122,97 @@ fn registers() {
     equipment.polkit.answer(Answer::Allow);
     user.press("Write to the device");
     user.expect("Written to 76, register F4: 27.");
-    assert!(!user.sees("Not allowed"));
+    assert!(!user.sees("Technical details"));
     let log = i2c.log();
     assert_eq!(log.len(), before.len() + 1, "{log:?}");
     assert_eq!(equipment.polkit.confirmations().len(), 2);
+}
+
+fn history() {
+    let (_equipment, i2c, user) = open(360);
+    assert!(!user.sees("History"));
+    user.entry("Address, hexadecimal").set_text("20");
+    user.press("Read from the device");
+    user.expect("History");
+    user.entry("Address, hexadecimal").set_text("76");
+    user.entry("Register, hexadecimal, optional").set_text("D0");
+    user.press("Read from the device");
+    user.expect("Read from 76, register D0: 60");
+    let rows = |user: &User| -> Vec<(String, String)> {
+        let widgets = user.widgets();
+        let rows = widgets
+            .iter()
+            .filter_map(|w| w.downcast_ref::<adw::ActionRow>());
+        rows.filter(|row| row.title().starts_with("Address "))
+            .map(|row| {
+                (
+                    row.title().into(),
+                    row.subtitle().unwrap_or_default().into(),
+                )
+            })
+            .collect()
+    };
+    let done = rows(&user);
+    assert_eq!(done.len(), 2, "{done:?}");
+    assert_eq!(done[0].0, "Address 76, register D0, read bytes: 1");
+    assert!(
+        done[0].1.ends_with("Read from 76, register D0: 60"),
+        "{done:?}"
+    );
+    assert_eq!(done[1].0, "Address 20, register none, read bytes: 1");
+    assert!(done[1].1.contains("No response"), "{done:?}");
+    user.expect_usable();
+    user.picture("i2c-history-360");
+
+    // A write that was not done is not in it, and one that was not allowed is.
+    user.press("Write");
+    user.entry("Register, hexadecimal, optional").set_text("F4");
+    user.entry("Bytes to write, hexadecimal").set_text("27");
+    user.press("Write to the device");
+    user.press("Cancel");
+    assert_eq!(rows(&user).len(), 2);
+    user.press("Write to the device");
+    user.press("3.3 V");
+    user.expect("Written to 76, register F4: 27.");
+    assert_eq!(rows(&user)[0].0, "Address 76, register F4, write 27");
+
+    // Choosing one only fills the form.
+    let log = i2c.log();
+    user.press("Address 20, register none, read bytes: 1");
+    assert_eq!(user.entry("Address, hexadecimal").text(), "20");
+    assert_eq!(user.entry("Register, hexadecimal, optional").text(), "");
+    assert!(user.button("Read from the device").is_sensitive());
+    user.press("Address 76, register F4, write 27");
+    assert_eq!(user.entry("Bytes to write, hexadecimal").text(), "27");
+    user.wait(std::time::Duration::from_millis(200));
+    assert_eq!(i2c.log(), log, "nothing was sent");
+    assert_eq!(rows(&user).len(), 3);
+
+    // Only the last hundred stay.
+    user.press("Address 76, register D0, read bytes: 1");
+    for n in 0..100 {
+        let read = user.button("Read from the device");
+        user.until("it can be read", |_| read.is_sensitive());
+        read.emit_clicked();
+        user.until("it is done", |user| {
+            read.is_sensitive() && rows(user).len() == (4 + n).min(100)
+        });
+    }
+    assert!(!rows(&user).iter().any(|row| row.0.contains("write")));
+    user.expect("Save as a script…");
+}
+
+fn settings() {
+    let (_equipment, _i2c, user) = open(360);
+    user.expect("Voltage: Unknown · 400 kHz");
+    user.open_settings();
+    user.expect("i2c clock");
+    user.expect("i2c longest write before a read");
+    user.expect_usable();
+    user.picture("i2c-settings-360");
+    user.resize(1200);
+    user.expect("i2c longest write before a read");
+    user.expect("Scan the bus");
 }
 
 fn memory() {

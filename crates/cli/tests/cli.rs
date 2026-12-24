@@ -17,8 +17,8 @@ use interpres::{
     sessions::Recorder,
     sim::{AdcInput, CanBus, GpioChip, I2cBus, SerialLine, adapters},
 };
-use interpres_api::ReceptionErrors;
-use interpres_proto::modbus;
+use interpres_client::ReceptionErrors;
+use interpres_decoders::modbus;
 use interpres_testing::{Answer, Bus, Polkit, Process, Sysfs, misread};
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{self, Sender};
@@ -150,13 +150,15 @@ async fn a_running_daemon_is_reported() {
             "running": true,
             "api_version": { "major": 1, "minor": 0 },
             "program_version": version,
+            "power_warnings": [],
         }})
     );
 
     let output = cli(bus.address(), &["--json", "capabilities"]).await;
     let value = parse(&output);
     assert_eq!(value["schema"], 1);
-    assert_eq!(value["result"]["buses"], json!([]));
+    assert_eq!(value["result"]["bridges"], json!([]));
+    assert_eq!(value["result"]["status"], json!([]));
     assert_eq!(value["result"]["flags"][3]["name"], "ch347");
 
     let output = cli(bus.address(), &["capabilities"]).await;
@@ -227,7 +229,44 @@ async fn bridges_are_listed_with_buses_and_limits() {
     assert_eq!(bridge["limits"][0]["source"], "driver");
 
     let output = cli(bus.address(), &["capabilities", "--json"]).await;
-    assert_eq!(parse(&output)["result"]["buses"][3]["protocol"], "uart");
+    assert_eq!(
+        parse(&output)["result"]["bridges"][0]["buses"][3]["protocol"],
+        "uart"
+    );
+    let output = cli(bus.address(), &["capabilities"]).await;
+    let text = stdout(&output);
+    assert!(
+        text.contains("  mcp2221-usb1-2/i2c              free\n"),
+        "{text}"
+    );
+}
+
+#[tokio::test]
+async fn a_usb_power_problem_is_in_the_status() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_mcp2221("1-2", None, 8);
+    sysfs.overcurrent("usb1", 2, 0);
+    let service = serve(&bus, &sysfs).await;
+    sysfs.overcurrent("usb1", 2, 1);
+    service.send(()).await.expect("the service runs");
+    let text = loop {
+        let output = cli(bus.address(), &["status"]).await;
+        if stdout(&output).contains("WARNING") {
+            break stdout(&output).to_owned();
+        }
+    };
+    for part in [
+        "too much current in the USB port 1-2 at 20",
+        "may be affected: mcp2221-usb1-2",
+        "Disconnect the circuit and use a powered hub",
+    ] {
+        assert!(text.contains(part), "{text}");
+    }
+    let output = cli(bus.address(), &["status", "--json"]).await;
+    let warnings = &parse(&output)["result"]["power_warnings"];
+    assert_eq!(warnings[0]["port"], "1-2");
+    assert_eq!(warnings[0]["events"], 1);
 }
 
 #[tokio::test]
@@ -264,6 +303,10 @@ async fn watch_shows_changes_and_ends_with_the_daemon() {
     service.send(()).await.expect("the service runs");
     assert_eq!(next().await, (json!("connected"), json!("cp2112-usb1-3")));
 
+    sysfs.overcurrent("usb1", 3, 1);
+    service.send(()).await.expect("the service runs");
+    assert_eq!(next().await.0, json!("overcurrent"));
+
     sysfs.unplug("1-3");
     service.send(()).await.expect("the service runs");
     assert_eq!(
@@ -297,6 +340,13 @@ async fn sessions_are_opened_listed_and_closed() {
     assert_eq!(parse(&output)["result"][0]["state"], "closed");
     let output = run(&["session", "list", "--json"]).await;
     assert_eq!(parse(&output)["result"][0]["name"], "Client A");
+    let output = run(&["session", "show"]).await;
+    let text = stdout(&output);
+    assert!(text.contains("Client A") && text.contains("Opened by      interpres-cli (PID "));
+    let output = run(&["session", "show", "--json"]).await;
+    assert_eq!(parse(&output)["result"]["format"], 2);
+    let output = run(&["session", "show", "nothing"]).await;
+    assert_ne!(output.status.code(), Some(0));
 }
 
 /// Commands of a document with the output that it shows for each one.
@@ -1452,7 +1502,8 @@ async fn a_script_is_checked_first_and_stops_at_a_failure() {
 /// What the equivalent commands of Glossa promise.
 #[tokio::test]
 async fn a_copied_command_does_the_same_operation() {
-    use interpres_api::{Client, I2cMessage, I2cReadRequest, I2cTransferRequest, command};
+    use interpres_client::{Client, I2cMessage, I2cReadRequest, I2cTransferRequest};
+    use interpres_common::command;
 
     let bus = Bus::start_for_current_user();
     let sysfs = Sysfs::new();
@@ -1611,7 +1662,7 @@ async fn a_report_is_the_same_from_the_session_and_from_its_file() {
 /// The traffic that the bench uses, with the results that a person compares.
 #[tokio::test]
 async fn the_traffic_of_the_bench_has_its_known_results() {
-    let traffic = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/bench/traffic");
+    let traffic = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/data");
     let read = |name: &str| std::fs::read_to_string(format!("{traffic}/{name}")).expect("exists");
     let log = format!("{traffic}/machine.log");
     let nobody = "unix:path=/nonexistent";
@@ -1709,17 +1760,17 @@ async fn modbus_registers_are_read_with_a_map_or_directly() {
 
     // The command that Glossa shows.
     let request = modbus::ReadRequest::new(5, modbus::ReadFunction::HoldingRegisters, 100, 2);
-    let settings = interpres_api::UartSettings {
+    let settings = interpres_client::UartSettings {
         baud: 9600,
         data_bits: 8,
-        parity: interpres_api::UartParity::None,
+        parity: interpres_client::UartParity::None,
         stop_bits: 1,
     };
-    let command = interpres_api::command::modbus_read(
+    let command = interpres_common::command::modbus_read(
         "mcp2221-usb1-2/uart0",
         &settings,
         &request.expect("it is valid"),
-        Some(interpres_api::RS485_MV),
+        Some(interpres_client::RS485_MV),
     );
     let direct = command.split_whitespace().skip(1).chain(["--json"]);
     let direct: Vec<_> = direct.collect();

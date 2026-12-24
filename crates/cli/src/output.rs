@@ -9,16 +9,17 @@ use std::{
     path::Path,
 };
 
-use interpres_api::{
-    AdcReading, Answer, ApiError, Bridge, BridgeChange, Capabilities, ChangeKind, ChipValues,
+use interpres_client::{
+    AdcReading, ApiError, Bridge, BridgeChange, BusState, BusStatus, Capabilities, ChangeKind,
     ErrorCode, FlagState, GpioDirection, GpioLine, I2cData, I2cMethod, I2cScan, LimitSource,
-    SessionInfo, SessionState, Version, script::Outcome,
+    PowerWarning, RS232_MV, RS485_MV, SessionInfo, SessionState, Version,
 };
-use interpres_proto::{
-    profiles::Quantity,
+use interpres_common::{Answer, ChipValues, runner::Outcome};
+use interpres_common::{
     script::{ScriptError, Step},
     syntax::SyntaxError,
 };
+use interpres_decoders::profiles::Quantity;
 use serde::Serialize;
 use serde_json::json;
 
@@ -85,6 +86,8 @@ pub enum Report {
     Capabilities(Capabilities),
     Bridges(Vec<Bridge>),
     Change(BridgeChange),
+    /// The kernel reported overcurrent.
+    Power(PowerWarning),
     I2cScan(I2cScan),
     GpioLines(Vec<GpioLine>),
     GpioLevel {
@@ -129,6 +132,7 @@ struct Status<'a> {
     running: bool,
     api_version: Version,
     program_version: &'a str,
+    power_warnings: &'a [PowerWarning],
 }
 
 #[derive(Serialize)]
@@ -187,11 +191,13 @@ impl Report {
                     running: true,
                     api_version: capabilities.api_version,
                     program_version: &capabilities.program_version,
+                    power_warnings: &capabilities.power_warnings,
                 },
             }),
             Self::Capabilities(result) => success(result),
             Self::Bridges(result) => success(result),
             Self::Change(result) => success(result),
+            Self::Power(warning) => success(&json!({ "kind": "overcurrent", "warning": warning })),
             Self::I2cScan(result) => success(result),
             Self::GpioLines(result) => success(result),
             Self::GpioLevel { line, high } => success(&json!({ "line": line, "high": high })),
@@ -227,20 +233,26 @@ impl Report {
 
     fn text(&self) -> String {
         match self {
-            Self::Status(capabilities) => format!(
-                "Interpres {} is running (API {})\n",
-                capabilities.program_version, capabilities.api_version
-            ),
+            Self::Status(capabilities) => {
+                let mut text = format!(
+                    "Interpres {} is running (API {})\n",
+                    capabilities.program_version, capabilities.api_version
+                );
+                text.extend(capabilities.power_warnings.iter().map(power_text));
+                text
+            }
+            Self::Power(warning) => power_text(warning),
             Self::Capabilities(capabilities) => {
                 let mut text = format!(
                     "Program  {}\nAPI      {}\n\nBuses\n",
                     capabilities.program_version, capabilities.api_version
                 );
-                if capabilities.buses.is_empty() {
+                if capabilities.status.is_empty() {
                     text.push_str("  none\n");
                 }
-                for bus in &capabilities.buses {
-                    let _ = writeln!(text, "  {}", bus.id);
+                for status in &capabilities.status {
+                    let _ = write!(text, "  {:<32}{}", status.bus, state_text(status));
+                    text.push('\n');
                 }
                 text.push_str("\nFlags\n");
                 for flag in &capabilities.flags {
@@ -552,6 +564,25 @@ fn session_text(session: &SessionInfo) -> String {
     text
 }
 
+/// Who has a bus, with the voltage that they declared.
+fn state_text(status: &BusStatus) -> String {
+    let mut text = match status.state {
+        BusState::Free => "free".to_owned(),
+        BusState::InUse => format!("in use by {}", status.client),
+        BusState::Degraded => "stuck".to_owned(),
+    };
+    match status.voltage_mv {
+        0 => {}
+        RS232_MV => text += ", RS-232",
+        RS485_MV => text += ", RS-485",
+        millivolts => {
+            // Writing to a `String` cannot fail.
+            let _ = write!(text, ", {} V", f64::from(millivolts) / 1000.0);
+        }
+    }
+    text
+}
+
 fn bridge_text(bridge: &Bridge) -> String {
     let mut text = format!(
         "{}\n  {}, USB {} on port {}",
@@ -580,6 +611,19 @@ fn bridge_text(bridge: &Bridge) -> String {
 /// Prints one change on its own line. Returns whether somebody is still reading.
 pub fn print_change(change: BridgeChange, as_json: bool) -> bool {
     print_now(&Report::Change(change), as_json)
+}
+
+fn power_text(warning: &PowerWarning) -> String {
+    let bridges = if warning.bridges.is_empty() {
+        "no known bridge is in that hub".to_owned()
+    } else {
+        format!("may be affected: {}", warning.bridges.join(", "))
+    };
+    format!(
+        "WARNING: too much current in the USB port {} at {}, {} times; {bridges}. Disconnect the \
+         circuit and use a powered hub.\n",
+        warning.port, warning.time, warning.events
+    )
 }
 
 /// Prints a result before the command ends. Returns whether somebody is reading.

@@ -32,6 +32,10 @@ The GTK thread never performs I/O; results reach it through channels.
 
 They serve as the gettext keys, with a Spanish catalog for the user's main audience.
 
+### One set of settings in two places
+
+`AdwMultiLayoutView` moves the same widgets between an `AdwOverlaySplitView` and an `AdwBottomSheet`, as GUI-01 asks. Two copies were rejected because their values could differ. The voltage of the circuit is there in every protocol that can drive it, and each protocol adds its own settings. The bar of the phone always says the voltage and what is chosen.
+
 ## Risks / Trade-offs
 
 - [Building GTK needs a lot of memory] → Limit jobs and keep Glossa out of the default build.

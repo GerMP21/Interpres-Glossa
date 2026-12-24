@@ -13,3 +13,9 @@
 
 - [x] 3.1 Add the systemd unit with restart on failure, sysusers and D-Bus policy; verify with `systemd-analyze verify` and inspect the restart policy; the restart itself is checked in `pc-900`.
 - [x] 3.2 Document the contract in `docs/api.md`; verify its examples with `busctl` in Docker.
+
+## 4. Match the PRD of 2026-12-23
+
+- [x] 4.1 Publish and remove one object per bus, and move the bus methods there; verify with introspection, hotplug and a bus that disappeared.
+- [x] 4.2 Report bridges, limits, states and voltages in the capabilities; verify with no bridges and with a declared voltage.
+- [x] 4.3 Update `docs/api.md`; verify its examples with `busctl` in Docker.

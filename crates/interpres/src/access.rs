@@ -9,7 +9,7 @@ use std::{
     sync::Arc,
 };
 
-use interpres_api::{ApiError, BusState, BusStatus, ErrorCode};
+use interpres_client::{ApiError, BusState, BusStatus, ErrorCode};
 
 use crate::{devices::Node, discovery::Registry, failures, worker::Worker};
 
@@ -258,6 +258,10 @@ impl Access {
             bus: bus.into(),
             state,
             client: client.map(|c| c.label.clone()).unwrap_or_default(),
+            voltage_mv: lease
+                .filter(|lease| lease.client.is_some())
+                .and_then(|lease| lease.voltage_mv)
+                .unwrap_or_default(),
         }
     }
 }
@@ -268,7 +272,7 @@ pub fn unknown(bus: &str) -> ApiError {
     ApiError::new(
         ErrorCode::UnknownBus,
         "There is no such bus",
-        "List the connected buses with `interpres-cli bridges`.",
+        "Check the connection, and list the buses with `interpres-cli bridges`.",
     )
     .on_bus(bus)
 }

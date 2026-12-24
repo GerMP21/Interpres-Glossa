@@ -5,8 +5,9 @@
 
 use std::io::IsTerminal;
 
-use interpres_api::{ApiError, Client, ErrorCode, run_command};
-use interpres_proto::{
+use interpres_client::{ApiError, Client, ErrorCode};
+use interpres_common::run_command;
+use interpres_common::{
     commands::{self, COMMANDS, Command, Entry, positions},
     syntax::SyntaxError,
 };

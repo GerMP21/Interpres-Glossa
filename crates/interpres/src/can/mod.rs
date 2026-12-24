@@ -13,8 +13,8 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use interpres_api::{CanActivity, CanPort, CanStatistics, TimeSource};
-use interpres_proto::can::{Frame, Statistics};
+use interpres_client::{CanActivity, CanPort, CanStatistics, TimeSource};
+use interpres_decoders::can::{Frame, Statistics};
 use serde_json::{Value, json};
 
 pub use kernel::KernelInterface;
@@ -250,7 +250,7 @@ impl Totals {
     pub fn summary(&self) -> CanStatistics {
         let inner = self.inner();
         let now = now_ns();
-        let activity = |activity: &interpres_proto::can::Activity| CanActivity {
+        let activity = |activity: &interpres_decoders::can::Activity| CanActivity {
             id: activity.last.id(),
             extended: activity.last.is_extended(),
             count: activity.count,
