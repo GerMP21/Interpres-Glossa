@@ -375,16 +375,35 @@ impl Stand {
         gtk::prelude::GtkWindowExt::set_focus(&self.window, gtk::Widget::NONE);
         self.window.set_focus_visible(false);
         for _ in 0..50 {
+            self.show_first_rows();
             self.remove_times();
             // One layout, but less than what live data takes to change.
             self.wait(Duration::from_millis(40));
             let picture = self.draw_now();
             // Live data may have written the time again meanwhile.
-            if !self.remove_times() {
+            if !self.remove_times() && !self.show_first_rows() {
                 return picture;
             }
         }
         panic!("the window never stops changing");
+    }
+
+    /// Whether a list was not at its start.
+    ///
+    /// Going through the window with the keyboard scrolls the lists. After that, GTK
+    /// chooses their position from the sizes that the window had on its way, and this
+    /// is not the same on every computer.
+    fn show_first_rows(&self) -> bool {
+        let mut found = false;
+        for widget in self.widgets() {
+            let list = widget.downcast_ref::<gtk::ListView>();
+            let position = list.and_then(gtk::prelude::ScrollableExt::vadjustment);
+            if let Some(position) = position.filter(|own| own.value() > 0.0) {
+                position.set_value(0.0);
+                found = true;
+            }
+        }
+        found
     }
 
     /// Whether there was something to remove.
