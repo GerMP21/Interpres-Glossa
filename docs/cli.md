@@ -29,6 +29,9 @@ The program is provisionally called `interpres-cli`. It never opens hardware its
 | `interpres-cli gpio set BUS LINE high\|low` | Makes a line an output until the command ends |
 | `interpres-cli gpio watch BUS LINE --every MS` | Reads a line periodically and shows its changes |
 | `interpres-cli adc read BUS CHANNEL` | Measures a [voltage](protocols/adc.md) |
+| `interpres-cli ir show BUS` | Says whether an [infrared](protocols/infrared.md) device receives, sends or both |
+| `interpres-cli ir record BUS FILE` | Saves the code of one button |
+| `interpres-cli ir send BUS FILE` | Sends a saved code once, after a [confirmation](security.md) |
 | `interpres-cli uart detect BUS` | Looks for the speed of a [serial port](protocols/uart.md) by listening |
 | `interpres-cli uart monitor BUS --baud N` | Shows what a serial port receives |
 | `interpres-cli uart send BUS DATA --baud N` | Sends something, after a [confirmation](security.md) |

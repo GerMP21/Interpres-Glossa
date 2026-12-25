@@ -8,6 +8,8 @@ A protocol tool for technicians on Linux phones and laptops. It works with I2C, 
 
 This project is at an early stage. The daemon and the [CLI](docs/cli.md) work with simulated devices and have not been accepted on real hardware yet. [Glossa](docs/glossa.md) has the same limit. Read the [manual](docs/README.md), the [roadmap](docs/roadmap.md) and the [design decisions](docs/adr/README.md).
 
+To install it, read [INSTALL.md](INSTALL.md).
+
 ## Development
 
 Requires stable Rust, `just`, `reuse`, `cargo-deny` and `cargo-audit`. Glossa also needs GTK 4.24, libadwaita 1.10, `blueprint-compiler` and `gettext`; its tests need `weston`, `dbus-daemon` and the locales `en_US.UTF-8` and `es_UY.UTF-8`.

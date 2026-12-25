@@ -8,7 +8,7 @@
 # ModemManager must not probe serial ports, since that sends bytes to the circuit.
 
 ACTION=="remove", GOTO="interpres_end"
-SUBSYSTEM!="i2c-dev|gpio|iio|tty|spi|spidev|usb", GOTO="interpres_end"
+SUBSYSTEM!="i2c-dev|gpio|iio|lirc|tty|spi|spidev|usb", GOTO="interpres_end"
 
 # MCP2221 i2c
 SUBSYSTEM=="i2c-dev", KERNEL=="i2c-*", ATTRS{idVendor}=="04d8", ATTRS{idProduct}=="00dd", GROUP="interpres", MODE="0660"
@@ -144,6 +144,9 @@ SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTRS{idVendor}=="1d50", ATTRS{idP
 
 # FX2 logic analyzer logic
 SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTRS{idVendor}=="1d50", ATTRS{idProduct}=="608d", GROUP="interpres", MODE="0660"
+
+# eHome infrared ir
+SUBSYSTEM=="lirc", KERNEL=="lirc*", ATTRS{idVendor}=="0471", ATTRS{idProduct}=="0815", GROUP="interpres", MODE="0660"
 
 # CH341A: give its chip selects, and no other SPI device, to spidev
 ACTION=="add", SUBSYSTEM=="spi", DRIVER=="", \

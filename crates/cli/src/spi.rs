@@ -68,7 +68,7 @@ pub async fn execute(client: &Client, command: &Spi) -> Result<Report, ApiError>
         cs_high: *cs_high,
         signals_checked: *signals_checked,
     };
-    let _agent = Agent::start(&client.name());
+    let _agent = Agent::start();
     let result = client.spi_transfer(bus, &request).await?;
     Ok(Report::Spi(SpiAnswer {
         result,

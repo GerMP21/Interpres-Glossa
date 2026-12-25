@@ -14,11 +14,12 @@ use tempfile::TempDir;
 
 const ROOT_HUB: &str = "devices/pci0000:00/0000:00:14.0/usb1";
 /// Every directory that lists nodes.
-const LISTS: [&str; 7] = [
+const LISTS: [&str; 8] = [
     "class/i2c-dev",
     "bus/gpio/devices",
     "bus/iio/devices",
     "class/tty",
+    "class/lirc",
     "class/net",
     "class/spidev",
     "bus/usb/devices",
@@ -193,6 +194,13 @@ impl Sysfs {
         let usb = self.plug(port, vendor, product, None);
         self.node("bus/usb/devices", &usb);
         self.node("bus/usb/devices", &format!("{usb}/{port}:1.0"));
+    }
+
+    /// Connects an infrared transceiver.
+    pub fn plug_infrared(&self, port: &str, serial: Option<&str>, number: u32) {
+        let usb = self.plug(port, "0471", "0815", serial);
+        let node = format!("{usb}/{port}:1.0/rc/rc{number}/lirc{number}");
+        self.node("class/lirc", &node);
     }
 
     /// Connects a CP2112 with all its nodes.

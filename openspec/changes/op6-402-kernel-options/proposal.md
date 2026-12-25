@@ -2,14 +2,13 @@
 
 ## Why
 
-Nura's kernel for the OnePlus 6 lacks CAN, `gs_usb`, MCP2221, CP2112 and other drivers. Without them the phone does not see the MVP's bridges. Germán decided to propose them to Nura and to keep his own package as a backup.
+Nura's kernel for the OnePlus 6 lacks CAN, `gs_usb`, MCP2221, CP2112 and other drivers. Without them the phone does not see the MVP's bridges. Germán decided to propose them to Nura and to keep his own package as a backup. **Nura forbids contributions made with generative AI** (seen on 2026-12-25), so the proposal can only be written by Germán himself, and this change prepares the backup.
 
 ## What Changes
 
 - Configuration fragment with the missing options.
-- Merge request text that explains the use case.
+- What is known about Nura's kernel, for whoever writes the request.
 - Own kernel package built with pmbootstrap, as a backup.
-- Proposal of a hardware tools category in Nura's configuration check.
 
 ## Capabilities
 

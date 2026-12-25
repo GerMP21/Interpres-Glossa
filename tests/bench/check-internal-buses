@@ -2,25 +2,45 @@
 # SPDX-FileCopyrightText: 2026 German Martinez
 # SPDX-License-Identifier: MIT OR Apache-2.0
 #
-# Checks that the interpres user cannot reach the internal I2C buses of this
-# computer (PRU-23). It reads owners and permissions, and never opens a bus.
+# Checks that the interpres user cannot reach the internal I2C, SPI and GPIO of this
+# computer or phone (PRU-23). It reads owners and permissions, and never opens a bus.
+#
+# As root it also asks the kernel whether that user could open each one, which counts
+# access lists. That question opens nothing either.
 
 set -euo pipefail
 shopt -s nullglob
 
 failed=0
 checked=0
-for node in /dev/i2c-*; do
+exists=''
+id -u interpres >/dev/null 2>&1 && exists=1
+# The tools of BusyBox are enough. If it cannot ask, that is not a yes.
+as_interpres() { su -s /bin/sh interpres -c "$1"; }
+if [ "$EUID" = 0 ] && [ -n "$exists" ] && ! as_interpres true; then
+    echo "FAIL  the user interpres cannot be used to ask"
+    exit 1
+fi
+for node in /dev/i2c-* /dev/spidev* /dev/gpiochip*; do
     name=${node#/dev/}
-    path=$(readlink -f "/sys/class/i2c-dev/$name")
+    # `stat` gives both numbers in hexadecimal.
+    path=$(readlink -f "/sys/dev/char/$((0x$(stat -c %t "$node"))):$((0x$(stat -c %T "$node")))")
     [[ $path == */usb* ]] && continue
     checked=$((checked + 1))
-    permissions=$(stat --format '%U:%G %a' "$node")
-    if [[ $permissions == *interpres* || $permissions != *0 ]]; then
-        echo "FAIL  $name ($(< "/sys/bus/i2c/devices/$name/name")): $permissions"
+    label=$(cat "$path/device/name" "$path/device/label" "$path/../name" 2>/dev/null | head -n 1) || true
+    permissions=$(stat -c '%U:%G %a' "$node")
+    reachable=''
+    [[ $permissions == *interpres* || $permissions != *0 ]] && reachable=1
+    if [ "$EUID" = 0 ] && [ -n "$exists" ]; then
+        for way in -r -w; do
+            as_interpres "test $way $node" && reachable=1
+        done
+    fi
+    if [ -n "$reachable" ]; then
+        echo "FAIL  $name (${label:-unnamed}): $permissions"
         failed=1
     else
-        echo "ok    $name ($(< "/sys/bus/i2c/devices/$name/name")): $permissions"
+        echo "ok    $name (${label:-unnamed}): $permissions"
     fi
 done
 # Group membership could also open the door.
@@ -28,5 +48,5 @@ if groups=$(id -nG interpres 2>/dev/null) && [[ $groups != interpres ]]; then
     echo "FAIL  the interpres user has extra groups: $groups"
     failed=1
 fi
-[ "$checked" -gt 0 ] || echo "no internal I2C nodes exist now, so nothing can reach them"
+[ "$checked" -gt 0 ] || echo "no internal nodes exist now, so nothing can reach them"
 exit "$failed"

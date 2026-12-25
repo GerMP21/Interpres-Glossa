@@ -2,7 +2,7 @@
 
 ## 1. Choice
 
-- [ ] 1.1 Compare isolated adapters for CAN and RS-485; verify isolation, listen-only, termination and direction in their documentation.
+- [x] 1.1 Compare isolated adapters for CAN and RS-485; verify isolation, listen-only, termination and direction in their documentation. *`docs/field/adapters.md`, from what each maker publishes. None has been measured.*
 - [ ] 1.2 Decide with Germán which ones to buy and whether to design one; verify that the decision is in the roadmap.
 
 ## 2. Acceptance
@@ -13,4 +13,4 @@
 
 ## 3. Guide
 
-- [ ] 3.1 Write the list, the wiring and what to do before connecting; verify each connector against its pinout with another person.
+- [ ] 3.1 Write the list, the wiring and what to do before connecting; verify each connector against its pinout with another person. *Written in `docs/field/adapters.md`. Another person has to check each connector.*

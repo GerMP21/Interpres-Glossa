@@ -1,0 +1,38 @@
+#!/sbin/openrc-run
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Without the sockets of systemd, the reader of Bluetooth traffic waits all the time
+# instead of starting for each capture. It reads nothing until the daemon asks.
+
+name="Interpres Bluetooth reader"
+description="Capture of the traffic of one Bluetooth device"
+supervisor=supervise-daemon
+directory=/run/interpres-ble-capture
+command=/usr/bin/interpres-ble-capture
+command_args="--listen $directory/socket"
+command_user=interpres-ble-capture:interpres-ble-capture
+# The kernel asks for this one to give the traffic. The daemon does not have it.
+capabilities="^cap_net_raw"
+no_new_privs=yes
+umask=0077
+respawn_delay=1
+respawn_max=5
+respawn_period=60
+output_logger="logger -t interpres-ble-capture -p daemon.info"
+error_logger="logger -t interpres-ble-capture -p daemon.notice"
+
+depend() {
+    use logger
+    after bootmisc
+}
+
+start_pre() {
+    # Its files take the group of the directory, so only the daemon can connect.
+    checkpath --directory --owner interpres-ble-capture:interpres --mode 2750 "$directory" &&
+        ln -sfn "$directory/socket" /run/interpres-ble-capture.sock
+}
+
+stop_post() {
+    rm -f /run/interpres-ble-capture.sock "$directory/socket"
+}

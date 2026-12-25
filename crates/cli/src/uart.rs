@@ -454,7 +454,7 @@ async fn run(client: &Client, command: &Uart, json: bool) -> Result<Report, ApiE
             let message = message(data, *bytes, *ending)?;
             let mut viewer = open(client, port, json).await?;
             declare(client, &port.bus, *voltage).await?;
-            let agent = Agent::start(&client.name());
+            let agent = Agent::start();
             client.uart_send(&port.bus, &message).await?;
             drop(agent);
             viewer.show(Some(*seconds)).await.map(|()| Report::Nothing)

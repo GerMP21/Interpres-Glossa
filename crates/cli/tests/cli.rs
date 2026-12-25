@@ -18,7 +18,10 @@ use interpres::{
     remote::Place,
     service::Service,
     sessions::Recorder,
-    sim::{AdcInput, AirTraffic, CanBus, Flash, GpioChip, I2cBus, SerialLine, SpiBus, adapters},
+    sim::{
+        AdcInput, AirTraffic, CanBus, Flash, GpioChip, I2cBus, InfraredDevice, SerialLine, SpiBus,
+        adapters,
+    },
 };
 use interpres_client::ReceptionErrors;
 use interpres_decoders::modbus;
@@ -553,6 +556,54 @@ async fn gpio_and_adc_results_are_available_as_json() {
         (&reading["millivolts"], &reading["scale_mv"]),
         (&Value::Null, &Value::Null)
     );
+}
+
+#[tokio::test]
+async fn the_infrared_document_shows_the_real_output() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_infrared("1-2", Some("0001"), 0);
+    let device = InfraredDevice::default();
+    let mut button = vec![9000, 4500];
+    button.extend([560, 1690].repeat(32));
+    button.push(560);
+    device.press(&button);
+    device.press(&[9000, 2250, 560]);
+    let transceiver = device.clone();
+    let mut adapters = I2cBus::new().adapters();
+    adapters.infrared = Arc::new(move |_| Box::new(transceiver.clone()));
+    let _service = serve_flags(&bus, &sysfs, adapters, "ir = true").await;
+
+    let directory = tempfile::tempdir().expect("there is space");
+    let run = async |arguments: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_interpres-cli"));
+        command
+            .args(arguments)
+            .current_dir(directory.path())
+            .env("DBUS_SYSTEM_BUS_ADDRESS", bus.address());
+        with_lines(command, "").await
+    };
+    let examples = documented(include_str!("../../../docs/protocols/infrared.md"));
+    assert_eq!(examples.len(), 4);
+    for (arguments, expected) in examples {
+        let output = run(&arguments).await;
+        assert_eq!(stdout(&output), expected, "{}", stderr(&output));
+    }
+    assert_eq!(device.sent(), [(button, 38_000)]);
+    let output = run(&["ir", "send", "mceusb-0001/ir", "cut.ir"]).await;
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("incomplete"),
+        "{}",
+        stderr(&output)
+    );
+    // A file that exists is never replaced, and one without a code does not stay.
+    let output = run(&["ir", "record", "mceusb-0001/ir", "tv-power.ir"]).await;
+    assert_eq!(output.status.code(), Some(2));
+    let output = run(&["ir", "record", "mceusb-0001/ir", "none.ir"]).await;
+    assert_eq!(output.status.code(), Some(5));
+    assert!(!directory.path().join("none.ir").exists());
+    assert_eq!(device.sent().len(), 1);
 }
 
 #[tokio::test]

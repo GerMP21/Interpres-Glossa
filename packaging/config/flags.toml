@@ -12,3 +12,4 @@
 #net_api = false
 #can_listen = false
 #modbus_read = false
+#ir = false

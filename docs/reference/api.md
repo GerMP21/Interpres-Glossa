@@ -111,6 +111,16 @@ The object of each bus, such as `/eco/interpres/Bus/mcp2221_2d0001_2fi2c`
 | method | `Read` | read `(yqyuu)` | `(ays)` |
 | method | `Transfer` | transfer `(ya(ayu)ub)` | `(ays)` |
 
+## eco.interpres.Infrared
+
+The object of each bus, such as `/eco/interpres/Bus/mcp2221_2d0001_2fi2c`
+
+| | Name | Receives | Returns |
+|---|---|---|---|
+| method | `Describe` |  | `(bbb)` |
+| method | `Record` | seconds `u` | `(auubs)` |
+| method | `Send` | code `(auubs)` |  |
+
 ## eco.interpres.Logic
 
 The object of each bus, such as `/eco/interpres/Bus/mcp2221_2d0001_2fi2c`

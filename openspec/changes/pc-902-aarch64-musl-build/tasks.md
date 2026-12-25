@@ -8,7 +8,7 @@
 ## 2. Alpine
 
 - [x] 2.1 Create the Alpine edge container; verify daemon, CLI and test build with Alpine's Rust.
-- [ ] 2.2 Build Glossa in aarch64; verify it starts in a headless compositor.
+- [x] 2.2 Build Glossa in aarch64; verify it starts in a headless compositor. *`just glossa-arm`, 2026-12-25: compiled for Alpine and opened with QEMU in a headless weston.*
 
 ## 3. Handoff
 

@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Installs, uses, upgrades and removes the packages of target/alpine in an Alpine that
+# started with OpenRC, as on a phone with Sxmo. Run it with `just alpine-package-test`.
+
+set -Eeuo pipefail
+[ "${INTERPRES_TEST_VM:-}" = 1 ] || { echo "only for the test VM" >&2; exit 1; }
+trap 'echo "failed at line $LINENO: $BASH_COMMAND"; tail -n 20 /var/log/messages; rc-status -a' ERR
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+step() { echo "== $*"; }
+never() { ! "$@" || { echo "it should not happen: $*"; return 1; }; }
+same() { [ "$1" = "$2" ] || { printf 'expected: %s\n   found: %s\n' "$2" "$1"; return 1; }; }
+until_true() {
+    for _ in {1..100}; do "$@" >/dev/null 2>&1 && return; sleep 0.1; done
+    echo "it never happened: $*"
+    return 1
+}
+cli() { setpriv --reuid technician --regid technician --clear-groups interpres-cli "$@"; }
+adduser -D -H -u 4242 technician
+
+step "a signed repository, and one that is not"
+cp "$root"/target/alpine/interpres-test.rsa.pub /tmp
+# Without a network, only our packages. What they need is already in this system.
+echo "$root/target/alpine" >/etc/apk/repositories
+never apk add interpres
+never test -e /usr/bin/interpres
+cp /tmp/interpres-test.rsa.pub /etc/apk/keys
+apk update
+
+step "installation, without anything by hand"
+apk add interpres interpres-cli | tee /tmp/install
+grep 'rc-update add interpres' /tmp/install
+# The files of OpenRC come alone, and those of systemd do not.
+apk info -e interpres-openrc
+never apk info -e interpres-systemd
+never test -e /usr/lib/systemd/system/interpres.service
+never rc-service --quiet interpres status
+same "$(id -nG interpres) $(id -nG interpres-ble-capture)" "interpres interpres-ble-capture"
+same "$(stat -c '%U %G %a' /etc/interpres/flags.toml /usr/bin/interpres | xargs)" "root root 644 root root 755"
+[ -s /usr/share/licenses/interpres/THIRD-PARTY-interpres.txt ]
+udevadm control --reload
+rc-service polkit restart
+cat >/etc/polkit-1/rules.d/10-read.rules <<'RULE'
+polkit.addRule(function(action, subject) {
+    if (action.id == "eco.interpres.read" && subject.user == "technician")
+        return polkit.Result.YES;
+});
+RULE
+
+step "start under OpenRC"
+rc-update add interpres
+rc-service interpres start
+until_true cli status
+cli capabilities
+cli --json capabilities >/tmp/capabilities
+python3 -I - <<'PYTHON'
+import json
+flags = {flag["name"]: flag for flag in json.load(open("/tmp/capabilities"))["result"]["flags"]}
+for name in ("can_listen", "modbus_read", "ch347", "net_api", "ble_capture", "ir"):
+    assert flags[name]["state"] == "off", flags[name]
+PYTHON
+same "$(stat -c '%U %G %a' /var/lib/interpres)" "interpres interpres 750"
+
+step "only one capability"
+main=$(pgrep -x interpres)
+status() { awk -v name="$2:" '$1 == name { print $2 }' "/proc/$1/status"; }
+privileges() {
+    local set
+    for set in CapInh CapPrm CapEff CapAmb; do same "$(status "$1" $set)" "$2"; done
+    same "$(status "$1" NoNewPrivs)" 1
+    never grep -E '^Uid:.*\s0(\s|$)' "/proc/$1/status"
+}
+privileges "$main" 0000000000001000
+
+step "it returns after a failure, with its session"
+cli session open survivor
+kill -KILL "$main"
+back() { local now; now=$(pgrep -x interpres) && [ "$now" != "$main" ]; }
+until_true back
+until_true cli status
+privileges "$(pgrep -x interpres)" 0000000000001000
+cli session list | tee /tmp/sessions
+grep survivor /tmp/sessions
+
+step "it does not insist forever if it cannot start"
+cp /etc/interpres/flags.toml /tmp/flags.toml
+echo 'nonsense = 1' >>/etc/interpres/flags.toml
+rc-service interpres restart || true
+# The name of a process is cut to 15 letters, so the whole command is searched.
+gone() { ! pgrep -f '^supervise-daemon interpres ' >/dev/null; }
+never gone
+until_true gone
+grep 'unknown flag `nonsense`' /var/log/messages
+cp /tmp/flags.toml /etc/interpres/flags.toml
+rc-service interpres zap
+rc-service interpres start
+until_true cli status
+
+step "PRU-23: no internal bus"
+"$root/tests/vm/guest/simulate-buses"
+udevadm settle
+ls -l /dev/i2c-* /dev/gpiochip*
+"$root/tests/bench/check-internal-buses"
+# The check itself notices a bus that can be reached.
+chgrp interpres /dev/gpiochip0 && chmod 660 /dev/gpiochip0
+never "$root/tests/bench/check-internal-buses"
+chgrp root /dev/gpiochip0 && chmod 600 /dev/gpiochip0
+
+step "the reader of Bluetooth traffic"
+never test -S /run/interpres-ble-capture/socket
+rc-service interpres-ble-capture start
+reader() { pgrep -f '^/usr/bin/interpres-ble-capture'; }
+until_true test -S /run/interpres-ble-capture.sock
+privileges "$(reader)" 0000000000002000
+same "$(stat -c '%U %G %a' /run/interpres-ble-capture /run/interpres-ble-capture/socket | xargs)" \
+    "interpres-ble-capture interpres 2750 interpres-ble-capture interpres 660"
+connects() {
+    setpriv --reuid "$1" --regid "$1" --init-groups python3 -Ic '
+import socket
+daemon = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+daemon.connect("/run/interpres-ble-capture.sock")'
+}
+connects interpres
+never connects technician 2>/dev/null
+# The daemon that left did not end it.
+connects interpres
+rc-service interpres-ble-capture stop
+never reader
+never test -e /run/interpres-ble-capture.sock
+
+step "an upgrade keeps the settings and the sessions"
+echo '# changed by hand' >>/etc/interpres/flags.toml
+apk fix --reinstall interpres interpres-cli
+grep 'changed by hand' /etc/interpres/flags.toml
+until_true cli status
+cli session list | grep survivor
+
+if [ -n "$(apk search -x glossa)" ]; then
+    step "the application"
+    # What it needs from GTK is not in this system, so apk has to say so.
+    never apk add --simulate glossa 2>/tmp/needs
+    grep -E 'so:lib(gtk-4|adwaita-1)' /tmp/needs
+fi
+
+step "removal"
+apk del interpres interpres-cli | tee /tmp/removal
+grep -F /var/lib/interpres/sessions /tmp/removal
+never pgrep -x interpres
+never test -e /etc/runlevels/default/interpres
+never test -e /usr/bin/interpres
+[ -n "$(ls /var/lib/interpres/sessions)" ]
+echo "== done"

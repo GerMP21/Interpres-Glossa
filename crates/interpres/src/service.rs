@@ -12,6 +12,8 @@ mod can;
 mod flash;
 mod gpio;
 mod i2c;
+#[cfg(feature = "infrared")]
+mod infrared;
 #[cfg(feature = "logic-analyzer")]
 mod logic;
 #[cfg(feature = "modbus")]
@@ -675,7 +677,11 @@ impl Service {
             flags.any(|flag| flag.name == name && flag.state == FlagState::On)
         };
         let enabled = is_on("usb_bridges");
-        let (can, modbus) = (is_on("can_listen"), is_on("modbus_read"));
+        let buses = bus::Enabled {
+            can: is_on("can_listen"),
+            modbus: is_on("modbus_read"),
+            infrared: is_on("ir"),
+        };
         #[cfg(feature = "net-api")]
         let shared = is_on("net_api");
         let mut registry = Registry::new(&hardware.sysfs);
@@ -765,7 +771,7 @@ impl Service {
             };
             server.at(interpres_client::SHARING_PATH, sharing).await?;
         }
-        let mut objects = bus::Objects::new(connection.clone(), context.clone(), can, modbus);
+        let mut objects = bus::Objects::new(connection.clone(), context.clone(), buses);
         objects.update().await?;
         // Before the name exists, so no client can leave unnoticed.
         let clients = DBusProxy::new(&connection)

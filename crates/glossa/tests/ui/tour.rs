@@ -101,6 +101,7 @@ fn bench() -> Bench {
     input.set(0, 731, Some(2.0));
     equipment.sysfs.plug_spi("1-5", Some("0001"), 0, 1);
     equipment.sysfs.plug_analyzer("1-6", true);
+    equipment.sysfs.plug_infrared("1-7", Some("0001"), 0);
     let spi = SpiBus::memory(crate::spi::memory(64 * 1024));
     let samples = equipment.bus.directory().join("samples");
     let mut signals = crate::logic::traffic();
@@ -121,7 +122,7 @@ fn bench() -> Bench {
         ..adapters(&i2c, &GpioChip::new(4), &input)
     };
     equipment.start(
-        "can_listen = true\nmodbus_read = true\nnet_api = true",
+        "can_listen = true\nmodbus_read = true\nnet_api = true\nir = true",
         adapters,
     );
     Bench {
@@ -174,6 +175,11 @@ fn bridges(bench: &Bench, user: &User, look: Look<'_>) {
     press("Analog inputs");
     user.expect("731");
     look("adc");
+    user.back();
+
+    press("Infrared");
+    expect("This device receives and sends.");
+    look("infrared");
     user.back();
 
     press("Serial port");

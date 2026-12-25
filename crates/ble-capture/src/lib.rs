@@ -11,8 +11,13 @@ pub mod monitor;
 pub mod wire;
 
 use std::{
+    fs,
     io::{self, IoSliceMut},
-    os::fd::{AsRawFd, OwnedFd},
+    os::{
+        fd::{AsRawFd, OwnedFd},
+        unix::fs::{FileTypeExt, PermissionsExt},
+    },
+    path::Path,
     time::{Duration, Instant, SystemTime},
 };
 
@@ -22,7 +27,10 @@ use nix::sys::socket::{
 };
 use rustix::{
     event::{PollFd, PollFlags, Timespec, poll},
-    net::{RecvFlags, SendFlags, recv, send},
+    net::{
+        AddressFamily, RecvFlags, SendFlags, SocketAddrUnix, SocketFlags, SocketType, bind, recv,
+        send, socket_with,
+    },
 };
 use wire::{Counts, LARGEST, Order, Reply};
 
@@ -34,6 +42,31 @@ const ORDER: Duration = Duration::from_secs(5);
 const TOLD: Duration = Duration::from_millis(500);
 /// Length of the header of the monitor: kind, radio and length.
 const HEADER: usize = 6;
+
+/// Creates the socket where the daemon asks for captures. Only the user and the group of
+/// the file can connect, so whoever starts this program chooses the group with the
+/// directory. It replaces the socket of a previous run, and no other kind of file.
+///
+/// # Errors
+///
+/// Fails if the socket cannot be created there.
+pub fn listen(path: &Path) -> io::Result<OwnedFd> {
+    if fs::symlink_metadata(path).is_ok_and(|file| file.file_type().is_socket()) {
+        fs::remove_file(path)?;
+    }
+    let socket = socket_with(
+        AddressFamily::UNIX,
+        SocketType::SEQPACKET,
+        SocketFlags::CLOEXEC,
+        None,
+    )?;
+    bind(&socket, &SocketAddrUnix::new(path)?)?;
+    // Nobody can connect before `listen`, so there is no moment with other permissions.
+    fs::set_permissions(path, fs::Permissions::from_mode(0o660))?;
+    // One capture at a time. The daemon already refuses a second one.
+    rustix::net::listen(&socket, 1)?;
+    Ok(socket)
+}
 
 /// Serves one capture, and ends. `open` gives the socket of the monitor.
 ///

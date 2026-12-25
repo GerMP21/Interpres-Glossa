@@ -27,6 +27,7 @@ Commands:
   logic         Capture signals with a logic analyzer
   gpio          Read and control GPIO lines
   adc           Measure voltages
+  ir            Record codes of remote controls and send them
   uart          Listen and send on serial ports
   ble           Look for Bluetooth Low Energy devices and read them, without any way to write
   wifi          Show WiFi networks and their signal, without changing the connection
@@ -763,6 +764,95 @@ Options:
 
       --reference <VOLTS>
           Reference in volts that you measured, if the bridge does not report it
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli ir
+
+```text
+Record codes of remote controls and send them
+
+Usage: interpres-cli ir [OPTIONS] <COMMAND>
+
+Commands:
+  show    Say whether the device receives, sends or both
+  record  Wait for one button of a remote control and save its code
+  send    Send a saved code once, after a confirmation
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+      --json
+          Write the result as JSON
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli ir show
+
+```text
+Say whether the device receives, sends or both
+
+Usage: interpres-cli ir show [OPTIONS] <BUS>
+
+Arguments:
+  <BUS>
+          Bus from `bridges`, such as `mceusb-0001/ir`
+
+Options:
+      --json
+          Write the result as JSON
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli ir record
+
+```text
+Wait for one button of a remote control and save its code
+
+Usage: interpres-cli ir record [OPTIONS] <BUS> <FILE>
+
+Arguments:
+  <BUS>
+          Bus from `bridges`, such as `mceusb-0001/ir`
+
+  <FILE>
+          New file for the code. `ir-ctl` can also read it
+
+Options:
+      --json
+          Write the result as JSON
+
+      --seconds <SECONDS>
+          Seconds to wait, up to 30
+
+          [default: 10]
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli ir send
+
+```text
+Send a saved code once, after a confirmation
+
+Usage: interpres-cli ir send [OPTIONS] <BUS> <FILE>
+
+Arguments:
+  <BUS>
+          Bus from `bridges`, such as `mceusb-0001/ir`
+
+  <FILE>
+          A file from `ir record` or from `ir-ctl`
+
+Options:
+      --json
+          Write the result as JSON
 
   -h, --help
           Print help

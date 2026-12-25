@@ -4,19 +4,20 @@
 //! The whole helper, with other sockets in the place of the kernel and the daemon.
 
 use std::{
-    io,
+    fs, io,
     net::UdpSocket,
-    os::fd::OwnedFd,
+    os::{fd::OwnedFd, unix::fs::PermissionsExt},
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
 
 use interpres_ble_capture::{
-    serve,
+    listen, serve,
     wire::{Counts, LARGEST, Order, Reply},
 };
 use rustix::net::{
-    AddressFamily, RecvFlags, SendFlags, SocketFlags, SocketType, recv, send, socketpair,
+    AddressFamily, RecvFlags, SendFlags, SocketAddrUnix, SocketFlags, SocketType, accept, connect,
+    recv, send, socket, socketpair,
 };
 
 const SENSOR: [u8; 6] = [0xc4, 0x11, 0x22, 0x33, 0x44, 0x55];
@@ -181,4 +182,32 @@ fn what_the_kernel_discards_is_counted() {
     let (packets, counts, _) = capture.rest();
     assert!(counts.lost > 0);
     assert_eq!(packets.len() as u64 + counts.lost, SENT);
+}
+
+/// Without systemd, the program makes the socket itself.
+#[test]
+fn only_its_user_and_group_can_ask_for_a_capture() {
+    let directory = std::env::temp_dir().join(format!("ble-capture-{}", std::process::id()));
+    fs::create_dir(&directory).expect("it is new");
+    let path = directory.join("socket");
+    // The second time it replaces what the previous run left.
+    for _ in 0..2 {
+        let socket_of_helper = listen(&path).expect("it listens");
+        let mode = fs::metadata(&path).expect("it exists").permissions().mode();
+        assert_eq!(mode & 0o777, 0o660);
+        let daemon = socket(AddressFamily::UNIX, SocketType::SEQPACKET, None).expect("it opens");
+        let address = SocketAddrUnix::new(&path).expect("it is short");
+        connect(&daemon, &address).expect("somebody listens");
+        let own = accept(&socket_of_helper).expect("it is there");
+        drop(daemon);
+        assert!(serve(&own, || unreachable!("nobody asked for a capture")).is_err());
+    }
+    fs::remove_file(&path).expect("it exists");
+    fs::write(&path, "of somebody else").expect("it is written");
+    assert!(listen(&path).is_err());
+    assert_eq!(
+        fs::read(&path).expect("it is still there"),
+        b"of somebody else"
+    );
+    fs::remove_dir_all(&directory).expect("it exists");
 }

@@ -299,7 +299,7 @@ impl Shell<'_> {
         let Action::Command(command) = action else {
             return Ok(Report::Nothing);
         };
-        let _agent = command.writes().then(|| Agent::start(&self.client.name()));
+        let _agent = command.writes().then(Agent::start);
         let answer = run_command(self.client, &current.bus, &command, current.voltage).await?;
         if let Command::Voltage(voltage) = command {
             current.voltage = Some(voltage);

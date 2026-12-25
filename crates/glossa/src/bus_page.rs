@@ -19,7 +19,7 @@ use crate::{
     adc, can,
     daemon::{Daemon, State},
     error_view::ErrorView,
-    gpio, i2c,
+    gpio, i2c, infrared,
     lease::Lease,
     logic, modbus, spi,
     text::{self, Protocol, fill, gettext},
@@ -155,6 +155,7 @@ impl BusPage {
             Protocol::Uart => uart::view(&page),
             Protocol::Spi => spi::view(&page),
             Protocol::Logic => logic::view(&page),
+            Protocol::Infrared => infrared::view(&page),
         };
         own.body.set_child(Some(&body));
         let any = writes || !own.options.borrow().is_empty();

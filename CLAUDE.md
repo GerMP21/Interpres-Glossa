@@ -11,7 +11,7 @@ Write everything in English: replies, code, comments, commits, documentation and
 
 ## What this is
 
-A protocol tool for specialized technicians. A Linux phone or laptop talks to I2C, SPI, UART, GPIO, CAN, Modbus, BLE and network devices through kernel drivers and USB bridges, with no custom microcontroller board.
+A protocol tool for specialized technicians. A Linux phone or laptop talks to I2C, SPI, UART, GPIO, CAN, Modbus, infrared, BLE and network devices through kernel drivers and USB bridges, with no custom microcontroller board.
 
 - **Interpres**: Rust daemon and sole owner of the hardware. It enforces every safety rule.
 - **Glossa**: GTK4 and libadwaita app, the main way to use the product.
@@ -21,7 +21,7 @@ The first user is Germán, who will use it for paid diagnostic work. Results mus
 
 ## Current state
 
-- Stages 0 (`pc-001` to `pc-016`), 1 (`pc-101` to `pc-111`), 2 (`pc-201` to `pc-217`), 3 (`pc-301` to `pc-309`), 5 (`pc-501` to `pc-507`) and 9 (`pc-900` to `pc-906`) are implemented as far as possible without hardware, and match the PDFs of 2026-12-23. **Next: the bench**, and stage 4 when the phone arrives. `openspec/changes/pc-905-pc-release-candidate/status.md` says what is missing for the candidate.
+- Stages 0 (`pc-001` to `pc-016`), 1 (`pc-101` to `pc-111`), 2 (`pc-201` to `pc-217`), 3 (`pc-301` to `pc-309`), 5 (`pc-501` to `pc-507`) and 9 (`pc-900` to `pc-906`) are implemented as far as possible without hardware, and match the PDFs of 2026-12-23. **Next: the bench**, and stage 4 when the phone arrives. Of stage 4, what needs no phone is done: the guide of the first day, the kernel options, the Alpine packages and infrared, which was only tried against the kernel's loopback. Of stage 6, the lists and templates in `docs/field/`. `docs/requirements.md` has the evidence for each P0 and P1 requirement. `openspec/changes/pc-905-pc-release-candidate/status.md` says what is missing for the candidate.
 - **Nothing has been accepted on real hardware.** Tests use fake buses and pseudoterminals. Unticked tasks in `pc-010`, `pc-012`, `pc-016`, `pc-111`, `pc-212`, `pc-216`, `pc-302` to `pc-306`, `pc-308`, `pc-501`, `pc-505`, `pc-506`, `pc-507`, `pc-217`, `pc-900`, `pc-901` and `pc-903` to `pc-906` need the bench or Germán; see `tests/bench/README.md`.
 - New flags add a Cargo feature in `crates/interpres/src/flags.rs`. The D-Bus API is in `docs/api.md`.
 - Commands and paths marked *(planned)* do not exist until their change is implemented. Check before relying on them.
@@ -68,11 +68,11 @@ network ---+    (sole owner)
 
 - **Control:** D-Bus system bus through zbus. **Live data:** Unix socket passed by descriptor. **Remote:** JSON-RPC over WebSocket, read-only.
 - Clients never open a hardware node.
-- Kernel interfaces only: i2c-dev, spidev, gpiochip v2, IIO, SocketCAN, tty and BlueZ, and NetworkManager for WiFi. The one declared exception is the logic analyzer, which sigrok drives over USB.
+- Kernel interfaces only: i2c-dev, spidev, gpiochip v2, IIO, SocketCAN, tty, LIRC and BlueZ, and NetworkManager for WiFi. The one declared exception is the logic analyzer, which sigrok drives over USB.
 - One thread per open bus. Every operation has a timeout, and a stuck bus becomes `degraded` without blocking the others.
 - Protocol logic is pure and lives in `interpres-decoders`, so live traffic and recordings use the same code.
 - Session files are the source of truth. Indexes must be rebuildable from them.
-- Flags in `/etc/interpres/flags.toml`. Off by default at release: `can_listen`, `modbus_read`, `ch347`, `net_api`, `ble_capture`.
+- Flags in `/etc/interpres/flags.toml`. Off by default at release: `can_listen`, `modbus_read`, `ch347`, `net_api`, `ble_capture`, `ir`.
 
 ### Layout
 
@@ -87,7 +87,7 @@ network ---+    (sole owner)
 | `crates/cli` | CLI | MIT OR Apache-2.0 |
 | `crates/testing` | Fakes for the tests: D-Bus, polkit, sysfs | MIT OR Apache-2.0 |
 | `kernel/` | CH347 module and patches. Its scripts state their own license. | GPL-2.0-only |
-| `packaging/` | systemd, udev, polkit, D-Bus, PKGBUILD | MIT OR Apache-2.0, or that of the target repository |
+| `packaging/` | systemd, OpenRC, udev, polkit, D-Bus, PKGBUILD, APKBUILD | MIT OR Apache-2.0, or that of the target repository |
 | `docs/session-format/` | Published format of the sessions. A test fails if the program writes a field that it does not define. | CC-BY-4.0 |
 | `tests/data` | Samples: sessions and traffic with known results | CC0-1.0 |
 | `tests/session-format` | Reader written only from the published format | MIT OR Apache-2.0 |
@@ -145,6 +145,10 @@ just docker-test           # daemon, CLI and library tests in an isolated contai
 just manual                # the manual in target/manual
 just reference             # write docs/reference again, after changing a command or the API
 just packages              # Arch packages in target/packages, in a clean container; add --without-glossa to skip GTK
+just alpine-packages       # Alpine packages in target/alpine; --without-glossa skips GTK
+just glossa-arm            # Glossa for aarch64, opened with QEMU; about 10 minutes the first time
+just alpine-package-test   # the same tests for them, in a VM with Alpine and OpenRC
+just dkms-test             # the CH347 module with the real DKMS, in a VM; about 13 minutes for a kernel
 just package-test          # install, upgrade and remove them in a disposable VM
 just phone-test            # daemon, CLI and libraries for aarch64 with musl
 just library-test          # what would be published of the two libraries; sends nothing
@@ -263,7 +267,7 @@ The prefix says where the work is done: `pc-` this computer, `op6-` the phone, `
 **Stage 4: The phone (PRD M4)**
 
 68. `op6-401-first-day`: Whether the phone can be the tool: Nura, USB host, BLE, NFC
-69. `op6-402-kernel-options`: Merge request for Nura and own kernel as a backup
+69. `op6-402-kernel-options`: Own kernel with the missing options, and a request to Nura only if Germán writes it
 70. `op6-403-ch347-phone-module`: CH347 module for the phone
 71. `op6-404-alpine-packages`: Alpine packages, systemd and OpenRC, internal buses out of reach
 72. `op6-405-glossa-on-phone`: Fluidity, touch and battery, measured

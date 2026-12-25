@@ -9,6 +9,18 @@ export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
 mapfile -d '' command </run/vm-command
 guest=${command[1]} systemd=${command[2]}
 
+# Another system with OpenRC. Its own init starts everything.
+if [ "$systemd" = openrc ]; then
+    cat >/etc/inittab <<INIT
+::sysinit:/sbin/openrc sysinit
+::sysinit:/sbin/openrc boot
+::wait:/sbin/openrc default
+::wait:$guest/run-command
+::once:/sbin/poweroff -f
+INIT
+    exec /sbin/init
+fi
+
 if [ "$systemd" != 1 ]; then
     mount -t configfs configfs /sys/kernel/config
     mount -t tmpfs tmpfs /tmp

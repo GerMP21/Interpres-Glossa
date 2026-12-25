@@ -88,7 +88,7 @@ pub async fn execute(client: &Client, command: &Gpio, json: bool) -> Result<Repo
         } => {
             notice::acquire(client, bus).await?;
             declare(client, bus, *voltage).await?;
-            let agent = Agent::start(&client.name());
+            let agent = Agent::start();
             let high = matches!(value, Level::High);
             client.gpio_set(bus, *line, high).await?;
             drop(agent);

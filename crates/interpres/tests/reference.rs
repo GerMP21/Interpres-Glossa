@@ -87,6 +87,7 @@ async fn the_reference_is_what_the_daemon_has() {
     let sysfs = Sysfs::new();
     // Between all of them, they have every protocol.
     sysfs.plug_mcp2221("1-2", Some("0001"), 8);
+    sysfs.plug_infrared("1-9", None, 0);
     sysfs.plug_can("1-3", Some("0001"), 0);
     sysfs.plug_spi("1-4", Some("0001"), 0, 1);
     sysfs.plug_analyzer("1-5", true);
@@ -118,7 +119,7 @@ async fn the_reference_is_what_the_daemon_has() {
         }
     }
     // One for each `#[interface]` of the service.
-    assert_eq!(found.len(), 16, "{:?}", found.keys());
+    assert_eq!(found.len(), 17, "{:?}", found.keys());
 
     let mut text = String::from(START);
     for (name, (shown, table)) in found {

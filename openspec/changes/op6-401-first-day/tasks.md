@@ -2,7 +2,7 @@
 
 ## 1. Before it arrives
 
-- [ ] 1.1 Write the guide with parts, steps and what each result means; verify each command against Nura's current documentation.
+- [x] 1.1 Write the guide with parts, steps and what each result means; verify each command against Nura's current documentation. *`docs/phone/first-day.md`, with the page of Nura behind each command.*
 - [ ] 1.2 Choose with Germán the phone and two hubs with USB-PD to try; verify that the seller confirms that the bootloader can be unlocked.
 
 ## 2. First day

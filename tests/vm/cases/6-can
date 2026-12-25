@@ -7,7 +7,7 @@
 
 source "$(dirname "${BASH_SOURCE[0]}")/../guest/lib.sh"
 "$simulated/simulate-buses"
-sed -i 's/^#can_listen = false/can_listen = true/' /etc/interpres/flags.toml
+flag can_listen
 
 # The normal program does not accept them.
 rm -rf /run/systemd/system/interpres.service.d

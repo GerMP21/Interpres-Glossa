@@ -1,0 +1,106 @@
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# shellcheck shell=ash disable=SC2034,SC2154,SC2164 # abuild reads and defines them, and stops at any failure.
+#
+# Built by ../build, which makes the source file from the working tree. Nothing is
+# published yet, so there is no address to download it from.
+#
+# Do not send it to Alpine or Nura. Nura forbids contributions made with generative AI.
+maintainer="Germán Martinez <packager@interpres.invalid>"
+pkgname=interpres
+pkgver=0.1.0_alpha
+pkgrel=0
+pkgdesc="Daemon that works with hardware buses through USB bridges"
+url="https://localhost"
+arch="x86_64 aarch64"
+license="MIT OR Apache-2.0"
+depends="dbus polkit"
+makedepends="cargo cargo-auditable python3"
+[ -n "${INTERPRES_WITHOUT_GLOSSA:-}" ] ||
+	makedepends="$makedepends blueprint-compiler gettext glib-dev gtk4.0-dev libadwaita-dev"
+install="$pkgname.pre-install $pkgname.pre-upgrade $pkgname.post-install $pkgname.post-upgrade
+	$pkgname.post-deinstall $pkgname-openrc.pre-deinstall $pkgname-systemd.pre-deinstall"
+subpackages="$pkgname-openrc $pkgname-systemd $pkgname-cli $pkgname-logic-analyzer:logic:noarch"
+[ -n "${INTERPRES_WITHOUT_GLOSSA:-}" ] || subpackages="$subpackages glossa glossa-lang:glossa_lang:noarch"
+source="$pkgname-$pkgver.tar.gz"
+# The tests need a D-Bus and take long. `just phone-test` runs them on Alpine.
+options="!check net"
+
+_programs() {
+	echo interpres interpres-ble-capture interpres-cli
+	[ -n "${INTERPRES_WITHOUT_GLOSSA:-}" ] || echo glossa
+}
+
+prepare() {
+	default_prepare
+	cargo fetch --target="$CTARGET" --locked
+}
+
+build() {
+	# The path of this directory would make two builds different.
+	export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$srcdir=/src --remap-path-prefix=$CARGO_HOME=/cargo"
+	local program
+	for program in $(_programs); do
+		# The list of dependencies stays in each program.
+		cargo auditable build --frozen --release -p "$program"
+		python3 -I packaging/notices "$program" "$CTARGET" >"$program.notices"
+	done
+}
+
+# Each package has the text of its licenses and the notices of what it contains.
+_licenses() {
+	local directory="$1" program
+	shift
+	install -Dm644 -t "$directory" LICENSE-MIT LICENSE-APACHE
+	for program in "$@"; do
+		install -Dm644 "$program.notices" "$directory/THIRD-PARTY-$program.txt"
+	done
+}
+
+package() {
+	install -Dm755 -t "$pkgdir"/usr/bin target/release/interpres target/release/interpres-ble-capture
+	install -Dm644 -t "$pkgdir"/usr/lib/systemd/system packaging/systemd/*
+	install -Dm755 packaging/openrc/interpres.initd "$pkgdir"/etc/init.d/interpres
+	install -Dm755 packaging/openrc/interpres-ble-capture.initd "$pkgdir"/etc/init.d/interpres-ble-capture
+	install -Dm644 -t "$pkgdir"/usr/share/dbus-1/system.d packaging/dbus/eco.interpres.conf
+	install -Dm644 -t "$pkgdir"/usr/share/polkit-1/actions packaging/polkit/eco.interpres.policy
+	install -Dm644 -t "$pkgdir"/usr/share/polkit-1/rules.d packaging/polkit/50-interpres.rules
+	install -Dm644 -t "$pkgdir"/usr/lib/udev/rules.d packaging/udev/70-interpres.rules
+	install -Dm644 -t "$pkgdir"/etc/interpres packaging/config/flags.toml
+	_licenses "$pkgdir"/usr/share/licenses/interpres interpres interpres-ble-capture
+}
+
+cli() {
+	pkgdesc="Command line for Interpres"
+	depends=""
+	cd "$builddir"
+	install -Dm755 -t "$subpkgdir"/usr/bin target/release/interpres-cli
+	_licenses "$subpkgdir"/usr/share/licenses/interpres-cli interpres-cli
+}
+
+# sigrok is a separate program under the GPL, and is only in the testing repository of
+# Alpine. Nothing else asks for this package.
+logic() {
+	pkgdesc="Programs that Interpres needs for logic analyzers"
+	depends="interpres=$pkgver-r$pkgrel sigrok-cli sigrok-firmware-fx2lafw-bin"
+	mkdir -p "$subpkgdir"
+}
+
+glossa() {
+	pkgdesc="Diagnose hardware buses through USB bridges"
+	depends=""
+	cd "$builddir"
+	install -Dm755 -t "$subpkgdir"/usr/bin target/release/glossa
+	install -Dm644 -t "$subpkgdir"/usr/share/applications crates/glossa/data/eco.interpres.Glossa.desktop
+	install -Dm644 -t "$subpkgdir"/usr/share/icons/hicolor/scalable/apps crates/glossa/data/eco.interpres.Glossa.svg
+	_licenses "$subpkgdir"/usr/share/licenses/glossa glossa
+}
+
+glossa_lang() {
+	pkgdesc="Languages for package glossa"
+	install_if="glossa=$pkgver-r$pkgrel lang"
+	depends=""
+	cd "$builddir"
+	mkdir -p "$subpkgdir"/usr/share/locale/es/LC_MESSAGES
+	msgfmt --check --output-file "$subpkgdir"/usr/share/locale/es/LC_MESSAGES/glossa.mo crates/glossa/po/es.po
+}

@@ -813,6 +813,31 @@ pub struct AdcReading {
     pub notes: Vec<String>,
 }
 
+/// What an infrared device can do.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct IrDevice {
+    /// Whether it records codes.
+    pub receives: bool,
+    /// Whether it sends codes.
+    pub sends: bool,
+    /// Whether it can send with a carrier that is not the usual one.
+    pub sets_carrier: bool,
+}
+
+/// An infrared code, as the times that the light was on and off.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct IrCode {
+    /// Microseconds of light and of darkness in turn. It starts and ends with light.
+    pub times_us: Vec<u32>,
+    /// Frequency of the light, or 0 if the receiver did not measure it. The usual one,
+    /// 38 kHz, is sent then.
+    pub carrier_hz: u32,
+    /// Whether all of it arrived. An incomplete one is never sent.
+    pub complete: bool,
+    /// Why it is incomplete, for people, or empty.
+    pub reason: String,
+}
+
 /// What `DeclareVoltage` takes for lines with RS-232 levels, whose real voltage is
 /// anywhere from 3 V to 15 V with both signs.
 pub const RS232_MV: u32 = 12_000;

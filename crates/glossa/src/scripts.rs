@@ -49,7 +49,8 @@ fn path_of(name: &str) -> PathBuf {
 }
 
 /// Whether it can be the name of a file here.
-fn is_name(name: &str) -> bool {
+#[must_use]
+pub fn is_name(name: &str) -> bool {
     let bad = |c: char| c == '/' || c.is_control();
     !name.is_empty() && name.len() <= 100 && !name.starts_with('.') && !name.contains(bad)
 }

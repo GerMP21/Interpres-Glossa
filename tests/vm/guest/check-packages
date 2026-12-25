@@ -33,7 +33,7 @@ cli --json capabilities >/tmp/capabilities
 python3 -I - <<'PYTHON'
 import json
 flags = {flag["name"]: flag for flag in json.load(open("/tmp/capabilities"))["result"]["flags"]}
-for name in ("can_listen", "modbus_read", "ch347", "net_api", "ble_capture"):
+for name in ("can_listen", "modbus_read", "ch347", "net_api", "ble_capture", "ir"):
     assert flags[name]["state"] in ("disabled", "off"), flags[name]
 PYTHON
 same "$(stat -c '%U %G %a' /var/lib/interpres)" "interpres interpres 750"

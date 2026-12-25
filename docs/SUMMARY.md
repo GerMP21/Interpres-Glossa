@@ -11,6 +11,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 - [Safety with machinery](safety.md)
 - [Installation on a PC](installation-pc.md)
+- [Installation on the OnePlus 6](installation-phone.md)
 - [Glossa, the application](glossa.md)
 - [Command line](cli.md)
   - [Interactive mode](cli-syntax.md)
@@ -27,6 +28,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 - [Serial ports](protocols/uart.md)
 - [GPIO](protocols/gpio.md)
 - [Analog inputs](protocols/adc.md)
+- [Infrared](protocols/infrared.md)
 - [CAN](protocols/can.md)
 - [J1939 and ISOBUS](protocols/j1939.md)
 - [Modbus RTU](protocols/modbus.md)
@@ -42,6 +44,9 @@ SPDX-License-Identifier: MIT OR Apache-2.0
   - [Modbus](examples/modbus.md)
   - [Sensors](examples/sensors.md)
   - [Consoles and memories](examples/memories.md)
+- [Adapters for the field](field/adapters.md)
+- [Checklist for a recording](field/checklist.md)
+- [Delivering a job](field/delivery.md)
 - [Sessions and reports](sessions.md)
 - [Remote access](remote-access.md)
 

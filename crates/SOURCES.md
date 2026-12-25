@@ -16,6 +16,8 @@ The decoders have [their own list](interpres-decoders/SOURCES.md). This one cove
 | `interpres-common/src/session.rs`, `package.rs` | Ours: [`docs/session-format`](../docs/session-format/README.md). |
 | `ble-capture/src/filter.rs` | Bluetooth Core Specification 5.4, volume 4, part E, and volume 3, part A: commands, events and L2CAP. `btsnoop(7)`: kinds of packets of the monitor. |
 | `ble-capture/src/monitor.rs` | The manual page `hci(7)`, and the public header `linux/sock_diag.h` for one position. |
+| `interpres/src/infrared.rs` | [LIRC of the kernel for programs](https://docs.kernel.org/userspace-api/media/rc/lirc-dev-intf.html), and the numbers of the public header `linux/lirc.h`. |
+| `interpres-common/src/infrared.rs` | The manual page `ir-ctl(1)` of v4l-utils: its text for pulses and spaces. |
 | `interpres/src/wifi/kernel.rs` | Numbers of the public headers `linux/netlink.h`, `linux/genetlink.h` and `linux/nl80211.h`. |
 | `interpres/src/capture.rs` and the other users of `sigrok-cli` | What version 0.7.2 answers when it runs. |
 
@@ -30,6 +32,7 @@ These were read in the source of Linux, which is GPL-2.0, and of GTK, which is L
 | `interpres/src/bridges.rs`, SPI limits of the CH341A | `spi-ch341`, `spidev` | Modes, longest transfer, and that it cuts longer ones |
 | `interpres/src/bridges.rs`, CH347 | The driver of `kernel/ch347`, by Alexey Starikovskiy, with our patches | Clocks, modes and longest messages |
 | Design of `ble-capture`, on 2026-12-23 | `net/bluetooth/hci_sock.c` | Which capability the monitor channel needs and that it only delivers copies |
+| `interpres/src/infrared.rs` | `lirc_dev`, `rc-core-priv` | The longest code that it takes: 1023 times and 1 s |
 | USB power warning (`pc-216`) | `drivers/usb/core/hub.c` | When the kernel counts an overcurrent |
 | Glossa | Some widgets of GTK 4.24 | How they behave, to find mistakes in our screens |
 
@@ -49,6 +52,7 @@ Many of these limits belong to the driver and not to the chip, so no datasheet c
 | `0403:6001`, `6010`, `6011` | [TN_104](https://www.ftdichip.com/old2020/support/Documents/TechnicalNotes/TN_104_Guide%20to%20Debugging_Customers_Failed_Driver_%20Installation_%20on_%20Windows.pdf), FTDI |
 | `0403:6014`, `6015` | usb.ids |
 | `1a86:5512`, `5523`, `7522`, `7523` | usb.ids |
+| `0471:0815` | usb.ids, as a receiver. That it also sends is only in the kernel driver, which calls it a transceiver. |
 | `1a86:55d3` | Lists of the Windows driver of WCH for the CH343, made by others |
 | `1a86:55db`, `55dd` | [Datasheet of the CH347](https://bitsavers.mirrorservice.org/components/wch/_dataSheets/CH347DS1.PDF), WCH: modes 1 and 3 |
 | `04e2:1410` | [Datasheet of the XR21V1410](https://www.maxlinear.com/XR21V1410), Exar |

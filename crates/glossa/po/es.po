@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: glossa\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 22:34-0300\n"
+"POT-Creation-Date: 2026-12-25 16:09-0300\n"
 "Language: es\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -226,7 +226,7 @@ msgstr ""
 "Los demás dispositivos y las claves quedan afuera. Se conecta de nuevo, y la "
 "grabación termina a los 15 minutos o cuando sales de esta página."
 
-#: src/ble.rs
+#: src/ble.rs src/infrared.rs
 msgid "Record"
 msgstr "Grabar"
 
@@ -667,7 +667,7 @@ msgstr "Texto a enviar"
 msgid "Bytes"
 msgstr "Bytes"
 
-#: src/compose.rs
+#: src/compose.rs src/infrared.rs
 msgid "Send"
 msgstr "Enviar"
 
@@ -722,7 +722,7 @@ msgid "Choose an operation to fill the form with it. Nothing is sent."
 msgstr ""
 "Elegir una operación para llenar con ella el formulario. No se envía nada."
 
-#: src/console.rs src/scripts.rs
+#: src/console.rs src/infrared.rs src/scripts.rs
 msgid "Delete"
 msgstr "Borrar"
 
@@ -1072,6 +1072,113 @@ msgstr "Presión"
 #: src/i2c.rs
 msgid "Humidity"
 msgstr "Humedad"
+
+#: src/infrared.rs
+msgid "Record a button…"
+msgstr "Grabar un botón…"
+
+#: src/infrared.rs
+msgid "There are no codes yet."
+msgstr "Todavía no hay códigos."
+
+#: src/infrared.rs
+msgid ""
+"Sending moves real things, such as doors, blinds and heaters. Send only "
+"codes of your own equipment, with nobody next to it."
+msgstr "Enviar mueve cosas reales, como puertas, persianas y estufas. Enviar solo códigos de equipos propios, sin nadie al lado."
+
+#: src/infrared.rs
+#, rust-format
+msgid "⚠ Incomplete, so it cannot be sent: {reason}"
+msgstr "⚠ Incompleto, así que no se puede enviar: {reason}"
+
+#: src/infrared.rs
+#, rust-format
+msgid "{n} pulse"
+msgid_plural "{n} pulses"
+msgstr[0] "{n} pulso"
+msgstr[1] "{n} pulsos"
+
+#: src/infrared.rs
+msgid "It is too large for a code"
+msgstr "Es demasiado grande para un código"
+
+#: src/infrared.rs
+msgid "What this device can do is not known yet."
+msgstr "Todavía no se sabe qué puede hacer este dispositivo."
+
+#: src/infrared.rs
+msgid "This device receives and sends."
+msgstr "Este dispositivo recibe y envía."
+
+#: src/infrared.rs
+msgid "This device only receives, so it cannot send codes."
+msgstr "Este dispositivo solo recibe, así que no puede enviar códigos."
+
+#: src/infrared.rs
+msgid "This device only sends, so it cannot record codes."
+msgstr "Este dispositivo solo envía, así que no puede grabar códigos."
+
+#: src/infrared.rs
+msgid "The driver of this device gives no times, so it is of no use here."
+msgstr "El controlador de este dispositivo no da los tiempos, así que acá no sirve."
+
+#: src/infrared.rs
+msgid "Record a button"
+msgstr "Grabar un botón"
+
+#: src/infrared.rs
+msgid ""
+"A name for the button. Then aim the remote control at the receiver and press "
+"it only for a moment."
+msgstr "Un nombre para el botón. Después, apuntar el control remoto al receptor y apretarlo solo un momento."
+
+#: src/infrared.rs
+msgid "A code cannot have this name."
+msgstr "Un código no puede tener este nombre."
+
+#: src/infrared.rs
+msgid "There is another code with this name."
+msgstr "Hay otro código con este nombre."
+
+#: src/infrared.rs
+#, rust-format
+msgid "Press the button now. Waiting up to {n} s…"
+msgstr "Apretar el botón ahora. Se espera hasta {n} s…"
+
+#: src/infrared.rs
+msgid ""
+"No code was seen. Aim the remote control at the receiver from a few "
+"centimetres and try again."
+msgstr "No se vio ningún código. Apuntar el control remoto al receptor desde unos centímetros y probar otra vez."
+
+#: src/infrared.rs
+#, rust-format
+msgid "The code was not saved, but the session has it: {error}"
+msgstr "El código no se guardó, pero la sesión lo tiene: {error}"
+
+#: src/infrared.rs
+#, rust-format
+msgid "It has errors: {error}"
+msgstr "Tiene errores: {error}"
+
+#: src/infrared.rs
+#, rust-format
+msgid "{name} was sent once. Look whether the device obeyed."
+msgstr "{name} se envió una vez. Mirar si el dispositivo obedeció."
+
+#: src/infrared.rs
+#, rust-format
+msgid "Delete {name}…"
+msgstr "Borrar {name}…"
+
+#: src/infrared.rs
+msgid "Delete this code?"
+msgstr "¿Borrar este código?"
+
+#: src/infrared.rs
+msgid "The session where it was recorded still has it."
+msgstr "La sesión en la que se grabó todavía lo tiene."
 
 #: src/log/feed.rs src/modbus.rs
 #, rust-format
@@ -3362,6 +3469,18 @@ msgstr ""
 "Medio. Un adaptador mal conectado puede perturbar la máquina, aunque solo "
 "escuche."
 
+#: src/settings.rs src/text.rs
+msgid "Infrared"
+msgstr "Infrarrojo"
+
+#: src/settings.rs
+msgid "Records the buttons of remote controls and sends them."
+msgstr "Graba los botones de controles remotos y los envía."
+
+#: src/settings.rs
+msgid "Medium. What it sends can move doors, blinds or machines."
+msgstr "Medio. Lo que envía puede mover puertas, persianas o máquinas."
+
 #: src/settings.rs
 msgid "Listens to a network, and reads registers if you ask for it."
 msgstr "Escucha una red y lee registros si se le pide."
@@ -4036,6 +4155,10 @@ msgid "See the signals of a circuit and decode them"
 msgstr "Ver las señales de un circuito y decodificarlas"
 
 #: src/text.rs
+msgid "Buttons of remote controls"
+msgstr "Botones de controles remotos"
+
+#: src/text.rs
 msgid "Connect an MCP2221 or a CP2112."
 msgstr "Conectar un MCP2221 o un CP2112."
 
@@ -4072,6 +4195,10 @@ msgid ""
 msgstr ""
 "Conecta un analizador lógico de 8 o 16 canales con un chip FX2. Necesita "
 "sigrok-cli."
+
+#: src/text.rs
+msgid "Connect an eHome infrared transceiver."
+msgstr "Conectar un transceptor infrarrojo eHome."
 
 #: src/text.rs
 #, rust-format

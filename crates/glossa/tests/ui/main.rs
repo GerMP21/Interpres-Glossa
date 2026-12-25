@@ -11,6 +11,7 @@ mod can;
 mod devices;
 mod gpio;
 mod i2c;
+mod infrared;
 mod kernel;
 mod log;
 mod logic;
@@ -56,6 +57,7 @@ fn cases() -> Vec<Case> {
         shell::CASES,
         devices::CASES,
         gpio::CASES,
+        infrared::CASES,
         uart::CASES,
         can::CASES,
         modbus::CASES,

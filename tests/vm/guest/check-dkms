@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Follows the commands of kernel/ch347/README.md with the real DKMS, for the kernel of
+# the VM, and installs and removes the package. Run it with `just dkms-test`. An
+# argument chooses one of its parts, `readme` or `package`: compiling here is slow.
+
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+step() { echo "== $*"; }
+sed -i 's/^SigLevel.*/SigLevel = Never/; s/^LocalFileSigLevel.*/LocalFileSigLevel = Never/' /etc/pacman.conf
+rm -f /usr/share/libalpm/hooks/*snap* /etc/pacman.d/hooks/*snap*
+# This disk is memory, and there is no boot image to make again.
+rm -f /usr/share/libalpm/hooks/*{mkinitcpio,dracut,limine,sbctl}* /etc/pacman.d/hooks/*{mkinitcpio,dracut,limine,sbctl}*
+add() { pacman --upgrade --noconfirm --noprogressbar "$@" 2>&1; }
+modules=(mfd-ch347 spi-ch347 i2c-ch347 gpio-ch347)
+# The hook of DKMS compiles for every kernel with headers, and each one takes minutes
+# here. The others have their own turn.
+for other in /usr/lib/modules/*; do
+    [ "$other" = "/usr/lib/modules/$(uname -r)" ] || mount -t tmpfs tmpfs "$other"
+done
+# The commands of a section of the README, without `sudo`: here everybody is root.
+commands() {
+    awk -v section="## $1" '$0 == section { found = 1 } found && /^```$/ && code { exit }
+        code { sub(/^sudo /, ""); print } found && /^```bash$/ { code = 1 }' "$root/kernel/ch347/README.md"
+}
+load() {
+    local module
+    for module in "${modules[@]}"; do
+        same "$(modinfo -F vermagic "$module" | cut -d' ' -f1)" "$(uname -r)"
+        modprobe "$module"
+        lsmod | grep "^${module/-/_} "
+    done
+}
+absent() { never compgen -G "/usr/lib/modules/$(uname -r)/updates/dkms/*ch347*"; }
+
+step "DKMS itself"
+add "$root"/target/vm-dkms/dkms-*.pkg.tar.zst
+dkms --version
+absent
+
+if [ "${1:-readme}" = readme ]; then
+step "installation as in the README"
+cd "$root"
+commands Install | tee /tmp/install
+[ "$(wc -l </tmp/install)" -ge 2 ]
+bash -euxo pipefail /tmp/install
+dkms status | tee /tmp/status
+grep "$(uname -r)" /tmp/status | grep installed
+load
+
+step "removal as in the README"
+commands Remove | tee /tmp/remove
+[ "$(wc -l </tmp/remove)" -ge 3 ]
+bash -euxo pipefail /tmp/remove
+never grep ch347 /proc/modules
+never grep ch347 <(dkms status)
+absent
+never test -e /usr/src/interpres-ch347-20251224.1
+fi
+
+if [ "${1:-package}" = package ]; then
+step "the package, for $(uname -r)"
+add "$root"/target/packages/interpres-ch347-dkms-*.pkg.tar.zst | tee /tmp/package
+dkms status | tee /tmp/status
+grep "$(uname -r)" /tmp/status | grep installed
+load
+modprobe -r gpio-ch347 i2c-ch347 spi-ch347 mfd-ch347
+pacman --remove --noconfirm interpres-ch347-dkms 2>&1
+never grep ch347 <(dkms status)
+absent
+fi
+echo "== done"

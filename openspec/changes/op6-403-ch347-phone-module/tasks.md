@@ -2,7 +2,7 @@
 
 ## 1. Package
 
-- [ ] 1.1 Review sizes, alignment and byte order for aarch64; verify and record the findings.
+- [x] 1.1 Review sizes, alignment and byte order for aarch64; verify and record the findings. *In `design.md`.*
 - [ ] 1.2 Create the package for the chosen path; verify that an update of the kernel requires a new module.
 
 ## 2. Phone

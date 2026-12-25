@@ -19,10 +19,12 @@ pub enum Protocol {
     Spi,
     /// A logic analyzer, which has no driver in the kernel.
     Logic,
+    /// A receiver or an emitter of infrared codes.
+    Infrared,
 }
 
 impl Protocol {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::I2c,
         Self::Gpio,
         Self::Adc,
@@ -30,6 +32,7 @@ impl Protocol {
         Self::Can,
         Self::Spi,
         Self::Logic,
+        Self::Infrared,
     ];
 
     /// Name used in the API.
@@ -43,6 +46,7 @@ impl Protocol {
             Self::Can => "can",
             Self::Spi => "spi",
             Self::Logic => "logic",
+            Self::Infrared => "ir",
         }
     }
 
@@ -56,6 +60,7 @@ impl Protocol {
             Self::Uart => ("class/tty", &["ttyUSB", "ttyACM"]),
             Self::Can => ("class/net", &["can"]),
             Self::Spi => ("class/spidev", &["spidev"]),
+            Self::Infrared => ("class/lirc", &["lirc"]),
             // The USB device itself, whose name starts with the number of its bus.
             Self::Logic => (
                 "bus/usb/devices",
@@ -73,6 +78,7 @@ impl Protocol {
             Self::Uart => Some("tty"),
             Self::Spi => Some("spidev"),
             Self::Logic => Some("usb"),
+            Self::Infrared => Some("lirc"),
             Self::Can => None,
         }
     }
@@ -292,6 +298,12 @@ impl Bridge {
                 "listen-only, and only if the firmware announces it",
             ));
         }
+        if self.protocols.contains(&Protocol::Infrared) {
+            limits.push((
+                "ir code",
+                "up to 1023 times and 1 s; nobody confirms that a device obeyed",
+            ));
+        }
         limits
     }
 
@@ -397,7 +409,7 @@ const CH347_SPI: SpiLimits = SpiLimits {
 };
 
 /// Identifiers taken from the kernel drivers. The logic analyzer is added by the changes that support them.
-pub const BRIDGES: [Bridge; 15] = [
+pub const BRIDGES: [Bridge; 16] = [
     Bridge {
         name: "MCP2221",
         slug: "mcp2221",
@@ -591,6 +603,18 @@ pub const BRIDGES: [Bridge; 15] = [
         no_answer: None,
         no_answer_is_ambiguous: false,
     },
+    // Provisional. `op6-407` says which one is bought, and nobody has tried it.
+    Bridge {
+        name: "eHome infrared",
+        slug: "mceusb",
+        vendor: 0x0471,
+        products: &[0x0815],
+        protocols: &[Protocol::Infrared],
+        i2c: None,
+        spi: None,
+        no_answer: None,
+        no_answer_is_ambiguous: false,
+    },
 ];
 
 /// A bridge for the tests of SPI, with an identifier reserved for testing.
@@ -639,7 +663,7 @@ pub fn udev_rules() -> String {
 # ModemManager must not probe serial ports, since that sends bytes to the circuit.
 
 ACTION==\"remove\", GOTO=\"interpres_end\"
-SUBSYSTEM!=\"i2c-dev|gpio|iio|tty|spi|spidev|usb\", GOTO=\"interpres_end\"
+SUBSYSTEM!=\"i2c-dev|gpio|iio|lirc|tty|spi|spidev|usb\", GOTO=\"interpres_end\"
 ",
     );
     for bridge in &BRIDGES {

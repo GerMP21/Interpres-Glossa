@@ -19,6 +19,7 @@ The first candidate for PC. **It has not been accepted: no bridge has been used 
 - SPI transfers and verified copies of flash memories. It cannot erase or program them.
 - Logic analyzers with an FX2, through `sigrok-cli`, with decoding of I2C, SPI and UART.
 - Bluetooth Low Energy, WiFi, UDP and TCP.
+- Infrared codes of remote controls, off by default and never tried with a real transceiver.
 - Sessions in open formats, a report for clients, scripts, and remote viewing without any control.
 
 ### Measurements

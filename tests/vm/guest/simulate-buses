@@ -35,6 +35,9 @@ echo 8 >"$chip/bank/num_lines"
 echo 1 >"$chip/live"
 udevadm settle
 
+# Infrared: what is sent is also received.
+modprobe rc-loopback
+
 # USB: a host controller and a device controller joined inside the kernel.
 modprobe dummy_hcd num=2
 modprobe libcomposite

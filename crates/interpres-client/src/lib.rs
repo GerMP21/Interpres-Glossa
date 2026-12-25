@@ -64,12 +64,13 @@ pub use types::{
     CanActivity, CanPort, CanStatistics, Capabilities, CapacitySource, ChangeKind, ExportedSession,
     FlagState, FlagStatus, FlashComparison, FlashDump, FlashDumpRequest, FlashIdentity,
     FlashProgress, FlashSettings, GpioDirection, GpioLine, I2cData, I2cMessage, I2cMethod,
-    I2cProbeFailure, I2cReadRequest, I2cScan, I2cTransferRequest, Limit, LimitSource, LogicCapture,
-    LogicCaptureRequest, LogicDevice, LogicProgress, ModbusData, ModbusRequest, NetworkPort,
-    PowerWarning, RS232_MV, RS485_MV, RadioState, RecordFilter, SessionFilter, SessionInfo,
-    SessionNotes, SessionState, SessionSummary, SfdpState, SharingGuest, SharingPlace,
-    SharingState, SpiData, SpiTransferRequest, TimeSource, UartCandidate, UartDetection,
-    UartParity, UartPort, UartSettings, Version, VoltageCheck, WifiNetwork, WifiScan, WifiStatus,
+    I2cProbeFailure, I2cReadRequest, I2cScan, I2cTransferRequest, IrCode, IrDevice, Limit,
+    LimitSource, LogicCapture, LogicCaptureRequest, LogicDevice, LogicProgress, ModbusData,
+    ModbusRequest, NetworkPort, PowerWarning, RS232_MV, RS485_MV, RadioState, RecordFilter,
+    SessionFilter, SessionInfo, SessionNotes, SessionState, SessionSummary, SfdpState,
+    SharingGuest, SharingPlace, SharingState, SpiData, SpiTransferRequest, TimeSource,
+    UartCandidate, UartDetection, UartParity, UartPort, UartSettings, Version, VoltageCheck,
+    WifiNetwork, WifiScan, WifiStatus,
 };
 
 /// D-Bus name of the daemon.

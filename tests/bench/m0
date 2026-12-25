@@ -26,7 +26,8 @@ if [ $# -eq 0 ]; then
 fi
 
 mkdir -p "$results"
-report=$(mktemp "$results/$(date +%Y%m%d-%H%M%S)-m0-$bridge-XXXX.txt")
+report=$results/$(date +%Y%m%d-%H%M%S)-m0-$bridge-$$.txt
+( set -o noclobber; : >"$report" )
 chmod 644 "$report"
 
 say() { printf '%s\n' "$*" | tee -a "$report"; }
@@ -149,8 +150,23 @@ test_unplug() {
     fi
 }
 
+# A phone has a device tree, and a PC has DMI. The results of one are not of the other.
+computer() {
+    local root=${INTERPRES_BENCH_ROOT:-}
+    if [ -r "$root/proc/device-tree/model" ]; then
+        printf 'phone or board, %s' "$(tr -d '\0' <"$root/proc/device-tree/model")"
+    elif [ -r "$root/sys/class/dmi/id/product_name" ]; then
+        printf 'PC, %s' "$(cat "$root/sys/class/dmi/id/product_name")"
+    else
+        printf 'unknown'
+    fi
+    printf ' (%s)' "$(uname -m)"
+}
+
 say "M0 acceptance of $bridge"
-say "Date      $(date --iso-8601=seconds)"
+say "Computer  $(computer)"
+say "Session   $([ -z "${SSH_CONNECTION:-}" ] && echo local || echo "over SSH")"
+say "Date      $(date -Iseconds)"
 say "Kernel    $(uname -r)"
 run status
 say "Program   $output"

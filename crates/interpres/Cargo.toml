@@ -10,7 +10,7 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-default = ["ble", "ble-capture", "can-listen", "ch347", "logic-analyzer", "modbus", "net-api"]
+default = ["ble", "ble-capture", "can-listen", "ch347", "infrared", "logic-analyzer", "modbus", "net-api"]
 # Bluetooth Low Energy, through the BlueZ service of the system.
 ble = []
 # Recording the traffic of one BLE device, with a separate program.
@@ -22,12 +22,14 @@ net-api = ["dep:rcgen", "dep:tokio-rustls", "dep:tokio-tungstenite"]
 # SPI, I2C and GPIO of the CH347, with a kernel module that is not reviewed by
 # the kernel.
 ch347 = []
+# Recording and sending infrared codes.
+infrared = []
 # Captures with `sigrok-cli`, the only hardware that has no driver of the kernel.
 logic-analyzer = []
 # Listening to Modbus RTU.
 modbus = []
 # Simulated devices for tests. Release builds reject it.
-sim = ["ble", "ble-capture", "can-listen", "ch347", "logic-analyzer", "modbus", "net-api"]
+sim = ["ble", "ble-capture", "can-listen", "ch347", "infrared", "logic-analyzer", "modbus", "net-api"]
 
 [dependencies]
 futures-util.workspace = true

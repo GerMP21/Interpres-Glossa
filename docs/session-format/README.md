@@ -175,6 +175,9 @@ Something that was done. It has the fields of a request and these:
 | `gpio.set` | `line`, `high` | `line`, `high`: the level that was set |
 | `gpio.release` | | `inputs`: lines that are inputs again |
 | `adc.read` | `channel`: number | `channel`, `raw`, `max_raw`, `scale_known`, `scale_mv`: millivolts of each step, `millivolts`, `reference`, `saturated`: whether it is at the end of its range, `notes`: texts. Without `scale_known`, `scale_mv` and `millivolts` mean nothing. |
+| `ir.describe` | | `receives`, `sends`, `sets_carrier`: whether it can send with another frequency than 38 kHz |
+| `ir.record` | `seconds`: most time to wait | `times_us`: microseconds of light and of darkness in turn, `carrier_hz`: frequency of the light, or 0 if it was not measured, `complete`: whether all of it arrived, `reason`: why not, or empty |
+| `ir.send` | `carrier_hz` | |
 | `uart.detect` | `baud`, `format` | `framing_errors`: how many the driver counted, or `null` if it does not count them |
 | `uart.monitor` | `baud`, `format` | `baud`: the one that the driver applied. `reception_errors`: `available` or `unavailable`. `dtr_rts`: `inactive` or `unavailable`. |
 | `uart.send` | | |
@@ -200,7 +203,7 @@ Something that was done. It has the fields of a request and these:
 | `ble.capture` | `device`: address, `seconds`: most time that was asked for, `file`: where the packets are | `packets`: how many the file has, with the state of the radio, `others`: how many were left out because they are of other devices or nobody can tell, `keys`: how many because they can carry keys, `lost`: how many the computer discarded, `sha256`: hash of the file, `was_connected`: whether the device was already connected, and then the packets of that connection are among `others`, `end`: `stopped` by the user, `time`, `size` or `failed` |
 | `ble.disconnect` | `device` | `closed`: whether the connection was ended. If not, another program had made it. |
 
-The `written` of `i2c.read` is the register that was asked for, and it is not a write. `read` of `spi.transfer` is what arrived while `written` was sent, byte by byte, and it does not prove that a chip answered. If `samples` of the result of `logic.capture`, or `packets` of `ble.capture`, is 0 there is no file. `read` of `flash.identify` is the JEDEC ID. `ble.subscribe` writes the descriptor of the device that starts its notifications, and nothing else. **A copy with `comparison` `different` is unreliable. One without `complete`, or whose intent has no result with `details`, is partial.** `read` of `modbus.read` is the whole answer, with its address and CRC.
+The `written` of `i2c.read` is the register that was asked for, and it is not a write. `read` of `spi.transfer` is what arrived while `written` was sent, byte by byte, and it does not prove that a chip answered. If `samples` of the result of `logic.capture`, or `packets` of `ble.capture`, is 0 there is no file. `read` of `flash.identify` is the JEDEC ID. `ble.subscribe` writes the descriptor of the device that starts its notifications, and nothing else. **A copy with `comparison` `different` is unreliable. One without `complete`, or whose intent has no result with `details`, is partial.** `read` of `modbus.read` is the whole answer, with its address and CRC. `written` of `ir.send` has the microseconds of light and of darkness in turn, each one as 4 bytes with the lowest first.
 
 ### Type `data`
 

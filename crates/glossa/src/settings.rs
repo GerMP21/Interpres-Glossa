@@ -72,6 +72,11 @@ fn flag(name: &str) -> Flag {
                  only listens.",
             ),
         ),
+        "ir" => (
+            gettext("Infrared"),
+            gettext("Records the buttons of remote controls and sends them."),
+            gettext("Medium. What it sends can move doors, blinds or machines."),
+        ),
         "modbus_read" => (
             "Modbus RTU".into(),
             gettext("Listens to a network, and reads registers if you ask for it."),

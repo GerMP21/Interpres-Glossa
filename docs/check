@@ -11,9 +11,11 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
 # For whoever develops it. The manual leaves them out.
-NOT_IN_MANUAL = {"SUMMARY.md", "release-notes.md", "roadmap.md", "phone-handoff.md"}
+NOT_IN_MANUAL = {"SUMMARY.md", "release-notes.md", "roadmap.md", "phone-handoff.md",
+                 "first-day.md", "requirements.md"}
 MACHINERY = ["protocols/can.md", "protocols/j1939.md", "protocols/modbus.md",
-             "examples/can.md", "examples/modbus.md"]
+             "examples/can.md", "examples/modbus.md", "field/adapters.md",
+             "field/checklist.md"]
 problems = []
 
 
@@ -61,6 +63,14 @@ for name in MACHINERY:
     start = (DOCS / name).read_text(encoding="utf-8").split("\n## ")[0:2]
     if "safety.md" not in "".join(start):
         problems.append(f"docs/{name} does not start with the safety guide")
+
+# The evidence of a requirement has to exist.
+sources = "".join(path.read_text(encoding="utf-8") for path in (ROOT / "crates").rglob("*.rs"))
+for name in re.findall(r"`([^`\n]+)`", (DOCS / "requirements.md").read_text(encoding="utf-8")):
+    if re.fullmatch(r"[a-z0-9]+(_[a-z0-9]+)+", name) and f"fn {name}(" not in sources:
+        problems.append(f"docs/requirements.md: there is no test {name}")
+    elif name.startswith("tests/") and not list(ROOT.glob(f"{name}*")):
+        problems.append(f"docs/requirements.md: {name} does not exist")
 
 print("\n".join(problems) or f"{len(pages)} pages, every link leads somewhere")
 sys.exit(bool(problems))

@@ -14,7 +14,11 @@
 # VM_MEMORY   memory in MB (default: 1024)
 # VM_CPUS     processors (default: 2)
 # VM_SYSTEMD  1 to run the command as a service, with the system's own systemd,
-#             D-Bus, polkit and udev (default: only the command)
+#             D-Bus, polkit and udev; `openrc` for a disk that starts with OpenRC
+#             (default: only the command)
+# VM_DISK     a squashfs with another system, such as the Alpine of
+#             packaging/alpine/Dockerfile, that starts with its own init. The project and
+#             the kernel modules of the host are inside too.
 # VM_TIMEOUT  seconds before the VM is killed (default: 120, or 600 without KVM)
 #
 # Exit codes: the command's own, 124 on timeout, 125 if the VM failed before the
@@ -78,7 +82,7 @@ for program in bash mount mkdir insmod switch_root; do
     done < <(ldd "$path" | grep -oE '/[^ ]+')
 done
 count=0
-for module in 9pnet_virtio 9p overlay; do
+for module in 9pnet_virtio 9p overlay ${VM_DISK:+loop squashfs}; do
     # Built-in modules are listed as "builtin" and need no file.
     dependencies=$(modprobe --set-version "$kernel" --show-depends "$module") ||
         fail "kernel $kernel has no $module module"
@@ -91,6 +95,9 @@ for module in 9pnet_virtio 9p overlay; do
     done <<<"$dependencies"
 done
 cp "$here/guest/initramfs-init" "$root/init"
+if [ -n "${VM_DISK:-}" ]; then
+    printf '%s\0' "$(realpath "$VM_DISK")" "$(realpath "$here/../..")" >"$root/vm/disk"
+fi
 printf '%s\0' "$here/guest/init" "$PWD" "$here/guest" "${VM_SYSTEMD:-0}" "$@" >"$root/vm/command"
 (cd "$root" && find . -print0 | cpio --null --create --format=newc --quiet) >"$work/initramfs"
 

@@ -128,26 +128,34 @@ impl Bus {
     async fn state_changed(emitter: &SignalEmitter<'_>, status: &BusStatus) -> zbus::Result<()>;
 }
 
+/// What the configuration turns on. A build can lack some of them.
+#[allow(dead_code, reason = "each one belongs to a feature")]
+#[derive(Clone, Copy)]
+pub struct Enabled {
+    pub can: bool,
+    pub modbus: bool,
+    pub infrared: bool,
+}
+
 /// The published objects, and what was last announced about each one.
 pub struct Objects {
     connection: Connection,
     context: Context,
+    #[allow(dead_code, reason = "each part belongs to a feature")]
+    enabled: Enabled,
     #[cfg(feature = "can-listen")]
-    can: (bool, super::can::Reminded),
-    #[cfg(feature = "modbus")]
-    modbus: bool,
+    reminded: super::can::Reminded,
     published: BTreeMap<String, (Protocol, BusStatus)>,
 }
 
 impl Objects {
-    pub fn new(connection: Connection, context: Context, can: bool, modbus: bool) -> Self {
+    pub fn new(connection: Connection, context: Context, enabled: Enabled) -> Self {
         Self {
             connection,
             context,
+            enabled,
             #[cfg(feature = "can-listen")]
-            can: (can, Arc::default()),
-            #[cfg(feature = "modbus")]
-            modbus,
+            reminded: Arc::default(),
             published: BTreeMap::new(),
         }
     }
@@ -216,8 +224,8 @@ impl Objects {
                 server.at(path.as_str(), port).await?;
                 #[cfg(feature = "modbus")]
                 {
-                    let port =
-                        super::modbus::Modbus::new(context.clone(), bus.clone(), self.modbus);
+                    let enabled = self.enabled.modbus;
+                    let port = super::modbus::Modbus::new(context.clone(), bus.clone(), enabled);
                     server.at(path.as_str(), port).await?;
                 }
             }
@@ -229,10 +237,21 @@ impl Objects {
                     server.at(path.as_str(), logic).await?;
                 }
             }
+            Protocol::Infrared => {
+                #[cfg(feature = "infrared")]
+                {
+                    let device = super::infrared::Infrared {
+                        context: context.clone(),
+                        bus: bus.clone(),
+                        enabled: self.enabled.infrared,
+                    };
+                    server.at(path.as_str(), device).await?;
+                }
+            }
             Protocol::Can => {
                 #[cfg(feature = "can-listen")]
                 {
-                    let (enabled, reminded) = self.can.clone();
+                    let (enabled, reminded) = (self.enabled.can, self.reminded.clone());
                     let can = super::can::Can::new(context.clone(), bus.clone(), enabled, reminded);
                     server.at(path.as_str(), can).await?;
                 }
@@ -278,6 +297,14 @@ impl Objects {
             }
             #[cfg(not(feature = "logic-analyzer"))]
             Protocol::Logic => false,
+            #[cfg(feature = "infrared")]
+            Protocol::Infrared => {
+                server
+                    .remove::<super::infrared::Infrared, _>(path.as_str())
+                    .await?
+            }
+            #[cfg(not(feature = "infrared"))]
+            Protocol::Infrared => false,
             #[cfg(feature = "can-listen")]
             Protocol::Can => server.remove::<super::can::Can, _>(path.as_str()).await?,
             #[cfg(not(feature = "can-listen"))]

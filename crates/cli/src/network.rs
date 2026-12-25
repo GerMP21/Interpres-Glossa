@@ -192,7 +192,7 @@ async fn exchange(
 ) -> Result<Report, ApiError> {
     let work = async {
         if let Some((to, data)) = sending {
-            let agent = Agent::start(&client.name());
+            let agent = Agent::start();
             let sent = client.net_send(&port.bus, to, data).await?;
             drop(agent);
             eprintln!("Sent {sent} bytes. This does not mean that they arrived.");

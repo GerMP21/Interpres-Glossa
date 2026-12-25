@@ -11,7 +11,7 @@ Tests with real hardware. They need the packages installed and the daemon runnin
 |---|---|
 | `m0 BRIDGE` | I2C, GPIO, ADC and unplugging, for one bridge |
 | `send-modbus PORT` | Nothing: it plays Modbus traffic with known results, for M1. **It sends.** |
-| `check-internal-buses` | That the `interpres` user cannot reach the internal I2C buses (PRU-23). It opens nothing. |
+| `check-internal-buses` | That the `interpres` user cannot reach the internal I2C, SPI and GPIO nodes, on the PC and on the phone (PRU-23). It opens nothing. |
 
 ## Parts for M0
 

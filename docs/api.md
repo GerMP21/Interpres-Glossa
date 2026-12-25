@@ -36,7 +36,7 @@ busctl --system call eco.interpres /eco/interpres eco.interpres.Daemon GetCapabi
 ```
 
 ```
-(qq)sa(sssssa(sss)a(sss))a(sssu)a(ss)a(ussuas) 1 0 "0.1.0-dev" 0 0 8 "usb_bridges" "on" "logic_analyzer" "on" "ble" "on" "ble_capture" "off" "ch347" "off" "net_api" "off" "can_listen" "off" "modbus_read" "off" 0
+(qq)sa(sssssa(sss)a(sss))a(sssu)a(ss)a(ussuas) 1 0 "0.1.0-dev" 0 0 9 "usb_bridges" "on" "logic_analyzer" "on" "ble" "on" "ble_capture" "off" "ch347" "off" "net_api" "off" "can_listen" "off" "modbus_read" "off" "ir" "off" 0
 ```
 
 In order: API version, program version, [bridges](#bridges) with their buses and limits, the [state of each bus](#using-a-bus), flags (name and state), and the last 20 [USB power problems](#usb-power). Here no bridge is connected.
@@ -158,6 +158,14 @@ If an output cannot be returned to input, `Release` fails with the reason, but t
 ## ADC
 
 The `eco.interpres.Adc` interface has one method, `Read`, with the channel and the reference in millivolts that the user declares (0 for none). It returns the channel, the raw value and its maximum, whether the scale is known, the scale and the voltage in millivolts, the reference, whether it is saturated and notes for the user. **Ignore the scale and the voltage if the scale is not known.**
+
+## Infrared
+
+`eco.interpres.Infrared`, on the buses that end in `/ir`. It is disabled unless the flag `ir` is on.
+
+- `Describe` says whether the device receives, sends or both.
+- `Record` takes the seconds to wait, from 1 to 30, and returns the first code: `times_us`, microseconds of light and of darkness in turn, `carrier_hz`, 0 if it was not measured, and `complete` with its `reason`. If nothing arrives, the error is `NoResponse`. It sends nothing.
+- `Send` takes a code like that one and sends it once, after a confirmation. It needs no voltage. It rejects an incomplete code, more than 1023 times or 1 s, and a carrier out of 20 to 60 kHz. With `carrier_hz` 0 it uses 38 kHz.
 
 ## UART
 

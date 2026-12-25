@@ -8,7 +8,7 @@ The PRD lists 21 configuration lines, checked against the official kernel. The f
 
 **Goals:**
 
-- The same fragment serves the merge request and the backup.
+- Our package has every option that the bridges need.
 - Every option exists in the kernel version that Nura uses.
 
 **Non-Goals:**
@@ -17,9 +17,11 @@ The PRD lists 21 configuration lines, checked against the official kernel. The f
 
 ## Decisions
 
-### Germán opens the merge request
+### Nothing made here is sent to Nura
 
-It is public and carries his name. The text and the change are prepared here, and nothing is sent for him.
+[Its policy](https://docs.nura.eco/policies-and-processes/development/ai-policy.html) forbids contributions "created fully or in part by generative AI tools". The fragment, the text and the category for `kconfigcheck.toml` that this change planned would break it. If Germán opens a request, he writes everything himself. This also applies to submitting our packages to pmaports.
+
+The policy of the sdm845-mainline fork was not found. Ask before sending anything there.
 
 ### Everything as a module
 
@@ -28,6 +30,10 @@ It does not increase the image or change anything for whoever does not use it, w
 ### Build the backup outside this PC if possible
 
 Germán chooses between his homelab, a CI runner or this PC at night, with limits.
+
+### Start from 7.3.7
+
+The version that Nura installs today cannot be a USB host. Our package starts from the open request 10190, or from Nura's package once it is accepted.
 
 ### Do not wait for Nura
 

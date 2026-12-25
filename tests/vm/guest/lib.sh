@@ -70,6 +70,9 @@ import json, sys
 print(*(bus["id"] for bridge in json.load(sys.stdin)["result"] for bus in bridge["buses"]))'
 }
 
+# Turns on what is off by default.
+flag() { sed -i "s/^#$1 = false/$1 = true/" /etc/interpres/flags.toml; }
+
 # Runs the daemon on simulated nodes, in the same service.
 use_nodes() {
     mkdir -p /run/systemd/system/interpres.service.d
@@ -81,4 +84,5 @@ use_nodes() {
 
 # The node of `i2c-stub`, and the chip of `gpio-sim`.
 stub_node() { basename "$(dirname "$(grep -l 'SMBus stub' /sys/bus/i2c/devices/i2c-*/name)")"; }
+lirc_node() { basename "$(readlink -f /sys/class/lirc/* | grep /virtual/ | head -n 1)"; }
 sim_chip() { cat /sys/kernel/config/gpio-sim/interpres/bank/chip_name; }

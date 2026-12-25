@@ -3,7 +3,7 @@
 ## 1. Review
 
 - [ ] 1.1 Complete the safety guide with what the field taught; verify it with somebody who works with machinery.
-- [ ] 1.2 Check each P0 and P1 requirement of the PRD against its evidence; verify that nothing is missing or record Germán's decision.
+- [ ] 1.2 Check each P0 and P1 requirement of the PRD against its evidence; verify that nothing is missing or record Germán's decision. *`docs/requirements.md` has the evidence, and `docs/check` fails if a test that it names disappears. RF-13, SEG-13, GUI-10, RNF-24 and PRU-12 are open.*
 - [ ] 1.3 Review licenses, `SOURCES.md` and package contents; verify `reuse lint` and that the session format is published under CC-BY-4.0, or ready if publishing is not approved.
 
 ## 2. Run

@@ -2,7 +2,7 @@
 
 ## 1. Preparation
 
-- [ ] 1.1 Write the authorization and delivery templates; verify them with Germán and mark what a lawyer must review.
+- [ ] 1.1 Write the authorization and delivery templates; verify them with Germán and mark what a lawyer must review. *Written in `docs/field/delivery.md`, with what a lawyer must review marked. Germán has to check them.*
 - [ ] 1.2 Choose the job and its adapter; verify that every bridge it needs passed the phone bench.
 
 ## 2. Work

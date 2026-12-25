@@ -175,7 +175,7 @@ async fn write(client: &Client, command: &I2c) -> Result<Report, ApiError> {
         clock_hz: 0,
         memory_confirmed: *memory,
     };
-    let agent = Agent::start(&client.name());
+    let agent = Agent::start();
     client.i2c_transfer(bus, &request).await?;
     drop(agent);
 

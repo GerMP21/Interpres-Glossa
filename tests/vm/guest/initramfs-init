@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 #
 # First process of the VM. Mounts the host's files read-only with a layer in
-# memory on top, and hands over to the init script stored there.
+# memory on top, and hands over to the init script stored there. With `VM_DISK`, the
+# files are those of another system, and only the project comes from the host.
 
 set -eu
 export PATH=/bin
@@ -19,10 +20,22 @@ done
 mount -t 9p -o ro,trans=virtio,version=9p2000.L,cache=loose,msize=512000 host /host
 mount -t tmpfs tmpfs /memory
 mkdir /memory/upper /memory/work
-mount -t overlay -o lowerdir=/host,upperdir=/memory/upper,workdir=/memory/work overlay /newroot
+lower=/host
+if [ -e /vm/disk ]; then
+    mapfile -d '' disk </vm/disk
+    mkdir /disk
+    mount -t squashfs -o ro,loop "/host${disk[0]}" /disk
+    lower=/disk
+fi
+mount -t overlay -o lowerdir=$lower,upperdir=/memory/upper,workdir=/memory/work overlay /newroot
 
 mkdir -p /newroot/run /newroot/dev /newroot/proc /newroot/sys
 mount -t tmpfs tmpfs /newroot/run
+if [ -e /vm/disk ]; then
+    mkdir -p "/newroot${disk[1]}" /newroot/lib/modules /newroot/usr/lib/modules
+    mount --bind "/host${disk[1]}" "/newroot${disk[1]}"
+    mount --bind /host/usr/lib/modules /newroot/lib/modules
+fi
 mapfile -d '' command </vm/command
 printf '%s\0' "${command[@]:1}" >/newroot/run/vm-command
 exec switch_root /newroot "${command[0]}"

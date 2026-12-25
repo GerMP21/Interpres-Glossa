@@ -58,7 +58,7 @@ They are separate programs of other projects, with their own licenses.
 
 ## Turn on what is off
 
-Listening to CAN, reading from Modbus, the CH347, the network API and the capture of Bluetooth traffic are off. Remove the `#` of the line in `/etc/interpres/flags.toml`, change it to `true` and restart the service:
+Listening to CAN, reading from Modbus, the CH347, the network API, the capture of Bluetooth traffic and infrared are off. Remove the `#` of the line in `/etc/interpres/flags.toml`, change it to `true` and restart the service:
 
 ```bash
 sudo systemctl restart interpres

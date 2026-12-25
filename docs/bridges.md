@@ -24,6 +24,7 @@ Interpres only uses the USB bridges and [logic analyzers](protocols/logic-analyz
 | FX2 logic analyzer | 0925:3881 | logic |
 | FX2 logic analyzer | 08a9:0014 | logic |
 | FX2 logic analyzer | 1d50:608c, 1d50:608d | logic |
+| eHome infrared | 0471:0815 | ir |
 
 Being listed only means that the bridge is recognized. Each protocol works once its own change is implemented.
 
@@ -77,6 +78,7 @@ Read in the kernel driver `spi-ch341` and in our module (`kernel/ch347`). Sizes 
 | CANnectivity CAN | can mode | listen-only, and only if the firmware announces it |
 | FX2 logic analyzer | logic inputs | a circuit of 3.3 V or 5 V; more than that destroys the analyzer |
 | FX2 logic analyzer | logic driver | none in the kernel; sigrok uses its USB directly |
+| eHome infrared | ir code | up to 1023 times and 1 s; nobody confirms that a device obeyed |
 
 ## CH347
 

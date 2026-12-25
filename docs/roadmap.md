@@ -137,7 +137,7 @@ Seen on 2026-12-25: the packages, the aarch64 build, the manual and both librari
 | # | Change | Delivers | Depends on |
 |---|---|---|---|
 | 68 | [`op6-401-first-day`](../openspec/changes/op6-401-first-day/proposal.md) | Whether the phone can be the tool: Nura, USB host, BLE, NFC | the phone; no software |
-| 69 | [`op6-402-kernel-options`](../openspec/changes/op6-402-kernel-options/proposal.md) | Merge request for Nura and own kernel as a backup | op6-401 |
+| 69 | [`op6-402-kernel-options`](../openspec/changes/op6-402-kernel-options/proposal.md) | Own kernel with the missing options, and a request to Nura only if Germán writes it | op6-401 |
 | 70 | [`op6-403-ch347-phone-module`](../openspec/changes/op6-403-ch347-phone-module/proposal.md) | CH347 module for the phone | pc-303, op6-402 |
 | 71 | [`op6-404-alpine-packages`](../openspec/changes/op6-404-alpine-packages/proposal.md) | Alpine packages, systemd and OpenRC, internal buses out of reach | pc-901, pc-902, op6-402, op6-403 |
 | 72 | [`op6-405-glossa-on-phone`](../openspec/changes/op6-405-glossa-on-phone/proposal.md) | Fluidity, touch and battery, measured | op6-404, pc-215, pc-309, pc-506 |
@@ -217,7 +217,7 @@ Decided by Germán on 2026-12-25: VMs may run on this PC, one at a time (`pc-900
 | CH341A as second SPI path | Included, optional | `pc-302` |
 | Remote assistance | View only; the technician chooses the tunnel | `pc-504` |
 | Phone unit and USB-C hub | To choose, with two hubs to try | `op6-401` |
-| Whether CAN is also proposed to the sdm845-mainline fork | Only to Nura at first | `op6-402` |
+| Whether Germán writes a request to Nura for the missing options. Nura forbids contributions made with AI, so nothing prepared here can be sent | Own kernel | `op6-402` |
 | Where the Alpine packages live | Own repository | after `op6-404` |
 | Field adapter | Purchased and isolated; no own design | `field-601` |
 | Recommended RS-485 adapters | Automatic direction | `field-601` |

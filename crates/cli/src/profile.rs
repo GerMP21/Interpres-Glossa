@@ -26,7 +26,7 @@ pub async fn read(
             start.explanation
         );
         declare(client, bus, voltage).await?;
-        Ok(Agent::start(&client.name()))
+        Ok(Agent::start())
     });
     values.await.map(Report::Chip)
 }

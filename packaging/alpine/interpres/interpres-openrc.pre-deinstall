@@ -1,0 +1,11 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# apk removes this package before the daemon, so only here does the service still exist.
+
+for name in interpres interpres-ble-capture; do
+	rc-service --quiet --ifstarted "$name" stop
+	rc-update --quiet del "$name" 2>/dev/null
+done
+exit 0

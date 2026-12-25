@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Compiles Glossa for aarch64 with the libraries of Alpine, and opens it with QEMU in a
+# compositor without a screen. It leaves the program and a picture in target/glossa-arm.
+# It says nothing about how fluid the window is on a phone: that needs the phone.
+#
+# DOCKER_CPUS, DOCKER_MEMORY  limits of the container (default: 1 and 2500m)
+
+set -euo pipefail
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+if [ "${1:-}" != inside ]; then
+    docker build --quiet --target glossa-arm --tag interpres-glossa-arm "$root/packaging/alpine" >/dev/null
+    mkdir -p "$root/target/glossa-arm"
+    limits=(--user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges --cpus "${DOCKER_CPUS:-1}" --cpu-shares 128
+        --memory "${DOCKER_MEMORY:-2500m}" --memory-swap "${DOCKER_MEMORY:-2500m}"
+        --volume "$root:/src:ro" --volume "$root/target/glossa-arm:/out"
+        --volume interpres-alpine-cargo:/cargo --workdir /src)
+    docker run --rm "${limits[@]}" interpres-glossa-arm cargo fetch --locked --quiet
+    exec docker run --rm --init --network none "${limits[@]}" \
+        interpres-glossa-arm bash packaging/alpine/check-glossa-arm inside
+fi
+
+target=aarch64-alpine-linux-musl
+export CARGO_TARGET_DIR=/out/build CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0
+flags="--target=$target --sysroot=/sysroot"
+export CC_aarch64_alpine_linux_musl=clang AR_aarch64_alpine_linux_musl=llvm-ar
+command -v llvm-ar >/dev/null || export AR_aarch64_alpine_linux_musl=ar
+export CFLAGS_aarch64_alpine_linux_musl=$flags
+export CARGO_TARGET_AARCH64_ALPINE_LINUX_MUSL_LINKER=clang
+export CARGO_TARGET_AARCH64_ALPINE_LINUX_MUSL_RUSTFLAGS="-Clink-arg=--target=$target -Clink-arg=--sysroot=/sysroot -Clink-arg=-fuse-ld=lld"
+export PKG_CONFIG_ALLOW_CROSS=1 PKG_CONFIG_SYSROOT_DIR=/sysroot
+export PKG_CONFIG_LIBDIR=/sysroot/usr/lib/pkgconfig:/sysroot/usr/share/pkgconfig
+cargo build --locked --offline -p glossa --target "$target"
+program=/out/build/$target/debug/glossa
+file -b "$program" | tee /tmp/kind
+grep -q 'ARM aarch64' /tmp/kind
+
+export HOME=/tmp/home XDG_RUNTIME_DIR=/tmp/run WAYLAND_DISPLAY=phone GSK_RENDERER=cairo
+export GSETTINGS_BACKEND=memory GTK_A11Y=none
+mkdir -p "$HOME" "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
+weston --backend=headless --renderer=pixman --width=400 --height=800 --socket=phone --debug \
+    >/tmp/weston.log 2>&1 &
+for _ in {1..50}; do [ ! -S "$XDG_RUNTIME_DIR/phone" ] || break; sleep 0.1; done
+eval "$(dbus-launch --sh-syntax)"
+WAYLAND_DEBUG=1 qemu-aarch64 -L /sysroot "$program" >/tmp/glossa.log 2>&1 &
+glossa=$!
+# Its window is open when it gives the compositor something to show.
+shown() { grep -q 'set_title("Glossa")' /tmp/glossa.log && grep -qE 'wl_surface[#@][0-9]+\.attach\(wl_buffer' /tmp/glossa.log; }
+for _ in {1..90}; do shown && break; kill -0 "$glossa" || break; sleep 1; done
+if ! shown || ! kill -0 "$glossa"; then
+    echo "Glossa did not open:"
+    grep -vE '^\[ *[0-9.]+\]' /tmp/glossa.log | tail -n 30
+    tail -n 5 /tmp/weston.log
+    exit 1
+fi
+sleep 5
+kill -0 "$glossa"
+(cd /out && rm -f wayland-screenshot-*.png glossa.png && weston-screenshooter && mv wayland-screenshot-*.png glossa.png) ||
+    echo "note: there is no picture"
+if grep -E 'CRITICAL|panicked' /tmp/glossa.log; then exit 1; fi
+echo "Glossa for aarch64 opened its window and stayed open"
+cp "$program" /out

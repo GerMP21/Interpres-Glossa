@@ -16,6 +16,7 @@ pub mod devices;
 pub mod error_view;
 pub mod gpio;
 pub mod i2c;
+pub mod infrared;
 pub mod lease;
 pub mod live_list;
 pub mod log;

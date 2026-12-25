@@ -12,8 +12,8 @@ use std::{
 use crate::{flash, logic};
 use interpres_client::{
     AdcReading, ApiError, Bridge, BridgeChange, BusState, BusStatus, Capabilities, ChangeKind,
-    ErrorCode, FlagState, GpioDirection, GpioLine, I2cData, I2cMethod, I2cScan, LimitSource,
-    PowerWarning, RS232_MV, RS485_MV, SessionInfo, SessionState, Version,
+    ErrorCode, FlagState, GpioDirection, GpioLine, I2cData, I2cMethod, I2cScan, IrCode, IrDevice,
+    LimitSource, PowerWarning, RS232_MV, RS485_MV, SessionInfo, SessionState, Version,
 };
 use interpres_client::{FlashDump, FlashIdentity, LogicCapture, LogicDevice};
 use interpres_common::{Answer, ChipValues, SpiAnswer, runner::Outcome};
@@ -105,6 +105,12 @@ pub enum Report {
         line: u32,
     },
     Adc(AdcReading),
+    IrDevice(IrDevice),
+    IrCode {
+        code: IrCode,
+        file: String,
+    },
+    IrSent,
     I2cData(I2cData),
     I2cWrite {
         address: u8,
@@ -212,6 +218,9 @@ impl Report {
                 success(&json!({ "line": line, "high": high, "state": "output" }))
             }
             Self::GpioReleased { line } => success(&json!({ "line": line, "state": "input" })),
+            Self::IrDevice(device) => success(device),
+            Self::IrCode { code, file } => success(&json!({ "code": code, "file": file })),
+            Self::IrSent => success(&json!({ "state": "sent" })),
             Self::Adc(reading) => success(&Reading {
                 channel: reading.channel,
                 raw: reading.raw,
@@ -312,6 +321,11 @@ impl Report {
                 level(*high)
             ),
             Self::GpioReleased { line } => format!("Line {line} is an input again.\n"),
+            Self::IrDevice(device) => ir_device_text(*device),
+            Self::IrCode { code, file } => ir_code_text(code, file),
+            Self::IrSent => {
+                "Sent once. Nobody can know from here whether a device obeyed.\n".into()
+            }
             Self::Adc(reading) => adc_text(reading),
             Self::I2cData(result) => bytes_text(&result.data),
             Self::I2cWrite {
@@ -476,6 +490,29 @@ fn lines_text(lines: &[GpioLine]) -> String {
         };
         let row = format!("{:<6}{direction:<11}{used_by:<9}{}", line.line, line.name);
         let _ = writeln!(text, "{}", row.trim_end());
+    }
+    text
+}
+
+fn ir_device_text(device: IrDevice) -> String {
+    let text = match (device.receives, device.sends) {
+        (true, true) => "It receives and sends.",
+        (true, false) => "It only receives, so it cannot send codes.",
+        (false, true) => "It only sends, so it cannot record codes.",
+        (false, false) => "Its driver gives no times, so it cannot record or send codes.",
+    };
+    format!("{text}\n")
+}
+
+fn ir_code_text(code: &IrCode, file: &str) -> String {
+    let total: u32 = code.times_us.iter().sum();
+    let mut text = format!(
+        "{} pulses in {:.1} ms, saved in {file}\n",
+        code.times_us.len().div_ceil(2),
+        f64::from(total) / 1000.0
+    );
+    if !code.complete {
+        let _ = writeln!(text, "INCOMPLETE, so it cannot be sent: {}.", code.reason);
     }
     text
 }

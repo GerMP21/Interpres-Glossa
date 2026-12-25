@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Builds the Alpine packages from the working tree with abuild, in a clean container, and
+# leaves a signed repository in target/alpine. It installs and publishes nothing.
+#
+#   packaging/alpine/build                 # everything
+#   packaging/alpine/build --without-glossa  # without compiling GTK
+#
+# They are for the processor of the computer that builds them. The key that signs them is
+# made here the first time, stays in target/alpine-key, and is only for tests.
+#
+# DOCKER_CPUS, DOCKER_MEMORY  limits of the container (default: 2 and 2500m, or 4g with
+#                             Glossa)
+
+set -euo pipefail
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+cd "$root"
+without_glossa='' memory=4g
+case ${1:-} in
+'') ;;
+--without-glossa) without_glossa=1 memory=2500m ;;
+*) echo "usage: packaging/alpine/build [--without-glossa]" >&2; exit 2 ;;
+esac
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/interpres/interpres" target/alpine-key
+cp -a packaging/alpine/interpres/. "$work/interpres/interpres"
+version=$(sed -n 's/^pkgver=//p' packaging/alpine/interpres/APKBUILD)
+SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+export SOURCE_DATE_EPOCH
+# What Git knows, always with the same bytes for the same files.
+git ls-files -z --cached --others --exclude-standard . |
+    while IFS= read -r -d '' path; do [ ! -f "$path" ] || printf '%s\0' "$path"; done |
+    sort -z |
+    tar --create --no-recursion --transform "s|^|interpres-$version/|S" \
+        --mtime "@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX \
+        --null --files-from=- |
+    gzip --no-name >"$work/interpres/interpres/interpres-$version.tar.gz"
+
+stage=alpine-package
+[ -z "$without_glossa" ] || stage=alpine-package-tools
+docker build --quiet --target "$stage" --tag "interpres-$stage" packaging/alpine >/dev/null
+chmod -R a+rwX "$work" target/alpine-key
+docker run --rm --init --user builder \
+    --cap-drop ALL --security-opt no-new-privileges \
+    --cpus "${DOCKER_CPUS:-2}" --cpu-shares 128 \
+    --memory "${DOCKER_MEMORY:-$memory}" --memory-swap "${DOCKER_MEMORY:-$memory}" \
+    --env "CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-1}" --env SOURCE_DATE_EPOCH \
+    --env "INTERPRES_WITHOUT_GLOSSA=$without_glossa" \
+    --volume "$work:/build" --volume "$root/target/alpine-key:/key" \
+    --volume interpres-alpine-cargo:/cargo \
+    "interpres-$stage" bash -euo pipefail -c '
+        if [ ! -e /key/interpres-test.rsa ]; then
+            openssl genrsa -out /key/interpres-test.rsa 2048 2>/dev/null
+            openssl rsa -in /key/interpres-test.rsa -pubout -out /key/interpres-test.rsa.pub 2>/dev/null
+        fi
+        cp /key/interpres-test.rsa.pub /etc/apk/keys
+        export PACKAGER_PRIVKEY=/key/interpres-test.rsa REPODEST=/build/packages
+        cd /build/interpres/interpres
+        abuild checksum
+        apkbuild-lint APKBUILD
+        # The image already has what the recipe asks for. It fails if something is missing.
+        abuild -d
+        abuild -d index
+        chmod -R a+rwX /build /key
+    '
+rm -rf target/alpine
+mkdir -p target/alpine
+cp -R "$work"/packages/interpres/. target/alpine
+cp target/alpine-key/interpres-test.rsa.pub target/alpine
+find target/alpine -type f | sort | xargs ls -l

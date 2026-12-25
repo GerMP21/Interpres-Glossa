@@ -161,7 +161,7 @@ async fn read(client: &Client, arguments: &ReadArguments, json: bool) -> Result<
              read. Check the manual.",
             arguments.listen
         );
-        let agent = Agent::start(&client.name());
+        let agent = Agent::start();
         let settings = settings(arguments.baud, arguments.format);
         client
             .modbus_start_reading(bus, &settings, arguments.listen)

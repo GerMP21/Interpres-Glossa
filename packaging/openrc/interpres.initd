@@ -1,0 +1,35 @@
+#!/sbin/openrc-run
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# The same user, capability and directories as in packaging/systemd/interpres.service.
+# OpenRC has no equivalent of the rest of that unit: here the system is not read-only for
+# the daemon, and the calls that it can make are not limited.
+
+name="Interpres"
+description="Interpres hardware bus daemon"
+supervisor=supervise-daemon
+command=/usr/bin/interpres
+command_user=interpres:interpres
+# Only to configure CAN interfaces. Interpres must never have another one.
+capabilities="^cap_net_admin"
+no_new_privs=yes
+umask=0027
+# It comes back after a failure, but not forever if it cannot start.
+respawn_delay=1
+respawn_max=5
+respawn_period=60
+output_logger="logger -t interpres -p daemon.info"
+error_logger="logger -t interpres -p daemon.notice"
+
+depend() {
+    need dbus
+    use logger polkit
+    after bootmisc udev udev-settle modules
+}
+
+start_pre() {
+    # The kernel creates no I2C nodes until this module is loaded.
+    modprobe --quiet i2c-dev || ewarn "The module i2c-dev is missing, so there is no I2C"
+    checkpath --directory --owner interpres:interpres --mode 0750 /var/lib/interpres
+}

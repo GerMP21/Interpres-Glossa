@@ -138,7 +138,7 @@ pub async fn run(
         }
     }
     // Over SSH, each write may ask for the password.
-    let _agent = (!writes.is_empty()).then(|| Agent::start(&client.name()));
+    let _agent = (!writes.is_empty()).then(Agent::start);
     let show = |step: &Step, outcome: &Outcome| {
         output::print_now(&Report::Step(step.clone(), outcome.clone()), json);
     };

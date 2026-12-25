@@ -1,0 +1,13 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+cat <<'TEXT'
+* Interpres does not start by itself. To start it now and with the phone:
+*   OpenRC:   rc-update add interpres && rc-service interpres start
+*   systemd:  systemctl enable --now interpres
+* Listening to CAN, reading from Modbus, the CH347, the network API and the capture of
+* Bluetooth traffic are off. They are turned on in /etc/interpres/flags.toml.
+* Bridges that are already connected have to be connected again.
+TEXT
+exit 0

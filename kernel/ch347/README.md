@@ -55,7 +55,7 @@ It applies the patches to a copy and compiles it for every installed kernel with
 
 ## Install
 
-Not tested yet. It needs the packages `dkms` and the headers of each kernel.
+It needs the packages `dkms` and the headers of each kernel. `just dkms-test` follows these commands in a disposable VM; it passed on 2026-12-25 with 7.3.9 and LTS 6.18.68. Nobody has done it with a real bridge.
 
 ```bash
 sudo cp -r kernel/ch347 /usr/src/interpres-ch347-20251224.1

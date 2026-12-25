@@ -35,7 +35,7 @@ fn file(name: &str) -> PathBuf {
 }
 
 /// Answers the question for a name.
-fn name(user: &User, name: &str, accept: &str) {
+pub fn name(user: &User, name: &str, accept: &str) {
     let widgets = user.widgets();
     let mut entries = widgets
         .iter()

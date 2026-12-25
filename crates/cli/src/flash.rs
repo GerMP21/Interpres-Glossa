@@ -80,7 +80,7 @@ pub async fn execute(client: &Client, command: &Flash, json: bool) -> Result<Rep
         clock_hz: connection.clock.unwrap_or_default(),
         signals_checked: connection.signals_checked,
     };
-    let _agent = Agent::start(&client.name());
+    let _agent = Agent::start();
     let Flash::Dump { capacity, once, .. } = command else {
         return Ok(Report::Flash(client.flash_identify(bus, &settings).await?));
     };

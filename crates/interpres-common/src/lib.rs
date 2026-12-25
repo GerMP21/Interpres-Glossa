@@ -10,6 +10,7 @@ mod chip;
 pub mod command;
 pub mod commands;
 pub mod decode;
+pub mod infrared;
 pub mod package;
 pub mod qr;
 pub mod report;

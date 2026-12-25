@@ -23,7 +23,7 @@ An administrator can change this with a rule in `/etc/polkit-1/rules.d`.
 
 An *agent*: a small program that shows polkit's question.
 
-- **Terminal and SSH:** `interpres-cli` starts a text agent (`pkttyagent`) by itself.
+- **Terminal and SSH:** `interpres-cli` starts a text agent (`pkttyagent`) by itself. polkit only asks somebody who logged in, so it does not work from a service or a scheduled task.
 - **GNOME and KDE:** they include a graphical one.
 - **niri and other window managers:** install one, such as `polkit-gnome`, and start it with the session. In `~/.config/niri/config.kdl`:
 
@@ -48,11 +48,14 @@ It runs as the `interpres` user and never as root. Its only capability is `CAP_N
 
 systemd also gives it a read-only system, no access to the homes of users, its own temporary directory and only the system calls that a service needs. It can write only in `/var/lib/interpres`. The unit says which limits are left out, and why.
 
+**With OpenRC there are fewer barriers.** The user, the only capability, the permissions of the files and the ban on gaining privileges are the same. OpenRC has no equivalent of the rest: the daemon sees the whole system, as any other program of its user, and its system calls are not limited.
+
 ## The reader of Bluetooth traffic
 
 [Recording the traffic of a device](protocols/ble.md#record-the-traffic-of-a-device) is off by default. The kernel only gives that traffic to a program with `CAP_NET_RAW`, and gives all of it: also what a keyboard sends. The daemon does not have that capability. Another program does:
 
 - systemd starts `interpres-ble-capture` for each capture, with its own user, only that capability, no network and no access to files. Only the `interpres` user can open its socket. It refuses to run as root.
+- With OpenRC it cannot start for each capture, so its service waits all the time, and has to be started apart. It listens to nothing until the daemon asks, and serves one capture after another. It has the same user, capability and socket permissions, but not the limits on the network and the files.
 - It accepts two orders: start with one address, and stop. It ends by itself after an hour at most, or if the daemon leaves.
 - It gives the daemon only what is certain to belong to the chosen device. A list says which messages can be saved, and one that is not there is counted and forgotten. **Pairing messages and the orders with keys are never on it**, so they reach neither the daemon nor the disk.
 - It cannot send anything through that channel.

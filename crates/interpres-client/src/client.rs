@@ -19,11 +19,12 @@ use crate::{
     API_VERSION, AdcReading, ApiError, BUS_NAME, BleRadio, BleScan, BleService, BleTraffic,
     BleTrafficState, Bridge, BridgeChange, BusStatus, CanPort, CanStatistics, Capabilities,
     ErrorCode, ExportedSession, FlashDump, FlashDumpRequest, FlashIdentity, FlashProgress,
-    FlashSettings, GpioLine, I2cData, I2cReadRequest, I2cScan, I2cTransferRequest, LiveStream,
-    LogicCapture, LogicCaptureRequest, LogicDevice, LogicProgress, ModbusData, ModbusRequest,
-    NetworkPort, PowerWarning, RecordFilter, SessionFilter, SessionInfo, SessionNotes,
-    SessionSummary, SharingPlace, SharingState, SpiData, SpiTransferRequest, UartDetection,
-    UartPort, UartSettings, Version, VoltageCheck, WifiNetwork, WifiScan, WifiStatus, bus_path,
+    FlashSettings, GpioLine, I2cData, I2cReadRequest, I2cScan, I2cTransferRequest, IrCode,
+    IrDevice, LiveStream, LogicCapture, LogicCaptureRequest, LogicDevice, LogicProgress,
+    ModbusData, ModbusRequest, NetworkPort, PowerWarning, RecordFilter, SessionFilter, SessionInfo,
+    SessionNotes, SessionSummary, SharingPlace, SharingState, SpiData, SpiTransferRequest,
+    UartDetection, UartPort, UartSettings, Version, VoltageCheck, WifiNetwork, WifiScan,
+    WifiStatus, bus_path,
 };
 
 /// Longer than any operation, whose limits the daemon enforces.
@@ -112,6 +113,16 @@ trait Gpio {
 #[proxy(interface = "eco.interpres.Adc", default_service = "eco.interpres")]
 trait Adc {
     fn read(&self, channel: u32, reference_mv: u32) -> zbus::Result<AdcReading>;
+}
+
+#[proxy(
+    interface = "eco.interpres.Infrared",
+    default_service = "eco.interpres"
+)]
+trait Infrared {
+    fn describe(&self) -> zbus::Result<IrDevice>;
+    fn record(&self, seconds: u32) -> zbus::Result<IrCode>;
+    fn send(&self, code: &IrCode) -> zbus::Result<()>;
 }
 
 #[proxy(interface = "eco.interpres.Uart", default_service = "eco.interpres")]
@@ -981,6 +992,44 @@ impl Client {
         self.on(bus, TIMEOUT, |device: AdcProxy<'static>| async move {
             device.read(channel, reference).await
         })
+        .await
+    }
+
+    /// Whether an acquired infrared device receives, sends or both.
+    ///
+    /// # Errors
+    ///
+    /// Fails if infrared is disabled or the device does not answer.
+    pub async fn ir_describe(&self, bus: &str) -> Result<IrDevice, ApiError> {
+        self.on(bus, TIMEOUT, |device: InfraredProxy<'static>| async move {
+            device.describe().await
+        })
+        .await
+    }
+
+    /// Waits up to 30 seconds for one code. An incomplete one is marked.
+    ///
+    /// # Errors
+    ///
+    /// Fails if nothing was seen or the device only sends.
+    pub async fn ir_record(&self, bus: &str, seconds: u32) -> Result<IrCode, ApiError> {
+        self.on(bus, TIMEOUT, |device: InfraredProxy<'static>| async move {
+            device.record(seconds).await
+        })
+        .await
+    }
+
+    /// Sends a complete code once. The user may have to confirm it.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it is not allowed, the code is incomplete or the device only receives.
+    pub async fn ir_send(&self, bus: &str, code: &IrCode) -> Result<(), ApiError> {
+        self.on(
+            bus,
+            CONFIRMATION_TIMEOUT,
+            |device: InfraredProxy<'static>| async move { device.send(code).await },
+        )
         .await
     }
 

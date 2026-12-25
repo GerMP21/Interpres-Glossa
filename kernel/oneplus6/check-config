@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-2.0-only
+"""Says which options of a kernel configuration Interpres misses.
+
+    kernel/oneplus6/check-config FILE
+
+FILE is a configuration, such as the content of /proc/config.gz. It ends with 1 if
+something is missing.
+"""
+
+import gzip
+import pathlib
+import re
+import sys
+
+# Nura has these on. They are checked because they could be turned off some day.
+BASE = """I2C_CHARDEV SPI_SPIDEV GPIO_CDEV IIO HIDRAW USB_HID USB_ACM USB_SERIAL_FTDI_SIO
+USB_SERIAL_CP210X RC_CORE TYPEC TYPEC_TCPM TYPEC_QCOM_PMIC USB_ROLE_SWITCH USB_DWC3_DUAL_ROLE""".split()
+
+
+def options(text):
+    return dict(re.findall(r"^CONFIG_(\w+)=(.*)$", text, flags=re.M))
+
+
+if len(sys.argv) != 2:
+    sys.exit(__doc__)
+data = pathlib.Path(sys.argv[1]).read_bytes()
+found = options((gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data).decode())
+if len(found) < 100:
+    sys.exit(f"{sys.argv[1]} is not a kernel configuration")
+wanted = options((pathlib.Path(__file__).parent / "interpres.config").read_text())
+missing = [name for name in [*BASE, *wanted] if found.get(name) not in ("y", "m")]
+for name in missing:
+    print(f"missing: CONFIG_{name}")
+print(f"{len(BASE) + len(wanted) - len(missing)} present, {len(missing)} missing")
+if "LOCK_DOWN_KERNEL_FORCE_INTEGRITY" in found:
+    print("note: this kernel only loads modules signed when it was built")
+sys.exit(bool(missing))

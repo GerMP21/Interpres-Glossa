@@ -117,6 +117,18 @@ While a line is an output, a notice stays at the bottom of the window with **Rel
 
 The page reads each channel once per second while you look at it. Below the volts are the raw value, the reference and the warnings. If it says **volts unknown**, measure the supply of the bridge and write it in **Reference that you measured**. More about the [ADC](protocols/adc.md).
 
+## Infrared
+
+The first line says whether the device receives, sends or both. What it cannot do is not offered.
+
+1. Press **Record a button…** and give it a name.
+2. Aim the remote control at the receiver and press its button for a moment. Glossa waits 15 seconds.
+3. The code appears in the list. An incomplete one says why and cannot be sent: delete it and record it again.
+
+**Send** asks for your password and sends the code once. **Look at the device:** nothing tells Glossa whether it obeyed. Read about [what a code can move](protocols/infrared.md#send-it) first.
+
+Your codes are text files in `~/.local/share/glossa/infrared`, which the [command line](protocols/infrared.md) can also use.
+
 ## Serial port
 
 To reach the console of a router:

@@ -3,7 +3,7 @@
 ## 1. Preparation
 
 - [ ] 1.1 Agree on a machine with its owner; verify a signed permission that includes what is recorded and its use.
-- [ ] 1.2 Write the field checklist; verify it on the bench, including disconnection.
+- [ ] 1.2 Write the field checklist; verify it on the bench, including disconnection. *Written in `docs/field/checklist.md`. The bench is missing.*
 
 ## 2. Recording
 

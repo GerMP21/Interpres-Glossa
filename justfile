@@ -93,6 +93,25 @@ packages *OPTIONS:
 package-test:
     VM_SYSTEMD=1 VM_TIMEOUT=300 tests/vm/run tests/vm/guest/check-packages
 
+# Follow the README of the CH347 module with the real DKMS, in a disposable VM for each
+# kernel. It compiles inside, so each part takes up to 10 minutes. A part is `readme` or `package`.
+dkms-test KERNEL=`uname -r` *PART="readme package":
+    tests/vm/get-dkms
+    for part in {{ PART }}; do VM_KERNEL={{ KERNEL }} VM_SYSTEMD=1 VM_TIMEOUT=580 tests/vm/run tests/vm/guest/check-dkms "$part" || exit 1; done
+
+# Build the Alpine packages in target/alpine, in a clean container.
+alpine-packages *OPTIONS:
+    packaging/alpine/build {{ OPTIONS }}
+
+# Compile Glossa for the phone and open it with QEMU, without a screen.
+glossa-arm:
+    packaging/alpine/check-glossa-arm
+
+# Install, upgrade and remove them in a disposable VM with Alpine and OpenRC.
+alpine-package-test:
+    docker build --quiet --target alpine-disk --output target/alpine-disk packaging/alpine
+    VM_DISK=target/alpine-disk/system.squashfs VM_SYSTEMD=openrc VM_TIMEOUT=300 tests/vm/run tests/vm/guest/check-alpine-packages
+
 # Write the references of the API and the commands again, after changing any.
 reference:
     UPDATE_REFERENCE=1 nice -n 19 cargo test --locked -p interpres --test reference

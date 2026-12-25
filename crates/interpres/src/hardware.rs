@@ -17,6 +17,8 @@ use tokio::sync::mpsc::{self, Receiver, Sender, error::TrySendError};
 
 #[cfg(feature = "can-listen")]
 use crate::can;
+#[cfg(feature = "infrared")]
+use crate::infrared;
 #[cfg(feature = "logic-analyzer")]
 use crate::logic;
 use crate::{adc, devices::Node, gpio, i2c, spi, uart, wifi};
@@ -41,6 +43,8 @@ pub struct Adapters {
     pub spi: Open<dyn spi::Adapter>,
     #[cfg(feature = "can-listen")]
     pub can: Open<dyn can::Interface>,
+    #[cfg(feature = "infrared")]
+    pub infrared: Open<dyn infrared::Adapter>,
     /// How `sigrok-cli` finds an analyzer.
     #[cfg(feature = "logic-analyzer")]
     pub logic: Find,
@@ -65,6 +69,8 @@ impl Adapters {
             spi: Arc::new(|node| Box::new(spi::KernelAdapter::new(node))),
             #[cfg(feature = "can-listen")]
             can: Arc::new(|node| Box::new(can::KernelInterface::new(node))),
+            #[cfg(feature = "infrared")]
+            infrared: Arc::new(|node| Box::new(infrared::KernelAdapter::new(node))),
             #[cfg(feature = "logic-analyzer")]
             logic: Arc::new(logic::Source::usb),
             #[cfg(feature = "ble-capture")]

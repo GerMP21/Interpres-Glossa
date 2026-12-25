@@ -57,12 +57,17 @@ impl Polkit {
 
     fn register_authentication_agent_with_options(
         &self,
-        _subject: (String, HashMap<String, OwnedVariant>),
+        subject: (String, HashMap<String, OwnedVariant>),
         _locale: String,
         _path: String,
         _options: HashMap<String, OwnedVariant>,
-    ) {
+    ) -> zbus::fdo::Result<()> {
+        // The real one, seen in version 128, takes no others.
+        if !["unix-process", "unix-session"].contains(&subject.0.as_str()) {
+            return Err(zbus::fdo::Error::Failed(format!("subject {}", subject.0)));
+        }
         self.state().agents += 1;
+        Ok(())
     }
 
     fn unregister_authentication_agent(

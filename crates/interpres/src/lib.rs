@@ -23,6 +23,8 @@ pub mod flash;
 pub mod gpio;
 pub mod hardware;
 pub mod i2c;
+#[cfg(feature = "infrared")]
+pub mod infrared;
 pub mod jobs;
 pub mod live;
 #[cfg(feature = "logic-analyzer")]

@@ -15,7 +15,7 @@ use std::{
 };
 
 use interpres_client::{
-    GpioDirection, GpioLine, ReceptionErrors, TimeSource, UartPort, UartSettings,
+    GpioDirection, GpioLine, IrCode, IrDevice, ReceptionErrors, TimeSource, UartPort, UartSettings,
 };
 use interpres_decoders::can::parse_candump;
 use rustix::{
@@ -33,6 +33,7 @@ use crate::{
     can, gpio,
     hardware::Adapters,
     i2c::{Adapter, Functions, Probe},
+    infrared,
     jobs::lock,
     spi, uart,
 };
@@ -190,6 +191,7 @@ impl AirTraffic {
 pub fn adapters(i2c: &I2cBus, chip: &GpioChip, input: &AdcInput) -> Adapters {
     let (i2c, chip, input) = (i2c.clone(), chip.clone(), input.clone());
     Adapters {
+        infrared: Arc::new(|_| Box::new(InfraredDevice::default())),
         logic: Arc::new(|_| Err(Errno::NODEV.into())),
         traffic: Arc::new(|| Err(Errno::NOENT.into())),
         i2c: Arc::new(move |node| i2c.adapter(node.bridge())),
@@ -653,6 +655,70 @@ impl adc::Adapter for AdcInput {
     fn sample(&mut self, channel: u32) -> io::Result<Sample> {
         let channels = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         Ok(*channels.get(&channel).ok_or(Errno::NOENT)?)
+    }
+}
+
+/// A transceiver that hears what it is told to, and remembers what it sent.
+#[derive(Clone)]
+pub struct InfraredDevice(Arc<Mutex<InfraredState>>);
+
+struct InfraredState {
+    can: IrDevice,
+    heard: VecDeque<IrCode>,
+    sent: Vec<(Vec<u32>, u32)>,
+}
+
+impl Default for InfraredDevice {
+    fn default() -> Self {
+        Self::new(true, true)
+    }
+}
+
+impl InfraredDevice {
+    #[must_use]
+    pub fn new(receives: bool, sends: bool) -> Self {
+        let can = IrDevice {
+            receives,
+            sends,
+            sets_carrier: sends,
+        };
+        Self(Arc::new(Mutex::new(InfraredState {
+            can,
+            heard: VecDeque::new(),
+            sent: Vec::new(),
+        })))
+    }
+
+    /// Somebody presses a button: these times and then silence.
+    pub fn press(&self, times: &[u32]) {
+        let mut code = infrared::Assembler::default();
+        for (index, time) in times.iter().enumerate() {
+            let pulse = if index % 2 == 0 { 0x0100_0000 } else { 0 };
+            code.add(pulse | time);
+        }
+        lock(&self.0).heard.extend(code.finish(true));
+    }
+
+    /// Every code that was sent, with its carrier.
+    #[must_use]
+    pub fn sent(&self) -> Vec<(Vec<u32>, u32)> {
+        lock(&self.0).sent.clone()
+    }
+}
+
+impl infrared::Adapter for InfraredDevice {
+    fn describe(&mut self) -> io::Result<IrDevice> {
+        Ok(lock(&self.0).can)
+    }
+
+    fn record(&mut self, wait: Duration) -> io::Result<IrCode> {
+        let heard = lock(&self.0).heard.pop_front();
+        heard.ok_or_else(|| infrared::nothing_seen(wait))
+    }
+
+    fn send(&mut self, times: &[u32], carrier_hz: u32, _: &WritePermit) -> io::Result<()> {
+        lock(&self.0).sent.push((times.into(), carrier_hz));
+        Ok(())
     }
 }
 

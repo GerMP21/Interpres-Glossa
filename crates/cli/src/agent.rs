@@ -12,14 +12,16 @@ use std::{
 pub struct Agent(Child);
 
 impl Agent {
-    /// Starts an agent for the program with this D-Bus name. There is none
-    /// without a terminal, and polkit prefers a graphical one if it exists.
-    pub fn start(name: &str) -> Option<Self> {
+    /// Starts an agent for this process. There is none without a terminal, and polkit
+    /// prefers a graphical one if it exists.
+    pub fn start() -> Option<Self> {
         if !io::stdin().is_terminal() {
             return None;
         }
+        // polkit takes no agent for a D-Bus name, only for a process or a session.
+        let process = std::process::id().to_string();
         let mut child = Command::new("pkttyagent")
-            .args(["--fallback", "--notify-fd=1", "--system-bus-name", name])
+            .args(["--fallback", "--notify-fd=1", "--process", &process])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())

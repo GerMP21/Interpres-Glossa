@@ -11,6 +11,7 @@ mod decode;
 mod flash;
 mod gpio;
 mod i2c;
+mod infrared;
 mod isobus;
 mod j1939;
 mod logic;
@@ -79,6 +80,9 @@ enum Command {
     /// Measure voltages.
     #[command(subcommand)]
     Adc(adc::Adc),
+    /// Record codes of remote controls and send them.
+    #[command(subcommand)]
+    Ir(infrared::Ir),
     /// Listen and send on serial ports.
     #[command(subcommand)]
     Uart(uart::Uart),
@@ -198,7 +202,7 @@ async fn execute(command: &Command, json: bool) -> Result<Report, ApiError> {
     }
     let client = Client::connect().await?;
     // Reading also needs a password over SSH.
-    let _agent = env::var_os("SSH_CONNECTION").and_then(|_| Agent::start(&client.name()));
+    let _agent = env::var_os("SSH_CONNECTION").and_then(|_| Agent::start());
     Ok(match command {
         Command::Status => Report::Status(client.capabilities().await?),
         Command::Capabilities => Report::Capabilities(client.capabilities().await?),
@@ -210,6 +214,7 @@ async fn execute(command: &Command, json: bool) -> Result<Report, ApiError> {
         Command::Logic(command) => return logic::execute(&client, command, json).await,
         Command::Gpio(command) => return gpio::execute(&client, command, json).await,
         Command::Interactive { bus } => return shell::run(&client, bus.as_deref(), json).await,
+        Command::Ir(command) => return infrared::execute(&client, command).await,
         Command::Adc(command) => return adc::execute(&client, command).await,
         Command::Uart(command) => return uart::execute(&client, command, json).await,
         Command::Ble(command) => return ble::execute(&client, command, json).await,

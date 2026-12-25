@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Leaves the DKMS of Arch in target/vm-dkms, for tests/vm/guest/check-dkms. This computer
+# may not have it, and nothing is installed here.
+
+set -euo pipefail
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+base=$(sed -n 's/^FROM \(archlinux:base@[^ ]*\) AS test$/\1/p' "$root/tests/docker/Dockerfile")
+server=$(sed -n "s/^RUN echo '\(Server=.*\)' .*/\1/p" "$root/tests/docker/Dockerfile" | head -n 1)
+mkdir -p "$root/target/vm-dkms"
+docker run --rm --volume "$root/target/vm-dkms:/out" --env "server=$server" --env "owner=$(id -u):$(id -g)" "$base" \
+    bash -euc 'echo "$server" >/etc/pacman.d/mirrorlist
+        pacman -Sy >/dev/null
+        mkdir /tmp/packages
+        # Without its dependencies, which any computer that compiles modules has.
+        pacman -Swdd --noconfirm --cachedir /tmp/packages dkms >/dev/null
+        rm -f /out/dkms-*
+        cp /tmp/packages/dkms-*.pkg.tar.zst /out
+        chown -R "$owner" /out'
+ls "$root/target/vm-dkms"

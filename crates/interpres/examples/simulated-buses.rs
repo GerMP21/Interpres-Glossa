@@ -138,6 +138,8 @@ fn add(sysfs: &Sysfs, position: usize, name: &str) {
         ("class/i2c-dev", ("04d8", "00dd"), format!("{name}/i2c-dev"))
     } else if name.starts_with("gpiochip") {
         ("bus/gpio/devices", ("04d8", "00dd"), "hid".into())
+    } else if name.starts_with("lirc") {
+        ("class/lirc", ("0471", "0815"), "rc/rc0".into())
     } else {
         ("class/net", ("1d50", "606f"), "net".into())
     };

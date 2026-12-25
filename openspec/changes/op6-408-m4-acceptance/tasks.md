@@ -2,7 +2,7 @@
 
 ## 1. Bench
 
-- [ ] 1.1 Run the bench over SSH; verify that its report distinguishes PC and phone.
+- [ ] 1.1 Run the bench over SSH; verify that its report distinguishes PC and phone. *`tests/bench/m0` writes the computer and whether it was over SSH, and runs with the tools of Alpine. The phone is missing.*
 - [ ] 1.2 Run every bridge and 1,000 transactions on each; verify zero errors or record the failure.
 - [ ] 1.3 Measure speeds and losses; verify that the bridge table shows them only for the phone.
 

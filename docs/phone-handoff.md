@@ -17,7 +17,7 @@ Checked on 2026-12-25, with `just phone-test`.
 | Tests of the decoders, the common crate, the client library and the reader, emulated with QEMU | 139 passed |
 | The same programs with Rust, musl, D-Bus and polkit of Alpine edge, on x86_64 | They compile, and 499 tests passed |
 | Tests of the daemon and the CLI on aarch64 | **Not run.** They start other programs, which QEMU cannot do without changing the kernel of the computer. |
-| Glossa on aarch64 | **Not compiled.** It needs an aarch64 computer, or the phone. |
+| Glossa on aarch64 | Compiles, and opens its window with QEMU and no screen: `just glossa-arm`. Not tried on a real aarch64 computer. |
 
 ## Dependencies in Alpine edge
 
@@ -34,27 +34,26 @@ Seen on 2026-12-25.
 
 On Alpine the daemon links the library of C and `libgcc_s`, and nothing else, so its package needs `libgcc`.
 
-## Kernel options
+## Kernel
 
-The drivers that the daemon uses. The second column is what the PRD found in Nura's configuration for the kernel 6.11; **`op6-402` must look at the current one.**
+Read in Nura's repository on 2026-12-25. [`kernel/oneplus6`](../kernel/oneplus6/README.md) has the detail and a script that checks a configuration.
 
-| Option | In Nura's 6.11 | Without it |
+| Kernel | USB host | Bridges |
 |---|---|---|
-| `CONFIG_I2C_CHARDEV`, `CONFIG_GPIO_CDEV`, `CONFIG_IIO`, `CONFIG_SPI_SPIDEV` | On | |
-| `CONFIG_USB_ACM`, `CONFIG_USB_SERIAL_FTDI_SIO`, `CONFIG_USB_SERIAL_CP210X` | On | |
-| `CONFIG_HID_MCP2221`, `CONFIG_HID_CP2112` | Missing | No I2C, GPIO or ADC with these bridges |
-| `CONFIG_CAN`, `CONFIG_CAN_RAW`, `CONFIG_CAN_DEV`, `CONFIG_CAN_NETLINK`, `CONFIG_CAN_CALC_BITTIMING`, `CONFIG_CAN_GS_USB` | Missing | No CAN |
-| `CONFIG_USB_SERIAL_CH341`, `CONFIG_USB_SERIAL_PL2303`, `CONFIG_USB_SERIAL_XR` | Missing | No ports with these adapters |
-| `CONFIG_SPI_CH341` | Missing | No SPI with a CH341A |
+| 7.1-rc1, the one of the images | **No.** Its description of the phone only has the USB port as a device | Useless without a host |
+| 7.3.7, in the open request 10190 | Yes, described. Nobody of this project has tried it | MCP2221, CP2112, FTDI and CP210x are on |
+| Ours: 7.3.7 with `interpres.config` | The same | Also CAN, CH341, PL2303, XR, CH341A by SPI and infrared |
 
-J1939 and ISOBUS are decoded by the daemon, so `CONFIG_CAN_J1939` and `CONFIG_CAN_ISOTP` are not needed. `CONFIG_CAN_VCAN` and `CONFIG_CAN_VXCAN` are only for the tests.
-
-The module of the CH347 is built as `kernel/ch347/README.md` says. It was loaded on x86_64 only. Nura publishes no package with the headers of its kernel, so `op6-403` has to compile it with the kernel.
+- **The first thing to try is the kernel of the request, without changes.** If a bridge does not appear with it, no option of ours helps.
+- Our fragment was applied with the kernel's own tools: it accepts all of it and turns on nothing else.
+- **The kernel only loads modules signed when it was built**, since its lockdown is forced. The CH347 module cannot be added to an installed kernel, as DKMS does on the PC: it has to be compiled with ours.
+- **Nura does not accept contributions made with generative AI**, not even in part. Nothing of this repository can be sent to it. If Germán wants to ask for the missing options, they have to write the request themself.
+- J1939 and ISOBUS are decoded by the daemon, so `CONFIG_CAN_J1939` and `CONFIG_CAN_ISOTP` are not needed.
 
 ## What is different on the phone
 
-- **It has more internal I2C buses than the PC**, with the power chip and the battery. The rules only give access to known USB bridges, so they stay out of reach. `op6-404` must check it by permissions, without opening any.
-- The service is only for systemd. OpenRC needs its own script, which gives `CAP_NET_ADMIN` to a user that is not root, and another one for the reader of Bluetooth traffic.
+- **It has more internal I2C buses than the PC**, with the power chip and the battery. The rules only give access to known USB bridges, so they stay out of reach. `tests/bench/check-internal-buses` checks it by permissions, without opening any.
+- With OpenRC, as in the images with Sxmo, the services are the ones of `packaging/openrc`. `just alpine-package-test` starts them in a virtual machine.
 - The phone gives no 5 V to a bridge. It needs a hub with its own supply.
 
 ## Pending
@@ -62,8 +61,6 @@ The module of the CH347 is built as `kernel/ch347/README.md` says. It was loaded
 | Question | Change |
 |---|---|
 | Does a bridge appear through a powered hub? | `op6-401` |
-| Which options does the current kernel have? | `op6-402` |
-| Does Nura accept them, or is the own kernel needed? | `op6-402` |
-| How does OpenRC start the daemon with one capability? | `op6-404` |
+| Does USB host work with the newer kernel? | `op6-401` |
 | Do `sigrok-cli` and its firmware work on aarch64? | `op6-404` |
 | Is Glossa smooth on the Adreno 630, and how does it look? | `op6-405` |

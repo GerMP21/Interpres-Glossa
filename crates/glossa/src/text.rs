@@ -181,10 +181,11 @@ pub enum Protocol {
     Modbus,
     Spi,
     Logic,
+    Infrared,
 }
 
 impl Protocol {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::I2c,
         Self::Uart,
         Self::Can,
@@ -193,6 +194,7 @@ impl Protocol {
         Self::Adc,
         Self::Spi,
         Self::Logic,
+        Self::Infrared,
     ];
 
     /// The one of a bus, by its name in the API.
@@ -214,6 +216,7 @@ impl Protocol {
             Self::Can => Some("can"),
             Self::Spi => Some("spi"),
             Self::Logic => Some("logic"),
+            Self::Infrared => Some("ir"),
         }
     }
 
@@ -224,6 +227,7 @@ impl Protocol {
             Self::Can => "can_listen",
             Self::Modbus => "modbus_read",
             Self::Logic => "logic_analyzer",
+            Self::Infrared => "ir",
             _ => "usb_bridges",
         }
     }
@@ -239,6 +243,7 @@ impl Protocol {
             Self::Modbus => "Modbus RTU".into(),
             Self::Spi => "SPI".into(),
             Self::Logic => gettext("Logic analyzer"),
+            Self::Infrared => gettext("Infrared"),
         }
     }
 
@@ -253,6 +258,7 @@ impl Protocol {
             Self::Modbus => gettext("Meters, inverters and PLCs over RS-485"),
             Self::Spi => gettext("Flash memories"),
             Self::Logic => gettext("See the signals of a circuit and decode them"),
+            Self::Infrared => gettext("Buttons of remote controls"),
         }
     }
 
@@ -277,6 +283,7 @@ impl Protocol {
             Self::Logic => gettext(
                 "Connect a logic analyzer of 8 or 16 channels with an FX2 chip. It needs sigrok-cli.",
             ),
+            Self::Infrared => gettext("Connect an eHome infrared transceiver."),
         }
     }
 
@@ -291,6 +298,7 @@ impl Protocol {
             Self::Modbus => "network-server-symbolic",
             Self::Spi => "media-flash-symbolic",
             Self::Logic => "view-reveal-symbolic",
+            Self::Infrared => "weather-clear-symbolic",
         }
     }
 }

@@ -1,10 +1,10 @@
 # Tasks
 
-## 1. Request
+## 1. Options
 
-- [ ] 1.1 Compare the PRD's list with the current configuration from `op6-401`; verify each symbol in that version's Kconfig.
-- [ ] 1.2 Write the fragment and the request text; verify with Germán, who decides whether it also goes to the sdm845-mainline fork.
-- [ ] 1.3 Prepare the category for `kconfigcheck.toml`; verify it with Nura's own check.
+- [x] 1.1 Compare the PRD's list with the current configuration; verify each symbol in that version's Kconfig. *Against 7.1-rc1 and 7.3.7, in `kernel/oneplus6/README.md`.*
+- [x] 1.2 Write the fragment for our own package; verify that the kernel's own tools accept every option and that nothing else changes without being listed. *`merge_config.sh` and `olddefconfig` on 7.3.7: 31 present, 0 missing.*
+- [ ] 1.3 Germán decides whether he writes a request to Nura himself; verify that the decision is in the roadmap, and that nothing made with AI is sent.
 
 ## 2. Backup
 

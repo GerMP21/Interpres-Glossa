@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Infrared against `rc-loopback`, a transceiver of the kernel that hears what it sends.
+# Another program is the remote control and the device that obeys.
+
+source "$(dirname "${BASH_SOURCE[0]}")/../guest/lib.sh"
+"$simulated/simulate-buses"
+node=$(lirc_node)
+chgrp interpres "/dev/$node" && chmod 660 "/dev/$node"
+flag ir
+use_nodes "$node"
+until_true cli status
+bus=mceusb-$node/ir
+cli bridges
+cli ir show "$bus" | grep 'receives and sends'
+
+# Numbers of `linux/lirc.h`: features, modes and kinds of values.
+other=$(mktemp -d)
+chmod 777 "$other"
+cat >"$other/remote.py" <<'PYTHON'
+import fcntl, os, select, struct, sys, time
+action, node, file = sys.argv[1:]
+device = os.open(node, os.O_RDWR)
+code = [9000, 4500] + [560, 1690] * 32 + [560]
+if action == "press":
+    fcntl.ioctl(device, 0x40046911, struct.pack("I", 2))
+    os.write(device, struct.pack(f"{len(code)}I", *code))
+else:
+    fcntl.ioctl(device, 0x40046912, struct.pack("I", 4))
+    open(file, "w").close()
+    seen, end = [], time.monotonic() + 8
+    while time.monotonic() < end and select.select([device], [], [], 1 if seen else 8)[0]:
+        data = os.read(device, 4096)
+        for value in struct.unpack(f"{len(data) // 4}I", data):
+            if value >> 24 in (0, 1):
+                seen.append(value)
+    while seen and seen[0] >> 24 == 0:
+        seen.pop(0)
+    while seen and seen[-1] >> 24 == 0:
+        seen.pop()
+    print(*(value & 0xFFFFFF for value in seen))
+PYTHON
+code=$(python3 -Ic 'print(*([9000, 4500] + [560, 1690] * 32 + [560]))')
+
+# A button is recorded whole, and nothing is sent to do it.
+cli ir record "$bus" "$other/tv.ir" --seconds 10 >"$other/recorded" 2>"$other/said" &
+recording=$!
+until_true grep 'Press a button' "$other/said"
+sleep 1
+python3 -I "$other/remote.py" press "/dev/$node" -
+wait "$recording"
+cat "$other/recorded" "$other/tv.ir"
+never grep INCOMPLETE "$other/recorded"
+same "$(grep -oE '(pulse|space) [0-9]+' "$other/tv.ir" | cut -d' ' -f2 | xargs)" "$code"
+
+# Without permission nothing is sent. With it, the same code is sent once.
+expect_code 4 cli ir send "$bus" "$other/tv.ir"
+permit write
+python3 -I "$other/remote.py" hear "/dev/$node" "$other/ready" >"$other/heard" &
+hearing=$!
+until_true test -e "$other/ready"
+cli ir send "$bus" "$other/tv.ir"
+wait "$hearing"
+same "$(cat "$other/heard")" "$code"
+same "$(cat /var/lib/interpres/sessions/*/escrituras.log | grep -c ' ir.send .* result=ok')" 1
+
+# Silence is said, and leaves no file.
+expect_code 5 cli ir record "$bus" "$other/none.ir" --seconds 1
+never test -e "$other/none.ir"
