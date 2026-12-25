@@ -31,7 +31,17 @@ image=interpres-$stage:$(sha256sum "$project/tests/docker/Dockerfile" | cut -c1-
 
 if ! docker image inspect "$image" >/dev/null 2>&1; then
     echo "docker: building $image, which can take ten minutes or more" >&2
-    docker build --quiet --target "$stage" --tag "$image" "$project/tests/docker" >/dev/null || exit 125
+    # The server of the packages fails at times. What was already built is not repeated.
+    log=$(mktemp)
+    for attempt in 1 2 3; do
+        docker build --progress plain --target "$stage" --tag "$image" "$project/tests/docker" \
+            >"$log" 2>&1 && break
+        echo "docker: attempt $attempt to build $image failed:" >&2
+        tail -n 40 "$log" >&2
+        [ "$attempt" -lt 3 ] || { rm -f "$log"; exit 125; }
+        sleep 20
+    done
+    rm -f "$log"
 fi
 
 # D-Bus only accepts users that have a name.

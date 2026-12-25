@@ -33,12 +33,18 @@ jobs:
 
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: docker build --target check --tag interpres-check tests/docker
+      # The server of the packages fails at times.
+      - run: |
+          for attempt in 1 2 3; do
+            docker build --target check --tag interpres-check tests/docker && break
+            [ "$attempt" -lt 3 ]
+            sleep 20
+          done
       # D-Bus only accepts users that have a name, as in `tests/docker/run`.
       - run: >
           printf '%s\n' 'root:x:0:0::/root:/usr/bin/nologin'
@@ -91,7 +97,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: docker build --target vm --tag interpres-vm tests/docker
+      # The server of the packages fails at times.
+      - run: |
+          for attempt in 1 2 3; do
+            docker build --target vm --tag interpres-vm tests/docker && break
+            [ "$attempt" -lt 3 ]
+            sleep 20
+          done
       # The VM boots the kernel of the image. The runner only gives /dev/kvm, and a
       # slower emulation replaces it if it is missing.
       - run: |
