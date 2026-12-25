@@ -39,7 +39,7 @@ RUN tar -xf bluez.tar.xz && cd bluez-* \
 # only checked where it is compiled.
 FROM test AS vm
 RUN pacman -S --noconfirm --needed --assume-installed initramfs bluez bluez-utils cpio linux \
-        python-gobject qemu-system-x86 \
+        openssh python-gobject qemu-system-x86 \
     && pacman -Scc --noconfirm
 COPY --from=vm-tools /tools /usr/local/bin
 

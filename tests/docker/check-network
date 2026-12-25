@@ -45,6 +45,6 @@ export INTERPRES_PEER=$address
 start "$name-b"
 export INTERPRES_OUTSIDER=$address
 
-DOCKER_ENV="INTERPRES_PEER INTERPRES_OUTSIDER" DOCKER_NETWORK="$name-a $name-b" \
+DOCKER_ENV="${DOCKER_ENV:-} INTERPRES_PEER INTERPRES_OUTSIDER" DOCKER_NETWORK="$name-a $name-b" \
     "$here/run" cargo test --locked --offline -p interpres-cli --test cli -- \
     --ignored another_computer --nocapture

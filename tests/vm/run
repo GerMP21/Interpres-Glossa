@@ -39,6 +39,8 @@ show_console() {
 }
 
 [ $# -gt 0 ] || fail "usage: tests/vm/run COMMAND [ARGUMENT...]"
+# The VM has an environment of its own, and has to find what was compiled.
+[ -z "${CARGO_TARGET_DIR:-}" ] || set -- env "CARGO_TARGET_DIR=$(realpath "$CARGO_TARGET_DIR")" "$@"
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 

@@ -211,9 +211,11 @@ Decided by Germán on 2026-12-24: everything that we wrote is MIT OR Apache-2.0,
 
 Decided by Germán on 2026-12-25: VMs may run on this PC, one at a time (`pc-900`); the D-Bus name stays `eco.interpres`, the command `interpres-cli` and the packages `interpres`, `interpres-cli`, `glossa` and `interpres-ch347-dkms` (`pc-901`), all still subject to the trademark search.
 
+Decided by Germán on 2026-12-25, later: the repository is public, with its whole history, after they found no conflict for the names in Uruguay. Packages, libraries and releases are still not published.
+
 | Decision | Default in the proposals | Needed before |
 |---|---|---|
-| CI host | GitHub; the repository is already there, private until the trademark search | in use |
+| CI host | GitHub, in a public repository | in use |
 | CH341A as second SPI path | Included, optional | `pc-302` |
 | Remote assistance | View only; the technician chooses the tunnel | `pc-504` |
 | Phone unit and USB-C hub | To choose, with two hubs to try | `op6-401` |
@@ -222,8 +224,7 @@ Decided by Germán on 2026-12-25: VMs may run on this PC, one at a time (`pc-900
 | Field adapter | Purchased and isolated; no own design | `field-601` |
 | Recommended RS-485 adapters | Automatic direction | `field-601` |
 | Which machine and whose permission | To choose | `field-602` |
-| Trademark search for Interpres and Glossa | Not done | publishing anything |
-| Whether the history of the repository is published. Its commits before `pc-217` are under the GPL | Undecided | opening the repository |
+| Trademark search for Interpres and Glossa | Uruguay: no conflict, says Germán on 2026-12-25. Other countries: not done | publishing packages, libraries or releases |
 
 ## Questions for a lawyer
 

@@ -285,11 +285,11 @@ The prefix says where the work is done: `pc-` this computer, `op6-` the phone, `
 
 ## Decisions
 
-**Made by Germán (December 22 to 24):** Rust daemon; GTK4 and libadwaita app; MIT OR Apache-2.0 for everything that we wrote (it replaces the mixed license), DCO without CLA; development on this PC first, then OnePlus 6 with Nura; MCP2221, CP2112, CH347 (experimental) and USB-CAN bridges; FT232H later; `.sr` only for the logic analyzer, candump for CAN and JSON Lines for bridges; logic analyzer as the declared exception; machinery is listen-only; active Modbus reading with functions 01 to 04, after listening and explicit confirmation; reports, scripts and session files in the crate `interpres-common`; both libraries on crates.io only after the trademark search; BLE traffic capture; all project writing in English.
+**Made by Germán (December 22 to 24):** Rust daemon; GTK4 and libadwaita app; MIT OR Apache-2.0 for everything that we wrote (it replaces the mixed license), DCO without CLA; development on this PC first, then OnePlus 6 with Nura; MCP2221, CP2112, CH347 (experimental) and USB-CAN bridges; FT232H later; `.sr` only for the logic analyzer, candump for CAN and JSON Lines for bridges; logic analyzer as the declared exception; machinery is listen-only; active Modbus reading with functions 01 to 04, after listening and explicit confirmation; reports, scripts and session files in the crate `interpres-common`; both libraries on crates.io only when they approve it; BLE traffic capture; all project writing in English.
 
-**Still open:** CH341A, remote assistance scope, phone hub, field adapter, test machines and trademark search. The proposals use defaults listed in `docs/roadmap.md`; confirm each before the change that needs it.
+**Still open:** CH341A, remote assistance scope, phone hub, field adapter and test machines. The proposals use defaults listed in `docs/roadmap.md`; confirm each before the change that needs it.
 
-**Do not publish** the repository, packages or anything under the names Interpres or Glossa until the trademark search is done and Germán approves.
+**The repository is public** since 2026-12-25, by Germán's decision: never put private data, client data or the PDFs in it. **Do not publish** packages, libraries or releases until Germán approves.
 
 ## Not in the MVP
 
