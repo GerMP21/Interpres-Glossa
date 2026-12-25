@@ -3,7 +3,8 @@
 
 //! Identifiers, and messages that need several frames.
 
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
+use alloc::{vec, vec::Vec};
 
 use crate::can::Frame;
 
@@ -28,6 +29,7 @@ pub struct Header {
     pub priority: u8,
     /// Number of the group of parameters.
     pub pgn: u32,
+    /// Address that sent it.
     pub source: u8,
     /// Missing if the message is for everybody.
     pub destination: Option<u8>,
@@ -64,25 +66,35 @@ impl Header {
 pub struct Message {
     /// When its last frame arrived.
     pub time_ns: u64,
+    /// What its identifier says.
     pub header: Header,
+    /// Its bytes, joined if it had several packets.
     pub data: Vec<u8>,
 }
 
+/// What a frame gives.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Event {
+    /// A message that is complete.
     Message(Message),
     /// A message of several packets starts.
     Announced {
+        /// When it was announced, in nanoseconds.
         time_ns: u64,
+        /// What the identifier of the announcement says, with the group of the message.
         header: Header,
     },
     /// A message that cannot be used.
     Incomplete {
+        /// When it was given up, in nanoseconds.
         time_ns: u64,
+        /// What its identifier says.
         header: Header,
         /// Numbers of the packets that did not arrive, from 1.
         missing: Vec<u8>,
+        /// How many it has.
         packets: u8,
+        /// Why it cannot be used.
         reason: &'static str,
     },
 }
@@ -141,7 +153,7 @@ impl Assembler {
 
     /// Nothing else will come.
     pub fn finish(&mut self, time_ns: u64) -> Vec<Event> {
-        std::mem::take(&mut self.transfers)
+        core::mem::take(&mut self.transfers)
             .into_values()
             .map(|transfer| transfer.incomplete(time_ns, "the capture ended"))
             .collect()

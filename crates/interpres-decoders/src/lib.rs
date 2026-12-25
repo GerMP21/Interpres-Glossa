@@ -4,6 +4,16 @@
 //! Protocol decoders, written only from the documents that `SOURCES.md` names.
 //! This crate performs no I/O.
 
+#![cfg_attr(not(any(test, feature = "tables")), no_std)]
+#![warn(missing_docs)]
+
+extern crate alloc;
+
+/// Its examples are tests too.
+#[cfg(all(doctest, feature = "tables"))]
+#[doc = include_str!("../README.md")]
+struct Readme;
+
 pub mod ble;
 pub mod can;
 pub mod flash;

@@ -1,10 +1,10 @@
 # SPDX-FileCopyrightText: 2026 German Martinez
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT OR Apache-2.0
 msgid ""
 msgstr ""
 "Project-Id-Version: glossa\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 19:46-0300\n"
+"POT-Creation-Date: 2026-12-24 22:34-0300\n"
 "Language: es\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -134,12 +134,15 @@ msgstr "Buscando dispositivos…"
 #: src/ble.rs
 msgid ""
 "No device was heard. It may be asleep, far away or connected to another one."
-msgstr "No se oyó ningún dispositivo. Puede estar dormido, lejos o conectado a otro."
+msgstr ""
+"No se oyó ningún dispositivo. Puede estar dormido, lejos o conectado a otro."
 
 #: src/ble.rs
 msgid ""
 "Devices announce themselves. Nothing is sent to them until you open one."
-msgstr "Los dispositivos se anuncian solos. No se les envía nada hasta que se abre uno."
+msgstr ""
+"Los dispositivos se anuncian solos. No se les envía nada hasta que se abre "
+"uno."
 
 #: src/ble.rs
 msgid "Without a name"
@@ -218,7 +221,10 @@ msgid ""
 "The file will have its names, values and messages. Ask whoever owns it. "
 "Other devices and keys are left out. It connects again, and the recording "
 "ends after 15 minutes or when you leave this page."
-msgstr "El archivo tendrá sus nombres, valores y mensajes. Pide permiso a su dueño. Los demás dispositivos y las claves quedan afuera. Se conecta de nuevo, y la grabación termina a los 15 minutos o cuando sales de esta página."
+msgstr ""
+"El archivo tendrá sus nombres, valores y mensajes. Pide permiso a su dueño. "
+"Los demás dispositivos y las claves quedan afuera. Se conecta de nuevo, y la "
+"grabación termina a los 15 minutos o cuando sales de esta página."
 
 #: src/ble.rs
 msgid "Record"
@@ -247,7 +253,9 @@ msgstr "{saved}, en {file} de la sesión."
 #, rust-format
 msgid ""
 "Left out: {others} of other devices or unknown, {keys} that can have keys."
-msgstr "Quedaron afuera: {others} de otros dispositivos o desconocidos, {keys} que pueden tener claves."
+msgstr ""
+"Quedaron afuera: {others} de otros dispositivos o desconocidos, {keys} que "
+"pueden tener claves."
 
 #: src/ble.rs
 #, rust-format
@@ -258,7 +266,8 @@ msgstr "⚠ INCOMPLETO: se perdieron {n} paquetes."
 msgid ""
 "Another program was already connected to it, so what that connection carried "
 "is not there."
-msgstr "Otro programa ya estaba conectado, así que falta lo que llevó esa conexión."
+msgstr ""
+"Otro programa ya estaba conectado, así que falta lo que llevó esa conexión."
 
 #: src/ble.rs
 #, rust-format
@@ -1074,7 +1083,9 @@ msgstr "Terminó la recepción: {reason}"
 msgid ""
 "Lost records: {n}. They did not reach this computer; the session of the "
 "other one has them."
-msgstr "Registros perdidos: {n}. No llegaron a esta computadora; la sesión de la otra los tiene."
+msgstr ""
+"Registros perdidos: {n}. No llegaron a esta computadora; la sesión de la "
+"otra los tiene."
 
 #: src/log/feed.rs
 #, rust-format
@@ -2143,13 +2154,18 @@ msgstr "Enviar a, por ejemplo 192.168.1.50:5005"
 msgid ""
 "While a port is open, anybody in its networks can send to it. What arrives "
 "is only shown and recorded. The port closes when you leave this page."
-msgstr "Mientras un puerto está abierto, cualquiera en sus redes puede enviarle. Lo que llega solo se muestra y se graba. El puerto se cierra al salir de esta página."
+msgstr ""
+"Mientras un puerto está abierto, cualquiera en sus redes puede enviarle. Lo "
+"que llega solo se muestra y se graba. El puerto se cierra al salir de esta "
+"página."
 
 #: src/network.rs
 msgid ""
 "If nothing arrives, check the address and the port in the device, and that "
 "the firewall of this computer permits it."
-msgstr "Si no llega nada, revisa la dirección y el puerto en el dispositivo, y que el cortafuegos de esta computadora lo permita."
+msgstr ""
+"Si no llega nada, revisa la dirección y el puerto en el dispositivo, y que "
+"el cortafuegos de esta computadora lo permita."
 
 #: src/network.rs src/remote.rs src/window.rs
 msgid "Close"
@@ -2195,7 +2211,8 @@ msgstr "Se enviaron {n} bytes, lo que no significa que hayan llegado"
 #: src/network.rs
 #, rust-format
 msgid "Sent {n} bytes to {address}, which does not mean that they arrived"
-msgstr "Se enviaron {n} bytes a {address}, lo que no significa que hayan llegado"
+msgstr ""
+"Se enviaron {n} bytes a {address}, lo que no significa que hayan llegado"
 
 #: src/network.rs
 msgid "closed the connection"
@@ -2290,7 +2307,8 @@ msgstr "WiFi está bloqueado"
 
 #: src/radio.rs
 msgid "Turn off airplane mode, or use the switch or the key of the computer."
-msgstr "Desactiva el modo avión, o usa el interruptor o la tecla de la computadora."
+msgstr ""
+"Desactiva el modo avión, o usa el interruptor o la tecla de la computadora."
 
 #: src/radio.rs
 msgid "This computer has no Bluetooth"
@@ -2379,13 +2397,17 @@ msgstr "Compartir esta computadora"
 msgid ""
 "Somebody with the code can look at what you capture: the traffic and the "
 "session. They cannot operate anything. Ask your client first."
-msgstr "Quien tenga el código puede ver lo que se captura: el tráfico y la sesión. No puede operar nada. Consulta antes a tu cliente."
+msgstr ""
+"Quien tenga el código puede ver lo que se captura: el tráfico y la sesión. "
+"No puede operar nada. Consulta antes a tu cliente."
 
 #: src/remote.rs
 msgid ""
 "If the other person is somewhere else, start a tunnel such as WireGuard "
 "first, and choose it here."
-msgstr "Si la otra persona está en otro lugar, inicia antes un túnel como WireGuard y elígelo aquí."
+msgstr ""
+"Si la otra persona está en otro lugar, inicia antes un túnel como WireGuard "
+"y elígelo aquí."
 
 #: src/remote.rs
 msgid "Another code"
@@ -2468,7 +2490,9 @@ msgstr "Código para ver esta computadora"
 msgid ""
 "Whoever has it can look until it ends or you revoke it. Send it only to the "
 "person who has to look."
-msgstr "Quien lo tenga puede ver hasta que venza o se anule. Envíalo solo a la persona que tiene que ver."
+msgstr ""
+"Quien lo tenga puede ver hasta que venza o se anule. Envíalo solo a la "
+"persona que tiene que ver."
 
 #: src/remote.rs
 msgid "The code as a QR"
@@ -2484,7 +2508,9 @@ msgstr "Estás viendo {computer}. Solo lectura."
 msgid ""
 "⚠ Without a connection with {computer} since {time}. What you see is old. "
 "Trying again…"
-msgstr "⚠ Sin conexión con {computer} desde las {time}. Lo que se ve es viejo. Reintentando…"
+msgstr ""
+"⚠ Sin conexión con {computer} desde las {time}. Lo que se ve es viejo. "
+"Reintentando…"
 
 #: src/remote/look.rs
 #, rust-format
@@ -3001,7 +3027,10 @@ msgid ""
 "It can contain firmware, passwords, serial numbers, Bluetooth traffic and "
 "other data of the client. Nothing is removed, so check it before you share "
 "it."
-msgstr "Puede contener firmware, contraseñas, números de serie, tráfico Bluetooth y otros datos del cliente. No se quita nada, así que revísala antes de compartirla."
+msgstr ""
+"Puede contener firmware, contraseñas, números de serie, tráfico Bluetooth y "
+"otros datos del cliente. No se quita nada, así que revísala antes de "
+"compartirla."
 
 #: src/sessions.rs
 msgid "Copy the number"
@@ -3289,7 +3318,9 @@ msgstr "Graba lo que un dispositivo y esta computadora se dicen."
 #: src/settings.rs
 msgid ""
 "Medium. The file can have personal data. Other devices and keys are left out."
-msgstr "Medio. El archivo puede tener datos personales. Los demás dispositivos y las claves quedan afuera."
+msgstr ""
+"Medio. El archivo puede tener datos personales. Los demás dispositivos y las "
+"claves quedan afuera."
 
 #: src/settings.rs
 msgid "CH347 bridges"
@@ -3392,12 +3423,8 @@ msgid "Versions and licenses"
 msgstr "Versiones y licencias"
 
 #: src/settings.rs
-msgid "License of Glossa, Interpres and the CLI"
-msgstr "Licencia de Glossa, Interpres y la CLI"
-
-#: src/settings.rs
-msgid "License of the decoders and the client library"
-msgstr "Licencia de los decodificadores y la biblioteca cliente"
+msgid "License"
+msgstr "Licencia"
 
 #: src/settings.rs
 msgid "Settings"
@@ -3960,11 +3987,13 @@ msgstr "Volver a intentarlo. Si se repite, informarlo con los detalles."
 #: src/text.rs
 msgid ""
 "Bring the device closer, and check that no other program is connected to it."
-msgstr "Acerca el dispositivo, y revisa que ningún otro programa esté conectado a él."
+msgstr ""
+"Acerca el dispositivo, y revisa que ningún otro programa esté conectado a él."
 
 #: src/text.rs
 msgid "Check the address, and that the device is on and in the same network."
-msgstr "Revisa la dirección, y que el dispositivo esté encendido y en la misma red."
+msgstr ""
+"Revisa la dirección, y que el dispositivo esté encendido y en la misma red."
 
 #: src/text.rs
 msgid "It did not work"
@@ -4183,7 +4212,9 @@ msgstr "La interfaz que escucha"
 msgid ""
 "The system did not look again, so this is what it already knew. Look at the "
 "age of each network."
-msgstr "El sistema no volvió a buscar, así que esto es lo que ya sabía. Mira la antigüedad de cada red."
+msgstr ""
+"El sistema no volvió a buscar, así que esto es lo que ya sabía. Mira la "
+"antigüedad de cada red."
 
 #: src/wifi.rs
 #, rust-format
@@ -4245,13 +4276,19 @@ msgid ""
 "There is a reading every second, and the session keeps all of them. Where "
 "the line is missing, the network was not heard or that number is not known. "
 "A faint line is an old reading."
-msgstr "Hay una lectura por segundo, y la sesión las guarda todas. Donde falta la línea, la red no se oyó o no se conoce ese número. Una línea tenue es una lectura vieja."
+msgstr ""
+"Hay una lectura por segundo, y la sesión las guarda todas. Donde falta la "
+"línea, la red no se oyó o no se conoce ese número. Una línea tenue es una "
+"lectura vieja."
 
 #: src/wifi.rs
 msgid ""
 "This computer is not connected to it, so its signal only changes when the "
 "system looks for networks, every ten seconds at most. Wait at each place."
-msgstr "Esta computadora no está conectada a ella, así que su señal solo cambia cuando el sistema busca redes, como mucho cada diez segundos. Espera en cada lugar."
+msgstr ""
+"Esta computadora no está conectada a ella, así que su señal solo cambia "
+"cuando el sistema busca redes, como mucho cada diez segundos. Espera en cada "
+"lugar."
 
 #: src/wifi.rs
 msgid "Not heard now. It can come back."
@@ -4418,6 +4455,12 @@ msgstr "Elegir un bus de los equipos, o buscar uno por protocolo."
 #: src/ui/window.blp
 msgid "About Glossa"
 msgstr "Acerca de Glossa"
+
+#~ msgid "License of Glossa, Interpres and the CLI"
+#~ msgstr "Licencia de Glossa, Interpres y la CLI"
+
+#~ msgid "License of the decoders and the client library"
+#~ msgstr "Licencia de los decodificadores y la biblioteca cliente"
 
 #~ msgid "Not available yet"
 #~ msgstr "Todavía no disponible"

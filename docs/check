@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+"""Checks that every link of the documentation leads somewhere, that the manual has every
+page, and that the pages about machinery start with the safety guide."""
+
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+DOCS = ROOT / "docs"
+# For whoever develops it. The manual leaves them out.
+NOT_IN_MANUAL = {"SUMMARY.md", "release-notes.md", "roadmap.md", "phone-handoff.md"}
+MACHINERY = ["protocols/can.md", "protocols/j1939.md", "protocols/modbus.md",
+             "examples/can.md", "examples/modbus.md"]
+problems = []
+
+
+def body(path):
+    return re.sub(r"```.*?```", "", path.read_text(encoding="utf-8"), flags=re.S)
+
+
+def anchors(path):
+    found = set()
+    for title in re.findall(r"^#+ (.+)$", body(path), flags=re.M):
+        title = re.sub(r"\[([^]]*)\]\([^)]*\)", r"\1", title).lower()
+        anchor = re.sub(r"[^\w\- ]", "", title).strip().replace(" ", "-")
+        count = 1
+        name = anchor
+        while name in found:
+            name = f"{anchor}-{count}"
+            count += 1
+        found.add(name)
+    return found
+
+
+skipped = ("target", "pdfs", ".git", "openspec")
+pages = [path for path in ROOT.rglob("*.md") if not set(skipped) & set(path.relative_to(ROOT).parts)]
+listed = {(DOCS / target).resolve() for target in re.findall(r"\]\(([^)]+)\)", (DOCS / "SUMMARY.md").read_text())}
+for page in pages:
+    for target in re.findall(r"\]\(([^)\s]+)\)", body(page)):
+        if re.match(r"[a-z]+:", target):
+            continue
+        name, _, anchor = target.partition("#")
+        path = (page.parent / name).resolve() if name else page
+        if name.endswith(".md") and page in listed and path not in listed:
+            problems.append(f"{page.relative_to(ROOT)}: {target} is not in the manual")
+        if not path.exists():
+            problems.append(f"{page.relative_to(ROOT)}: {target} does not exist")
+        elif anchor and path.suffix == ".md" and anchor not in anchors(path):
+            problems.append(f"{page.relative_to(ROOT)}: {target} has no such title")
+
+for page in pages:
+    if DOCS not in page.parents or page.name in NOT_IN_MANUAL or DOCS / "adr" in page.parents:
+        continue
+    if page not in listed:
+        problems.append(f"{page.relative_to(ROOT)} is not in docs/SUMMARY.md")
+
+for name in MACHINERY:
+    start = (DOCS / name).read_text(encoding="utf-8").split("\n## ")[0:2]
+    if "safety.md" not in "".join(start):
+        problems.append(f"docs/{name} does not start with the safety guide")
+
+print("\n".join(problems) or f"{len(pages)} pages, every link leads somewhere")
+sys.exit(bool(problems))

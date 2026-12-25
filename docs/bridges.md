@@ -1,6 +1,6 @@
 <!--
 SPDX-FileCopyrightText: 2026 German Martinez
-SPDX-License-Identifier: GPL-3.0-or-later
+SPDX-License-Identifier: MIT OR Apache-2.0
 -->
 
 # Bridges
@@ -29,7 +29,7 @@ Being listed only means that the bridge is recognized. Each protocol works once 
 
 ## I2C limits
 
-Read in the kernel drivers `hid-mcp2221` and `hid-cp2112`, and in [our module](../kernel/ch347/README.md) for the CH347T. The last column applies to a write followed by a read without releasing the bus. Sizes are in bytes.
+Read in the kernel drivers `hid-mcp2221` and `hid-cp2112`, and in our module (`kernel/ch347`) for the CH347T. The last column applies to a write followed by a read without releasing the bus. Sizes are in bytes.
 
 | Model | Clock | Longest write | Longest read | Longest write before a read |
 |---|---|---|---|---|
@@ -44,7 +44,7 @@ Read in the kernel drivers `hid-mcp2221` and `hid-cp2112`, and in [our module](.
 
 ## SPI limits
 
-Read in the kernel driver `spi-ch341` and in [our module](../kernel/ch347/README.md). Sizes are in bytes.
+Read in the kernel driver `spi-ch341` and in our module (`kernel/ch347`). Sizes are in bytes.
 
 | Model | Modes | Clock | Longest transfer without releasing CS |
 |---|---|---|---|
@@ -82,7 +82,7 @@ Read in the kernel driver `spi-ch341` and in [our module](../kernel/ch347/README
 
 **It is experimental: nobody has used one with Interpres yet.** Its serial port works with a driver of the kernel. Everything else needs two things:
 
-1. The [module of this repository](../kernel/ch347/README.md), which the kernel does not include.
+1. The module of this repository, in `kernel/ch347`, which the kernel does not include.
 2. `ch347 = true` in `/etc/interpres/flags.toml`, and a restart of the service.
 
 `interpres-cli bridges` and Glossa say which one is missing. Each command warns that the bridge is experimental.

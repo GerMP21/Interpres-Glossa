@@ -69,9 +69,11 @@ pub enum NetworkEvent {
 /// The data of a stream of a port or a connection.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NetworkRecord {
+    /// What happened.
     pub event: NetworkEvent,
     /// Address and port of the other end.
     pub source: String,
+    /// What travelled, if anything did.
     pub data: Vec<u8>,
 }
 
@@ -131,25 +133,35 @@ pub struct Losses {
 /// Totals of a serial port since it was opened.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 pub struct ReceptionErrors {
+    /// Bytes without their stop bit.
     pub framing: u64,
+    /// Bytes with a wrong parity bit.
     pub parity: u64,
+    /// Times that the line was low for more than a byte.
     pub breaks: u64,
+    /// Times that the port lost bytes because nobody took them, without saying how many.
     pub overrun: u64,
 }
 
 /// One record of a stream.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StreamRecord {
+    /// The first one, which says what follows.
     Hello {
+        /// Version of the format.
         version: Version,
+        /// What the data is.
         kind: StreamKind,
+        /// The bus that it comes from.
         bus: String,
     },
+    /// Something that arrived.
     Data {
         /// Number given by the source, without gaps.
         sequence: u64,
         /// Nanoseconds since 1970.
         time_ns: u64,
+        /// Its bytes, in the form that the kind of stream says.
         data: Vec<u8>,
     },
     /// Replaces the previous totals.
@@ -157,7 +169,10 @@ pub enum StreamRecord {
     /// Some bytes near this one are wrong. Replaces the previous totals.
     Errors(ReceptionErrors),
     /// Nothing else will come.
-    End { reason: String },
+    End {
+        /// Why, for people.
+        reason: String,
+    },
 }
 
 impl StreamRecord {
@@ -350,11 +365,13 @@ impl LiveStream {
         }
     }
 
+    /// The bus that it comes from.
     #[must_use]
     pub fn bus(&self) -> &str {
         &self.bus
     }
 
+    /// What its data is.
     #[must_use]
     pub fn kind(&self) -> StreamKind {
         self.kind

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The only point that allows operations. Polkit decides; the daemon remembers
 //! who may write until the client or the session ends.

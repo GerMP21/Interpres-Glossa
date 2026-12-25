@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Signals in dBm from the kernel, which gives them to any program through the netlink
 //! interface nl80211. Only two questions exist here, and both only read.

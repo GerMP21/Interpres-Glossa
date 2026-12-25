@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Compiles what tests/vm/guest/install puts in the VM. CARGO_FLAGS can have more
+# options, such as `--offline`. Without GTK the window of Glossa is left out.
+
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+built=${CARGO_TARGET_DIR:-target}/debug
+# shellcheck disable=SC2206 # It is a list of options.
+flags=(--locked ${CARGO_FLAGS:-})
+
+nice -n 19 cargo build "${flags[@]}" -p interpres --features sim --example simulated-buses
+
+# The program with the tests of the window has another name after each change.
+rm -f "$built/glossa-ui-tests"
+if pkg-config --exists libadwaita-1; then
+    nice -n 19 cargo test "${flags[@]}" -p glossa --test ui --no-run --message-format=json |
+        python3 -Ic '
+import json, sys
+for message in map(json.loads, sys.stdin):
+    if message.get("executable") and message["target"]["name"] == "ui":
+        print(message["executable"])' >"$built/glossa-ui-tests.path"
+    ln -sf "$(<"$built/glossa-ui-tests.path")" "$built/glossa-ui-tests"
+fi
+
+# Last, so that the programs have no simulated devices.
+nice -n 19 cargo build "${flags[@]}" -p interpres -p interpres-cli -p interpres-ble-capture
+
+[ -d "${CARGO_TARGET_DIR:-target}/vm-tools" ] || command -v btvirt >/dev/null || tests/vm/build-tools
+
+# The modules of the CH347, for the kernels whose headers are installed.
+for headers in /usr/lib/modules/*/build; do
+    kernel=$(basename "$(dirname "$headers")")
+    [ ! -e "$headers/include/config/auto.conf" ] || [ "$kernel" != "${VM_KERNEL:-$(uname -r)}" ] ||
+        OUTPUT=$(realpath "${CARGO_TARGET_DIR:-target}")/ch347 kernel/ch347/check-build "$kernel"
+done

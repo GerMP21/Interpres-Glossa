@@ -4,6 +4,18 @@
 //! Known I2C chips: which registers to read and what they mean.
 //!
 //! A profile describes the reads and calculates values. It performs no I/O.
+//!
+//! ```
+//! use interpres_decoders::profiles;
+//!
+//! let chip = profiles::find("bme280").expect("it is known");
+//! assert_eq!(chip.check_identity(0x60), Ok(()));
+//! // The read of each block is done by whoever has the bus.
+//! let bytes: usize = chip.blocks.iter().map(|block| usize::from(block.length)).sum();
+//! assert!(bytes > 0);
+//! ```
+
+use alloc::{format, string::String, vec::Vec};
 
 mod bme280;
 
@@ -28,7 +40,9 @@ pub struct Profile {
     pub name: &'static str,
     /// Name for people.
     pub title: &'static str,
+    /// How to know that it is this one.
     pub identity: Identity,
+    /// How to wake it up, if it can be asleep.
     pub start: Option<Start>,
     /// Everything `calculate` needs, read in this order.
     pub blocks: &'static [Block],
@@ -40,7 +54,9 @@ pub struct Profile {
 /// The register that tells chips apart.
 #[derive(Debug)]
 pub struct Identity {
+    /// Where it is.
     pub register: u8,
+    /// What this chip has there.
     pub value: u8,
     /// Similar chips, with what to say about them.
     pub others: &'static [(u8, &'static str)],
@@ -49,13 +65,17 @@ pub struct Identity {
 /// How to measure when the chip is asleep. It needs a write.
 #[derive(Debug)]
 pub struct Start {
+    /// Where the mode is.
     pub mode_register: u8,
+    /// Bits of the mode. The chip is asleep if all of them are 0.
     pub mode_mask: u8,
     /// Bytes of the only write.
     pub write: &'static [u8],
     /// What the write does, for the user who has to allow it.
     pub explanation: &'static str,
+    /// Where the chip says that it is measuring.
     pub busy_register: u8,
+    /// Bits that are not 0 while it does.
     pub busy_mask: u8,
     /// Longest measurement.
     pub wait_ms: u64,
@@ -64,15 +84,20 @@ pub struct Start {
 /// Consecutive registers that are read together.
 #[derive(Debug)]
 pub struct Block {
+    /// What it has.
     pub name: &'static str,
+    /// The first one.
     pub register: u8,
+    /// How many.
     pub length: u8,
 }
 
 /// A value with its unit and where it comes from.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Quantity {
+    /// What was measured.
     pub name: &'static str,
+    /// Its unit.
     pub unit: &'static str,
     /// Nothing if the chip did not measure it.
     pub value: Option<f64>,

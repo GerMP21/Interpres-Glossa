@@ -21,6 +21,7 @@ use crate::{
 /// Reason in the last message of a connection that the other computer ended on
 /// purpose: a code that is not valid any more, or nothing shared. It is not tried again.
 pub const REMOTE_ENDED: u16 = 4001;
+/// Version of the remote protocol.
 pub const REMOTE_VERSION: Version = Version { major: 1, minor: 0 };
 /// Port where the daemon listens, unless another one is chosen.
 pub const REMOTE_PORT: u16 = 47_373;
@@ -31,7 +32,9 @@ const SCHEME: &str = "interpres://";
 /// is never written to a log.
 #[derive(Clone, Eq, PartialEq)]
 pub struct Invitation {
+    /// Where the other computer listens.
     pub address: SocketAddr,
+    /// The secret that allows looking at it.
     pub token: [u8; 32],
     /// SHA-256 of the certificate.
     pub fingerprint: [u8; 32],
@@ -98,7 +101,9 @@ fn unhex(text: &str) -> Option<[u8; 32]> {
 /// A bus that is being listened to.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct RemoteCapture {
+    /// Its identifier.
     pub bus: String,
+    /// What its records are.
     pub kind: StreamKind,
     /// Different for each capture, even of the same bus.
     pub capture: u64,
@@ -107,14 +112,19 @@ pub struct RemoteCapture {
 /// What another computer knows about this one. It is sent again when it changes.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct RemoteState {
+    /// Version of the remote protocol of that computer.
     pub version: Version,
+    /// Version of its program.
     pub program_version: String,
     /// Name of the computer that is being looked at.
     pub computer: String,
+    /// The bridges that are connected to it.
     pub bridges: Vec<Bridge>,
+    /// State of every bus.
     pub status: Vec<BusStatus>,
     /// The session that is shown, if there is one.
     pub session: Option<SessionInfo>,
+    /// What is being listened to now.
     pub captures: Vec<RemoteCapture>,
 }
 
@@ -122,9 +132,13 @@ pub struct RemoteState {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct RecordsRequest {
+    /// Its identifier.
     pub session: String,
+    /// Number of the last record that is not needed, or 0 from the start.
     pub after: u64,
+    /// How many at most.
     pub count: u32,
+    /// Which ones.
     pub filter: RecordFilter,
 }
 
@@ -132,6 +146,7 @@ pub struct RecordsRequest {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct SubscribeRequest {
+    /// Its identifier.
     pub bus: String,
 }
 
@@ -139,7 +154,9 @@ pub struct SubscribeRequest {
 /// subscription, of 32 bits, and continues as a packet of `docs/stream.md`.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct Subscribed {
+    /// Number that starts each of its messages.
     pub subscription: u32,
+    /// Which capture it is, as in [`RemoteCapture`].
     pub capture: u64,
     /// Number of the next record, so that a client that returns knows what it lost.
     pub sequence: u64,
@@ -151,18 +168,24 @@ pub mod rpc {
 
     use crate::{ApiError, ErrorCode};
 
+    /// It is not JSON.
     pub const PARSE_ERROR: i64 = -32_700;
+    /// It is JSON, but not a request.
     pub const INVALID_REQUEST: i64 = -32_600;
+    /// There is no such method.
     pub const METHOD_NOT_FOUND: i64 = -32_601;
+    /// The method does not accept those parameters.
     pub const INVALID_PARAMS: i64 = -32_602;
     /// An error of Interpres, whose `data` has every field of [`ApiError`].
     pub const FAILED: i64 = -32_000;
 
+    /// The `error` of an answer.
     #[must_use]
     pub fn error(code: i64, message: &str) -> Value {
         json!({ "code": code, "message": message })
     }
 
+    /// The `error` of an answer that carries one of Interpres.
     #[must_use]
     pub fn failure(error: &ApiError) -> Value {
         json!({

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Modbus through the API, with a terminal of the kernel instead of a cable.
 

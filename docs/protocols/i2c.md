@@ -1,6 +1,6 @@
 <!--
 SPDX-FileCopyrightText: 2026 German Martinez
-SPDX-License-Identifier: GPL-3.0-or-later
+SPDX-License-Identifier: MIT OR Apache-2.0
 -->
 
 # I2C
@@ -95,7 +95,7 @@ Wrote 1 byte to 0x76, register 0xf4. The device returned the same when read.
 - The system asks for a [confirmation](../security.md) before anything is sent.
 - `--verify` reads the register afterwards and compares it. It is optional because some registers change when they are read, or cannot be read.
 - `--memory` is required at 0x50-0x57, where most EEPROMs are. **Writing there can erase calibration or configuration data for good, so read and keep the content first.** The address does not prove that it is a memory.
-- Every attempt is recorded in the session, in [`escrituras.log`](../sessions.md#escrituraslog).
+- Every attempt is recorded in the session, in [`escrituras.log`](../sessions.md#the-files-of-a-session).
 
 **Interpres never repeats a write.** If the result is unknown, read the register before trying again.
 

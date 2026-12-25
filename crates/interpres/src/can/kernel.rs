@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! CAN through `SocketCAN`. The socket is private and only receives.
 
@@ -23,7 +23,7 @@ use socketcan::{
 };
 
 use super::{Interface, Received, Receiver, State, now_ns};
-use crate::devices::Node;
+use crate::{devices::Node, losses::Losses};
 
 /// From `asm-generic/socket.h`, the same in x86-64 and arm64.
 const SOL_SOCKET: i32 = 1;
@@ -130,8 +130,7 @@ impl Interface for KernelInterface {
         Ok(Box::new(KernelReceiver {
             socket: socket.as_fd().try_clone_to_owned()?,
             time_source,
-            discarded: 0,
-            told: 0,
+            losses: Losses::default(),
         }))
     }
 }
@@ -140,9 +139,7 @@ struct KernelReceiver {
     /// Only a descriptor, without the operations of the library.
     socket: OwnedFd,
     time_source: TimeSource,
-    /// Total of the kernel, which starts again after 32 bits.
-    discarded: u32,
-    told: u32,
+    losses: Losses,
 }
 
 /// Nothing if the kernel left it as zero.
@@ -159,6 +156,7 @@ impl Receiver for KernelReceiver {
             let time = Timespec::try_from(wait).map_err(io::Error::other)?;
             let mut ready = [PollFd::new(&self.socket, PollFlags::IN)];
             if poll(&mut ready, Some(&time))? == 0 {
+                self.losses.ask(&self.socket)?;
                 return Ok(None);
             }
         }
@@ -173,7 +171,11 @@ impl Receiver for KernelReceiver {
         );
         let message = match message {
             Ok(message) => message,
-            Err(nix::errno::Errno::EAGAIN | nix::errno::Errno::EINTR) => return Ok(None),
+            Err(nix::errno::Errno::EAGAIN) => {
+                self.losses.ask(&self.socket)?;
+                return Ok(None);
+            }
+            Err(nix::errno::Errno::EINTR) => return Ok(None),
             Err(error) => return Err(error.into()),
         };
         let length = message.bytes;
@@ -184,7 +186,7 @@ impl Receiver for KernelReceiver {
                     system = nanoseconds(times.system);
                     adapter = nanoseconds(times.hw_raw);
                 }
-                ControlMessageOwned::RxqOvfl(total) => self.discarded = total,
+                ControlMessageOwned::RxqOvfl(total) => self.losses.see(total),
                 _ => {}
             }
         }
@@ -198,9 +200,7 @@ impl Receiver for KernelReceiver {
     }
 
     fn lost(&mut self) -> u64 {
-        let new = self.discarded.wrapping_sub(self.told);
-        self.told = self.discarded;
-        new.into()
+        self.losses.take()
     }
 
     fn time_source(&self) -> TimeSource {

@@ -3,10 +3,15 @@
 
 //! Where each parameter is and what it means.
 
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
+use alloc::{format, string::String, vec::Vec};
 
+#[cfg(feature = "tables")]
+use alloc::string::ToString;
+#[cfg(feature = "tables")]
 use serde::Deserialize;
 
+#[cfg(feature = "tables")]
 /// Public definitions, with the documents that they come from.
 const BASE: &str = include_str!("base.toml");
 
@@ -15,6 +20,7 @@ const BASE: &str = include_str!("base.toml");
 pub struct Definition {
     /// Number of the parameter.
     pub spn: u32,
+    /// What it measures.
     pub name: String,
     /// Number of the message.
     pub pgn: u32,
@@ -24,7 +30,9 @@ pub struct Definition {
     pub length: usize,
     /// Value of each unit.
     pub resolution: f64,
+    /// What is added after multiplying by the resolution.
     pub offset: f64,
+    /// Its unit, or empty if it has none.
     pub unit: String,
     /// Titles of the documents that define it.
     pub sources: Vec<String>,
@@ -33,7 +41,9 @@ pub struct Definition {
 /// What a parameter says.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Value {
+    /// A value in the unit of its definition.
     Number(f64),
+    /// The device does not have it.
     NotAvailable,
     /// The device says that it cannot measure it.
     Error,
@@ -46,7 +56,9 @@ pub enum Value {
 /// The same parameter with two definitions.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Conflict {
+    /// Number of the parameter.
     pub spn: u32,
+    /// Number of the message.
     pub pgn: u32,
     /// Documents of the definition that is not used.
     pub replaced: Vec<String>,
@@ -54,6 +66,7 @@ pub struct Conflict {
     pub used: Vec<String>,
 }
 
+#[cfg(feature = "tables")]
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct File {
@@ -62,6 +75,7 @@ struct File {
     parameter: Vec<Entry>,
 }
 
+#[cfg(feature = "tables")]
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Entry {
@@ -86,9 +100,12 @@ pub struct Table {
 impl Table {
     /// The definitions included in the program.
     ///
+    /// They need the `tables` feature.
+    ///
     /// # Panics
     ///
     /// Panics if they are not valid, which a test prevents.
+    #[cfg(feature = "tables")]
     #[must_use]
     pub fn base() -> Self {
         let mut table = Self::default();
@@ -97,17 +114,36 @@ impl Table {
         table
     }
 
-    /// Adds the definitions of a file. They replace the earlier ones of the same
-    /// parameter in the same message, and those conflicts are returned.
+    /// Adds the definitions of a TOML file, like [`Table::add_definitions`]. It needs
+    /// the `tables` feature.
     ///
     /// # Errors
     ///
     /// Fails if any definition is wrong, and then nothing is added.
+    #[cfg(feature = "tables")]
     pub fn add(&mut self, text: &str) -> Result<Vec<Conflict>, String> {
         let file: File = toml::from_str(text).map_err(|error| error.to_string())?;
+        let definitions: Result<Vec<_>, _> = file
+            .parameter
+            .into_iter()
+            .map(|entry| entry.with_titles(&file.sources))
+            .collect();
+        self.add_definitions(definitions?)
+    }
+
+    /// Adds definitions. They replace the earlier ones of the same parameter in the
+    /// same message, and those conflicts are returned.
+    ///
+    /// # Errors
+    ///
+    /// Fails if any definition is wrong, and then nothing is added.
+    pub fn add_definitions(
+        &mut self,
+        definitions: impl IntoIterator<Item = Definition>,
+    ) -> Result<Vec<Conflict>, String> {
         let mut new = Vec::<Definition>::new();
-        for entry in file.parameter {
-            let definition = check(entry, &file.sources)?;
+        for definition in definitions {
+            definition.check()?;
             let same =
                 |other: &Definition| (other.spn, other.pgn) == (definition.spn, definition.pgn);
             if new.iter().any(same) {
@@ -150,59 +186,69 @@ impl Table {
         all.find(|d| d.spn == spn).map(|d| d.name.as_str())
     }
 
+    /// Every definition, by message.
     pub fn definitions(&self) -> impl Iterator<Item = &Definition> {
         self.by_pgn.values().flatten()
     }
 }
 
-fn check(entry: Entry, documents: &BTreeMap<String, String>) -> Result<Definition, String> {
-    let wrong = |what: &str| Err(format!("SPN {} of PGN {}: {what}", entry.spn, entry.pgn));
-    if entry.spn > 0x7_ffff || entry.pgn > 0x1_ffff {
-        return wrong("the numbers are too large");
+#[cfg(feature = "tables")]
+impl Entry {
+    /// Changes the short names of the documents for their titles.
+    fn with_titles(self, documents: &BTreeMap<String, String>) -> Result<Definition, String> {
+        let title = |source: &String| {
+            let title = documents
+                .get(source)
+                .filter(|title| !title.trim().is_empty());
+            title.cloned().ok_or_else(|| {
+                format!(
+                    "SPN {} of PGN {}: the source `{source}` is not in `[sources]`",
+                    self.spn, self.pgn
+                )
+            })
+        };
+        Ok(Definition {
+            sources: self.sources.iter().map(title).collect::<Result<_, _>>()?,
+            spn: self.spn,
+            name: self.name,
+            pgn: self.pgn,
+            byte: self.byte,
+            length: self.length,
+            resolution: self.resolution,
+            offset: self.offset,
+            unit: self.unit,
+        })
     }
-    // Below this one, the low byte is an address.
-    if entry.pgn >> 8 & 0xff < 240 && entry.pgn & 0xff != 0 {
-        return wrong("that PGN includes a destination address");
-    }
-    if ![1, 2, 4].contains(&entry.length) {
-        return wrong("the length must be 1, 2 or 4 bytes");
-    }
-    if entry.byte == 0 || entry.byte + entry.length > 1786 {
-        return wrong("the bytes are numbered from 1 to 1785");
-    }
-    if !entry.resolution.is_normal() || !entry.offset.is_finite() {
-        return wrong("the resolution must be a number other than 0");
-    }
-    if entry.name.trim().is_empty() {
-        return wrong("it has no name");
-    }
-    if entry.sources.is_empty() {
-        return wrong("it does not say its source");
-    }
-    let mut sources = Vec::new();
-    for source in &entry.sources {
-        match documents
-            .get(source)
-            .filter(|title| !title.trim().is_empty())
-        {
-            Some(title) => sources.push(title.clone()),
-            None => return wrong(&format!("the source `{source}` is not in `[sources]`")),
-        }
-    }
-    Ok(Definition {
-        spn: entry.spn,
-        name: entry.name,
-        pgn: entry.pgn,
-        byte: entry.byte,
-        length: entry.length,
-        resolution: entry.resolution,
-        offset: entry.offset,
-        unit: entry.unit,
-        sources,
-    })
 }
 
 impl Definition {
+    fn check(&self) -> Result<(), String> {
+        let wrong = |what: &str| Err(format!("SPN {} of PGN {}: {what}", self.spn, self.pgn));
+        if self.spn > 0x7_ffff || self.pgn > 0x1_ffff {
+            return wrong("the numbers are too large");
+        }
+        // Below this one, the low byte is an address.
+        if self.pgn >> 8 & 0xff < 240 && self.pgn & 0xff != 0 {
+            return wrong("that PGN includes a destination address");
+        }
+        if ![1, 2, 4].contains(&self.length) {
+            return wrong("the length must be 1, 2 or 4 bytes");
+        }
+        if self.byte == 0 || self.byte > 1786 - self.length {
+            return wrong("the bytes are numbered from 1 to 1785");
+        }
+        if !self.resolution.is_normal() || !self.offset.is_finite() {
+            return wrong("the resolution must be a number other than 0");
+        }
+        if self.name.trim().is_empty() {
+            return wrong("it has no name");
+        }
+        if self.sources.is_empty() {
+            return wrong("it does not say its source");
+        }
+        Ok(())
+    }
+
     /// Whether two documents agree on it.
     #[must_use]
     pub fn is_verified(&self) -> bool {

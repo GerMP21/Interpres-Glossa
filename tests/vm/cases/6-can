@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# CAN against `vcan` and `vxcan`, which reach no wire. The kernel's own virtual
+# interfaces are what plays the machine: Interpres has nothing to send with.
+
+source "$(dirname "${BASH_SOURCE[0]}")/../guest/lib.sh"
+"$simulated/simulate-buses"
+sed -i 's/^#can_listen = false/can_listen = true/' /etc/interpres/flags.toml
+
+# The normal program does not accept them.
+rm -rf /run/systemd/system/interpres.service.d
+systemctl daemon-reload
+again interpres
+until_true cli status
+same "$(buses)" ""
+expect_code 2 cli can monitor candlelight-can0/can0 --bitrate 250000 --seconds 1
+
+use_nodes can0
+until_true cli status
+bus=candlelight-can0/can0
+cli bridges
+seen=$(mktemp)
+chmod 666 "$seen"
+cli can monitor "$bus" --bitrate 250000 --seconds 6 >"$seen" &
+monitor=$!
+listening() { grep -qE '^ *can0 ' /proc/net/can/rcvlist_all; }
+until_true listening
+send() { python3 -I "$simulated/can-send.py" can1 "$@"; }
+send 18FEF100#FFFFFF000000FFFF 123#0102 123#R
+wait "$monitor"
+cat "$seen"
+grep -E '18FEF100 +\[8\] +FF FF FF 00 00 00 FF FF' "$seen"
+grep -E ' 123 +\[2\] +01 02' "$seen"
+recording=$(ls -t /var/lib/interpres/sessions/*/can0.log | head -1)
+grep -F 'can0 18FEF100#FFFFFF000000FFFF' "$recording"
+same "$(wc -l <"$recording")" 3
+
+# Nothing is hidden when it cannot keep up: what arrived plus what was lost is all.
+cli --json can stats "$bus" --bitrate 1000000 --seconds 12 >"$seen" &
+stats=$!
+until_true listening
+systemctl kill --signal STOP interpres
+send --repeat 60000 321#0011223344556677
+systemctl kill --signal CONT interpres
+wait "$stats"
+python3 -I - "$seen" <<'PYTHON'
+import json, sys
+result = json.load(open(sys.argv[1]))["result"]
+print(result)
+assert result["lost"] > 0, "the test did not lose anything"
+assert result["frames"] + result["lost"] == 60000, result
+PYTHON
+
+# The recording, with a program of somebody else.
+if command -v canplayer >/dev/null; then
+    python3 -I "$simulated/can-receive.py" vcan0 3 >"$seen" &
+    receiver=$!
+    sleep 0.5
+    canplayer -I "$recording" vcan0=can0
+    wait "$receiver"
+    cat "$seen"
+    same "$(sort "$seen" | xargs)" "123#0102 123#R 18FEF100#FFFFFF000000FFFF"
+else
+    echo "note: canplayer is not installed, so the recording was not replayed"
+fi

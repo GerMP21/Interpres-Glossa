@@ -2,7 +2,7 @@
 
 ## 1. Preparation
 
-- [ ] 1.1 Review dependencies, licenses and flags; verify `just check`, `SOURCES.md` and safe defaults in the package.
+- [x] 1.1 Review dependencies, licenses and flags; verify `just check`, `SOURCES.md` and safe defaults in the package.
 - [ ] 1.2 Write the release notes with changes, measurements, known limits and pending items; verify that every figure cites a measurement.
 
 ## 2. Verification

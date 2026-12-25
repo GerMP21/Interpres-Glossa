@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Work that takes a bus for a long time, such as the copy of a memory. It can be
 //! watched and stopped from other requests.

@@ -11,7 +11,9 @@ use zbus::Type;
 /// Semantic version of the API.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct Version {
+    /// It changes when older clients stop working.
     pub major: u16,
+    /// It changes when something is added.
     pub minor: u16,
 }
 
@@ -32,11 +34,15 @@ impl fmt::Display for Version {
 /// What the daemon can do right now.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct Capabilities {
+    /// Version of the D-Bus interface.
     pub api_version: Version,
+    /// Version of the daemon.
     pub program_version: String,
+    /// The bridges that are connected.
     pub bridges: Vec<Bridge>,
     /// State of every bus of those bridges.
     pub status: Vec<BusStatus>,
+    /// What can be turned on or off.
     pub flags: Vec<FlagStatus>,
     /// The last ones since the daemon started, from the oldest.
     pub power_warnings: Vec<PowerWarning>,
@@ -47,6 +53,7 @@ pub struct Capabilities {
 pub struct PowerWarning {
     /// Grows with each warning.
     pub number: u32,
+    /// When it happened, in RFC 3339.
     pub time: String,
     /// Such as `1-2`, as in [`Bridge::port`].
     pub port: String,
@@ -62,6 +69,7 @@ pub struct PowerWarning {
 pub struct Bus {
     /// Stable identifier, such as `mcp2221-usb1-2/i2c`.
     pub id: String,
+    /// What it speaks, such as `i2c`.
     pub protocol: String,
     /// Kernel name, which can change after reconnecting.
     pub node: String,
@@ -70,7 +78,9 @@ pub struct Bus {
 /// A connected USB bridge.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct Bridge {
+    /// Stable identifier, such as `mcp2221-0001`.
     pub id: String,
+    /// Its name for people.
     pub model: String,
     /// USB vendor and product, such as `04d8:00dd`.
     pub usb_id: String,
@@ -78,18 +88,24 @@ pub struct Bridge {
     pub serial: String,
     /// USB port, such as `1-2`.
     pub port: String,
+    /// What it offers.
     pub buses: Vec<Bus>,
+    /// What it can and cannot do.
     pub limits: Vec<Limit>,
 }
 
 /// Something a bridge can or cannot do, and how we know.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct Limit {
+    /// What is limited.
     pub name: String,
+    /// The limit, for people.
     pub value: String,
+    /// How we know it.
     pub source: LimitSource,
 }
 
+/// How a limit is known.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
 #[zbus(signature = "s")]
@@ -107,7 +123,9 @@ pub enum LimitSource {
 /// Whether a bus can be used, and who uses it.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct BusStatus {
+    /// Its identifier.
     pub bus: String,
+    /// Whether it can be used.
     pub state: BusState,
     /// Program that has the bus, such as `interpres-cli (PID 1234)`, or empty.
     pub client: String,
@@ -115,11 +133,14 @@ pub struct BusStatus {
     pub voltage_mv: u32,
 }
 
+/// Whether a bus can be used.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
 #[zbus(signature = "s")]
 pub enum BusState {
+    /// Nobody has it.
     Free,
+    /// A client has it.
     InUse,
     /// An operation that timed out is still blocked in the kernel.
     Degraded,
@@ -128,9 +149,11 @@ pub enum BusState {
 /// What a scan of an I2C bus found. An address that is in no list did not answer.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct I2cScan {
+    /// Addresses that answered.
     pub present: Vec<u8>,
     /// A kernel driver uses them, so they were not probed.
     pub used_by_kernel: Vec<u8>,
+    /// Addresses that could not be probed.
     pub failed: Vec<I2cProbeFailure>,
     /// The scan ended before reaching them.
     pub untested: Vec<u8>,
@@ -140,20 +163,27 @@ pub struct I2cScan {
     pub notes: Vec<String>,
 }
 
+/// An address that could not be probed.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct I2cProbeFailure {
+    /// The address, of 7 bits.
     pub address: u8,
     /// The kernel's error number, or 0.
     pub errno: i32,
+    /// What the kernel said.
     pub message: String,
 }
 
+/// What to read from an I2C device.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct I2cReadRequest {
+    /// The device, with 7 bits.
     pub address: u8,
+    /// Where to start, unless `register_bytes` is 0.
     pub register: u16,
     /// Size of the register's number: 1, 2, or 0 to read without choosing one.
     pub register_bytes: u8,
+    /// How many bytes.
     pub length: u32,
     /// Required clock, or 0 for the bridge's own.
     pub clock_hz: u32,
@@ -162,7 +192,9 @@ pub struct I2cReadRequest {
 /// Messages for one device, sent without releasing the bus in between.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct I2cTransferRequest {
+    /// The device, with 7 bits.
     pub address: u8,
+    /// What to do, in order.
     pub messages: Vec<I2cMessage>,
     /// Required clock, or 0 for the bridge's own.
     pub clock_hz: u32,
@@ -173,11 +205,14 @@ pub struct I2cTransferRequest {
 /// Either bytes to write or a number of bytes to read.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct I2cMessage {
+    /// Bytes to write. Empty in a read.
     pub data: Vec<u8>,
+    /// Bytes to read. 0 in a write.
     pub read_length: u32,
 }
 
 impl I2cMessage {
+    /// A message that writes.
     #[must_use]
     pub fn write(data: impl Into<Vec<u8>>) -> Self {
         Self {
@@ -186,6 +221,7 @@ impl I2cMessage {
         }
     }
 
+    /// A message that reads.
     #[must_use]
     pub fn read(length: u32) -> Self {
         Self {
@@ -195,9 +231,12 @@ impl I2cMessage {
     }
 }
 
+/// What an I2C device answered.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct I2cData {
+    /// The bytes, of every read in order.
     pub data: Vec<u8>,
+    /// How it was done.
     pub method: I2cMethod,
 }
 
@@ -206,13 +245,16 @@ pub struct I2cData {
 #[serde(rename_all = "snake_case")]
 #[zbus(signature = "s")]
 pub enum I2cMethod {
+    /// Whole messages, as in `I2C_RDWR`.
     Raw,
+    /// SMBus commands, for the bridges that only have those.
     Smbus,
 }
 
 /// Bytes to send over SPI. The same number of bytes is received meanwhile.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct SpiTransferRequest {
+    /// The bytes to send.
     pub data: Vec<u8>,
     /// From 0 to 3.
     pub mode: u8,
@@ -229,6 +271,7 @@ pub struct SpiTransferRequest {
 /// that a chip answered.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct SpiData {
+    /// The bytes that arrived while the others were sent.
     pub data: Vec<u8>,
     /// The clock of the request, or 0 if it asked for none.
     pub requested_hz: u32,
@@ -258,6 +301,7 @@ pub struct FlashIdentity {
     pub name: String,
     /// In bytes, or 0 if it is not known.
     pub capacity: u64,
+    /// How the capacity is known.
     pub capacity_source: CapacitySource,
     /// What the memory says about itself: `found`, `missing` or `damaged`.
     pub sfdp: SfdpState,
@@ -278,6 +322,7 @@ pub enum CapacitySource {
     Datasheet,
     /// The user declared it.
     User,
+    /// Nobody knows it.
     Unknown,
 }
 
@@ -286,7 +331,9 @@ pub enum CapacitySource {
 #[serde(rename_all = "snake_case")]
 #[zbus(signature = "s")]
 pub enum SfdpState {
+    /// It has them, and they are valid.
     Found,
+    /// It does not have them.
     Missing,
     /// It has something that is not valid.
     Damaged,
@@ -295,6 +342,7 @@ pub enum SfdpState {
 /// What to copy of a flash memory.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct FlashDumpRequest {
+    /// How to talk to it.
     pub settings: FlashSettings,
     /// Capacity in bytes that the user declares, or 0. It is only for a memory whose
     /// capacity is not known.
@@ -306,11 +354,15 @@ pub struct FlashDumpRequest {
 /// What a logic analyzer has.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct LogicDevice {
+    /// Its name for people.
     pub model: String,
+    /// Names of its channels, in order.
     pub channels: Vec<String>,
     /// Samples per second that it can take, or empty if it can take any in a range.
     pub rates_hz: Vec<u64>,
+    /// The lowest rate.
     pub lowest_hz: u64,
+    /// The highest rate.
     pub highest_hz: u64,
     /// Between two rates of the range, or 0 with a list.
     pub step_hz: u64,
@@ -323,7 +375,9 @@ pub struct LogicDevice {
 #[serde(rename_all = "snake_case")]
 #[zbus(signature = "s")]
 pub enum RadioState {
+    /// It can be used.
     On,
+    /// Somebody turned it off with a program.
     Off,
     /// A switch, a key or airplane mode keeps it off.
     Blocked,
@@ -337,6 +391,7 @@ pub enum RadioState {
 /// One code to look at this computer, which one other computer can use at a time.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct SharingGuest {
+    /// Identifies it, to revoke it.
     pub number: u32,
     /// When the code stops being valid.
     pub expires: String,
@@ -349,22 +404,28 @@ pub struct SharingGuest {
 /// An interface of this computer that can be shared.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct SharingPlace {
+    /// Its name, such as `wlan0`.
     pub interface: String,
+    /// Its address in that network.
     pub address: String,
+    /// Whether it is a tunnel, which can lead to any other network.
     pub tunnel: bool,
 }
 
 /// Whether other computers can look at this one.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct SharingState {
+    /// Whether it listens.
     pub active: bool,
     /// Address and port where it listens, or empty.
     pub address: String,
+    /// Its name, or empty.
     pub interface: String,
     /// Whether the interface is a tunnel, which can lead to any other network.
     pub tunnel: bool,
     /// The only session that is shown, or empty for the ones that are active meanwhile.
     pub session: String,
+    /// The codes that are still valid.
     pub guests: Vec<SharingGuest>,
     /// Connections that were refused.
     pub refused: u32,
@@ -391,6 +452,7 @@ pub struct WifiNetwork {
     pub ssid: String,
     /// Address of the access point.
     pub bssid: String,
+    /// The frequency of its channel, in MHz.
     pub frequency_mhz: u32,
     /// 0 if the frequency is not a known one.
     pub channel: u16,
@@ -402,11 +464,15 @@ pub struct WifiNetwork {
     pub strength_percent: u8,
     /// Seconds since it was heard in a scan. It means nothing without `age_known`.
     pub age_s: u32,
+    /// Whether the age is known.
     pub age_known: bool,
     /// Measured by the driver. It means nothing without `signal_known`.
     pub signal_dbm: i16,
+    /// Milliseconds since the driver measured it.
     pub signal_age_ms: u32,
+    /// Whether the driver says the signal.
     pub signal_known: bool,
+    /// Whether this computer uses it.
     pub connected: bool,
 }
 
@@ -417,23 +483,28 @@ pub struct WifiStatus {
     pub bus: String,
     /// Such as `wlan0`, or empty if there is none.
     pub interface: String,
+    /// Whether it can be used.
     pub state: RadioState,
     /// What to do to use it, or empty if it is on.
     pub action: String,
+    /// Whether it uses an access point.
     pub connected: bool,
     /// The access point in use, if there is one.
     pub network: WifiNetwork,
+    /// Speed of the link that the driver says, in kbit/s.
     pub bitrate_kbps: u32,
 }
 
 /// The networks that an interface knows, from the strongest.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct WifiScan {
+    /// Its name, or empty if there is none.
     pub interface: String,
     /// Whether there was a new scan. If not, look at the age of each network.
     pub fresh: bool,
     /// Why there was not, or empty.
     pub note: String,
+    /// Those networks.
     pub networks: Vec<WifiNetwork>,
 }
 
@@ -442,6 +513,7 @@ pub struct WifiScan {
 pub struct BleRadio {
     /// Its identifier in the sessions, such as `bluetooth-hci0/ble`, or empty.
     pub bus: String,
+    /// Whether it can be used.
     pub state: RadioState,
     /// What to do to use it, or empty if it is on.
     pub action: String,
@@ -452,6 +524,7 @@ pub struct BleRadio {
 /// A device that was heard, or that is connected.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct BleDevice {
+    /// Its address, such as `AA:BB:CC:DD:EE:FF`.
     pub address: String,
     /// `public` or `random`. A random one can change, so two addresses may be the
     /// same device.
@@ -460,17 +533,20 @@ pub struct BleDevice {
     pub name: String,
     /// The last signal in dBm. It means nothing without `rssi_known`.
     pub rssi_dbm: i16,
+    /// Whether the signal is known.
     pub rssi_known: bool,
     /// UUIDs that it announces.
     pub services: Vec<String>,
     /// When it was heard for the last time, or empty if this scan did not hear it.
     pub last_seen: String,
+    /// Whether this computer has a connection with it.
     pub connected: bool,
 }
 
 /// What a scan has heard until now.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct BleScan {
+    /// The radio that listens.
     pub radio: BleRadio,
     /// In the order in which they were heard for the first time.
     pub devices: Vec<BleDevice>,
@@ -481,6 +557,7 @@ pub struct BleScan {
 pub struct BleTrafficProgress {
     /// Whether every packet since now is accounted for.
     pub active: bool,
+    /// How long it has lasted.
     pub seconds: u32,
     /// Packets in the file.
     pub packets: u64,
@@ -497,18 +574,22 @@ pub struct BleTrafficProgress {
 pub struct BleTrafficState {
     /// Address of the device, or empty if there is no capture.
     pub device: String,
+    /// How far it is. It means nothing without a device.
     pub progress: BleTrafficProgress,
 }
 
 /// A capture of the traffic of one BLE device that ended.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct BleTraffic {
+    /// Where it is.
     pub session: String,
     /// Its name in the session, or empty if nothing was saved.
     pub file: String,
+    /// Address of the device.
     pub device: String,
     /// The same totals, at the end.
     pub progress: BleTrafficProgress,
+    /// SHA-256 of the file, in hexadecimal.
     pub sha256: String,
     /// Whether the device was connected before. The number of that connection is not
     /// known, so its packets are among the ones that nobody can tell.
@@ -517,23 +598,29 @@ pub struct BleTraffic {
     pub end: String,
     /// What failed, or empty.
     pub problem: String,
+    /// What to do about it, or empty.
     pub action: String,
 }
 
 /// A service of a connected device.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct BleService {
+    /// Identifies it in its device.
     pub handle: u16,
+    /// Which service it is.
     pub uuid: String,
     /// Empty if it is not a standard one.
     pub name: String,
+    /// What it has.
     pub characteristics: Vec<BleCharacteristic>,
 }
 
+/// A value of a device.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct BleCharacteristic {
     /// Identifies it in its device, since a UUID can be repeated.
     pub handle: u16,
+    /// Which characteristic it is.
     pub uuid: String,
     /// Empty if it is not a standard one.
     pub name: String,
@@ -543,11 +630,13 @@ pub struct BleCharacteristic {
 }
 
 impl BleCharacteristic {
+    /// Whether the device lets it be read.
     #[must_use]
     pub fn can_read(&self) -> bool {
         self.permits(&["read"])
     }
 
+    /// Whether the device announces its changes.
     #[must_use]
     pub fn can_subscribe(&self) -> bool {
         self.permits(&["notify", "indicate"])
@@ -566,30 +655,39 @@ pub struct LogicCaptureRequest {
     pub channels: Vec<String>,
     /// Samples per second.
     pub rate_hz: u64,
+    /// How many samples to take.
     pub samples: u64,
 }
 
 /// How far a capture is, in samples.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct LogicProgress {
+    /// The ones that were asked for.
     pub requested: u64,
+    /// The ones that arrived.
     pub captured: u64,
 }
 
 /// A capture of a logic analyzer, complete or not.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct LogicCapture {
+    /// Where it is.
     pub session: String,
     /// Its name in the session, or empty if there are no samples.
     pub file: String,
+    /// Samples per second that were used.
     pub rate_hz: u64,
+    /// Names of the channels that were captured.
     pub channels: Vec<String>,
+    /// Samples that were asked for.
     pub requested: u64,
     /// Samples in the file.
     pub samples: u64,
+    /// SHA-256 of the file, in hexadecimal, or empty.
     pub sha256: String,
     /// Why it ended early, or empty.
     pub problem: String,
+    /// What to do about it, or empty.
     pub action: String,
 }
 
@@ -604,7 +702,9 @@ impl LogicCapture {
 /// How far a copy is, in bytes.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct FlashProgress {
+    /// Size of the memory.
     pub capacity: u64,
+    /// Read for the first time.
     pub read: u64,
     /// Read again and compared.
     pub compared: u64,
@@ -613,23 +713,29 @@ pub struct FlashProgress {
 /// A copy of a flash memory, complete or not.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct FlashDump {
+    /// Where it is.
     pub session: String,
     /// Its name in the session.
     pub file: String,
+    /// The memory that answered.
     pub identity: FlashIdentity,
     /// In bytes. It can come from the user.
     pub capacity: u64,
+    /// How the capacity is known.
     pub capacity_source: CapacitySource,
     /// Bytes in the file. If they are fewer than the capacity, the copy is partial.
     pub valid_bytes: u64,
     /// SHA-256 of the file, in hexadecimal.
     pub sha256: String,
+    /// Whether a second reading was the same.
     pub comparison: FlashComparison,
     /// Address of the first difference between both readings, if there was one.
     pub first_difference: u64,
+    /// How many bytes were different.
     pub different_bytes: u64,
     /// Why it ended early. Empty if it did not.
     pub problem: String,
+    /// What to do about it, or empty.
     pub action: String,
 }
 
@@ -652,6 +758,7 @@ impl FlashDump {
 #[serde(rename_all = "snake_case")]
 #[zbus(signature = "s")]
 pub enum FlashComparison {
+    /// Both readings are the same.
     Identical,
     /// The copy is unreliable.
     Different,
@@ -662,33 +769,45 @@ pub enum FlashComparison {
 /// A line of a GPIO chip.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct GpioLine {
+    /// Its number in the chip.
     pub line: u32,
     /// Name given by the driver, or empty.
     pub name: String,
+    /// Whether it is an input or an output.
     pub direction: GpioDirection,
     /// Program or driver that uses it, or empty.
     pub used_by: String,
 }
 
+/// What a GPIO line does.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
 #[zbus(signature = "s")]
 pub enum GpioDirection {
+    /// It is read.
     Input,
+    /// It drives the circuit.
     Output,
 }
 
 /// An analog reading and where its volts come from.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, Type)]
 pub struct AdcReading {
+    /// Its number.
     pub channel: u32,
+    /// What the converter gave.
     pub raw: u32,
+    /// The highest value that it can give.
     pub max_raw: u32,
     /// Without a scale, `scale_mv` and `millivolts` mean nothing.
     pub scale_known: bool,
+    /// Millivolts of each step.
     pub scale_mv: f64,
+    /// The voltage.
     pub millivolts: f64,
+    /// What the voltage is compared with, for people.
     pub reference: String,
+    /// Whether it gave its highest value, so the real voltage can be higher.
     pub saturated: bool,
     /// What the user must know to understand the reading.
     pub notes: Vec<String>,
@@ -712,6 +831,7 @@ pub struct ModbusRequest {
     pub function: u8,
     /// First address, with the number that travels on the network.
     pub start: u16,
+    /// How many addresses.
     pub count: u16,
     /// How long the device may take to answer.
     pub wait_ms: u32,
@@ -720,16 +840,22 @@ pub struct ModbusRequest {
 /// What a Modbus device answered. Only one of them has values.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct ModbusData {
+    /// Values of the registers, in order.
     pub registers: Vec<u16>,
+    /// Values of the coils or inputs, in order.
     pub bits: Vec<bool>,
 }
 
 /// How to understand a serial line.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct UartSettings {
+    /// Bits per second.
     pub baud: u32,
+    /// Bits of each byte.
     pub data_bits: u8,
+    /// Whether each byte has one more bit to check it.
     pub parity: UartParity,
+    /// Bits between two bytes.
     pub stop_bits: u8,
 }
 
@@ -746,12 +872,16 @@ impl UartSettings {
     }
 }
 
+/// The bit that checks each byte.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
 #[zbus(signature = "s")]
 pub enum UartParity {
+    /// There is none.
     None,
+    /// The number of ones, with this bit, is even.
     Even,
+    /// The number of ones, with this bit, is odd.
     Odd,
 }
 
@@ -780,11 +910,13 @@ pub struct UartDetection {
 /// A possible speed of a serial line.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, Type)]
 pub struct UartCandidate {
+    /// Bits per second.
     pub baud: u32,
     /// From 0 to 1. It orders the candidates, and is not a probability.
     pub confidence: f64,
     /// Such as `8N1`.
     pub format: String,
+    /// What speaks for it, for people.
     pub evidence: Vec<String>,
     /// The first bytes that arrived, without the parity bit if there is one.
     pub sample: Vec<u8>,
@@ -793,6 +925,7 @@ pub struct UartCandidate {
 /// The declared voltage of a circuit against the measured one.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct VoltageCheck {
+    /// What the user declared, in millivolts.
     pub declared_mv: u32,
     /// 0 if the bridge cannot measure it.
     pub measured_mv: u32,
@@ -805,20 +938,26 @@ pub struct VoltageCheck {
 pub struct ExportedSession {
     /// SHA-256 of the whole file, in hexadecimal.
     pub hash: String,
+    /// Bytes of the file.
     pub size: u64,
 }
 
 /// Summary of a recorded session.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct SessionInfo {
+    /// Its identifier, which is also the name of its directory.
     pub id: String,
     /// What the user called it. For an unreadable session, the reason.
     pub name: String,
+    /// Whether it is complete.
     pub state: SessionState,
+    /// When it started, in RFC 3339.
     pub started: String,
     /// Empty while it is open.
     pub ended: String,
+    /// How many operations it has.
     pub operations: u64,
+    /// How many losses it has.
     pub losses: u64,
 }
 
@@ -827,18 +966,24 @@ pub struct SessionInfo {
 pub struct SessionNotes {
     /// Replaces the name in lists. The first one is kept.
     pub name: String,
+    /// Any text.
     pub text: String,
+    /// When the user changed it for the last time, or empty.
     pub edited: String,
 }
 
 /// Everything that a list or the head of a session shows.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct SessionSummary {
+    /// What every list has.
     pub info: SessionInfo,
     /// Empty if the user added nothing.
     pub notes: SessionNotes,
+    /// Bridges that it used.
     pub bridges: Vec<String>,
+    /// Buses that it used.
     pub buses: Vec<String>,
+    /// How many writes it has.
     pub writes: u64,
     /// Operations that failed or whose result is unknown.
     pub errors: u64,
@@ -863,6 +1008,7 @@ pub struct SessionFilter {
     pub bus: String,
     /// First and last day, such as `2026-12-23`.
     pub from: String,
+    /// The last day, which is included.
     pub to: String,
 }
 
@@ -871,6 +1017,7 @@ pub struct SessionFilter {
 #[serde(rename_all = "snake_case")]
 #[zbus(signature = "s")]
 pub enum RecordFilter {
+    /// Every record.
     #[default]
     All,
     /// Writes with their results.
@@ -879,11 +1026,14 @@ pub enum RecordFilter {
     Problems,
 }
 
+/// Whether a session is complete.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
 #[zbus(signature = "s")]
 pub enum SessionState {
+    /// It is being recorded.
     Open,
+    /// It ended well.
     Closed,
     /// The daemon stopped suddenly. Every complete record was kept.
     Interrupted,
@@ -894,17 +1044,22 @@ pub enum SessionState {
 /// A change in the connected bridges.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct BridgeChange {
+    /// What happened.
     pub kind: ChangeKind,
+    /// The bridge, as it is now. If it was disconnected, as it was.
     pub bridge: Bridge,
 }
 
+/// What happened to a bridge.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
 #[zbus(signature = "s")]
 pub enum ChangeKind {
+    /// It appeared.
     Connected,
     /// Its list of buses changed.
     Changed,
+    /// It is not there any more.
     Disconnected,
 }
 
@@ -915,6 +1070,7 @@ pub enum ChangeKind {
 pub enum TimeSource {
     /// The adapter measures the intervals, and the computer gives the date.
     Adapter,
+    /// The computer, when the kernel received it.
     System,
 }
 
@@ -925,6 +1081,7 @@ pub struct CanPort {
     pub interface: String,
     /// Bits per second that the adapter uses.
     pub bitrate: u32,
+    /// Which clock gives the time of its frames.
     pub time_source: TimeSource,
     /// What the user must know, the first time in each session.
     pub reminder: String,
@@ -935,21 +1092,26 @@ pub struct CanPort {
 pub struct CanStatistics {
     /// Without counting the reports of errors.
     pub frames: u64,
+    /// Reports of errors.
     pub errors: u64,
     /// Frames that the kernel discarded.
     pub lost: u64,
     /// Frames of identifiers that did not fit in `ids`.
     pub unlisted: u64,
+    /// Which clock gives the time.
     pub time_source: TimeSource,
+    /// Activity of each identifier.
     pub ids: Vec<CanActivity>,
 }
 
 /// Activity of one identifier.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct CanActivity {
+    /// The identifier.
     pub id: u32,
     /// Whether the identifier has 29 bits.
     pub extended: bool,
+    /// Frames that were received.
     pub count: u64,
     /// Average, or 0 with a single frame.
     pub period_us: u64,
@@ -964,7 +1126,9 @@ pub struct CanActivity {
 /// A feature flag and its effective state.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct FlagStatus {
+    /// Its name in the configuration.
     pub name: String,
+    /// Whether it is on.
     pub state: FlagState,
 }
 
@@ -973,8 +1137,11 @@ pub struct FlagStatus {
 #[serde(rename_all = "snake_case")]
 #[zbus(signature = "s")]
 pub enum FlagState {
+    /// It is on.
     On,
+    /// It is in the program, but disabled.
     Off,
+    /// It is not in this program.
     NotCompiled,
 }
 

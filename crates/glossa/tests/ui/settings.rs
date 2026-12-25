@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Settings, and the USB power problems that the window announces.
 
@@ -17,6 +17,8 @@ pub const CASES: &[Case] = &[
     ("settings_renderer", ENGLISH, renderer),
     ("settings_usb_power", ENGLISH, power),
     ("settings_spanish", SPANISH, spanish),
+    ("settings_about", ENGLISH, about),
+    ("settings_about_spanish", SPANISH, about),
 ];
 
 pub fn open(user: &User) {
@@ -83,6 +85,34 @@ fn flags() {
     equipment.stop();
     user.expect("They are unknown without a connection.");
     assert!(!user.sees("Modbus RTU"));
+}
+
+/// The license is the same in the settings and in the dialog, with both texts.
+fn about() {
+    let mut equipment = Equipment::new();
+    equipment.start("", interpres::sim::I2cBus::new().adapters());
+    let user = User::start(&equipment, 360);
+    open(&user);
+    user.expect("MIT OR Apache-2.0");
+    assert!(!user.sees("GPL"));
+
+    WidgetExt::activate_action(&user.window, "win.about", None).expect("it exists");
+    user.rest();
+    let window = user.window.downcast_ref::<adw::ApplicationWindow>();
+    let dialog = window.expect("it is ours").visible_dialog();
+    let dialog = dialog.expect("it is open");
+    let dialog = dialog.downcast::<adw::AboutDialog>().expect("it is About");
+    let license = dialog.license();
+    let texts = [
+        "MIT OR Apache-2.0",
+        "Permission is hereby granted, free of charge",
+        "Version 2.0, January 2004",
+    ];
+    for text in texts {
+        assert!(license.contains(text), "{text}");
+    }
+    // A mistake in the markup would leave the page empty.
+    adw::gtk::pango::parse_markup(&license, '\0').expect("it is valid");
 }
 
 fn voltage() {

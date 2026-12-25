@@ -1,11 +1,13 @@
 <!--
 SPDX-FileCopyrightText: 2026 German Martinez
-SPDX-License-Identifier: GPL-3.0-or-later
+SPDX-License-Identifier: MIT OR Apache-2.0
 -->
 
 # Modbus RTU
 
 **Always listen first.** An RS-485 network has one master that asks and devices that answer. If two masters speak at once, their messages collide, and a pump or an inverter can stop. Listening tells you who is there, at what speed and which registers they use, without any of that.
+
+Read [Safety with machinery](../safety.md) before connecting to equipment in service, and get the written authorization of its owner.
 
 ## Connect
 

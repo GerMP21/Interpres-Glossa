@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Everything the daemon does. The program only handles arguments and signals.
 
@@ -27,6 +27,7 @@ pub mod jobs;
 pub mod live;
 #[cfg(feature = "logic-analyzer")]
 pub mod logic;
+mod losses;
 #[cfg(feature = "modbus")]
 pub mod modbus;
 pub mod network;

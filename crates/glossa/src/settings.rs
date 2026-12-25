@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Settings: how Interpres is configured, which only its administrator changes, and
 //! what the user prefers in Glossa.
@@ -182,14 +182,7 @@ pub fn page(daemon: &Daemon) -> adw::NavigationPage {
     versions.add(&property("Glossa", env!("CARGO_PKG_VERSION")));
     versions.add(&settings.interpres);
     versions.add(&settings.api);
-    versions.add(&property(
-        &gettext("License of Glossa, Interpres and the CLI"),
-        "GPL-3.0-or-later",
-    ));
-    versions.add(&property(
-        &gettext("License of the decoders and the client library"),
-        "MIT OR Apache-2.0",
-    ));
+    versions.add(&property(&gettext("License"), crate::LICENSE));
     content.append(&versions);
 
     let page = in_page(&gettext("Settings"), &content);

@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# I2C against the chip of `i2c-stub`, through `i2c-dev` and SMBus.
+
+source "$(dirname "${BASH_SOURCE[0]}")/../guest/lib.sh"
+"$simulated/simulate-buses"
+node=$(stub_node)
+chgrp interpres "/dev/$node" && chmod 660 "/dev/$node"
+# The example of the BME280's datasheet, in a chip that is asleep.
+python3 -I - "$node" <<'PYTHON'
+import ctypes, fcntl, os, struct, sys
+device = os.open(f"/dev/{sys.argv[1]}", os.O_RDWR)
+fcntl.ioctl(device, 0x0703, 0x76)
+blocks = {
+    0xD0: "60",
+    0x88: "706b436718fc7d8e43d6d00b270b8c00f9ff8c3cf8c67017004b",
+    0xE1: "7201001329031e",
+    0xF7: "655ac07eed006d60",
+}
+for register, data in blocks.items():
+    for offset, value in enumerate(bytes.fromhex(data)):
+        buffer = ctypes.create_string_buffer(bytes([value]), 34)
+        fcntl.ioctl(device, 0x0720, struct.pack("@BBIP", 0, register + offset, 2, ctypes.addressof(buffer)))
+PYTHON
+use_nodes "$node"
+until_true cli status
+bus=mcp2221-$node/i2c
+cli bridges
+
+# One device answers, and only that one.
+cli i2c scan "$bus" | tee /dev/stderr | grep -E '^70: -- -- -- -- -- -- 76 --$'
+same "$(cli i2c scan "$bus" | grep -E '^[0-7]0:' | cut -d: -f2 | grep -oE '[0-9a-f]{2}' | xargs)" 76
+same "$(cli i2c read "$bus" 0x76 --register 0xd0)" 60
+same "$(cli i2c read "$bus" 0x76 --register 0x88 --length 18 | xargs)" \
+    "70 6b 43 67 18 fc 7d 8e 43 d6 d0 0b 27 0b 8c 00 f9 ff"
+expect_code 5 cli i2c read "$bus" 0x40 --register 0xd0
+
+# A write needs a voltage and a permission, and is not sent without them.
+expect_code 2 cli i2c write "$bus" 0x76 --register 0xf4 0x27
+expect_code 4 cli i2c write "$bus" 0x76 --register 0xf4 0x27 --voltage 3.3
+same "$(cli i2c read "$bus" 0x76 --register 0xf4)" 00
+permit write
+cli i2c write "$bus" 0x76 --register 0xf4 0x27 --voltage 3.3 --verify
+same "$(cli i2c read "$bus" 0x76 --register 0xf4)" 27
+log=$(cat /var/lib/interpres/sessions/*/escrituras.log)
+grep -c . <<<"$log"
+
+# The interactive syntax.
+same "$(printf '[0x76 0xd0 r:1]\nvoltage 3.3\n[0x76 0xf4 0x26]\n[0x76 0xf4 r:1]\n' |
+    cli interactive "$bus" | xargs)" "60 Wrote 2 bytes to 0x76. 26"
+
+# The profile, which starts a measurement because the chip sleeps.
+cli i2c write "$bus" 0x76 --register 0xf4 0x00 --voltage 3.3
+cli i2c profile "$bus" 0x76 bme280 --voltage 3.3 | tee /dev/stderr | grep -E 'Temperature +25.08'

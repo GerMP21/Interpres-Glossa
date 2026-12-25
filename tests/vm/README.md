@@ -1,0 +1,48 @@
+<!--
+SPDX-FileCopyrightText: 2026 German Martinez
+SPDX-License-Identifier: MIT OR Apache-2.0
+-->
+
+# Tests in a virtual machine
+
+They check what a container cannot: the kernel's own interfaces, systemd, udev, polkit and BlueZ, with devices that the kernel simulates.
+
+```bash
+just vm-test                  # everything
+just vm-test can ble          # the cases with that in their name, after `check-runner`
+tests/vm/run COMMAND          # any command as root, in a VM that then disappears
+VM_SYSTEMD=1 tests/vm/run COMMAND   # the same, as a service of the VM's systemd
+VM_KERNEL=6.18.68-1-cachyos-lts tests/vm/run uname -r
+```
+
+- **Nothing reaches this computer.** The VM boots the installed kernel and sees the files of the host read-only. What it writes and the modules it loads stay in its memory. It has no network.
+- **One at a time, and never while something compiles.** It takes 1 GB and two processors, and refuses to start with less than 3 GB available.
+- The exit code is the one of the command, 124 on timeout and 125 if the VM failed before the end. `check-runner` proves it with a crash and a hang.
+- `build` compiles what the cases install. `build-tools` compiles `canplayer` and `btvirt`, which belong to other projects, are GPL and only run as separate programs here.
+- A case that could not check something says it with `note:`.
+
+## Cases
+
+| Case | What is real | What is simulated |
+|---|---|---|
+| `1-service` | systemd, polkit, D-Bus, the unit and its privileges, the return after a crash | |
+| `2-permissions` | udev rules and permissions of the nodes (PRU-23) | USB serial ports of `dummy_hcd` |
+| `3-hotplug` | The notices of the kernel, twenty times, in the CLI and in the window of Glossa | The same |
+| `4-i2c` | `i2c-dev` and SMBus: scan, reads, writes, interactive syntax, BME280 | The chip of `i2c-stub` |
+| `5-gpio` | The GPIO character device: levels, outputs, release after a kill, changes | `gpio-sim` |
+| `6-can` | SocketCAN: reception, lost frames, replay with can-utils | `vxcan` and `vcan` |
+| `7-ble` | BlueZ: scan, read, notifications; the capture through its own service | Two radios of `btvirt` |
+| `8-mcp2221` | The driver `hid-mcp2221` and raw I2C transfers | The bridge, in `guest/mcp2221.py` |
+| `9-ch347` | The [modules](../../kernel/ch347/README.md) loaded and unloaded one hundred times | Nothing. There is no bridge, so they do no work |
+
+The daemon refuses the simulated I2C, GPIO and CAN nodes, because they belong to no USB bridge, and `2-permissions` and `6-can` check that it does. For the other cases, `crates/interpres/examples/simulated-buses.rs` runs the same daemon with a copy of sysfs that says that they do. Release builds cannot contain it.
+
+## The emulated MCP2221
+
+An experiment of a day, done on 2026-12-25: `uhid` can give the kernel's driver an MCP2221 made of software. **It works.** The driver accepts it and creates its I2C adapter, and Interpres scans, reads, writes and divides long transfers with it.
+
+It proves that our calls suit the driver. It says nothing about voltages, clocks, or how a real MCP2221 fails.
+
+## Limits
+
+Nothing here replaces the [bench](../bench/README.md): there is no electricity, timing or real firmware.

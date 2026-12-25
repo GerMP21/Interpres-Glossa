@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 German Martinez
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT OR Apache-2.0
 
 name: CI
 
@@ -73,3 +73,61 @@ jobs:
       - run: tests/docker/run cargo test --locked --offline -- --include-ignored
       - run: tests/docker/check-network
       - run: tests/docker/check-capabilities
+
+  vm-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build --target vm --tag interpres-vm tests/docker
+      # The VM boots the kernel of the image. The runner only gives /dev/kvm, and a
+      # slower emulation replaces it if it is missing.
+      - run: |
+          devices=()
+          [ ! -e /dev/kvm ] || devices=(--device /dev/kvm)
+          docker run --rm "${devices[@]}" --env CARGO_BUILD_JOBS=4 --env CARGO_INCREMENTAL=0 \
+            --volume "$PWD:/src:ro" interpres-vm bash -euxc '
+              tests/vm/build
+              tests/vm/check-runner
+              VM_SYSTEMD=1 VM_TIMEOUT=900 tests/vm/run tests/vm/guest/run-cases'
+
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: tests/docker/run tests/docker/check-phone
+        env:
+          DOCKER_STAGE: cross
+          DOCKER_CPUS: 4
+          DOCKER_MEMORY: 6g
+          DOCKER_TIMEOUT: 1800
+      - run: tests/docker/run tests/docker/check-alpine
+        env:
+          DOCKER_STAGE: alpine
+          DOCKER_CPUS: 4
+          DOCKER_MEMORY: 6g
+          DOCKER_TIMEOUT: 1800
+
+  # What will be published, which is nothing until it is approved.
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: tests/docker/run tests/docker/check-libraries
+        env:
+          DOCKER_STAGE: publish
+          DOCKER_CPUS: 4
+          DOCKER_MEMORY: 6g
+      - run: packaging/arch/build --without-glossa
+        env:
+          CARGO_BUILD_JOBS: 4
+          DOCKER_CPUS: 4
+          DOCKER_MEMORY: 6g

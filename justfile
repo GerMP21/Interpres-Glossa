@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 German Martinez
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Extra options for `cargo audit`, such as `--no-fetch` when offline.
 audit_flags := env("AUDIT_FLAGS", "")
@@ -9,7 +9,7 @@ default:
     @just --list
 
 # Run every check, fastest first.
-check: fmt reuse session-format deny audit clippy no-sim-release test
+check: fmt reuse docs session-format deny audit clippy no-sim-release test separation
 
 # Check formatting.
 fmt:
@@ -19,6 +19,10 @@ fmt:
 reuse:
     reuse lint --quiet || { reuse lint; exit 1; }
 
+# Check the links of the documentation. The tests check its commands and references.
+docs:
+    docs/check
+
 # Read the sample sessions with a program written only from the specification.
 session-format:
     python3 tests/session-format/read.py --check tests/data/sessions
@@ -26,8 +30,6 @@ session-format:
 # Check dependency licenses and sources.
 deny:
     cargo deny --workspace check bans licenses sources
-    cargo deny --manifest-path crates/interpres-decoders/Cargo.toml --config deny-permissive.toml check bans licenses sources
-    cargo deny --manifest-path crates/interpres-client/Cargo.toml --config deny-permissive.toml check bans licenses sources
 
 # Check dependencies for known vulnerabilities.
 audit:
@@ -47,6 +49,18 @@ no-sim-release:
 test:
     nice -n 19 cargo test --workspace --locked
 
+# Check that sigrok stays outside our programs, and that the two libraries depend on no
+# other crate of ours. It looks at what `just test` built.
+separation:
+    cargo tree --workspace --edges all --prefix none --locked > target/tree.txt
+    ! grep -iE '^(lib)?(sigrok|oxrok)' target/tree.txt
+    for name in interpres interpres-cli interpres-ble-capture glossa; do ldd "target/debug/$name" || exit 1; done > target/linked.txt
+    ! grep -i sigrok target/linked.txt
+    cargo tree -p interpres-decoders --edges all --prefix none --locked > target/tree.txt
+    ! grep -F '{{ justfile_directory() }}/' target/tree.txt | grep -v '^interpres-decoders '
+    cargo tree -p interpres-client --edges all --prefix none --locked > target/tree.txt
+    ! grep -F '{{ justfile_directory() }}/' target/tree.txt | grep -v '^interpres-client '
+
 # Compare every screen of Glossa with its reference picture.
 screenshots:
     nice -n 19 cargo test --locked -p glossa --test ui -- tour_pictures
@@ -60,6 +74,43 @@ screenshots-update:
 docker-test:
     tests/docker/run tests/docker/check-isolation
     tests/docker/run tests/docker/check-service
-    tests/docker/run cargo test --locked --offline -- --include-ignored
+    DOCKER_TIMEOUT=1800 tests/docker/run cargo test --locked --offline -- --include-ignored
     tests/docker/check-network
     tests/docker/check-capabilities
+
+# Check the kernel interfaces in a disposable VM. Nothing of it reaches this computer.
+# Arguments choose cases by a part of their name, such as `just vm-test can`.
+vm-test *CASES:
+    tests/vm/build
+    tests/vm/check-runner
+    VM_SYSTEMD=1 VM_TIMEOUT=300 tests/vm/run tests/vm/guest/run-cases {{ CASES }}
+
+# Build the Arch packages in a clean container. With `--without-glossa`, without GTK.
+packages *OPTIONS:
+    packaging/arch/build {{ OPTIONS }}
+
+# Install, upgrade and remove the packages in a disposable VM.
+package-test:
+    VM_SYSTEMD=1 VM_TIMEOUT=300 tests/vm/run tests/vm/guest/check-packages
+
+# Write the references of the API and the commands again, after changing any.
+reference:
+    UPDATE_REFERENCE=1 nice -n 19 cargo test --locked -p interpres --test reference
+    UPDATE_REFERENCE=1 nice -n 19 cargo test --locked -p interpres-cli --bins the_reference
+
+# Make the manual in target/manual, with the mdBook of a container.
+manual:
+    docker build --quiet --target publish --tag interpres-publish tests/docker
+    mkdir -p target
+    docker run --rm --user "$(id -u):$(id -g)" --network none --volume "$PWD:/src" interpres-publish mdbook build
+    # mdBook copies everything next to the pages. These documents are private.
+    rm -rf target/manual/pdfs
+
+# Compile for the phone, aarch64 with musl, and run its tests with QEMU.
+phone-test:
+    DOCKER_STAGE=cross DOCKER_TIMEOUT=1800 tests/docker/run tests/docker/check-phone
+    DOCKER_STAGE=alpine DOCKER_TIMEOUT=2400 tests/docker/run tests/docker/check-alpine
+
+# Prepare the two libraries as if they were going to be published. It sends nothing.
+library-test:
+    DOCKER_STAGE=publish tests/docker/run tests/docker/check-libraries

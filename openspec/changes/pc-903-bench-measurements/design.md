@@ -36,3 +36,7 @@ One error fails the run. The result is kept and the cause investigated.
 
 - [Laptop power management adds variation] → Repeat with a fixed power profile and publish both the condition and the spread.
 - [The analyzer is not fast enough for high SPI speeds] → State its limit and leave those clock frequencies as `unmeasured`.
+- [The battery of this laptop reports 0 V and 0 W, seen on 2026-12-25, so it cannot measure consumption] → Use a meter at the plug, or measure it only on the phone in `op6-408`.
+
+- The tests of 1.1 covered the two modules of the tool, but its main program did not compile until 2026-12-25: `check-alpine` noticed. The tests now include it whole and run it for I2C and SPI, from the arguments to the file. **CAN, UART and the logic analyzer are compiled but were never run from this tool.**
+- The test under load only runs where it can use every processor. In a container limited to one of eight it cannot make the computer busy.

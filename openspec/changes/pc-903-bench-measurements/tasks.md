@@ -2,8 +2,8 @@
 
 ## 1. Tools
 
-- [ ] 1.1 Implement measurement and result format; verify with a simulated bus of known duration.
-- [ ] 1.2 Implement the condition check; verify it rejects a system under artificial load.
+- [x] 1.1 Implement measurement and result format; verify with a simulated bus of known duration.
+- [x] 1.2 Implement the condition check; verify it rejects a system under artificial load.
 
 ## 2. Measurements
 

@@ -1,22 +1,27 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 German Martinez
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT OR Apache-2.0
 #
-# Creates the simulated buses and runs every case, even after a failure.
+# Installs everything, creates the simulated buses and runs every case in order, even
+# after a failure. Arguments choose some of them by a part of their name.
 
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-"$here/simulate-buses" || exit 1
+guest=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+"$guest/install" || exit 1
 
 shopt -s nullglob
 total=0 failed=0
-for case in "$here"/../cases/*; do
-    [ -x "$case" ] || continue
+for case in "$guest"/../cases/*; do
+    name=$(basename "$case")
+    [ $# -eq 0 ] || grep -qF -e "$(printf '%s\n' "$@")" <<<"$name" || continue
     total=$((total + 1))
-    if output=$("$case" 2>&1); then
-        echo "ok    $(basename "$case")"
+    start=$SECONDS
+    if output=$(timeout 60 "$case" 2>&1); then
+        echo "ok    $name ($((SECONDS - start)) s)"
+        # What a case could not check is said, never hidden.
+        grep '^note: ' <<<"$output" | sed 's/^/      /'
     else
         failed=$((failed + 1))
-        echo "FAIL  $(basename "$case")"
+        echo "FAIL  $name"
         sed 's/^/      /' <<<"$output"
     fi
 done

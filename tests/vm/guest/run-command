@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Runs the command of the VM and sends its exit code to the host.
+
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
+export HOME=/root LANG=C.UTF-8 INTERPRES_TEST_VM=1
+mapfile -d '' command </run/vm-command
+exec >/dev/ttyS2 2>&1
+stty -F /dev/ttyS2 -opost
+status=1
+cd "${command[0]}" && {
+    "${command[@]:3}" </dev/null
+    status=$?
+}
+echo "$status" >/dev/ttyS1

@@ -1,6 +1,6 @@
 <!--
 SPDX-FileCopyrightText: 2026 German Martinez
-SPDX-License-Identifier: GPL-3.0-or-later
+SPDX-License-Identifier: MIT OR Apache-2.0
 -->
 
 # SPI
@@ -95,7 +95,7 @@ In SPI nobody confirms anything. The kernel says that all went well also without
 
 ## Authorization
 
-**Every transfer is a write.** Interpres cannot know what a byte means for the chip: `0x06 0xc7` are only two numbers, and in many memories they are the commands that allow writing and erase everything. So each transfer needs `--voltage` and a [confirmation](../security.md), and it is recorded in [`escrituras.log`](../sessions.md#escrituraslog) before it is sent.
+**Every transfer is a write.** Interpres cannot know what a byte means for the chip: `0x06 0xc7` are only two numbers, and in many memories they are the commands that allow writing and erase everything. So each transfer needs `--voltage` and a [confirmation](../security.md), and it is recorded in [`escrituras.log`](../sessions.md#the-files-of-a-session) before it is sent.
 
 A [copy](#copy-a-flash-memory) only reads, but it sends signals to the circuit. It needs `--voltage` and the confirmation of the session, and it is one record.
 

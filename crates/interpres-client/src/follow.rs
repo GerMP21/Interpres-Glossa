@@ -75,10 +75,13 @@ const MAX_WAITING: usize = 8 * 1024 * 1024;
 /// How the connection is.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RemoteLink {
+    /// It works.
     Connected,
     /// It is being tried again.
     Interrupted {
+        /// When it was lost.
         since: SystemTime,
+        /// Why it was lost.
         reason: String,
     },
     /// It will not return. A new code is needed.
@@ -88,7 +91,9 @@ pub enum RemoteLink {
 /// Time without a connection.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Gap {
+    /// When the connection was lost.
     pub from: SystemTime,
+    /// When it returned.
     pub to: SystemTime,
 }
 
@@ -97,7 +102,9 @@ pub struct Gap {
 pub struct RemoteStatus {
     /// The last that it said, which is old if the connection is interrupted.
     pub state: RemoteState,
+    /// How the connection is.
     pub link: RemoteLink,
+    /// When there was none, from the oldest.
     pub gaps: Vec<Gap>,
 }
 
@@ -150,6 +157,7 @@ impl Remote {
         })
     }
 
+    /// What is known now.
     #[must_use]
     pub fn status(&self) -> RemoteStatus {
         self.status.borrow().clone()

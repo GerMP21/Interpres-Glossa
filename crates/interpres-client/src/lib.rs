@@ -2,6 +2,39 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Types, version and D-Bus client of the Interpres daemon, for any program.
+//!
+//! A program that only needs the types can ignore [`Client`]. No bus is opened here:
+//! the daemon does everything, and decides what is allowed.
+//!
+//! ```no_run
+//! use interpres_client::{ApiError, Client, I2cReadRequest};
+//!
+//! #[tokio::main(flavor = "current_thread")]
+//! async fn main() -> Result<(), ApiError> {
+//!     let client = Client::connect().await?;
+//!     for bridge in client.bridges().await? {
+//!         println!("{}: {}", bridge.id, bridge.model);
+//!     }
+//!     let bus = "mcp2221-0001/i2c";
+//!     client.acquire(bus).await?;
+//!     let request = I2cReadRequest {
+//!         address: 0x76,
+//!         register: 0xd0,
+//!         register_bytes: 1,
+//!         length: 1,
+//!         clock_hz: 0,
+//!     };
+//!     println!("{:02x?}", client.i2c_read(bus, request).await?.data);
+//!     client.release(bus).await
+//! }
+//! ```
+
+#![warn(missing_docs)]
+
+/// Its example is a test too.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;
 
 mod client;
 mod error;

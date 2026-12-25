@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# GPIO against `gpio-sim`: levels, outputs, their release and the changes of an input.
+
+source "$(dirname "${BASH_SOURCE[0]}")/../guest/lib.sh"
+"$simulated/simulate-buses"
+chip=$(sim_chip)
+chgrp interpres "/dev/$chip" && chmod 660 "/dev/$chip"
+use_nodes "$chip"
+until_true cli status
+permit write
+bus=mcp2221-$chip/gpio
+line() { echo "/sys/devices/platform/$(cat /sys/kernel/config/gpio-sim/interpres/dev_name)/$chip/sim_gpio$1"; }
+
+same "$(cli gpio list "$bus" | grep -c input)" 8
+grep -x low <(cli gpio get "$bus" 0 | grep -oE 'low|high')
+echo pull-up >"$(line 0)/pull"
+cli gpio get "$bus" 0 | grep high
+
+# The kernel sees the output, and the input again when the command ends or is killed.
+direction() { cli gpio list "$bus" | awk '$1 == 1 { print $2 }'; }
+is() { [ "$(direction)" = "$1" ]; }
+cli gpio set "$bus" 1 high --voltage 3.3 --hold 2 &
+holder=$!
+is_high() { [ "$(cat "$(line 1)/value")" = 1 ]; }
+until_true is_high
+wait "$holder"
+same "$(cat "$(line 1)/value")" 0
+same "$(direction)" input
+cli gpio set "$bus" 1 high --voltage 3.3 &
+until_true is_high
+pkill -KILL -u technician interpres-cli
+until_true is input
+same "$(cat "$(line 1)/value")" 0
+
+# Changes of an input.
+seen=$(mktemp)
+chmod 666 "$seen"
+cli gpio watch "$bus" 2 --every 20 >"$seen" &
+sleep 1
+for pull in up down up; do
+    echo "pull-$pull" >"$(line 2)/pull"
+    sleep 0.3
+done
+pkill -INT -u technician interpres-cli
+sleep 0.3
+cat "$seen"
+same "$(grep -oE 'high|low' "$seen" | tail -n 3 | xargs)" "high low high"

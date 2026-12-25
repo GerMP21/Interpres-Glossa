@@ -13,4 +13,5 @@
 ## 3. Version
 
 - [ ] 3.1 Write the notes with changes, measurements and limits; verify that each number cites its result.
-- [ ] 3.2 Present the trademark search, the lawyer's answers and the evidence to Germán; verify explicit approval before signing and publishing.
+- [ ] 3.2 Decide with Germán whether the history of the repository is published, since its commits before `pc-217` are under the GPL; verify that the notes say which license each version has.
+- [ ] 3.3 Present the trademark search, the lawyer's answers and the evidence to Germán; verify explicit approval before signing and publishing.

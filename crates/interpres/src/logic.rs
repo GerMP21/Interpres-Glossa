@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Captures of a logic analyzer. It is the only hardware that Interpres does not use
 //! through a driver of the kernel: `sigrok-cli` opens its USB device, in another

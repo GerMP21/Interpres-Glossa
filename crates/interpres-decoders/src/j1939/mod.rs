@@ -2,6 +2,28 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Passive J1939: messages, parameters and fault codes from CAN frames.
+//!
+//! ```
+//! use interpres_decoders::{
+//!     can::parse_candump,
+//!     j1939::{Assembler, Event, Value, Table},
+//! };
+//!
+//! # #[cfg(feature = "tables")] {
+//! let line = "(0.000000) can0 18FEEE00#6EFFFFFFFFFFFFFF";
+//! let (time_ns, _, frame) = parse_candump(line).expect("it is a frame");
+//! let events = Assembler::default().add(time_ns, &frame);
+//! let Some(Event::Message(message)) = events.first() else { panic!("it is whole") };
+//! for parameter in Table::base().of(message.header.pgn) {
+//!     if let Value::Number(number) = parameter.value(&message.data) {
+//!         // Engine coolant temperature: 70 °C
+//!         println!("{}: {} {}", parameter.name, parameter.format(number), parameter.unit);
+//!     }
+//! }
+//! # }
+//! ```
+
+use alloc::vec::Vec;
 
 mod messages;
 mod table;
@@ -17,9 +39,13 @@ pub const PREVIOUS_FAULTS: u32 = 65227;
 /// State of a lamp that comes with the faults.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Lamp {
+    /// It is off.
     Off,
+    /// It is on.
     On,
+    /// The device says that it does not work.
     Error,
+    /// The device does not have it.
     NotAvailable,
 }
 
@@ -28,9 +54,11 @@ pub enum Lamp {
 pub struct Faults {
     /// Names of the lamps with their state.
     pub lamps: [(&'static str, Lamp); 4],
+    /// What fails. Empty if nothing does.
     pub faults: Vec<Fault>,
 }
 
+/// A fault that a device reports.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Fault {
     /// Which parameter has the problem.

@@ -1,6 +1,6 @@
 <!--
 SPDX-FileCopyrightText: 2026 German Martinez
-SPDX-License-Identifier: GPL-3.0-or-later
+SPDX-License-Identifier: MIT OR Apache-2.0
 -->
 
 # Permissions and writes
@@ -46,6 +46,8 @@ These rules are in the daemon, so they apply to every program.
 
 It runs as the `interpres` user and never as root. Its only capability is `CAP_NET_ADMIN`, which it needs to put a CAN adapter in listen-only mode. It reaches USB bridges only through its udev rules. Ports that are only for listening are opened without permission to write, and nothing in the program can send on CAN. It asks BlueZ, the Bluetooth service of the system, to scan and read, and has no way to write to a device, pair, or turn the radio on. It asks NetworkManager for WiFi scans: `50-interpres.rules` permits only that, since a service without a session would need an administrator for each one.
 
+systemd also gives it a read-only system, no access to the homes of users, its own temporary directory and only the system calls that a service needs. It can write only in `/var/lib/interpres`. The unit says which limits are left out, and why.
+
 ## The reader of Bluetooth traffic
 
 [Recording the traffic of a device](protocols/ble.md#record-the-traffic-of-a-device) is off by default. The kernel only gives that traffic to a program with `CAP_NET_RAW`, and gives all of it: also what a keyboard sends. The daemon does not have that capability. Another program does:
@@ -67,4 +69,4 @@ With the flag `net_api`, which is off by default, a program can [show this compu
 
 ## The write log
 
-Each session has an `escrituras.log` with one line per write and its result. See [its format](sessions.md#escrituraslog). The API has no way to change or delete it. The files belong to the `interpres` user, so only an administrator can.
+Each session has an `escrituras.log` with one line per write and its result. See [its format](sessions.md#the-files-of-a-session). The API has no way to change or delete it. The files belong to the `interpres` user, so only an administrator can.

@@ -2,7 +2,7 @@
 
 ## Context
 
-An earlier version of this change used sigrok's decoders. They are GPL, so they could never be in a permissive crate, and the PRD now reserves them for rare protocols, only inside Interpres and after the MVP. sigrok still captures (`pc-306`).
+An earlier version of this change used sigrok's decoders. They are GPL and everything of ours is permissive since `pc-217`, so they can only run in `sigrok-cli`, as another program. sigrok still captures (`pc-306`).
 
 ## Goals / Non-Goals
 

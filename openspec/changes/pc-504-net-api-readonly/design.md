@@ -28,6 +28,10 @@ Implemented on 2026-12-24 with `tokio-tungstenite`, `tokio-rustls` and `rcgen`, 
 
 The pairing code includes address, token and certificate fingerprint. The client rejects another fingerprint. The certificate is new each time that somebody shares and only exists in memory, so there is no key to protect on the disk. Only TLS 1.3 is accepted.
 
+### A thread of its own
+
+Added on 2026-12-25. The daemon delivers live data to local programs from one thread. Encrypting for a viewer shared it, so a flood of 12 MB with a viewer made a local program lose records in 11 of 12 runs with musl, and in none without a viewer. The losses were counted, and the recording was complete. Remote access now has its own thread, and the same test passed 15 times of 15.
+
 ### Random 256-bit token, stored hashed
 
 Shown once, with an expiry of eight hours by default. Comparison is constant-time.

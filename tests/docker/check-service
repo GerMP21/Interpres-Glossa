@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 German Martinez
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT OR Apache-2.0
 #
 # Checks the systemd files and runs the commands documented in docs/api.md
 # against a daemon on a private bus. IDLE_SECONDS sets how long the daemon is

@@ -4,6 +4,7 @@
 //! The only requests that this program can send. Nothing here can build a write.
 
 use super::{Frame, crc};
+use alloc::{format, string::String};
 
 /// Last address of a device. 0 is for everybody, and nobody answers it.
 const LAST_DEVICE: u8 = 247;
@@ -11,13 +12,18 @@ const LAST_DEVICE: u8 = 247;
 /// What can be read. There is no variant for anything else, on purpose.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum ReadFunction {
+    /// 01: outputs of one bit.
     Coils,
+    /// 02: inputs of one bit.
     DiscreteInputs,
+    /// 03: registers that can be changed.
     HoldingRegisters,
+    /// 04: registers that can only be read.
     InputRegisters,
 }
 
 impl ReadFunction {
+    /// Its number in the protocol, from 1 to 4.
     #[must_use]
     pub fn code(self) -> u8 {
         match self {
@@ -86,21 +92,25 @@ impl ReadRequest {
         })
     }
 
+    /// Its address.
     #[must_use]
     pub fn device(&self) -> u8 {
         self.device
     }
 
+    /// What it reads.
     #[must_use]
     pub fn function(&self) -> ReadFunction {
         self.function
     }
 
+    /// The first address, from 0.
     #[must_use]
     pub fn start(&self) -> u16 {
         self.start
     }
 
+    /// How many addresses.
     #[must_use]
     pub fn count(&self) -> u16 {
         self.count
@@ -124,6 +134,7 @@ impl ReadRequest {
         [a, b, c, d, e, f, low, high]
     }
 
+    /// The bytes to send, as if they had been heard at a time in nanoseconds.
     #[must_use]
     pub fn frame(&self, time_ns: u64) -> Frame {
         Frame {

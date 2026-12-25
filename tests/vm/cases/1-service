@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# The service under systemd: what it loads, its privileges, and that it comes back.
+
+source "$(dirname "${BASH_SOURCE[0]}")/../guest/lib.sh"
+loaded() { grep -q '^i2c_dev ' /proc/modules; }
+pid() { systemctl show --value --property MainPID interpres; }
+
+never loaded
+systemctl start interpres
+loaded
+cli status
+
+# Who it is and what it can do.
+first=$(pid)
+same "$(ps -o user= -p "$first")" interpres
+for set in CapPrm CapEff CapBnd CapAmb; do
+    same "$(awk -v set="$set:" '$1 == set { print $2 }' "/proc/$first/status")" 0000000000001000
+done
+
+# It comes back after a crash, and says that the session was interrupted.
+# Without a session at the computer, even reading needs a password.
+forbid read
+expect_code 4 cli session open refused
+permit read
+cli session open crash
+kill -KILL "$first"
+changed() { [ "$(pid)" != "$first" ] && [ "$(pid)" != 0 ] && cli status; }
+until_true changed
+until_true cli session list
+cli session list | grep crash
+# But not after somebody stops it.
+systemctl stop interpres
+sleep 2
+expect_code 3 systemctl is-active interpres
+systemctl start interpres

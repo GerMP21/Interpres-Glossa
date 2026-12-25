@@ -235,13 +235,14 @@ Something that should be in the session and is not.
 |---|---|---|
 | `source` | text | Bridge, bus or file. Missing if it is the whole session. |
 | `reason` | text | One of the reasons below |
-| `amount` | integer or `null` | Bytes, CAN frames or Bluetooth packets that are missing. `null` if it cannot be known. |
+| `amount` | integer or `null` | Bytes, CAN frames, UDP messages or Bluetooth packets that are missing. `null` if it cannot be known. |
 
 | Reason | Meaning |
 |---|---|
 | `bridge_disconnected` | The bridge was unplugged |
 | `output_state_unknown` | A GPIO bus was unplugged while in use, and it is not known how its outputs were left |
 | `overrun` | The computer did not read a port in time |
+| `kernel_queue_full` | UDP messages arrived faster than the program read them, and the kernel threw them away |
 | `adapter_overrun` | The adapter received more than it could deliver |
 | `disk_too_slow` | The records did not reach the disk in time |
 | `capture_cut` | The program stopped suddenly during a capture. The file in `source` has only the samples or packets that reached the disk, and there is no `logic.capture` or `ble.capture` for it. |

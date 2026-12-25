@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Modbus RTU. It opens only listening. Reading sends requests, so it always says
 //! so, and there is nothing here to write a register.

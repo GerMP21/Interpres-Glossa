@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Shows this computer to others through the network. It only knows [`View`], which
 //! has nothing to operate the equipment, so there is nothing that it could permit by
@@ -11,6 +11,7 @@ use std::{
     net::{IpAddr, SocketAddr, TcpListener as StdListener},
     os::{fd::OwnedFd, unix::net::UnixDatagram as StdDatagram},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
+    thread,
     time::Duration,
 };
 
@@ -33,7 +34,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::{
     net::{TcpListener, TcpStream, UnixDatagram},
-    sync::{Notify, mpsc, watch},
+    sync::{Notify, mpsc, oneshot, watch},
     task::JoinSet,
     time::timeout,
 };
@@ -213,7 +214,7 @@ impl Place {
     }
 
     /// Only hears what arrives through the interface, whatever the routes say.
-    fn listen(&self, port: u16) -> io::Result<TcpListener> {
+    fn listen(&self, port: u16) -> io::Result<StdListener> {
         let family = match self.address {
             IpAddr::V4(_) => AddressFamily::INET,
             IpAddr::V6(_) => AddressFamily::INET6,
@@ -228,7 +229,7 @@ impl Place {
         )?;
         bind(&socket, &SocketAddr::new(self.address, port))?;
         listen(&socket, 16)?;
-        TcpListener::from_std(StdListener::from(socket))
+        Ok(StdListener::from(socket))
     }
 }
 
@@ -476,11 +477,14 @@ fn unhex(text: &str) -> Option<[u8; 32]> {
 /// Listens until it is dropped, which also closes every connection.
 pub struct Server {
     shared: Arc<Shared>,
-    tasks: JoinSet<()>,
+    /// Its thread ends when this is dropped.
+    _alive: oneshot::Sender<()>,
+    ended: oneshot::Receiver<()>,
 }
 
 impl Server {
-    /// Starts to listen. Nobody can connect until there is a code.
+    /// Starts to listen, in a thread of its own: what it encrypts for a viewer must not
+    /// delay the programs of this computer. Nobody can connect until there is a code.
     ///
     /// # Errors
     ///
@@ -492,13 +496,11 @@ impl Server {
         session: &str,
         changed: Arc<Notify>,
     ) -> Result<Self, ApiError> {
+        let interface = place.interface.clone();
         let failed = |error: &dyn std::fmt::Display| {
             ApiError::new(
                 ErrorCode::BusFailure,
-                format!(
-                    "The port {port} of {} was not opened: {error}",
-                    place.interface
-                ),
+                format!("The port {port} of {} was not opened: {error}", interface),
                 "Use another port, from 1024 to 65535, or close the program that has it.",
             )
         };
@@ -532,11 +534,52 @@ impl Server {
             closing: Notify::new(),
             state: watch::Sender::new(None),
         });
-        let mut tasks = JoinSet::new();
         let acceptor = TlsAcceptor::from(Arc::new(config));
-        tasks.spawn(accept(Arc::clone(&shared), listener, acceptor));
-        tasks.spawn(look(Arc::clone(&shared)));
-        Ok(Self { shared, tasks })
+        let (alive, left) = oneshot::channel();
+        let (end, ended) = oneshot::channel();
+        let (ready, started) = std::sync::mpsc::channel();
+        let theirs = Arc::clone(&shared);
+        thread::Builder::new()
+            .name("remote access".into())
+            .spawn(move || {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build();
+                let prepared = runtime.and_then(|runtime| {
+                    let context = runtime.enter();
+                    let listener = TcpListener::from_std(listener)?;
+                    drop(context);
+                    Ok((runtime, listener))
+                });
+                let (runtime, listener) = match prepared {
+                    Ok(prepared) => prepared,
+                    Err(error) => {
+                        let _ = ready.send(Err(error));
+                        return;
+                    }
+                };
+                let _ = ready.send(Ok(()));
+                runtime.block_on(async {
+                    tokio::select! {
+                        () = accept(Arc::clone(&theirs), listener, acceptor) => {}
+                        () = look(theirs) => {}
+                        _ = left => {}
+                    }
+                });
+                // The port and every connection are closed before saying it.
+                drop(runtime);
+                let _ = end.send(());
+            })
+            .map_err(|error| failed(&error))?;
+        started
+            .recv()
+            .map_err(|error| failed(&error))?
+            .map_err(|error| failed(&error))?;
+        Ok(Self {
+            shared,
+            _alive: alive,
+            ended,
+        })
     }
 
     /// Creates a code. It is not kept, so it cannot be shown again.
@@ -555,11 +598,10 @@ impl Server {
     }
 
     /// Closes the port and every connection, and tells them that it is on purpose.
-    pub async fn end(mut self) {
+    pub async fn end(self) {
         self.shared.revoke_all();
         self.shared.closing.notify_one();
-        // The task that keeps the state never ends, so this is the other one.
-        let _ = timeout(FAREWELL * 2, self.tasks.join_next()).await;
+        let _ = timeout(FAREWELL * 2, self.ended).await;
     }
 
     #[must_use]

@@ -6,7 +6,7 @@ A protocol tool for technicians on Linux phones and laptops. It works with I2C, 
 - **Glossa**: the GTK4 and libadwaita app.
 - **CLI**: a command-line client of the same daemon.
 
-This project is at an early stage. The daemon and the [CLI](docs/cli.md) work with simulated devices and have not been accepted on real hardware yet. [Glossa](docs/glossa.md) has the same limit. See the [roadmap](docs/roadmap.md) and the [design decisions](docs/adr/README.md).
+This project is at an early stage. The daemon and the [CLI](docs/cli.md) work with simulated devices and have not been accepted on real hardware yet. [Glossa](docs/glossa.md) has the same limit. Read the [manual](docs/README.md), the [roadmap](docs/roadmap.md) and the [design decisions](docs/adr/README.md).
 
 ## Development
 
@@ -24,18 +24,21 @@ just docker-test        # tests in an isolated container; needs Docker
 
 ## Licenses
 
-The tool (Interpres, Glossa and the CLI) is GPL-3.0 or later. The libraries to integrate it (decoders and client) are MIT or Apache-2.0, at your choice. What goes inside the kernel is GPL-2.0. The specification of the session format is CC-BY-4.0, and the sample data is CC0.
+Everything that we wrote for Interpres and Glossa is under either of these licenses, at your choice:
+
+- MIT ([LICENSE-MIT](LICENSE-MIT))
+- Apache License 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+
+These parts have their own license:
 
 | Directory | Content | License |
 |---|---|---|
-| `crates/interpres`, `crates/glossa`, `crates/cli` | Daemon, app and CLI | GPL-3.0-or-later |
-| `crates/interpres-common`, `crates/testing` | What the programs and the tests share | GPL-3.0-or-later |
-| `crates/interpres-decoders`, `crates/interpres-client` | Decoders and D-Bus client | MIT OR Apache-2.0 |
-| `kernel/` | Kernel modules and patches | GPL-2.0-only; new drivers and device tree overlays, GPL-2.0-only OR MIT |
-| `packaging/` | System integration and package recipes | GPL-3.0-or-later, or that of the target repository |
-| `tests/` | Tests | GPL-3.0-or-later |
-| `tests/data/` | Sample traffic and sessions | CC0-1.0 |
+| `kernel/` | Kernel modules and patches. The CH347 driver is by Alexey Starikovskiy. | GPL-2.0-only; new drivers and device tree overlays, GPL-2.0-only OR MIT |
 | `docs/session-format/` | Specification of the session format | CC-BY-4.0 |
-| The rest of `docs/`, `openspec/`, root documents | Documentation | Not decided; no license granted yet |
+| `tests/data/` | Sample traffic and sessions | CC0-1.0 |
 
-Each file states its license in an SPDX header or in `REUSE.toml`. Full texts are in `LICENSES/`. To contribute, read [CONTRIBUTING.md](CONTRIBUTING.md).
+To capture with a logic analyzer, Interpres runs `sigrok-cli`, a separate program under the GPL that you install yourself. It is not part of this project, and everything else works without it.
+
+Each file states its license in an SPDX header or in `REUSE.toml`. Full texts are in `LICENSES/`. [`crates/SOURCES.md`](crates/SOURCES.md) says where the data and formats that we did not invent come from.
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in this project by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions. A contribution to one of the parts of the table has the license of that part. To contribute, read [CONTRIBUTING.md](CONTRIBUTING.md).

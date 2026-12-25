@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# The manual, made by `just manual`. It is not published.
+[book]
+title = "Interpres and Glossa"
+description = "Manual of a protocol tool for technicians"
+language = "en"
+src = "docs"
+
+[build]
+build-dir = "target/manual"
+create-missing = false
+
+# The links of the pages say README.md, which mdBook turns into index.html.
+[output.html.redirect]
+"/examples/README.html" = "index.html"
+"/session-format/README.html" = "index.html"

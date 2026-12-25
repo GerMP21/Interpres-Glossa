@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! UDP and TCP messages with the devices that the user chooses. It opens only the port
 //! or the connection that was asked for, and sends only with a permit.
@@ -25,6 +25,7 @@ use serde_json::{Value as Json, json};
 use crate::{
     authorization::WritePermit,
     live::{Batch, Feed, Item, Store},
+    losses::Losses,
     operations::{Operator, Recorded},
     uart::now_ns,
 };
@@ -452,7 +453,7 @@ fn open(kind: Kind, address: SocketAddr) -> io::Result<Opened> {
             let (local, socket) = (socket.local_addr()?, Arc::new(socket));
             let source = Source::Udp {
                 socket: Arc::clone(&socket),
-                discarded: 0,
+                losses: Losses::default(),
             };
             (source, Sender::Udp(socket), local)
         }
@@ -506,8 +507,7 @@ pub enum ClientState {
 pub enum Source {
     Udp {
         socket: Arc<UdpSocket>,
-        /// Datagrams that the kernel has discarded, as it said the last time.
-        discarded: u32,
+        losses: Losses,
     },
     Listener {
         listener: TcpListener,
@@ -590,25 +590,28 @@ fn datagram(socket: &UdpSocket, buffer: &mut [u8]) -> io::Result<Option<Datagram
     Ok(Some((message.bytes, source, time, discarded)))
 }
 
-fn read_udp(socket: &UdpSocket, told: &mut u32) -> io::Result<Batch> {
+fn read_udp(socket: &UdpSocket, losses: &mut Losses) -> io::Result<Batch> {
     let mut batch = Batch::default();
     if !wait(&mut [PollFd::new(socket, PollFlags::IN)])? {
+        losses.ask(socket)?;
+        batch.lost = losses.take();
         return Ok(batch);
     }
     let mut buffer = vec![0; MAX_DATAGRAM + 1];
     while batch.items.len() < BURST {
         let Some((length, source, time, discarded)) = datagram(socket, &mut buffer)? else {
+            losses.ask(socket)?;
             break;
         };
         if let Some(discarded) = discarded {
-            batch.lost += u64::from(discarded.wrapping_sub(*told));
-            *told = discarded;
+            losses.see(discarded);
         }
         let data = &buffer[..length];
         batch
             .items
             .push(item(NetworkEvent::Data, source, data, time));
     }
+    batch.lost = losses.take();
     Ok(batch)
 }
 
@@ -708,7 +711,7 @@ fn read_listener(
 impl Feed for Source {
     fn read(&mut self) -> io::Result<Batch> {
         match self {
-            Self::Udp { socket, discarded } => read_udp(socket, discarded),
+            Self::Udp { socket, losses } => read_udp(socket, losses),
             Self::Listener {
                 listener,
                 connections,
@@ -834,6 +837,29 @@ impl Store for Recording {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The kernel only tells it next to a later datagram, and here none comes.
+    #[test]
+    fn a_loss_before_a_silence_is_counted() {
+        const SENT: usize = 500;
+        let socket = UdpSocket::bind("127.0.0.1:0").expect("it opens");
+        setsockopt(&socket, RcvBuf, &4096).expect("it is accepted");
+        setsockopt(&socket, RxqOvfl, &1).expect("it is accepted");
+        let sender = UdpSocket::bind("127.0.0.1:0").expect("it opens");
+        let address = socket.local_addr().expect("it has one");
+        for _ in 0..SENT {
+            sender.send_to(&[0; 100], address).expect("it is sent");
+        }
+        let (mut arrived, mut lost) = (0, 0);
+        let mut losses = Losses::default();
+        for _ in 0..10 {
+            let batch = read_udp(&socket, &mut losses).expect("it works");
+            arrived += batch.items.len();
+            lost += batch.lost;
+        }
+        assert!(arrived < SENT, "nothing was lost");
+        assert_eq!(arrived as u64 + lost, SENT as u64);
+    }
 
     #[test]
     fn a_port_without_privileges_is_suggested() {

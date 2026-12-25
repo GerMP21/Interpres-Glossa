@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Installs, uses, upgrades and removes the packages of target/packages with pacman, as
+# a person would. Run it with `just package-test`.
+
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+packages=$root/target/packages
+step() { echo "== $*"; }
+useradd --no-create-home --uid 4242 technician
+mkdir -p /tmp/packages
+cp "$packages"/*.pkg.tar.zst /tmp/packages
+sed -i 's/^SigLevel.*/SigLevel = Never/; s/^LocalFileSigLevel.*/LocalFileSigLevel = Never/' /etc/pacman.conf
+# Snapshots of the disk of this computer make no sense here.
+rm -f /usr/share/libalpm/hooks/*snap* /etc/pacman.d/hooks/*snap*
+add() { pacman --upgrade --noconfirm --noprogressbar "$@" 2>&1; }
+
+step "the daemon and the command line, without graphics"
+for name in interpres interpres-cli glossa; do never pacman -Q "$name"; done
+add /tmp/packages/interpres-0*.pkg.tar.zst /tmp/packages/interpres-cli-*.pkg.tar.zst | tee /tmp/install
+grep -F 'systemctl enable --now interpres' /tmp/install
+never systemctl is-active interpres
+never systemctl is-enabled interpres
+never grep -E 'gtk|sigrok' <(ldd /usr/bin/interpres)
+same "$(stat -c '%U %G %a' /etc/interpres/flags.toml /usr/bin/interpres | xargs)" "root root 644 root root 755"
+
+step "the first start, without changing anything"
+systemctl enable --now interpres
+until_true cli status
+cli capabilities
+cli --json capabilities >/tmp/capabilities
+python3 -I - <<'PYTHON'
+import json
+flags = {flag["name"]: flag for flag in json.load(open("/tmp/capabilities"))["result"]["flags"]}
+for name in ("can_listen", "modbus_read", "ch347", "net_api", "ble_capture"):
+    assert flags[name]["state"] in ("disabled", "off"), flags[name]
+PYTHON
+same "$(stat -c '%U %G %a' /var/lib/interpres)" "interpres interpres 750"
+
+step "its privileges"
+main=$(systemctl show --value --property MainPID interpres)
+same "$(awk '$1 == "CapBnd:" { print $2 }' "/proc/$main/status")" 0000000000001000
+same "$(awk '$1 == "Seccomp:" { print $2 }' "/proc/$main/status")" 2
+systemd-analyze security --no-pager interpres | tail -n 1
+systemd-analyze security --no-pager --threshold=35 interpres >/dev/null
+# What the process itself can see and write.
+inside() { nsenter --target "$main" --mount --setuid "$(id -u interpres)" --setgid "$(id -g interpres)" "$@"; }
+# Otherwise, everything below would fail for another reason.
+inside ls /usr/bin/interpres
+mkdir -p /home/somebody && touch /home/somebody/secret && chmod 755 /home/somebody
+ls /home/somebody/secret
+never inside ls /home/somebody/secret
+never inside ls /home
+never inside ls /root
+never inside touch /etc/interpres/other
+never inside touch /usr/bin/other
+inside touch /var/lib/interpres/sessions/possible
+rm /var/lib/interpres/sessions/possible
+
+step "a scan of WiFi is the only thing that its rule allows"
+cat >/tmp/action.xml <<'XML'
+<policyconfig><action id="org.freedesktop.NetworkManager.wifi.scan"><defaults><allow_any>auth_admin</allow_any></defaults></action>
+<action id="org.freedesktop.NetworkManager.network-control"><defaults><allow_any>auth_admin</allow_any></defaults></action></policyconfig>
+XML
+[ -e /usr/share/polkit-1/actions/org.freedesktop.NetworkManager.policy ] ||
+    cp /tmp/action.xml /usr/share/polkit-1/actions/org.freedesktop.NetworkManager.policy
+again polkit
+pkcheck --action-id org.freedesktop.NetworkManager.wifi.scan --process "$main"
+never pkcheck --action-id org.freedesktop.NetworkManager.network-control --process "$main"
+
+step "a session and a changed setting survive an upgrade"
+permit read
+cli session open survivor
+cli session close
+echo '# changed by hand' >>/etc/interpres/flags.toml
+add /tmp/packages/interpres-0*.pkg.tar.zst | tee /tmp/upgrade
+grep -F 'sudo systemctl restart interpres' /tmp/upgrade
+systemctl is-active interpres
+grep 'changed by hand' /etc/interpres/flags.toml
+again interpres
+until_true cli status
+cli session list | grep survivor
+
+if compgen -G '/tmp/packages/glossa-*' >/dev/null; then
+    step "the application"
+    add /tmp/packages/glossa-*.pkg.tar.zst
+    desktop-file-validate /usr/share/applications/eco.interpres.Glossa.desktop
+    [ -s /usr/share/locale/es/LC_MESSAGES/glossa.mo ]
+    pacman --remove --noconfirm glossa
+else
+    echo "note: the package of Glossa was not compiled, so it was not installed"
+fi
+
+step "removal"
+pacman --remove --noconfirm interpres interpres-cli 2>&1 | tee /tmp/removal
+grep -F /var/lib/interpres/sessions /tmp/removal
+never pgrep --exact interpres
+ls /var/lib/interpres/sessions | grep .
+[ -e /etc/interpres/flags.toml.pacsave ]
+never test -e /usr/bin/interpres
+echo "== done"

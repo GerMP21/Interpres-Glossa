@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Checks that `tests/vm/run` tells apart success, failure, a crash and a hang, and
+# that nothing of the VM reaches this computer.
+
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+output=$(mktemp)
+trap 'rm -f "$output"' EXIT
+
+expect() {
+    local expected=$1 name=$2 code=0
+    shift 2
+    env "$@" >"$output" 2>&1 || code=$?
+    if [ "$code" -ne "$expected" ]; then
+        cat "$output"
+        echo "FAIL  $name: code $code instead of $expected"
+        exit 1
+    fi
+    echo "ok    $name: $code"
+}
+
+simulated="^(vcan|vxcan|i2c_stub|gpio_sim|dummy_hcd|hci_vhci|uhid) "
+modules=$(grep -oE "$simulated" /proc/modules | sort) || true
+witness=/tmp/interpres-vm-$$-$RANDOM
+here=$PWD/interpres-vm-$$-$RANDOM
+
+expect 0 "success" tests/vm/run true
+expect 7 "failure" tests/vm/run bash -c 'exit 7'
+expect 0 "success with systemd" VM_SYSTEMD=1 tests/vm/run systemctl is-active dbus.socket
+expect 7 "failure with systemd" VM_SYSTEMD=1 tests/vm/run bash -c 'exit 7'
+expect 125 "kernel panic" tests/vm/run bash -c 'echo c > /proc/sysrq-trigger; sleep 60'
+expect 124 "hang" VM_TIMEOUT=15 tests/vm/run bash -c 'kill -STOP $$; sleep 1000'
+expect 0 "files stay inside" tests/vm/run bash -c "touch $witness $here && ls $witness $here"
+[ ! -e "$witness" ] && [ ! -e "$here" ] || { echo "FAIL  the VM wrote to this computer"; exit 1; }
+expect 0 "modules stay inside" tests/vm/run bash -c 'modprobe i2c-stub chip_addr=0x76 && grep -q i2c_stub /proc/modules'
+[ "$modules" = "$(grep -oE "$simulated" /proc/modules | sort)" ] ||
+    { echo "FAIL  the modules of this computer changed"; exit 1; }
+echo "ok    this computer did not change"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 German Martinez
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT OR Apache-2.0
 #
 # Checks that the interpres user cannot reach the internal I2C buses of this
 # computer (PRU-23). It reads owners and permissions, and never opens a bus.

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Continuous captures. What arrives is recorded and shown to clients by separate
 //! paths, so neither a slow disk nor a slow client delays the bus.

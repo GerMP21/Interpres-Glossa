@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 German Martinez
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT OR Apache-2.0
 #
 # Runs a command as root inside a disposable VM and returns its exit code.
 #
@@ -13,6 +13,8 @@
 #             the only installed one)
 # VM_MEMORY   memory in MB (default: 1024)
 # VM_CPUS     processors (default: 2)
+# VM_SYSTEMD  1 to run the command as a service, with the system's own systemd,
+#             D-Bus, polkit and udev (default: only the command)
 # VM_TIMEOUT  seconds before the VM is killed (default: 120, or 600 without KVM)
 #
 # Exit codes: the command's own, 124 on timeout, 125 if the VM failed before the
@@ -24,6 +26,12 @@ readonly FAILED=125
 fail() {
     echo "vm: $*" >&2
     exit "$FAILED"
+}
+
+# What the kernel and systemd said, for the failures that are not the command's.
+show_console() {
+    echo "vm: end of the console:" >&2
+    tail -n 40 "$work/console" >&2
 }
 
 [ $# -gt 0 ] || fail "usage: tests/vm/run COMMAND [ARGUMENT...]"
@@ -50,13 +58,17 @@ else
     limit=${VM_TIMEOUT:-600}
 fi
 
+available=$(awk '/^MemAvailable/ { print int($2 / 1024) }' /proc/meminfo)
+[ "$available" -ge $((${VM_MEMORY:-1024} + 2048)) ] ||
+    fail "only $available MB of memory are available"
+
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 # The initramfs only has to reach the host's files, so it carries the few
 # programs and modules needed for that.
 root=$work/root
-mkdir -p "$root"/{bin,dev,proc,modules,host,memory,newroot,vm}
+mkdir -p "$root"/{bin,dev,proc,sys,modules,host,memory,newroot,vm}
 for program in bash mount mkdir insmod switch_root; do
     path=$(command -v "$program") || fail "$program is not installed"
     cp -L "$path" "$root/bin/$program"
@@ -79,18 +91,20 @@ for module in 9pnet_virtio 9p overlay; do
     done <<<"$dependencies"
 done
 cp "$here/guest/initramfs-init" "$root/init"
-printf '%s\0' "$here/guest/init" "$PWD" "$@" >"$root/vm/command"
+printf '%s\0' "$here/guest/init" "$PWD" "$here/guest" "${VM_SYSTEMD:-0}" "$@" >"$root/vm/command"
 (cd "$root" && find . -print0 | cpio --null --create --format=newc --quiet) >"$work/initramfs"
 
-# The command's exit code comes back through the second serial port.
+# The command's exit code comes back through the second serial port, and what it
+# writes through the third.
 status=0
 timeout --kill-after=5 "$limit" qemu-system-x86_64 \
     -nodefaults -no-user-config -no-reboot -display none -machine q35 \
     "${accel[@]}" -m "${VM_MEMORY:-1024}" -smp "${VM_CPUS:-2}" \
     -kernel "$image" -initrd "$work/initramfs" \
     -append "console=ttyS0 loglevel=4 panic=-1" \
-    -chardev stdio,id=console,signal=off -serial chardev:console \
+    -chardev "file,id=console,path=$work/console" -serial chardev:console \
     -chardev "file,id=result,path=$work/result" -serial chardev:result \
+    -chardev stdio,id=output,signal=off -serial chardev:output \
     -fsdev local,id=host,path=/,security_model=none,readonly=on,multidevs=remap \
     -device virtio-9p-pci,fsdev=host,mount_tag=host \
     </dev/null || status=$?
@@ -98,6 +112,7 @@ timeout --kill-after=5 "$limit" qemu-system-x86_64 \
 case $status in
 0) ;;
 124 | 137)
+    show_console
     echo "vm: killed after $limit seconds" >&2
     exit 124
     ;;
@@ -105,5 +120,8 @@ case $status in
 esac
 
 result=$(tr -d '\r\n' <"$work/result")
-[[ $result =~ ^[0-9]+$ ]] || fail "the VM stopped before the command finished"
+[[ $result =~ ^[0-9]+$ ]] || {
+    show_console
+    fail "the VM stopped before the command finished"
+}
 exit "$result"

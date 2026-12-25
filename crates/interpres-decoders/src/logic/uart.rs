@@ -5,21 +5,30 @@
 //! bit if there is one, and high bits at the end. Each bit is read in its middle.
 
 use super::{Annotation, Decoder, Problem, What, level};
+use alloc::vec::Vec;
 
+/// The bit that checks each word.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Parity {
+    /// There is none.
     #[default]
     None,
+    /// The number of ones, with this bit, is even.
     Even,
+    /// The number of ones, with this bit, is odd.
     Odd,
 }
 
+/// How a serial line sends.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct UartSettings {
+    /// Its channel, numbered from 0.
     pub line: u32,
+    /// Bits per second.
     pub baud: u32,
     /// Bits of data, from 5 to 9.
     pub bits: u8,
+    /// Whether each word has one more bit to check it.
     pub parity: Parity,
     /// 1 or 2.
     pub stop_bits: u8,
@@ -242,9 +251,9 @@ impl Decoder for Uart {
         if let State::Broken { place, .. } = &mut self.state {
             let rest = self.found.split_off(*place);
             *place = 0;
-            return std::mem::replace(&mut self.found, rest);
+            return core::mem::replace(&mut self.found, rest);
         }
-        std::mem::take(&mut self.found)
+        core::mem::take(&mut self.found)
     }
 
     fn shortest_cycle(&self) -> Option<u64> {

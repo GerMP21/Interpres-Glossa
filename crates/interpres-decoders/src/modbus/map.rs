@@ -3,6 +3,7 @@
 
 //! Tables that say what the registers of a device mean.
 
+use alloc::{format, string::String, string::ToString, vec::Vec};
 use serde::Deserialize;
 
 use super::{Data, ReadFunction, ReadRequest};
@@ -12,13 +13,15 @@ use super::{Data, ReadFunction, ReadRequest};
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum Order {
+    /// The highest 16 bits.
     HighFirst,
+    /// The lowest 16 bits.
     LowFirst,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "snake_case")]
-enum Table {
+pub enum Table {
     Coils,
     Discrete,
     Holding,
@@ -27,7 +30,7 @@ enum Table {
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "snake_case")]
-enum Kind {
+pub enum Kind {
     Bit,
     U16,
     I16,
@@ -40,6 +43,7 @@ fn one() -> f64 {
     1.0
 }
 
+#[cfg(feature = "tables")]
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct File {
@@ -51,24 +55,32 @@ struct File {
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Definition {
+    /// What it is.
     pub name: String,
-    table: Table,
+    /// Which kind of address it has.
+    pub table: Table,
     /// The number that travels on the network, from 0.
-    register: u16,
+    pub register: u16,
+    /// How its bits are read.
     #[serde(rename = "type")]
-    kind: Kind,
-    order: Option<Order>,
+    pub kind: Kind,
+    /// Only for types of 32 bits.
+    pub order: Option<Order>,
     /// What each unit of the register is worth.
     #[serde(default = "one")]
-    scale: f64,
+    pub scale: f64,
+    /// What is added after multiplying by the scale.
     #[serde(default)]
-    offset: f64,
+    pub offset: f64,
+    /// Its unit, or empty if it has none.
     #[serde(default)]
     pub unit: String,
 }
 
+/// What a device answered for a definition.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
+    /// Whether it is on.
     Bit(bool),
     /// The number, with the decimals that its scale has.
     Number(String),
@@ -178,26 +190,36 @@ fn decimals(number: f64) -> usize {
 pub struct Map {
     /// Where the definitions come from.
     pub source: String,
+    /// What each address means.
     pub values: Vec<Definition>,
 }
 
 impl Map {
+    /// Reads a TOML file. It needs the `tables` feature.
+    ///
     /// # Errors
     ///
     /// Says what is wrong in the file.
+    #[cfg(feature = "tables")]
     pub fn parse(text: &str) -> Result<Self, String> {
         let file: File = toml::from_str(text).map_err(|error| error.to_string())?;
-        if file.source.trim().is_empty() {
+        Self::new(file.source, file.value)
+    }
+
+    /// Checks the definitions of a device.
+    ///
+    /// # Errors
+    ///
+    /// Says what is wrong in them.
+    pub fn new(source: String, values: Vec<Definition>) -> Result<Self, String> {
+        if source.trim().is_empty() {
             return Err("`source` must say which manual the registers come from".into());
         }
-        if file.value.is_empty() {
+        if values.is_empty() {
             return Err("it has no values".into());
         }
-        file.value.iter().try_for_each(Definition::check)?;
-        Ok(Self {
-            source: file.source,
-            values: file.value,
-        })
+        values.iter().try_for_each(Definition::check)?;
+        Ok(Self { source, values })
     }
 
     /// The requests for every value. Registers that the map does not have are never

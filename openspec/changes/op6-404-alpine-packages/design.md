@@ -28,6 +28,10 @@ If its version cannot do it for another user, a small helper configures the CAN 
 
 The rules only name known USB bridges. The test lists every bus of the phone and checks that the daemon's user cannot open any internal one, without opening them.
 
+### sigrok comes from the testing repository
+
+Seen on 2026-12-25: `sigrok-cli` 0.7.2 and `sigrok-firmware-fx2lafw-bin` 0.1.7 are only in Alpine's testing repository, which Nura does not enable by default. They stay optional.
+
 ## Risks / Trade-offs
 
 - [An update of Nura changes D-Bus or polkit] → Repeat the installation test with each stable version of Nura.

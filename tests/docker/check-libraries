@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Prepares the two libraries as if they were going to be published, and looks at what
+# would be sent. It sends nothing.
+#
+#   DOCKER_STAGE=publish tests/docker/run tests/docker/check-libraries
+
+set -euo pipefail
+export CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0
+
+echo "== without the standard library"
+cargo tree --locked --offline -p interpres-decoders --no-default-features --edges normal,features \
+    --prefix none >/tmp/features
+if grep -E 'feature "std"' /tmp/features; then
+    echo "a dependency needs the standard library" >&2
+    exit 1
+fi
+cargo check --locked --offline -p interpres-decoders --no-default-features
+
+for library in interpres-decoders interpres-client; do
+    echo "== $library"
+    # `cargo publish --dry-run` does the same, but refuses while `publish` is false.
+    cargo package --locked --offline --allow-dirty -p "$library"
+    archive=$(ls "/target/package/$library-"*.crate)
+    tar -tzf "$archive" | sed 's|^[^/]*/||' | sort >/tmp/files
+    cat /tmp/files
+    for file in LICENSE-MIT LICENSE-APACHE README.md src/lib.rs; do
+        grep -qx "$file" /tmp/files || { echo "$file is missing" >&2; exit 1; }
+    done
+    mkdir -p "/tmp/$library"
+    tar -xzf "$archive" -C "/tmp/$library"
+    # Neither code with another license nor addresses of anybody.
+    if grep -rnE 'GPL-[0-9]|/home/|[[:alnum:]._-]+@[[:alnum:]-]+\.[[:alpha:]]{2,}' "/tmp/$library" \
+        --include='*.rs' --include='*.toml*' --include='*.md' --include='*.json'; then
+        echo "that cannot be published" >&2
+        exit 1
+    fi
+done
+
+echo "== the check between versions notices a function that is gone"
+cp -R /tmp/interpres-decoders/*/ /tmp/before
+cp -R /tmp/before /tmp/after
+# It resolves the dependencies again, without the lock, and here there is no network.
+export CARGO_TARGET_DIR=/target/semver CARGO_NET_OFFLINE=true
+compare() {
+    cargo semver-checks --manifest-path "$1/Cargo.toml" --baseline-root /tmp/before \
+        --release-type minor 2>&1 | tail -n 30
+}
+compare /tmp/after
+sed -i 's/^pub fn is_silence(/pub(crate) fn is_silence(/' /tmp/after/src/flash.rs
+if compare /tmp/after >/tmp/result; then
+    cat /tmp/result
+    echo "it noticed nothing" >&2
+    exit 1
+fi
+grep -F 'is_silence' /tmp/result

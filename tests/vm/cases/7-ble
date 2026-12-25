@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Bluetooth with the real BlueZ and two virtual radios of its `btvirt`: one for
+# Interpres, and one with a sensor. Then the capture of its traffic, through the
+# service that has another privilege.
+
+source "$(dirname "${BASH_SOURCE[0]}")/../guest/lib.sh"
+command -v btvirt >/dev/null || {
+    echo "note: btvirt is not installed, so Bluetooth was not checked"
+    exit
+}
+rm -rf /run/systemd/system/interpres.service.d
+sed -i 's/^#ble_capture = false/ble_capture = true/' /etc/interpres/flags.toml
+systemctl daemon-reload
+
+modprobe hci_vhci
+systemd-run --quiet --unit btvirt btvirt -l2
+radios() { [ -d /sys/class/bluetooth/hci1 ]; }
+until_true radios
+systemctl start bluetooth
+powered() { [ "$(busctl get-property org.bluez "/org/bluez/$1" org.bluez.Adapter1 Powered)" = "b true" ]; }
+until_true powered hci0
+until_true powered hci1
+systemd-run --quiet --unit sensor --setenv INTERPRES_TEST_VM=1 \
+    python3 -I "$simulated/ble-sensor.py" hci1
+sensor() { journalctl --unit sensor --output cat --no-pager; }
+advertised() { sensor | grep -q "ready RegisterAdvertisement" && sensor | grep -q "ready RegisterApplication"; }
+until_true advertised || { sensor; false; }
+address=$(busctl get-property org.bluez /org/bluez/hci1 org.bluez.Adapter1 Address | cut -d '"' -f 2)
+
+systemctl start interpres-ble-capture.socket
+again interpres
+until_true cli status
+cli ble scan --seconds 3 | tee /dev/stderr | grep "$address.*Station"
+cli ble inspect "$address" | tee /dev/stderr | grep -E '2a19 +Battery Level +\[read\]'
+same "$(cli ble read "$address" 2a19)" 57
+cli ble watch "$address" 2a6e --seconds 3 | tee /dev/stderr | grep -E '^ +0\.000 +c5 09'
+until_true eval 'sensor | grep -qx unsubscribed'
+never eval "sensor | grep WRITTEN"
+
+# The capture. The helper runs with its own user and only its capability.
+seen=$(mktemp)
+chmod 666 "$seen"
+until_true eval '[ "$(busctl get-property org.bluez "/org/bluez/hci0/dev_${address//:/_}" org.bluez.Device1 Connected)" = "b false" ]'
+cli ble capture "$address" --seconds 8 >"$seen" 2>&1 &
+capture=$!
+until_true pgrep --uid interpres-ble-capture
+helper=$(pgrep --uid interpres-ble-capture)
+same "$(awk '$1 == "CapEff:" { print $2 }' "/proc/$helper/status")" 0000000000002000
+until_true grep -q Capturing "$seen"
+same "$(cli ble read "$address" 2a19)" 57
+wait "$capture"
+cat "$seen"
+file=$(ls -t /var/lib/interpres/sessions/*/trafico-1.btsnoop | head -1)
+btmon --read "$file" | tee /dev/stderr | grep -A 8 "ATT: Read Response" | grep "57"
+systemctl stop sensor bluetooth btvirt interpres-ble-capture.socket

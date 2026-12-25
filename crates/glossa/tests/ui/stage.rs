@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A simulated daemon, and hands and eyes for the window.
 
@@ -187,6 +187,13 @@ impl Stand {
     pub fn start(equipment: &Equipment, width: i32) -> Self {
         prepare();
         let daemon = Daemon::start(Some(equipment.bus.address().into())).expect("it starts");
+        Self::show(Window::new(&daemon).upcast(), width)
+    }
+
+    /// The whole application, with the daemon of the system.
+    pub fn of_the_system(width: i32) -> Self {
+        prepare();
+        let daemon = Daemon::start(None).expect("it starts");
         Self::show(Window::new(&daemon).upcast(), width)
     }
 

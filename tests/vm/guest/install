@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Installs what was built in the VM, where the packages put it. The unprivileged user
+# `technician` belongs to nobody's group.
+
+set -euo pipefail
+[ "${INTERPRES_TEST_VM:-}" = 1 ] || { echo "install: only for the test VM" >&2; exit 1; }
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+built=${CARGO_TARGET_DIR:-$root/target}/debug
+files=$root/packaging
+
+# Without debug information, because this disk is memory.
+mkdir -p /usr/lib/interpres-test
+for program in interpres interpres-cli interpres-ble-capture; do
+    strip -o "/usr/bin/$program" "$built/$program"
+done
+strip -o /usr/lib/interpres-test/simulated-buses "$built/examples/simulated-buses"
+# The tests of the window, if they were compiled.
+if [ -e "$built/glossa-ui-tests" ]; then
+    strip -o /usr/lib/interpres-test/glossa-ui "$built/glossa-ui-tests"
+fi
+chmod 755 /usr/bin/interpres* /usr/lib/interpres-test/*
+install -m 644 "$files"/systemd/* /usr/lib/systemd/system
+install -m 644 "$files/dbus/eco.interpres.conf" /usr/share/dbus-1/system.d
+install -m 644 "$files/polkit/eco.interpres.policy" /usr/share/polkit-1/actions
+install -m 644 "$files/polkit/50-interpres.rules" /usr/share/polkit-1/rules.d
+install -m 644 "$files/udev/70-interpres.rules" /usr/lib/udev/rules.d
+install -m 644 "$files/sysusers/interpres.conf" /usr/lib/sysusers.d
+install -Dm 644 "$files/config/flags.toml" /etc/interpres/flags.toml
+
+# Programs of other projects, from tests/vm/build-tools.
+if [ -d "${CARGO_TARGET_DIR:-$root/target}/vm-tools" ]; then
+    install -m 755 "${CARGO_TARGET_DIR:-$root/target}/vm-tools"/* /usr/local/bin
+fi
+
+systemd-sysusers interpres.conf
+useradd --no-create-home --uid 4242 technician
+systemctl daemon-reload
+systemctl reload-or-restart dbus
+udevadm control --reload

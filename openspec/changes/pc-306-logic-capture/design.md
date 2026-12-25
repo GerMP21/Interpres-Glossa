@@ -18,7 +18,7 @@ The analyzer changes its USB identifier after loading its firmware. Many clones 
 
 ### `sigrok-cli` as a subprocess
 
-A failure in USB or firmware does not crash Interpres. The specification says that Interpres uses `libsigrok`; linking it was rejected because it lacks a maintained Rust binding. The license would allow both, since Interpres is GPL-3.0-or-later.
+A failure in USB or firmware does not crash Interpres. The specification says that Interpres uses `libsigrok`; linking it was rejected because it lacks a maintained Rust binding. Since `pc-217` its license does not allow it either: `libsigrok` is GPL and Interpres is MIT OR Apache-2.0, so sigrok stays a separate program that the user installs.
 
 It runs without the ambient capability of the daemon and with an empty environment, and it is killed and waited for on every way out. Only version 0.7 was tested, so others are refused.
 

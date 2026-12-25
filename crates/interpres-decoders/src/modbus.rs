@@ -3,6 +3,29 @@
 
 //! Modbus RTU traffic between other devices. USB adapters join bytes and lose the
 //! silences between frames, so frames are found by their structure and their CRC.
+//!
+//! ```
+//! use interpres_decoders::modbus::{Data, Decoder, Event, ReadFunction, ReadRequest};
+//!
+//! // What another program asked: one holding register of the device 17.
+//! let request = ReadRequest::new(17, ReadFunction::HoldingRegisters, 100, 1)
+//!     .expect("it is valid")
+//!     .frame(0);
+//! let mut answer = vec![17, 3, 2, 0x01, 0x2c];
+//! answer.extend(interpres_decoders::modbus::crc(&answer));
+//!
+//! let mut decoder = Decoder::new(1_000_000_000);
+//! decoder.add(0, &request.bytes);
+//! let events = decoder.add(20_000_000, &answer);
+//! let events = events.into_iter().chain(decoder.advance(100_000_000));
+//! let values = events.filter_map(|event| match event {
+//!     Event::Response { data: Some(Data::Registers { values, .. }), .. } => Some(values),
+//!     _ => None,
+//! });
+//! assert_eq!(values.flatten().collect::<Vec<_>>(), [300]);
+//! ```
+
+use alloc::{format, string::String, vec::Vec};
 
 mod map;
 mod request;
@@ -97,6 +120,7 @@ pub struct Frame {
 }
 
 impl Frame {
+    /// The device that it is for, or that sent it.
     #[must_use]
     pub fn address(&self) -> u8 {
         self.bytes[0]
@@ -129,33 +153,48 @@ impl Frame {
 /// What a response says, which needs its request.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Data {
+    /// Numbers of 16 bits.
     Registers {
+        /// Address of the first one, from 0.
         start: u16,
+        /// Their values, in order.
         values: Vec<u16>,
     },
+    /// Coils or discrete inputs.
     Bits {
+        /// Address of the first one, from 0.
         start: u16,
+        /// Their values, in order.
         values: Vec<bool>,
     },
     /// The device accepted a write.
     Written {
+        /// Address of the first one, from 0.
         start: u16,
+        /// How many.
         count: u16,
     },
     /// Bytes of a function that is not interpreted.
     Other,
 }
 
+/// What was heard.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Event {
+    /// A question for a device.
     Request(Frame),
+    /// What a device answered.
     Response {
+        /// The answer.
         frame: Frame,
         /// Missing if the request was not heard.
         data: Option<Data>,
     },
+    /// A device refused a request.
     Exception {
+        /// The answer.
         frame: Frame,
+        /// Its reason, as a number.
         code: u8,
     },
     /// It has a valid CRC, but it can be a request or a response, or its function
@@ -163,11 +202,14 @@ pub enum Event {
     Ambiguous(Frame),
     /// Bytes without a valid frame.
     Invalid {
+        /// When the last one arrived, in nanoseconds.
         time_ns: u64,
+        /// All of them.
         bytes: Vec<u8>,
     },
     /// Nobody answered in time, or before the next request.
     NoResponse {
+        /// The question.
         request: Frame,
         /// Whether wrong bytes were heard meanwhile, which could be the response.
         doubtful: bool,
@@ -494,7 +536,7 @@ impl Decoder {
         };
         self.invalid += 1;
         self.bytes_lost();
-        let bytes = std::mem::take(&mut self.wrong);
+        let bytes = core::mem::take(&mut self.wrong);
         events.push(Event::Invalid {
             time_ns,
             bytes: bytes.into_iter().map(|(_, byte)| byte).collect(),

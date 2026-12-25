@@ -6,7 +6,9 @@
 //! The formulas are those of the datasheet, in floating point.
 
 use super::{Block, Identity, Profile, Quantity, Start};
+use alloc::{string::String, vec, vec::Vec};
 
+/// Bosch BME280: temperature, pressure and humidity.
 pub static BME280: Profile = Profile {
     name: "bme280",
     title: "BME280",
@@ -84,13 +86,14 @@ fn calculate(blocks: &[Vec<u8>]) -> Result<Vec<Quantity>, String> {
         let raw = f64::from(raw_temperature);
         let t1 = f64::from(t1);
         let first = (raw / 16384.0 - t1 / 1024.0) * signed(2);
-        let second = (raw / 131_072.0 - t1 / 8192.0).powi(2) * signed(4);
+        let second = raw / 131_072.0 - t1 / 8192.0;
+        let second = second * second * signed(4);
         first + second
     });
     let pressure = fine
         .filter(|_| raw_pressure != SKIPPED_20_BITS)
         .map(|fine| {
-            let p: [f64; 8] = std::array::from_fn(|index| signed(8 + 2 * index));
+            let p: [f64; 8] = core::array::from_fn(|index| signed(8 + 2 * index));
             pressure(fine, f64::from(raw_pressure), f64::from(p1), &p)
         });
     let humidity = fine

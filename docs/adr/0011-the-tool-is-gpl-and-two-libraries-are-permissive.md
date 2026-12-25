@@ -1,6 +1,6 @@
 # 0011. The tool is GPL and two libraries are permissive
 
-- Status: accepted; not applied until `pc-213`
+- Status: replaced by [0012](0012-our-code-is-permissive.md)
 - Date: 2026-12-23
 - Decided by: Germán
 - Source: PRD, "Licencias"; "Licencias para Interpres y Glossa: GPL, MIT o mixta"; replaces [0003](0003-two-licenses-split-at-the-kernel-boundary.md)

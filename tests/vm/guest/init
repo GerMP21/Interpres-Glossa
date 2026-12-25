@@ -1,26 +1,67 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 German Martinez
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT OR Apache-2.0
 #
-# Prepares the VM, runs the requested command and reports its exit code. If this
-# script dies the kernel panics, the VM ends and the host reports a failure.
+# Prepares the VM and runs the requested command. If this script dies the kernel
+# panics, the VM ends and the host reports a failure.
 
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/bin:/sbin
-export HOME=/root LANG=C.UTF-8 INTERPRES_TEST_VM=1
-
-mount -t sysfs sysfs /sys
-mount -t configfs configfs /sys/kernel/config
-mount -t tmpfs tmpfs /tmp
-mkdir -p /dev/pts /dev/shm
-mount -t devpts devpts /dev/pts
-mount -t tmpfs tmpfs /dev/shm
-ip link set lo up
-
 mapfile -d '' command </run/vm-command
-cd "${command[0]}" || exit 1
-"${command[@]:1}" </dev/null
-echo "$?" >/dev/ttyS1
+guest=${command[1]} systemd=${command[2]}
 
-sync
-echo o >/proc/sysrq-trigger
-sleep 60
+if [ "$systemd" != 1 ]; then
+    mount -t configfs configfs /sys/kernel/config
+    mount -t tmpfs tmpfs /tmp
+    mkdir -p /dev/pts /dev/shm
+    mount -t devpts devpts /dev/pts
+    mount -t tmpfs tmpfs /dev/shm
+    ip link set lo up
+    "$guest/run-command"
+    sync
+    echo o >/proc/sysrq-trigger
+    # Waits without starting a program, because the files may already be out of reach.
+    while :; do :; done
+fi
+
+# The computer's own configuration would start its services and mount its disks.
+for directory in /etc/systemd/system /etc/systemd/network /etc/udev/rules.d /etc/modules-load.d \
+    /etc/tmpfiles.d /etc/sysctl.d /etc/polkit-1 /etc/dbus-1/system.d /var/log /var/lib/systemd \
+    /var/lib/bluetooth; do
+    [ ! -e "$directory" ] || mount -t tmpfs tmpfs "$directory"
+done
+: >/run/empty
+for file in /etc/fstab /etc/crypttab; do
+    [ ! -e "$file" ] || mount --bind /run/empty "$file"
+done
+mkdir -p /etc/polkit-1/rules.d
+# Unreadable here, because the files are shared by a program without privileges.
+rm -f /etc/shadow /etc/gshadow /etc/shadow- /etc/gshadow-
+printf 'root:!:::::::\n' >/etc/shadow
+printf 'root:!::\n' >/etc/gshadow
+chmod 600 /etc/shadow /etc/gshadow
+
+mkdir -p /etc/systemd/journald.conf.d
+printf '[Journal]\nStorage=volatile\n' >/etc/systemd/journald.conf.d/vm.conf
+cat >/etc/systemd/system/vm-command.service <<UNIT
+[Unit]
+Description=Command of the test VM
+Requires=dbus.socket
+After=basic.target dbus.socket systemd-udevd.service
+OnSuccess=poweroff.target
+OnFailure=poweroff.target
+FailureAction=poweroff-force
+SuccessAction=poweroff-force
+
+[Service]
+Type=exec
+ExecStart=$guest/run-command
+StandardOutput=journal+console
+UNIT
+# None of them helps here, and some are slow because every file comes from the host.
+for unit in getty@tty1.service serial-getty@ttyS0.service systemd-firstboot.service \
+    systemd-homed.service systemd-boot-update.service ldconfig.service \
+    systemd-hwdb-update.service systemd-journal-catalog-update.service \
+    lvm2-monitor.service lvm2-lvmpolld.socket plymouth-start.service; do
+    ln -s /dev/null "/etc/systemd/system/$unit"
+done
+exec /usr/lib/systemd/systemd --unit=vm-command.service --show-status=no --log-target=journal

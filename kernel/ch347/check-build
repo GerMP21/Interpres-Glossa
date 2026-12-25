@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # Applies the patches to a copy and builds it for every installed kernel with
-# headers, or for the versions given. It never installs or loads anything.
+# headers, or for the versions given. It never installs or loads anything. OUTPUT is a
+# directory for the modules, if they are wanted.
 
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -32,6 +33,10 @@ for kernel; do
     for module in mfd spi i2c gpio; do
         modinfo -F vermagic "$copy/src/$module-ch347.ko" | grep -q "^$kernel "
     done
+    if [ -n "${OUTPUT:-}" ]; then
+        mkdir -p "$OUTPUT/$kernel"
+        cp "$copy"/src/*-ch347.ko "$OUTPUT/$kernel"
+    fi
     echo "$kernel: 4 modules, no warnings"
     built=$((built + 1))
 done

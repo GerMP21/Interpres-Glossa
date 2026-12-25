@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Loads and unloads the modules of the CH347 one hundred times, without a bridge. It
+# only proves that they fit the kernel. What they do with a bridge needs one.
+
+source "$(dirname "${BASH_SOURCE[0]}")/../guest/lib.sh"
+modules=${CARGO_TARGET_DIR:-$root/target}/ch347/$(uname -r)
+[ -d "$modules" ] || {
+    echo "note: the CH347 modules are not compiled for $(uname -r), so they were not loaded"
+    exit
+}
+modprobe -a spidev i2c-dev
+# They ask for the rest of the kernel that they use.
+for module in mfd spi i2c gpio; do
+    modinfo -F depends "$modules/$module-ch347.ko" | tr ',' '\n' | sed '/ch347/d' | xargs -r modprobe -a
+done
+dmesg --clear
+for turn in {1..100}; do
+    for module in mfd spi i2c gpio; do insmod "$modules/$module-ch347.ko"; done
+    [ "$turn" -gt 1 ] || grep ch347 /proc/modules
+    rmmod gpio_ch347 i2c_ch347 spi_ch347 mfd_ch347
+done
+never grep ch347 /proc/modules
+dmesg --level emerg,alert,crit,err,warn --notime | grep -vE 'out-of-tree module|module verification failed|tainting kernel' >/tmp/warnings || true
+same "$(cat /tmp/warnings)" ""

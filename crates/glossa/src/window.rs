@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The main window: the equipment on one side and what is open on the other.
 
@@ -13,7 +13,7 @@ use gtk::{gio, glib};
 use interpres_client::{ApiError, Client};
 
 use crate::{
-    APP_ID, ble,
+    APP_ID, LICENSE, ble,
     bus_page::BusPage,
     daemon::{Daemon, State},
     devices::{Destination, Home, Open},
@@ -344,13 +344,23 @@ impl Window {
             .application_icon(APP_ID)
             .version(env!("CARGO_PKG_VERSION"))
             .developer_name("German Martinez")
-            .license_type(gtk::License::Gpl30)
+            .license(license())
             .comments(gettext(
                 "Diagnosis of buses through USB bridges, with Interpres.",
             ))
             .build();
         dialog.present(Some(self));
     }
+}
+
+/// GTK has no name for a choice of two licenses, so both texts are here.
+fn license() -> String {
+    let texts = concat!(
+        include_str!("../../../LICENSE-MIT"),
+        "\n\n",
+        include_str!("../../../LICENSE-APACHE")
+    );
+    format!("{LICENSE}\n\n{}", glib::markup_escape_text(texts))
 }
 
 fn has_outputs(page: &adw::NavigationPage) -> bool {

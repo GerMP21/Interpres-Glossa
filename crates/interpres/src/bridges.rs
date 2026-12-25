@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! USB bridges that Interpres may use. The udev rules come from this table.
 
@@ -630,7 +630,7 @@ pub fn udev_rules() -> String {
     let mut rules = String::from(
         "\
 # SPDX-FileCopyrightText: 2026 German Martinez
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Generated from crates/interpres/src/bridges.rs. Do not edit. To update it:
 #   cargo run -p interpres --example udev-rules > packaging/udev/70-interpres.rules

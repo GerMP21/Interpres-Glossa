@@ -3,8 +3,21 @@
 
 //! Estimates the speed of a serial line from what was received at several speeds.
 //! It prefers no answer to a wrong one.
+//!
+//! ```
+//! use interpres_decoders::speed::{Sample, choose, rank};
+//!
+//! let sample = |baud, bytes: &[u8], errors| Sample {
+//!     baud,
+//!     bytes: bytes.into(),
+//!     framing_errors: Some(errors),
+//! };
+//! let text = b"temperature 21.5 C\r\n".repeat(8);
+//! let candidates = rank(&[sample(9600, &text, 0), sample(19200, &[0; 64], 60)]);
+//! assert_eq!(choose(&candidates).map(|best| best.baud), Some(9600));
+//! ```
 
-use std::collections::BTreeMap;
+use alloc::{collections::BTreeMap, format, string::String, vec, vec::Vec};
 
 #[cfg(test)]
 mod misread;
@@ -26,7 +39,9 @@ const MARGIN: f64 = 0.25;
 /// What was received at one speed, understood as 8N1.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Sample {
+    /// Bits per second.
     pub baud: u32,
+    /// Everything that arrived, even with errors.
     pub bytes: Vec<u8>,
     /// Missing if the driver does not count them.
     pub framing_errors: Option<u64>,
@@ -35,11 +50,13 @@ pub struct Sample {
 /// A speed and why it could be the right one.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Candidate {
+    /// Bits per second.
     pub baud: u32,
     /// From 0 to 1. It orders the candidates, and is not a probability.
     pub confidence: f64,
     /// Such as `8N1`.
     pub format: &'static str,
+    /// What speaks for it, to show to a person.
     pub evidence: Vec<String>,
     /// What arrived, with the parity bit removed if there is one.
     pub bytes: Vec<u8>,

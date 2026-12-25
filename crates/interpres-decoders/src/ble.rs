@@ -3,6 +3,14 @@
 
 //! Names of the standard services and characteristics of Bluetooth Low Energy that
 //! sensors and stations use.
+//!
+//! ```
+//! use interpres_decoders::ble;
+//!
+//! assert_eq!(ble::service("0000180f-0000-1000-8000-00805f9b34fb"), Some("Battery"));
+//! ```
+
+use alloc::{format, string::String};
 
 /// What every standard UUID has after its number.
 const BASE: &str = "-0000-1000-8000-00805f9b34fb";

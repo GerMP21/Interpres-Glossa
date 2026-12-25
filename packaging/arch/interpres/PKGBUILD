@@ -1,0 +1,103 @@
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# shellcheck shell=bash disable=SC2034,SC2154,SC2164 # makepkg reads and defines them, and stops at any failure.
+#
+# Built by ../build, which makes the source file from the working tree. Nothing is
+# published yet, so there is no address to download it from.
+
+pkgbase=interpres
+pkgname=(interpres interpres-cli glossa)
+# Everything but the application, on a computer that cannot compile GTK.
+[ -z "${INTERPRES_WITHOUT_GLOSSA:-}" ] || pkgname=(interpres interpres-cli)
+pkgver=0.1.0dev
+pkgrel=1
+arch=(x86_64 aarch64)
+license=('MIT OR Apache-2.0')
+makedepends=(cargo cargo-auditable python)
+[ -n "${INTERPRES_WITHOUT_GLOSSA:-}" ] ||
+    makedepends+=(blueprint-compiler gettext glib2-devel gtk4 libadwaita)
+options=(!debug !lto)
+source=("$pkgbase-$pkgver.tar.gz")
+# ../build writes the real one in its copy.
+sha256sums=(SKIP)
+
+_programs() {
+    echo interpres interpres-ble-capture interpres-cli
+    [ -n "${INTERPRES_WITHOUT_GLOSSA:-}" ] || echo glossa
+}
+
+prepare() {
+    cd "$pkgbase-$pkgver"
+    export CARGO_HOME=${CARGO_HOME:-$srcdir/cargo}
+    cargo fetch --locked --target "$CARCH-unknown-linux-gnu"
+}
+
+build() {
+    cd "$pkgbase-$pkgver"
+    export CARGO_HOME=${CARGO_HOME:-$srcdir/cargo} CARGO_TARGET_DIR=target
+    # The path of this directory would make two builds different.
+    export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$srcdir=/src --remap-path-prefix=$CARGO_HOME=/cargo"
+    local program
+    for program in $(_programs); do
+        # The list of dependencies stays in each program.
+        cargo auditable build --frozen --release -p "$program"
+        python3 -I packaging/notices "$program" "$CARCH-unknown-linux-gnu" >"$program.notices"
+    done
+}
+
+# Each package has the text of its licenses and the notices of what it contains.
+_licenses() {
+    local package=$1 program
+    shift
+    install -Dm644 -t "$pkgdir/usr/share/licenses/$package" LICENSE-MIT LICENSE-APACHE
+    for program in "$@"; do
+        install -Dm644 "$program.notices" "$pkgdir/usr/share/licenses/$package/THIRD-PARTY-$program.txt"
+    done
+}
+
+package_interpres() {
+    pkgdesc='Daemon that works with hardware buses through USB bridges'
+    depends=(dbus libgcc glibc polkit systemd)
+    optdepends=('interpres-cli: command line'
+                'glossa: graphical application'
+                'bluez: Bluetooth Low Energy'
+                'networkmanager: WiFi networks'
+                'sigrok-cli: logic analyzers, a separate program under the GPL'
+                'sigrok-firmware-fx2lafw: logic analyzers with an FX2'
+                'interpres-ch347-dkms: SPI, I2C and GPIO of the CH347')
+    backup=(etc/interpres/flags.toml)
+    install=interpres.install
+    cd "$pkgbase-$pkgver"
+    install -Dm755 -t "$pkgdir/usr/bin" target/release/{interpres,interpres-ble-capture}
+    install -Dm644 -t "$pkgdir/usr/lib/systemd/system" packaging/systemd/*
+    install -Dm644 -t "$pkgdir/usr/share/dbus-1/system.d" packaging/dbus/eco.interpres.conf
+    install -Dm644 -t "$pkgdir/usr/share/polkit-1/actions" packaging/polkit/eco.interpres.policy
+    install -Dm644 -t "$pkgdir/usr/share/polkit-1/rules.d" packaging/polkit/50-interpres.rules
+    install -Dm644 -t "$pkgdir/usr/lib/udev/rules.d" packaging/udev/70-interpres.rules
+    install -Dm644 -t "$pkgdir/usr/lib/sysusers.d" packaging/sysusers/interpres.conf
+    install -Dm644 -t "$pkgdir/etc/interpres" packaging/config/flags.toml
+    _licenses interpres interpres interpres-ble-capture
+}
+
+package_interpres-cli() {
+    pkgdesc='Command line for Interpres'
+    depends=(dbus libgcc glibc)
+    optdepends=('interpres: to work with the buses of this computer'
+                'polkit: to ask for confirmations in a terminal')
+    cd "$pkgbase-$pkgver"
+    install -Dm755 -t "$pkgdir/usr/bin" target/release/interpres-cli
+    _licenses interpres-cli interpres-cli
+}
+
+package_glossa() {
+    pkgdesc='Diagnose hardware buses through USB bridges'
+    depends=(cairo dbus libgcc glib2 glibc graphene gtk4 hicolor-icon-theme libadwaita pango)
+    optdepends=('interpres: to work with the buses of this computer')
+    cd "$pkgbase-$pkgver"
+    install -Dm755 -t "$pkgdir/usr/bin" target/release/glossa
+    install -Dm644 -t "$pkgdir/usr/share/applications" crates/glossa/data/eco.interpres.Glossa.desktop
+    install -Dm644 -t "$pkgdir/usr/share/icons/hicolor/scalable/apps" crates/glossa/data/eco.interpres.Glossa.svg
+    install -d "$pkgdir/usr/share/locale/es/LC_MESSAGES"
+    msgfmt --check --output-file "$pkgdir/usr/share/locale/es/LC_MESSAGES/glossa.mo" crates/glossa/po/es.po
+    _licenses glossa glossa
+}

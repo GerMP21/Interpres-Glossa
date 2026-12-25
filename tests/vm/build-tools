@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Leaves in target/vm-tools the programs of other projects that the VM uses, which
+# tests/docker/Dockerfile compiles.
+
+set -euo pipefail
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+docker build --target vm-tools --tag interpres-vm-tools "$root/tests/docker"
+container=$(docker create interpres-vm-tools)
+trap 'docker rm "$container" >/dev/null' EXIT
+mkdir -p "$root/target"
+rm -rf "$root/target/vm-tools"
+docker cp "$container:/tools" "$root/target/vm-tools"
+ls -l "$root/target/vm-tools"

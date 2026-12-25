@@ -5,11 +5,16 @@
 //! samples.
 
 use super::{Annotation, Cycles, Decoder, What, level};
+use alloc::vec::Vec;
 
+/// Which channels SPI uses, numbered from 0, and how.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SpiSettings {
+    /// The one with the clock.
     pub clock: u32,
+    /// The one with what the controller sends.
     pub mosi: Option<u32>,
+    /// The one with what the chip sends.
     pub miso: Option<u32>,
     /// Without it, the first edge of the capture is taken as the start of a word.
     pub select: Option<u32>,
@@ -19,6 +24,7 @@ pub struct SpiSettings {
     pub mode: u8,
     /// Bits of each word, 32 at most.
     pub bits: u8,
+    /// Whether the lowest bit goes first. The highest is usual.
     pub lowest_first: bool,
 }
 
@@ -53,6 +59,7 @@ pub struct Spi {
 }
 
 impl Spi {
+    /// Decodes with these settings.
     #[must_use]
     pub fn new(mut settings: SpiSettings) -> Self {
         settings.bits = settings.bits.clamp(1, 32);
@@ -149,7 +156,7 @@ impl Decoder for Spi {
     }
 
     fn take(&mut self) -> Vec<Annotation> {
-        std::mem::take(&mut self.found)
+        core::mem::take(&mut self.found)
     }
 
     fn shortest_cycle(&self) -> Option<u64> {

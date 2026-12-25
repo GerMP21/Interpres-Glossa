@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Uses the real window in a compositor without a screen, against the daemon's
 //! service with simulated bridges. Each case is a process, because GTK and the
@@ -11,6 +11,7 @@ mod can;
 mod devices;
 mod gpio;
 mod i2c;
+mod kernel;
 mod log;
 mod logic;
 mod modbus;
@@ -47,6 +48,10 @@ const SPANISH: &str = "es_UY.UTF-8";
 const LIMIT: Duration = Duration::from_secs(100);
 
 fn cases() -> Vec<Case> {
+    let in_vm = env::var("INTERPRES_TEST_VM").is_ok_and(|value| value == "1");
+    if in_vm {
+        return kernel::CASES.to_vec();
+    }
     [
         shell::CASES,
         devices::CASES,

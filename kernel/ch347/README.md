@@ -7,7 +7,7 @@ SPDX-License-Identifier: GPL-2.0-only
 
 SPI, I2C and GPIO of the CH347T for Linux. The kernel only has a driver for its serial port.
 
-**Nobody has loaded these modules yet, with or without our patches.** They compile, and that is all that is known. A mistake in a kernel module can freeze the computer or lose data. The first load belongs in a virtual machine.
+**Nobody has used these modules with a bridge yet, with or without our patches.** They compile, and `tests/vm` loads and unloads them one hundred times on both kernels, which only proves that they fit. A mistake in a kernel module can freeze the computer or lose data. The first use with a bridge belongs in a virtual machine.
 
 ## Origin
 

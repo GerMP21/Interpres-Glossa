@@ -4,6 +4,7 @@
 //! I2C, from sections 3.1.1 to 3.1.12 of its specification.
 
 use super::{Annotation, Cycles, Decoder, Problem, What, level};
+use alloc::vec::Vec;
 
 /// What the next byte is.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -48,6 +49,7 @@ pub struct I2c {
 }
 
 impl I2c {
+    /// Listens to these two channels, numbered from 0.
     #[must_use]
     pub fn new(scl: u32, sda: u32) -> Self {
         Self {
@@ -120,7 +122,7 @@ impl I2c {
         if self.bits.len() < 9 {
             return;
         }
-        let bits = std::mem::take(&mut self.bits);
+        let bits = core::mem::take(&mut self.bits);
         let join = |value, bit: &Bit| value << 1 | u16::from(bit.value);
         let byte = bits[..8].iter().fold(0, join);
         let (start, end) = (bits[0].start, bits[7].end);
@@ -238,7 +240,7 @@ impl Decoder for I2c {
     }
 
     fn take(&mut self) -> Vec<Annotation> {
-        std::mem::take(&mut self.found)
+        core::mem::take(&mut self.found)
     }
 
     fn shortest_cycle(&self) -> Option<u64> {

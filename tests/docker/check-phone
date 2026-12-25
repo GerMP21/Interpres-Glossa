@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Compiles the daemon, the CLI and the reader of Bluetooth traffic for aarch64 with musl,
+# and runs with QEMU the tests that do not start another program: that would need QEMU
+# registered in the kernel, which all the containers share.
+#
+#   DOCKER_STAGE=cross DOCKER_TIMEOUT=1800 tests/docker/run tests/docker/check-phone
+
+set -euo pipefail
+target=aarch64-unknown-linux-musl
+packages=(-p interpres -p interpres-cli -p interpres-ble-capture)
+export CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0
+
+cargo zigbuild --locked --offline --target "$target" "${packages[@]}"
+for program in interpres interpres-cli interpres-ble-capture; do
+    file -b "/target/$target/debug/$program" | tee /tmp/kind
+    grep -q 'ARM aarch64' /tmp/kind
+done
+qemu-aarch64-static "/target/$target/debug/interpres-cli" --version
+
+cargo-zigbuild test --locked --offline --target "$target" --lib \
+    -p interpres-decoders -p interpres-common -p interpres-client -p interpres-ble-capture

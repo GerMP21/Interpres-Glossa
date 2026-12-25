@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! `WiFi` networks and their signal, through `NetworkManager`. It asks for scans and
 //! reads. Nothing here can connect, disconnect, or change a profile or the radio.

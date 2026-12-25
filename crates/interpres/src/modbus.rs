@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Sends Modbus requests that read, and only while nobody else speaks. Everything
 //! that arrives passes through a [`Watch`], also between requests.

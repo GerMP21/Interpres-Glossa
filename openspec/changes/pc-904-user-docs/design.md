@@ -2,7 +2,7 @@
 
 ## Context
 
-`docs/` already has pages for each protocol, sessions, permissions and installation. The session format is CC-BY-4.0 and contributions use the DCO (`pc-213`). The license of the rest of the documentation is still undecided.
+`docs/` already has pages for each protocol, sessions, permissions and installation. The session format is CC-BY-4.0, the rest of the documentation is MIT OR Apache-2.0 (`pc-217`) and contributions use the DCO.
 
 ## Goals / Non-Goals
 

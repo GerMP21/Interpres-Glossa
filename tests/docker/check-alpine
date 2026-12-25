@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Compiles and tests with what the phone has: the Rust, the musl, the D-Bus and the
+# polkit of Alpine edge. It is for the processor of this computer, so the tests that start
+# other programs run too. `check-phone` covers the processor of the phone.
+#
+#   DOCKER_STAGE=alpine DOCKER_TIMEOUT=1800 tests/docker/run tests/docker/check-alpine
+
+set -euo pipefail
+export CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0
+
+cat /etc/alpine-release
+rustc --version
+cargo build --locked --offline
+# Alpine links with its own library of C, unlike the build of `check-phone`.
+ldd "$CARGO_TARGET_DIR/debug/interpres" | tee /tmp/libraries
+grep -q musl /tmp/libraries
+if grep -E 'gtk|sigrok|dbus' /tmp/libraries; then
+    echo "the daemon links more than it should" >&2
+    exit 1
+fi
+cargo test --locked --offline --no-fail-fast

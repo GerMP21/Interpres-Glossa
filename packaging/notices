@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+"""Writes the license notices of the crates that a program of ours contains.
+
+    packaging/notices PROGRAM TARGET
+
+Their licenses ask to give their texts with each copy. It fails if a crate has none and
+its license is not one whose text can be taken from here.
+"""
+
+import json
+import pathlib
+import subprocess
+import sys
+
+NAMES = ("license", "licence", "copying", "copyright", "notice", "unlicense")
+program, target = sys.argv[1:]
+metadata = json.loads(
+    subprocess.run(
+        ["cargo", "metadata", "--frozen", "--format-version=1", f"--filter-platform={target}"],
+        check=True, stdout=subprocess.PIPE,
+    ).stdout
+)
+packages = {package["id"]: package for package in metadata["packages"]}
+nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
+
+# What is linked: neither the tools that compile nor what only the tests use.
+(start,) = (key for key, package in packages.items() if package["name"] == program)
+found, pending = set(), [start]
+while pending:
+    key = pending.pop()
+    if key in found:
+        continue
+    found.add(key)
+    for dependency in nodes[key]["deps"]:
+        if any(kind["kind"] is None for kind in dependency["dep_kinds"]):
+            pending.append(dependency["pkg"])
+
+missing = []
+print(f"{program} contains these packages of other authors.")
+for package in sorted((packages[key] for key in found), key=lambda p: (p["name"], p["version"])):
+    if package["source"] is None:
+        continue
+    directory = pathlib.Path(package["manifest_path"]).parent
+    texts = sorted(
+        path for path in directory.iterdir()
+        if path.is_file() and path.name.lower().startswith(NAMES)
+    )
+    if package["license_file"]:
+        texts = sorted({*texts, directory / package["license_file"]})
+    print("\n" + "=" * 78)
+    print(f"{package['name']} {package['version']}")
+    print(f"License: {package['license'] or 'see the text'}")
+    if package["authors"]:
+        print("Authors: " + ", ".join(package["authors"]))
+    if package["repository"]:
+        print(f"Source: {package['repository']}")
+    if not texts:
+        missing.append(package)
+        print("\nIt was published without the text of its license. See the end of this file.")
+    for path in texts:
+        print(f"\n--- {path.name}\n")
+        print(path.read_text(encoding="utf-8", errors="replace").strip())
+
+if missing:
+    licenses = pathlib.Path(__file__).resolve().parent.parent
+    for package in missing:
+        if not {"MIT", "Apache-2.0"} & set(package["license"].replace("/", " ").split()):
+            sys.exit(f"{package['name']} has no text of its license, {package['license']}")
+    print("\n" + "=" * 78 + "\nTexts for the packages that were published without them\n")
+    # The one of MIT without our own name: the authors are listed with each package.
+    mit = (licenses / "LICENSE-MIT").read_text().split("\n\n", 2)
+    print("--- MIT\n\n" + mit[0] + "\n\n" + mit[2].strip() + "\n\n--- Apache-2.0\n")
+    print((licenses / "LICENSE-APACHE").read_text().strip())

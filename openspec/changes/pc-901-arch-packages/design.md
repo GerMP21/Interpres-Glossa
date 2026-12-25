@@ -36,3 +36,11 @@ The binary carries its dependency list and builds without the network after fetc
 
 - [Hardening breaks a bridge without a clear error] → Run all hardware tests using the installed package, not the source tree.
 - [Names are not settled in time] → Block this change's publication, not development with provisional names.
+
+## Found while applying
+
+- `systemd-analyze security` gives the service 2.4, "OK". The unit says which limits are left out and why.
+- The nine cases of `tests/vm` ran with the hardened unit, and one of them captures Bluetooth traffic through `interpres-ble-capture.socket`.
+- `tests/vm/guest/check-packages` upgrades by installing the same version again, since there is only one.
+- `namcap` still says that the recipe has no `url` nor maintainer, which wait for the publication, and asks for build dependencies that `base-devel` or others already bring.
+- The dependency is `libgcc`, not `gcc-libs`: Arch separated them, and the programs use only the first one.

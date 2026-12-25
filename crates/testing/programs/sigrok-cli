@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-FileCopyrightText: 2026 German Martinez
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Answers like `sigrok-cli` with an analyzer of 8 channels. D0 has a signal of 1 kHz if
 # it is captured at 1 MHz, and D6 is always high. The driver chooses how it fails.

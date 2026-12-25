@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# A USB serial port that is connected and disconnected twenty times.
+
+source "$(dirname "${BASH_SOURCE[0]}")/../guest/lib.sh"
+again interpres
+until_true cli status
+seen=$(mktemp)
+chmod 666 "$seen"
+cli --json watch >"$seen" &
+watcher=$!
+sleep 1
+
+times() { grep -c "\"$1\"" "$seen" || true; }
+arrived() { [ "$(times connected)" -ge "$1" ]; }
+left() { [ "$(times disconnected)" -ge "$1" ]; }
+for turn in {1..20}; do
+    "$simulated/usb-serial" plug known 0x04d8 0x00dd SERIAL1
+    until_true arrived "$turn"
+    "$simulated/usb-serial" unplug known
+    until_true left "$turn"
+done
+kill "$watcher"
+cat "$seen" | head -3
+same "$(times connected) $(times disconnected)" "20 20"
+[ "$(ps -o etimes= -p "$(systemctl show --value --property MainPID interpres)")" -ge 1 ]
+same "$(systemctl show --value --property NRestarts interpres)" 0
+same "$(buses)" ""
+
+# The same, seen in the window of Glossa.
+window=/usr/lib/interpres-test/glossa-ui
+[ -e "$window" ] || { echo "note: the tests of Glossa are not compiled, so its window was not checked"; exit; }
+: >"$seen"
+setpriv --reuid technician --regid technician --clear-groups "$window" >"$seen" 2>&1 &
+said() { grep -qx "$1" "$seen"; }
+until_true said ready || { cat "$seen"; false; }
+for turn in {1..20}; do
+    "$simulated/usb-serial" plug known 0x04d8 0x00dd SERIAL1
+    until_true said "connected $turn"
+    "$simulated/usb-serial" unplug known
+    until_true said "disconnected $turn"
+done
+until_true grep "1 passed; 0 failed" "$seen" || { cat "$seen"; false; }

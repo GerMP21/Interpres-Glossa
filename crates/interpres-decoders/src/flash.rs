@@ -4,6 +4,17 @@
 //! Flash memories with an SPI bus: which one it is, how large, and how to read it.
 //!
 //! Only commands that read are here. There is none that erases or programs.
+//!
+//! ```
+//! use interpres_decoders::flash::{self, ReadCommand};
+//!
+//! let chip = flash::chip([0xef, 0x40, 0x18]).expect("it is known");
+//! assert_eq!(chip.capacity, 16 << 20);
+//! let command = ReadCommand::choose(chip.capacity, flash::Addressing::Three, false);
+//! assert_eq!(command.expect("it has one").frame(0x01_0203), [0x03, 1, 2, 3]);
+//! ```
+
+use alloc::vec::Vec;
 
 /// Asks for the manufacturer, the type and the capacity code.
 pub const READ_ID: u8 = 0x9f;
@@ -38,6 +49,7 @@ pub fn manufacturer(code: u8) -> Option<&'static str> {
 /// A memory whose datasheet was read.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Chip {
+    /// Its part number.
     pub name: &'static str,
     /// In bytes.
     pub capacity: u64,
@@ -69,6 +81,7 @@ pub enum Addressing {
     /// Also the ones that can change to 4 and start with 3.
     #[default]
     Three,
+    /// Always 4.
     Four,
 }
 
@@ -77,7 +90,9 @@ pub enum Addressing {
 pub struct Parameters {
     /// In bytes, if it says it in a form that is known here.
     pub capacity: Option<u64>,
+    /// Bytes of the addresses.
     pub addressing: Addressing,
+    /// Whether it has the command that reads with an address of 4 bytes.
     pub four_byte_read: bool,
 }
 
@@ -88,6 +103,7 @@ pub enum Sfdp {
     Missing,
     /// They are not valid, for this reason.
     Damaged(&'static str),
+    /// They are valid.
     Found(Parameters),
 }
 
@@ -201,6 +217,7 @@ pub fn sfdp<E>(mut read: impl FnMut(u32, usize) -> Result<Vec<u8>, E>) -> Result
 /// A command that reads the content, and never changes the mode of the memory.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ReadCommand {
+    /// The normal one, with an address of 3 bytes.
     ThreeBytes,
     /// The one that takes 4 bytes in any mode.
     FourBytes,
@@ -221,6 +238,7 @@ impl ReadCommand {
         }
     }
 
+    /// The first byte that is sent.
     #[must_use]
     pub fn code(self) -> u8 {
         match self {

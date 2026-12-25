@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-FileCopyrightText: 2026 German Martinez
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Fails if a commit between two revisions has no `Signed-off-by` of its author.
 # Usage: tests/check-signoff BASE HEAD

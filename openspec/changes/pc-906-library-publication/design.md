@@ -32,3 +32,9 @@ Confirmed by Germán on 2026-12-23. It waits for the trademark search, the lawye
 ## Risks / Trade-offs
 
 - [The names must change after the trademark search] → Everything is verified with `cargo publish --dry-run` until then.
+
+## Found while applying
+
+- `cargo publish --dry-run` refuses while `publish` is false, and it stays so until there is approval. `tests/docker/check-libraries` uses `cargo package`, which prepares and compiles the same file.
+- The compatibility check compares with a copy of the sources. After the first publication it can compare with crates.io.
+- The checks passed on this computer. The job of the CI that repeats them has not run yet.

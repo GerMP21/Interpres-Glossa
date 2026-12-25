@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Runs the daemon on a private D-Bus bus that uses the packaged policy.
 
@@ -17,6 +17,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use interpres::authorization;
 use interpres_client::{
     API_VERSION, BUS_NAME, Capabilities, Client, DAEMON_INTERFACE, ErrorCode, FlagState,
     OBJECT_PATH, Version,
@@ -278,6 +279,13 @@ async fn names_agree() {
     assert!(POLICY.contains(&format!("send_destination=\"{BUS_NAME}\"")));
     let unit = include_str!("../../../packaging/systemd/interpres.service");
     assert!(unit.contains(&format!("BusName={BUS_NAME}\n")));
+    for action in [
+        authorization::READ,
+        authorization::WRITE,
+        authorization::MODBUS_READ,
+    ] {
+        assert!(action.starts_with(&format!("{BUS_NAME}.")));
+    }
 }
 
 #[test]

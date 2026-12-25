@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Connects and disconnects a USB serial port that the kernel simulates.
+#
+#   usb-serial plug NAME VENDOR PRODUCT SERIAL
+#   usb-serial unplug NAME
+
+set -euo pipefail
+[ "${INTERPRES_TEST_VM:-}" = 1 ] || { echo "only for the test VM" >&2; exit 1; }
+gadget=/sys/kernel/config/usb_gadget/$2
+
+case $1 in
+plug)
+    if [ ! -d "$gadget" ]; then
+        mkdir -p "$gadget"/{strings/0x409,configs/c.1,functions/acm.0}
+        echo "$3" >"$gadget/idVendor"
+        echo "$4" >"$gadget/idProduct"
+        echo "$5" >"$gadget/strings/0x409/serialnumber"
+        ln -s "$gadget/functions/acm.0" "$gadget/configs/c.1/"
+    fi
+    for controller in /sys/class/udc/*; do
+        name=$(basename "$controller")
+        grep -qx "$name" /sys/kernel/config/usb_gadget/*/UDC && continue
+        echo "$name" >"$gadget/UDC"
+        exit
+    done
+    echo "no free controller" >&2
+    exit 1
+    ;;
+unplug) echo "" >"$gadget/UDC" ;;
+esac

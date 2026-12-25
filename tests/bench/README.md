@@ -1,6 +1,6 @@
 <!--
 SPDX-FileCopyrightText: 2026 German Martinez
-SPDX-License-Identifier: GPL-3.0-or-later
+SPDX-License-Identifier: MIT OR Apache-2.0
 -->
 
 # Bench
@@ -181,3 +181,33 @@ This records what a radio in use carries, so agree on it first. It needs the uni
 ### Remote access
 
 Give the other person `docs/remote-access.md` and nothing else. They must see the same values as you, and you must be able to cut them off. Write down where they hesitated.
+
+## Measurements
+
+`measure` says how fast a bus is for a client of Interpres. That includes the driver, USB and the daemon, so it is lower than the clock on the wire, which only the logic analyzer shows. **Publish them separately.**
+
+```bash
+cargo build -p interpres-cli --release --example measure
+measure=target/release/examples/measure
+
+# I2C: only reads. The register must have as many bytes behind it.
+$measure --setup 'BME280 module, 10 cm, 4.7 kOhm' mcp2221-0001/i2c i2c --address 0x76 --register 0x88 --sizes 1,8,24
+
+# SPI: MOSI and MISO joined, and NO chip connected.
+$measure --setup 'loop of 5 cm' ch341a-usb1-2/spi spi --voltage 3300 --signals-checked
+
+# What another adapter sends. Say how many, to know that none is missing.
+$measure --setup 'two adapters, 120 Ohm at each end' candlelight-0001/can0 can --bitrate 500000 --sent 50000
+$measure --setup 'loop with a second port' ftdi-a1b2/uart uart --baud 115200 --sent 100000
+
+$measure --setup 'BME280 at 100 kHz' fx2-usb1-4/logic logic --rate 1000000 --samples 10000000 --voltage 3300
+```
+
+It makes three runs. In I2C and SPI, each one has 1,000 transactions of every size. **One error ends the run, and nothing is repeated.** It writes the median, the 5th and 95th percentiles, the errors and the losses in `results/`, with the conditions of the computer.
+
+- It refuses to measure if other programs use more than a quarter of the processors.
+- Choose the same power profile every time: `powerprofilesctl get`.
+- Test the speed of an analyzer with a session that nobody else records.
+- A value goes to the table of bridges only with the name of its file.
+
+**Consumption cannot be measured on this laptop.** Its battery reports 0 V and 0 W, so it needs a meter between the charger and the plug.

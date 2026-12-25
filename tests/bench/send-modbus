@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 German Martinez
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT OR Apache-2.0
 #
 # Plays ../data/network.txt on a serial port of the bench. It SENDS, so use it only
 # on an isolated bench, with an adapter that Interpres does not manage.

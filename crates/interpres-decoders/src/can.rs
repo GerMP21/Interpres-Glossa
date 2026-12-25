@@ -2,8 +2,23 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! CAN frames: their form in live data and recordings, filters and statistics.
+//!
+//! ```
+//! use interpres_decoders::can::{Filter, parse_candump};
+//!
+//! let line = "(1700000000.250000) can0 18FEEE00#6EFFFFFFFFFFFFFF";
+//! let (time_ns, interface, frame) = parse_candump(line).expect("it is a frame");
+//! assert_eq!((time_ns, interface), (1_700_000_000_250_000_000, "can0"));
+//! assert!(frame.is_extended());
+//! assert_eq!(frame.data()[0], 0x6e);
+//!
+//! let filter: Filter = "18FEEE00/1FFFFFFF".parse().expect("it is a filter");
+//! assert!(filter.accepts(&frame));
+//! ```
 
-use std::{collections::BTreeMap, fmt::Write as _};
+use alloc::collections::BTreeMap;
+use alloc::{format, string::String, vec::Vec};
+use core::fmt::Write as _;
 
 const EXTENDED: u32 = 0x8000_0000;
 const REMOTE: u32 = 0x4000_0000;
@@ -57,6 +72,7 @@ impl Frame {
         })
     }
 
+    /// The identifier, without the marks of its kind.
     #[must_use]
     pub fn id(&self) -> u32 {
         let mask = if self.is_extended() || self.is_error() {
@@ -73,6 +89,7 @@ impl Frame {
         self.raw_id & EXTENDED != 0
     }
 
+    /// Whether it asks for data instead of having it.
     #[must_use]
     pub fn is_remote(&self) -> bool {
         !self.is_error() && self.raw_id & REMOTE != 0
@@ -84,11 +101,13 @@ impl Frame {
         self.raw_id & ERROR != 0
     }
 
+    /// Bytes of data, or the ones that a remote frame asks for.
     #[must_use]
     pub fn length(&self) -> u8 {
         self.length
     }
 
+    /// The bytes. A remote frame has none.
     #[must_use]
     pub fn data(&self) -> &[u8] {
         if self.is_remote() {
@@ -247,7 +266,7 @@ pub struct Filter {
     extended: bool,
 }
 
-impl std::str::FromStr for Filter {
+impl core::str::FromStr for Filter {
     type Err = String;
 
     /// Reads `123`, `18FEF100` or, with the bits to compare, `18FE0000/1FFF0000`.
@@ -295,9 +314,13 @@ const MAX_EXTENDED: usize = 4096;
 /// Activity of one identifier.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Activity {
+    /// Frames that were received.
     pub count: u64,
+    /// When the first one arrived, in nanoseconds.
     pub first_ns: u64,
+    /// When the last one arrived, in nanoseconds.
     pub last_ns: u64,
+    /// The last one.
     pub last: Frame,
 }
 
@@ -321,6 +344,7 @@ pub struct Statistics {
 }
 
 impl Statistics {
+    /// Counts a frame that arrived at a time in nanoseconds.
     pub fn add(&mut self, time_ns: u64, frame: &Frame) {
         if frame.is_error() {
             self.errors += 1;
@@ -362,6 +386,7 @@ impl Statistics {
         self.frames
     }
 
+    /// Reports of errors, which are not frames.
     #[must_use]
     pub fn errors(&self) -> u64 {
         self.errors

@@ -1,31 +1,33 @@
 # SPDX-FileCopyrightText: 2026 German Martinez
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT OR Apache-2.0
 
-# License policy for user-space dependencies. Known vulnerabilities are checked
-# by `cargo audit`.
+# License policy for the dependencies of every crate. Known vulnerabilities are
+# checked by `cargo audit`.
 
 [graph]
 targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-musl"]
 all-features = true
 
 [licenses]
-# GPL-3.0-only and GPL-2.0-only are left out on purpose: they would change the
-# license of our binaries.
+# Nothing under the GPL, the LGPL or the AGPL: our binaries are MIT OR Apache-2.0.
+# A crate that also offers one of these is accepted.
 allow = [
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",
     "BSD-2-Clause",
     "BSD-3-Clause",
-    "GPL-3.0-or-later",
     "ISC",
-    "LGPL-2.1-or-later",
-    "LGPL-3.0-or-later",
     "MIT",
     "Unicode-3.0",
 ]
 unused-allowed-license = "allow"
 
 [bans]
+deny = [
+    { crate = "j1939", reason = "GPL-3.0-only" },
+    { crate = "oxrok", reason = "GPL, and it runs the decoders of sigrok in our process" },
+    { crate = "sigrok", reason = "GPL: sigrok must stay a separate program" },
+]
 multiple-versions = "allow"
 wildcards = "deny"
 

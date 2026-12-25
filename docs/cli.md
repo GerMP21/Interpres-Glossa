@@ -1,6 +1,6 @@
 <!--
 SPDX-FileCopyrightText: 2026 German Martinez
-SPDX-License-Identifier: GPL-3.0-or-later
+SPDX-License-Identifier: MIT OR Apache-2.0
 -->
 
 # Command line
@@ -60,7 +60,7 @@ The program is provisionally called `interpres-cli`. It never opens hardware its
 | `interpres-cli session show [ID]` | With what computer, bridges, buses and flags a session was recorded |
 | `interpres-cli session export [ID]` | Saves a session in [one file](sessions.md#export-a-session) |
 | `interpres-cli session verify FILE` | Checks that an exported file did not change |
-| `interpres-cli session report [ID or FILE]` | Writes a [report for a client](sessions.md#report-for-a-client) |
+| `interpres-cli session report ID or FILE` | Writes a [report for a client](sessions.md#report-for-a-client) |
 | `interpres-cli script check FILE` | Checks a [script](scripts.md) without a connection |
 | `interpres-cli script run FILE` | Runs a script, and lists its writes before it asks |
 

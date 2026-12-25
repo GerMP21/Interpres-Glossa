@@ -47,6 +47,7 @@ pub enum ErrorCode {
 }
 
 impl ErrorCode {
+    /// Every code.
     pub const ALL: [Self; 17] = [
         Self::DaemonUnavailable,
         Self::IncompatibleVersion,
@@ -119,9 +120,11 @@ impl ErrorCode {
 /// An error that says what failed, on which bus and what to do about it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ApiError {
+    /// Which kind of failure it is.
     pub code: ErrorCode,
     /// Bus where it happened, if any.
     pub bus: Option<String>,
+    /// What happened, for a person.
     pub message: String,
     /// What the user can do about it.
     pub action: String,
@@ -130,6 +133,7 @@ pub struct ApiError {
 }
 
 impl ApiError {
+    /// An error of no bus in particular, without a number of the kernel.
     pub fn new(code: ErrorCode, message: impl Into<String>, action: impl Into<String>) -> Self {
         Self {
             code,
@@ -140,6 +144,7 @@ impl ApiError {
         }
     }
 
+    /// The same error, on a bus.
     #[must_use]
     pub fn on_bus(mut self, bus: impl Into<String>) -> Self {
         self.bus = Some(bus.into());

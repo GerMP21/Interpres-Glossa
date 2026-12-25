@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-FileCopyrightText: 2026 German Martinez
-     SPDX-License-Identifier: GPL-3.0-or-later -->
+     SPDX-License-Identifier: MIT OR Apache-2.0 -->
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
   <rect x="12" y="16" width="104" height="100" rx="20" fill="#1a5f7a"/>
   <rect x="12" y="12" width="104" height="100" rx="20" fill="#2a86a8"/>

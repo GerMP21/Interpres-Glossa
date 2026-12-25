@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Notices when the kernel reports overcurrent in a USB port. It only reads: the
 //! kernel already cuts the power if it must.

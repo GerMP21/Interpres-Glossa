@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Files with the samples of a logic analyzer, in version 2 of the format of sigrok:
 //! a ZIP file with `version`, `metadata` and the samples in `logic-1-1`, `logic-1-2`

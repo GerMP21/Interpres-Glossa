@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 German Martinez
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT OR Apache-2.0
 #
 # Starts the daemon and the program that reads the Bluetooth traffic with the
 # privileges of their systemd units, and reads which ones they have. Run it on the PC.

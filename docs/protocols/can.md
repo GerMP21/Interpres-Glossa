@@ -1,6 +1,6 @@
 <!--
 SPDX-FileCopyrightText: 2026 German Martinez
-SPDX-License-Identifier: GPL-3.0-or-later
+SPDX-License-Identifier: MIT OR Apache-2.0
 -->
 
 # CAN
@@ -8,6 +8,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 **Interpres only listens to CAN.** It cannot send a frame, and it uses the adapter in listen-only mode, in which the controller does not even acknowledge what it receives. The other modules do not notice it.
 
 ## Before connecting to machinery
+
+Read [Safety with machinery](../safety.md) first. You need the written authorization of the owner, even if you only listen.
 
 > **On equipment with 12 V or 24 V, use only an adapter with galvanic isolation.** Without it, a difference between grounds can destroy the adapter, the computer and the modules of the machine.
 

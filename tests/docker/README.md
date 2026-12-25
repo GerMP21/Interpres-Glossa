@@ -1,6 +1,6 @@
 <!--
 SPDX-FileCopyrightText: 2026 German Martinez
-SPDX-License-Identifier: GPL-3.0-or-later
+SPDX-License-Identifier: MIT OR Apache-2.0
 -->
 
 # Docker tests
@@ -25,13 +25,15 @@ The runner returns the command's exit code, 124 on timeout or 125 if Docker fail
 
 Containers share the PC's kernel, so these tests cannot use simulated kernel buses such as `vcan`, `i2c-stub` or `gpio-sim`. **Never load those modules on the PC to make a test pass.**
 
-Buses are replaced by fakes inside the daemon. They test our logic, not our kernel calls. Checks against the kernel's real interfaces are listed in the `pc-900-vm-kernel-tests` change, and must not be reported as verified until it is done.
+Buses are replaced by fakes inside the daemon. They test our logic, not our kernel calls. The [tests in a VM](../vm/README.md) check the kernel's real interfaces.
 
 ## Images
 
-`Dockerfile` has two targets, both pinned to the same day:
+`Dockerfile` has four targets, all pinned to the same day:
 
 - `test`: Rust, D-Bus, polkit and socat, for `just docker-test`.
+- `vm-tools`: compiles two programs of other projects for the tests in a VM.
+- `vm`: adds QEMU, a kernel and BlueZ, so CI can run those tests.
 - `check`: adds GTK and the license and audit tools, so CI can run `just check`.
 
 Build output and downloaded crates live in the Docker volumes `interpres-test-target` and `interpres-test-cargo`, separate from the project's own `target/`.

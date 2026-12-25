@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# The kernel's driver of the MCP2221, with a bridge made of software. Unlike
+# `i2c-stub`, it uses raw transfers and its own errors, like a real one.
+
+source "$(dirname "${BASH_SOURCE[0]}")/../guest/lib.sh"
+modprobe -a uhid hid_mcp2221 i2c-dev
+systemd-run --quiet --unit mcp2221 --setenv INTERPRES_TEST_VM=1 \
+    python3 -I "$simulated/mcp2221.py" --verbose
+adapter() { grep -l -i mcp2221 /sys/bus/i2c/devices/i2c-*/name; }
+until_true adapter || { journalctl -u mcp2221 -o cat --no-pager; dmesg | tail -n 20; false; }
+node=$(basename "$(dirname "$(adapter)")")
+udevadm settle
+chgrp interpres "/dev/$node" && chmod 660 "/dev/$node"
+use_nodes "$node"
+until_true cli status
+bus=mcp2221-$node/i2c
+
+same "$(cli i2c scan "$bus" | grep -E '^[0-7]0:' | cut -d: -f2 | grep -oE '[0-9a-f]{2}|!!|\?\?' | xargs)" 76
+same "$(cli i2c read "$bus" 0x76 --register 0xd0)" 60
+# More than the 60 bytes of one HID report.
+same "$(cli i2c read "$bus" 0x76 --register 0x88 --length 100 | xargs | cut -c 1-77)" \
+    "70 6b 43 67 18 fc 7d 8e 43 d6 d0 0b 27 0b 8c 00 f9 ff 8c 3c f8 c6 70 17 00 4b"
+expect_code 5 cli i2c read "$bus" 0x40 --register 0xd0
+permit write
+cli i2c write "$bus" 0x76 --register 0xf4 0x27 --voltage 3.3 --verify
+cli i2c profile "$bus" 0x76 bme280 --voltage 3.3 | tee /dev/stderr | grep -E 'Temperature +25.08'
+systemctl stop interpres mcp2221

@@ -5,6 +5,21 @@
 //!
 //! A decoder receives each change of the lines, in order, and gives annotations with
 //! the samples that support them. It does not know where the samples come from.
+//!
+//! ```
+//! use interpres_decoders::logic::{Decoder, Uart, UartSettings, What};
+//!
+//! // 0x55 with 10 samples in each bit: every bit is the contrary of the one before.
+//! let mut uart = Uart::new(UartSettings::new(0, 100_000), 1_000_000);
+//! uart.change(0, 1);
+//! for bit in 0..10 {
+//!     uart.change(200 + 10 * bit, bit % 2);
+//! }
+//! uart.end(500);
+//! assert_eq!(uart.take()[0].what, What::Data { value: 0x55 });
+//! ```
+
+use alloc::vec::Vec;
 
 mod i2c;
 mod spi;
@@ -30,41 +45,56 @@ pub struct Annotation {
     pub start: u64,
     /// Last sample.
     pub end: u64,
+    /// What it is.
     #[serde(flatten)]
     pub what: What,
+    /// What is wrong with it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub problem: Option<Problem>,
     /// The capture may have started in the middle of a message, so it is not sure
     /// where this one starts.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[serde(skip_serializing_if = "core::ops::Not::not")]
     pub doubtful: bool,
 }
 
+/// What the lines say.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum What {
+    /// The start of I2C.
     Start,
     /// A start without a stop before it.
     Restart,
+    /// The end of I2C.
     Stop,
+    /// An I2C device is called.
     Address {
+        /// Its number, without the bit of the direction.
         address: u16,
+        /// Whether it has 10 bits instead of 7.
         ten_bits: bool,
+        /// Whether it is asked for data instead of receiving it.
         read: bool,
     },
     /// First byte of an address of 10 bits.
     AddressHigh {
+        /// Whether it is asked for data instead of receiving it.
         read: bool,
     },
     /// Read from an I2C device, written to one, or received by UART.
     Data {
+        /// The word, with its lowest bit in the position 0.
         value: u16,
     },
+    /// Whoever received the byte confirms it.
     Ack,
+    /// Nobody confirms the byte. It is normal at the end of a read.
     Nack,
     /// Bits that both lines of SPI had at the same time.
     Transfer {
+        /// What the controller sent, if its line was captured.
         mosi: Option<u32>,
+        /// What the chip sent, if its line was captured.
         miso: Option<u32>,
     },
     /// The line was low for more than a frame.
@@ -73,14 +103,18 @@ pub enum What {
     Glitch,
     /// A piece of a message, with this many bits of its last part.
     Piece {
+        /// From 0 to one less than a complete part.
         bits: u8,
     },
 }
 
+/// Why something cannot be trusted.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Problem {
+    /// No device confirmed its address.
     NotAcknowledged,
+    /// The parity bit is not the one that the data needs.
     Parity,
     /// There was no stop bit where there should be one.
     Framing,

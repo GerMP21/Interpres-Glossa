@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# PRU-23 with the real rules of udev: only a known USB bridge is given to the daemon,
+# and it refuses the buses of the computer although they exist.
+
+source "$(dirname "${BASH_SOURCE[0]}")/../guest/lib.sh"
+"$simulated/simulate-buses"
+udevadm settle
+
+"$simulated/usb-serial" plug known 0x04d8 0x00dd SERIAL1
+"$simulated/usb-serial" plug other 0x1209 0x0002 SERIAL2
+tty_of() { basename "$(grep -l "$1" /sys/bus/usb/devices/*/serial | xargs dirname)"/*/tty/*; }
+ready() { [ -c "/dev/$(tty_of SERIAL1)" ] && [ -c "/dev/$(tty_of SERIAL2)" ]; }
+until_true ready
+udevadm settle
+
+owner() { stat -c '%G %a' "/dev/$1"; }
+same "$(owner "$(tty_of SERIAL1)")" "interpres 660"
+# The same way does open the one that it was given.
+setpriv --reuid interpres --regid interpres --clear-groups --inh-caps -all \
+    bash -c "exec 3<>/dev/$(tty_of SERIAL1)"
+udevadm info --query property "/dev/$(tty_of SERIAL1)" | grep -x ID_MM_PORT_IGNORE=1
+for node in "$(tty_of SERIAL2)" "$(stub_node)" "$(sim_chip)" ttyS3; do
+    never test "$(stat -c %G "/dev/$node")" = interpres
+    # Not even the user of the daemon can open it.
+    never setpriv --reuid interpres --regid interpres --clear-groups \
+        --inh-caps -all bash -c "exec 3<>/dev/$node"
+done
+
+# This program has no simulated devices, so it only shows the serial port.
+again interpres
+until_true cli status
+same "$(buses)" mcp2221-serial1/uart0
+"$simulated/usb-serial" unplug known
+"$simulated/usb-serial" unplug other

@@ -12,10 +12,14 @@ It adds a line such as `Signed-off-by: Your Name <you@example.com>`. Every commi
 
 ## Do not copy code between licenses
 
-1. **Write decoders only from specifications.** Never read, translate or port the code of sigrok or Wireshark, not even a part. Their licenses do not allow it in `interpres-decoders`.
-2. Add the document that you used to [`SOURCES.md`](crates/interpres-decoders/SOURCES.md), in the same change.
-3. `interpres-decoders` and `interpres-client` cannot depend on anything under the GPL or the LGPL, nor on another crate of this repository. `just deny` checks it.
-4. Never copy code between `kernel/` and the rest, in either direction.
+Everything outside `kernel/` is MIT OR Apache-2.0, so nothing under the GPL or the LGPL can enter it.
+
+1. **Never copy, translate or port code** from sigrok, Wireshark, flashrom, BlueZ, the kernel or any other GPL or LGPL project, not even a part. Whoever writes a decoder does not read theirs: write it only from specifications.
+2. Add the document that you used to the [`SOURCES.md` of the decoders](crates/interpres-decoders/SOURCES.md) or to the [one of the other crates](crates/SOURCES.md), in the same change.
+3. No dependency can be only under the GPL, the LGPL or the AGPL. `just deny` checks it.
+4. sigrok only runs as a separate program, `sigrok-cli`, through arguments and pipes. Never link it, include it or run its decoders inside our programs.
+5. `interpres-decoders` and `interpres-client` depend on no other crate of this repository, so that they are useful alone. `just separation` checks it, and also the rule about sigrok.
+6. Never copy code from `kernel/` to the rest. What both need is written outside, where MIT permits its use in the kernel.
 
 ## Before you send a change
 

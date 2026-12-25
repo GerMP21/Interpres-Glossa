@@ -28,3 +28,10 @@ GTK is not cross-compiled, as the research decided.
 
 - [Emulation is too slow on this laptop] → Run Glossa on an arm64 runner when one is available. According to the PRD, GitHub offers them free only to public repositories, and this one is private; locally build only when its code or dependencies change.
 - [`libsigrok` or `sigrok-cli` differ in Alpine] → Check availability and version in the container and record any difference.
+
+## Found while applying
+
+- The three programs are static. `qemu-aarch64-static` ran the 139 unit tests of the decoders, the common crate, the client and the capture helper, and started the CLI.
+- **The tests that start another program do not run emulated**, among them those of the daemon and the CLI: that needs QEMU registered in the kernel, which every container of this computer shares. `tests/docker/check-alpine` runs them with Alpine's musl, on x86_64.
+- **2.2 stays open.** Compiling Glossa for aarch64 under emulation needs QEMU registered in the kernel of this computer, or an arm64 runner, which GitHub gives free only to public repositories.
+- What Alpine found: the measuring tool of `pc-903` did not compile, the published format did not define `kernel_queue_full`, and a remote viewer delayed local programs (see `pc-504`). The three are corrected.

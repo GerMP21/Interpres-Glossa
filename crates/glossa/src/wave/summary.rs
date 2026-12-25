@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The samples of a capture, with summaries of blocks of 16, 256, 4096… samples. Each
 //! block says which channels were low and which were high at some moment, so a pulse

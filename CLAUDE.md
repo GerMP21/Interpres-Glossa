@@ -21,9 +21,8 @@ The first user is Germán, who will use it for paid diagnostic work. Results mus
 
 ## Current state
 
-- Stages 0 (`pc-001` to `pc-016`), 1 (`pc-101` to `pc-111`), 2 (`pc-201` to `pc-216`), 3 (`pc-301` to `pc-309`) and 5 (`pc-501` to `pc-507`) are implemented as far as possible without hardware, and match the PDFs of 2026-12-23. **Next: `pc-900`**, which runs VMs, so ask before the first run.
-- **Nothing has been accepted on real hardware.** Tests use fake buses and pseudoterminals. Unticked tasks in `pc-010`, `pc-012`, `pc-016`, `pc-111`, `pc-212`, `pc-216`, `pc-302` to `pc-306`, `pc-308`, `pc-501`, `pc-505`, `pc-506` and `pc-507` need the bench or Germán; see `tests/bench/README.md`.
-- `tests/vm/` holds an unfinished draft for `pc-900`.
+- Stages 0 (`pc-001` to `pc-016`), 1 (`pc-101` to `pc-111`), 2 (`pc-201` to `pc-217`), 3 (`pc-301` to `pc-309`), 5 (`pc-501` to `pc-507`) and 9 (`pc-900` to `pc-906`) are implemented as far as possible without hardware, and match the PDFs of 2026-12-23. **Next: the bench**, and stage 4 when the phone arrives. `openspec/changes/pc-905-pc-release-candidate/status.md` says what is missing for the candidate.
+- **Nothing has been accepted on real hardware.** Tests use fake buses and pseudoterminals. Unticked tasks in `pc-010`, `pc-012`, `pc-016`, `pc-111`, `pc-212`, `pc-216`, `pc-302` to `pc-306`, `pc-308`, `pc-501`, `pc-505`, `pc-506`, `pc-507`, `pc-217`, `pc-900`, `pc-901` and `pc-903` to `pc-906` need the bench or Germán; see `tests/bench/README.md`.
 - New flags add a Cargo feature in `crates/interpres/src/flags.rs`. The D-Bus API is in `docs/api.md`.
 - Commands and paths marked *(planned)* do not exist until their change is implemented. Check before relying on them.
 - Use `openspec list` for live progress.
@@ -79,22 +78,23 @@ network ---+    (sole owner)
 
 | Path | Content | License |
 |---|---|---|
-| `crates/interpres` | Daemon | GPL-3.0-or-later |
+| `crates/interpres` | Daemon | MIT OR Apache-2.0 |
 | `crates/interpres-client` | API types and client library | MIT OR Apache-2.0 |
 | `crates/interpres-decoders` | Decoders, no I/O. `SOURCES.md` has the document behind each one. | MIT OR Apache-2.0 |
-| `crates/interpres-common` | Session files, reports, syntax and scripts, for the daemon and both clients | GPL-3.0-or-later |
-| `crates/ble-capture` | Reader of Bluetooth traffic: another program, with only `CAP_NET_RAW`. The daemon asks it through a socket. | GPL-3.0-or-later |
-| `crates/glossa` | GTK app, outside `default-members` | GPL-3.0-or-later |
-| `crates/cli` | CLI | GPL-3.0-or-later |
-| `crates/testing` | Fakes for the tests: D-Bus, polkit, sysfs | GPL-3.0-or-later |
-| `kernel/` | CH347 module and patches | GPL-2.0-only |
-| `packaging/` | systemd, udev, polkit, D-Bus, PKGBUILD | That of the target repository |
+| `crates/interpres-common` | Session files, reports, syntax and scripts, for the daemon and both clients | MIT OR Apache-2.0 |
+| `crates/ble-capture` | Reader of Bluetooth traffic: another program, with only `CAP_NET_RAW`. The daemon asks it through a socket. | MIT OR Apache-2.0 |
+| `crates/glossa` | GTK app, outside `default-members` | MIT OR Apache-2.0 |
+| `crates/cli` | CLI | MIT OR Apache-2.0 |
+| `crates/testing` | Fakes for the tests: D-Bus, polkit, sysfs | MIT OR Apache-2.0 |
+| `kernel/` | CH347 module and patches. Its scripts state their own license. | GPL-2.0-only |
+| `packaging/` | systemd, udev, polkit, D-Bus, PKGBUILD | MIT OR Apache-2.0, or that of the target repository |
 | `docs/session-format/` | Published format of the sessions. A test fails if the program writes a field that it does not define. | CC-BY-4.0 |
 | `tests/data` | Samples: sessions and traffic with known results | CC0-1.0 |
-| `tests/session-format` | Reader written only from the published format | GPL-3.0-or-later |
-| `tests/docker` | Isolated container tests | GPL-3.0-or-later |
-| `tests/bench` | Guided hardware tests | GPL-3.0-or-later |
-| `tests/vm` *(draft)* | Kernel interface tests | GPL-3.0-or-later |
+| `tests/session-format` | Reader written only from the published format | MIT OR Apache-2.0 |
+| `tests/docker` | Isolated container tests | MIT OR Apache-2.0 |
+| `docs/`, `book.toml` | The manual, made by mdBook. `docs/reference` is generated from the code: never edit it. | MIT OR Apache-2.0 |
+| `tests/bench` | Guided hardware tests and measurements | MIT OR Apache-2.0 |
+| `tests/vm` | Kernel, systemd, udev and BlueZ tests, in a disposable VM | MIT OR Apache-2.0 |
 
 ### Main libraries
 
@@ -102,22 +102,22 @@ network ---+    (sole owner)
 
 ## Licensing
 
-Decided by Germán on 2026-12-23 ([ADR 0011](docs/adr/0011-the-tool-is-gpl-and-two-libraries-are-permissive.md)). `pc-213` applied it.
+Decided by Germán on 2026-12-24 ([ADR 0012](docs/adr/0012-our-code-is-permissive.md)). `pc-217` applied it.
 
 | Part | License |
 |---|---|
-| Interpres, Glossa, CLI, `interpres-common`, tests | GPL-3.0-or-later |
-| `interpres-decoders`, `interpres-client` | MIT OR Apache-2.0 |
-| Everything loaded into the kernel | GPL-2.0-only; new drivers of our own can add OR MIT |
+| Everything that we wrote, except the rows below | MIT OR Apache-2.0 |
+| `kernel/`, everything loaded into the kernel | GPL-2.0-only; new drivers of our own can add OR MIT |
 | `docs/session-format/` | CC-BY-4.0 |
 | `tests/data/` | CC0-1.0 |
 
-- **Write decoders only from specifications.** Never read or translate the code of sigrok or Wireshark for them.
-- The two permissive crates depend on nothing under the GPL or LGPL, nor on the rest of the workspace.
-- sigrok's decoders can only be used inside Interpres, and not in the MVP.
-- Never copy code between the kernel and user space in either direction. What both need is written as MIT.
+- **Never copy, translate or port code** from sigrok, Wireshark, flashrom, BlueZ, the kernel or any other GPL or LGPL project into `crates/`, `tests/` or `packaging/`.
+- **Write decoders only from specifications.** Never read the code of sigrok or Wireshark for them. `SOURCES.md` in the decoders and in `crates/` says where everything comes from; add to it in the same change.
+- No dependency can be only under the GPL, the LGPL or the AGPL. `just deny` checks it.
+- sigrok only runs as a separate program (`sigrok-cli`), through arguments and pipes. Never link it, include it or run its decoders inside our processes. `just separation` checks it.
+- `interpres-decoders` and `interpres-client` depend on no other crate of the workspace. `just separation` checks it.
+- What the kernel and user space both need is written outside `kernel/`. Never copy from `kernel/` to the rest.
 - Every file starts with an SPDX header, and `reuse lint` must pass.
-- Do not add GPL-3.0-only or GPL-2.0-only dependencies to user space.
 - Contributions use the DCO (`Signed-off-by`), without a CLA.
 - "Bus Pirate" is someone else's trademark: cite it as a reference, never use it in a product name.
 
@@ -128,7 +128,7 @@ CachyOS laptop, i5-8250U (4 cores), 15 GB RAM, Intel UHD 620, niri on Wayland. F
 - **Go easy on this machine.** On 2026-12-23 a heavy container build exhausted memory and the system killed Germán's editor. Run one heavy command at a time, never in parallel; keep one cargo job and the container limits; check `free -m` first and wait if less than 3 GB is available. Leave GTK builds from scratch and the CI image to GitHub.
 - Kernel 7.3.9 was built with clang and ThinLTO, so external modules need `LLVM=1`. LTS 6.18.68 is also installed, was built with GCC and rejects `LLVM=1`. Modules must build for both: `kernel/ch347/check-build`.
 - The kernel has every MVP driver except CH347 SPI, I2C and GPIO.
-- **Do not run VMs** (QEMU, `tests/vm/run`). Germán left them for near the end (`pc-900`); ask before the first run. Never load test modules on this system as a substitute.
+- VMs run only through `tests/vm/run`, one at a time, with 1 GB and 2 CPUs, at least 3 GB of memory available and no build running. Germán allowed them on 2026-12-25. Never load test modules on this system as a substitute.
 - Local integration tests run in unprivileged Docker containers, which share this kernel and cannot simulate buses with kernel modules.
 - No graphical polkit agent was seen running; use the CLI's text agent or start one.
 - No USB bridge was connected. Ask Germán before assuming that hardware exists.
@@ -137,12 +137,18 @@ CachyOS laptop, i5-8250U (4 cores), 15 GB RAM, Intel UHD 620, niri on Wayland. F
 ## Commands
 
 ```bash
-just check                 # fmt, reuse, session format, deny, audit, clippy, tests; includes Glossa
+just check                 # fmt, reuse, docs, session format, deny, audit, clippy, tests, separation; includes Glossa
 cargo build                # daemon, CLI and libraries, without GTK
 cargo build -p glossa      # graphical app
 just screenshots           # compare every screen of Glossa with its reference picture
 just docker-test           # daemon, CLI and library tests in an isolated container
-just vm-test               # (planned, pc-900) kernel interface tests; do not run yet
+just manual                # the manual in target/manual
+just reference             # write docs/reference again, after changing a command or the API
+just packages              # Arch packages in target/packages, in a clean container; add --without-glossa to skip GTK
+just package-test          # install, upgrade and remove them in a disposable VM
+just phone-test            # daemon, CLI and libraries for aarch64 with musl
+just library-test          # what would be published of the two libraries; sends nothing
+just vm-test               # the kernel's own interfaces, in a disposable VM; never while something compiles
 ```
 
 The first `just check` compiles GTK and takes several minutes; later runs take seconds. Offline, use `AUDIT_FLAGS=--no-fetch just check`. Do not share `target/` with another copy of the repository: stale test binaries from one leak into the other.
@@ -161,9 +167,9 @@ openspec validate <change> --type change --strict
 3. Reread later proposals against what was learned. If reality differs, update the artifacts before the code.
 4. Tick a task only after running the verification it names. If it needs hardware that is missing, leave it unticked and say so.
 5. Changes marked `skip_specs: true` have no spec on purpose.
-6. Finish with `just check` and, if integration is affected, `just docker-test`. Archive only when every task is done.
+6. Finish with `just check` and, if integration is affected, `just docker-test`, and `just vm-test` if a kernel call, a unit or a rule changed. Archive only when every task is done.
 
-A fake bus does not prove that a kernel call is correct: those checks are listed in `pc-900`. A simulated test does not replace a bench acceptance (`pc-016`, `pc-111`, `pc-212`, `pc-903`).
+A fake bus does not prove that a kernel call is correct: `tests/vm` checks those. A simulated test does not replace a bench acceptance (`pc-016`, `pc-111`, `pc-212`, `pc-903`).
 
 ## MVP changes, in order
 
@@ -220,63 +226,64 @@ The prefix says where the work is done: `pc-` this computer, `op6-` the phone, `
 41. `pc-214-session-format`: Complete session metadata and published format
 42. `pc-215-glossa-settings`: Flags, usual voltage and renderer (screen 13)
 43. `pc-216-usb-power-warning`: Warning when the kernel reports overcurrent (SEG-20)
+44. `pc-217-permissive-licensing`: MIT OR Apache-2.0 for everything that we wrote
 
 **Stage 3: SPI and logic analyzer (PRD M3)**
 
-44. `pc-301-spi-core`: SPI engine and simulator
-45. `pc-302-ch341a-spi`: Optional second SPI path with an in-kernel driver
-46. `pc-303-ch347-dkms`: Reviewed CH347 module for the installed kernels
-47. `pc-304-ch347-bridge`: Experimental CH347 support behind a flag
-48. `pc-305-spi-flash-dump`: Read-only, verified flash dumps (CU-03)
-49. `pc-306-logic-capture`: FX2 captures in `.sr`
-50. `pc-307-logic-decode`: I2C, SPI and UART decoding over captures
-51. `pc-308-glossa-spi-flash`: Guided flash copy
-52. `pc-309-glossa-waveform`: Waveform, annotations and cursors
+45. `pc-301-spi-core`: SPI engine and simulator
+46. `pc-302-ch341a-spi`: Optional second SPI path with an in-kernel driver
+47. `pc-303-ch347-dkms`: Reviewed CH347 module for the installed kernels
+48. `pc-304-ch347-bridge`: Experimental CH347 support behind a flag
+49. `pc-305-spi-flash-dump`: Read-only, verified flash dumps (CU-03)
+50. `pc-306-logic-capture`: FX2 captures in `.sr`
+51. `pc-307-logic-decode`: I2C, SPI and UART decoding over captures
+52. `pc-308-glossa-spi-flash`: Guided flash copy
+53. `pc-309-glossa-waveform`: Waveform, annotations and cursors
 
 **Stage 5: Radios and network on the PC (PRD M5)**
 
-53. `pc-501-ble-gatt`: BLE scan, read and subscribe
-54. `pc-502-wifi-status`: WiFi networks and signal
-55. `pc-503-udp-tcp`: UDP and TCP messages
-56. `pc-504-net-api-readonly`: Read-only network API (PRU-24, rest of PRU-21)
-57. `pc-505-remote-assist`: Remote viewing (CU-11)
-58. `pc-506-glossa-ble-net`: BLE, WiFi and network screens (CU-08, CU-09)
-59. `pc-507-ble-traffic-capture`: Traffic of one BLE device as btsnoop, through a separate helper
+54. `pc-501-ble-gatt`: BLE scan, read and subscribe
+55. `pc-502-wifi-status`: WiFi networks and signal
+56. `pc-503-udp-tcp`: UDP and TCP messages
+57. `pc-504-net-api-readonly`: Read-only network API (PRU-24, rest of PRU-21)
+58. `pc-505-remote-assist`: Remote viewing (CU-11)
+59. `pc-506-glossa-ble-net`: BLE, WiFi and network screens (CU-08, CU-09)
+60. `pc-507-ble-traffic-capture`: Traffic of one BLE device as btsnoop, through a separate helper
 
 **Stage 9: PC release**
 
-60. `pc-900-vm-kernel-tests`: Kernel interface tests in a disposable VM, postponed from earlier changes
-61. `pc-901-arch-packages`: Arch packages and hardened service
-62. `pc-902-aarch64-musl-build`: aarch64 musl build and phone handoff
-63. `pc-903-bench-measurements`: Measured speeds, 1,000 transactions per bridge
-64. `pc-904-user-docs`: Manuals, references and machinery safety guide
-65. `pc-905-pc-release-candidate`: Signed `0.1.0-rc.1` candidate for PC
-66. `pc-906-library-publication`: Decoders and client library ready for crates.io
+61. `pc-900-vm-kernel-tests`: Kernel interface tests in a disposable VM, postponed from earlier changes
+62. `pc-901-arch-packages`: Arch packages and hardened service
+63. `pc-902-aarch64-musl-build`: aarch64 musl build and phone handoff
+64. `pc-903-bench-measurements`: Measured speeds, 1,000 transactions per bridge
+65. `pc-904-user-docs`: Manuals, references and machinery safety guide
+66. `pc-905-pc-release-candidate`: Signed `0.1.0-rc.1` candidate for PC
+67. `pc-906-library-publication`: Decoders and client library ready for crates.io
 
 **Stage 4: The phone (PRD M4)**
 
-67. `op6-401-first-day`: Whether the phone can be the tool: Nura, USB host, BLE, NFC
-68. `op6-402-kernel-options`: Merge request for Nura and own kernel as a backup
-69. `op6-403-ch347-phone-module`: CH347 module for the phone
-70. `op6-404-alpine-packages`: Alpine packages, systemd and OpenRC, internal buses out of reach
-71. `op6-405-glossa-on-phone`: Fluidity, touch and battery, measured
-72. `op6-406-nfc-read`: Optional (P2): read NFC tags
-73. `op6-407-infrared`: Optional (P2): record and send infrared codes
-74. `op6-408-m4-acceptance`: Complete bench and CU-01 to CU-12 on the phone
+68. `op6-401-first-day`: Whether the phone can be the tool: Nura, USB host, BLE, NFC
+69. `op6-402-kernel-options`: Merge request for Nura and own kernel as a backup
+70. `op6-403-ch347-phone-module`: CH347 module for the phone
+71. `op6-404-alpine-packages`: Alpine packages, systemd and OpenRC, internal buses out of reach
+72. `op6-405-glossa-on-phone`: Fluidity, touch and battery, measured
+73. `op6-406-nfc-read`: Optional (P2): read NFC tags
+74. `op6-407-infrared`: Optional (P2): record and send infrared codes
+75. `op6-408-m4-acceptance`: Complete bench and CU-01 to CU-12 on the phone
 
 **Stage 6: Machinery in the field and version 0.1 (PRD M6)**
 
-75. `field-601-isolated-adapter`: Accepted isolated adapters for CAN and RS-485
-76. `field-602-machine-recording`: Real machine traffic, completely accounted for
-77. `field-603-modbus-equipment`: Real Modbus equipment, listened to and read
-78. `field-604-first-client-work`: A paid job with the phone, and a technician guided remotely
-79. `field-605-release-0-1`: M6 accepted and version 0.1
+76. `field-601-isolated-adapter`: Accepted isolated adapters for CAN and RS-485
+77. `field-602-machine-recording`: Real machine traffic, completely accounted for
+78. `field-603-modbus-equipment`: Real Modbus equipment, listened to and read
+79. `field-604-first-client-work`: A paid job with the phone, and a technician guided remotely
+80. `field-605-release-0-1`: M6 accepted and version 0.1
 
 ## Decisions
 
-**Made by Germán (December 22 and 23):** Rust daemon; GTK4 and libadwaita app; the mixed license, DCO without CLA; development on this PC first, then OnePlus 6 with Nura; MCP2221, CP2112, CH347 (experimental) and USB-CAN bridges; FT232H later; `.sr` only for the logic analyzer, candump for CAN and JSON Lines for bridges; logic analyzer as the declared exception; machinery is listen-only; active Modbus reading with functions 01 to 04, after listening and explicit confirmation; reports, scripts and session files in the GPL crate `interpres-common`; both libraries on crates.io only after the trademark search; BLE traffic capture; all project writing in English.
+**Made by Germán (December 22 to 24):** Rust daemon; GTK4 and libadwaita app; MIT OR Apache-2.0 for everything that we wrote (it replaces the mixed license), DCO without CLA; development on this PC first, then OnePlus 6 with Nura; MCP2221, CP2112, CH347 (experimental) and USB-CAN bridges; FT232H later; `.sr` only for the logic analyzer, candump for CAN and JSON Lines for bridges; logic analyzer as the declared exception; machinery is listen-only; active Modbus reading with functions 01 to 04, after listening and explicit confirmation; reports, scripts and session files in the crate `interpres-common`; both libraries on crates.io only after the trademark search; BLE traffic capture; all project writing in English.
 
-**Still open:** D-Bus name, CLI name, CH341A, remote assistance scope, license of the rest of the documentation, phone hub, field adapter, test machines and trademark search. The proposals use defaults listed in `docs/roadmap.md`; confirm each before the change that needs it.
+**Still open:** CH341A, remote assistance scope, phone hub, field adapter, test machines and trademark search. The proposals use defaults listed in `docs/roadmap.md`; confirm each before the change that needs it.
 
 **Do not publish** the repository, packages or anything under the names Interpres or Glossa until the trademark search is done and Germán approves.
 

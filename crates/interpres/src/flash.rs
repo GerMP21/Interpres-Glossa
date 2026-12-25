@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Copies of flash memories. It only sends the commands of
 //! [`interpres_decoders::flash`], and none of them erases or programs.

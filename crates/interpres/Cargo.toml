@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 German Martinez
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT OR Apache-2.0
 
 [package]
 name = "interpres"
@@ -55,6 +55,10 @@ toml.workspace = true
 zbus.workspace = true
 zbus_polkit.workspace = true
 zstd.workspace = true
+
+[[example]]
+name = "simulated-buses"
+required-features = ["sim"]
 
 [dev-dependencies]
 # Itself, so that only its tests have simulated devices.

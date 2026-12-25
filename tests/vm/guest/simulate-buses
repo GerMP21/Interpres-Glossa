@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 German Martinez
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT OR Apache-2.0
 #
 # Creates the simulated buses. Loads kernel modules, so it refuses to run
 # anywhere but in the test VM.
@@ -11,11 +11,15 @@ set -euo pipefail
     exit 1
 }
 
-# CAN: vcan0 loops back; vxcan0 and vxcan1 are the two ends of a cable.
+# Once is enough for all the cases.
+[ ! -e /run/simulated-buses ] || exit 0
+
+# CAN: vcan0 loops back; can0 and can1 are the two ends of a
+# cable that only exists in the kernel.
 modprobe -a vcan vxcan can-raw
 ip link add dev vcan0 type vcan
-ip link add dev vxcan0 type vxcan peer name vxcan1
-for interface in vcan0 vxcan0 vxcan1; do
+ip link add dev can0 type vxcan peer name can1
+for interface in vcan0 can0 can1; do
     ip link set "$interface" up
 done
 
@@ -29,6 +33,9 @@ chip=/sys/kernel/config/gpio-sim/interpres
 mkdir -p "$chip/bank"
 echo 8 >"$chip/bank/num_lines"
 echo 1 >"$chip/live"
+udevadm settle
 
 # USB: a host controller and a device controller joined inside the kernel.
-modprobe -a dummy_hcd libcomposite
+modprobe dummy_hcd num=2
+modprobe libcomposite
+touch /run/simulated-buses

@@ -3,8 +3,22 @@
 
 //! Who is heard on an ISOBUS or J1939 network. It is only what was observed since
 //! the capture started: a silent device can be there.
+//!
+//! ```
+//! use interpres_decoders::{can::parse_candump, isobus::Network};
+//!
+//! let mut network = Network::new(1_250_000_000);
+//! let line = "(0.000000) can0 18FEEE17#6EFFFFFFFFFFFFFF";
+//! let (time_ns, _, frame) = parse_candump(line).expect("it is a frame");
+//! network.frame(time_ns, &frame);
+//! let node = network.nodes().next().expect("somebody sent it");
+//! assert_eq!((node.address, node.frames), (0x17, 1));
+//! // It never said its name, so nothing else is known about it.
+//! assert!(node.name.is_none());
+//! ```
 
-use std::collections::BTreeMap;
+use alloc::collections::BTreeMap;
+use alloc::vec::Vec;
 
 use crate::{
     can::Frame,
@@ -43,26 +57,31 @@ impl Name {
         self.bits(21, 11)
     }
 
+    /// Tells apart devices with the same function.
     #[must_use]
     pub fn function_instance(self) -> u32 {
         self.bits(35, 5)
     }
 
+    /// What the device does, as a number.
     #[must_use]
     pub fn function(self) -> u32 {
         self.bits(40, 8)
     }
 
+    /// In which kind of machine or implement it is, as a number.
     #[must_use]
     pub fn device_class(self) -> u32 {
         self.bits(49, 7)
     }
 
+    /// For which industry it is, as a number.
     #[must_use]
     pub fn industry_group(self) -> u32 {
         self.bits(60, 3)
     }
 
+    /// The name of its industry.
     #[must_use]
     pub fn industry(self) -> &'static str {
         match self.industry_group() {
@@ -110,7 +129,9 @@ impl Name {
 /// A name that was announced.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Claim {
+    /// When it was heard, in nanoseconds.
     pub time_ns: u64,
+    /// Who announced it.
     pub name: Name,
     /// Missing if the device could not get one.
     pub address: Option<u8>,
@@ -119,21 +140,28 @@ pub struct Claim {
 /// Activity of an address.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Node {
+    /// The number of its messages.
     pub address: u8,
     /// The last name announced from this address, if any was heard.
     pub name: Option<Name>,
+    /// Frames that it sent.
     pub frames: u64,
+    /// When the first one was heard, in nanoseconds.
     pub first_ns: u64,
+    /// When the last one was heard, in nanoseconds.
     pub last_ns: u64,
 }
 
 /// A request that had no response in time.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Unanswered {
+    /// When it was asked, in nanoseconds.
     pub time_ns: u64,
+    /// Address that asked.
     pub source: u8,
     /// Missing if it was for everybody.
     pub destination: Option<u8>,
+    /// Group of parameters that it asked for.
     pub pgn: u32,
     /// Whether frames were lost meanwhile, so the response could be one of them.
     pub frames_lost: bool,
@@ -337,6 +365,7 @@ impl Network {
         self.pending.len()
     }
 
+    /// The requests without a response, from the oldest.
     #[must_use]
     pub fn unanswered(&self) -> &[Unanswered] {
         &self.unanswered

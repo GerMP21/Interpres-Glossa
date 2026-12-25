@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 German Martinez
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Registers of an invented inverter. Copy it and write those of your device, from its
 # manual. `register` is the number that travels on the network, from 0.

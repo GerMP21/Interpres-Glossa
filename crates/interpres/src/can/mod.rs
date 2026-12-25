@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Listening to CAN. Two independent barriers keep the bus untouched: the
 //! controller is confirmed in listen-only mode, in which it does not even

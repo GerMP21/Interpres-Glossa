@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The interface of Glossa. It never touches the hardware: everything goes through
 //! the daemon.
@@ -44,6 +44,8 @@ pub mod window;
 use gtk::{gdk, gio, glib};
 
 pub const APP_ID: &str = "eco.interpres.Glossa";
+/// License of the programs and the libraries.
+pub const LICENSE: &str = env!("CARGO_PKG_LICENSE");
 
 /// Loads the interface and the translations. GTK must be ready.
 ///

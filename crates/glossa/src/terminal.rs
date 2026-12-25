@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! What a serial port receives, as text or as bytes. The text can have colours,
 //! but nothing that arrives can make Glossa do anything.

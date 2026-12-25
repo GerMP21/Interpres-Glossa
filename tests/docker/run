@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 German Martinez
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT OR Apache-2.0
 #
 # Runs a command in an unprivileged container and returns its exit code.
 #
@@ -12,6 +12,7 @@
 # DOCKER_CPUS     processors it may use (default: 1)
 # DOCKER_MEMORY   memory limit, without extra swap (default: 1500m)
 # DOCKER_NETWORK  internal networks, for the checks between computers (default: none)
+# DOCKER_STAGE    part of the Dockerfile to use (default: test)
 # DOCKER_ENV      names of variables to pass to the command
 #
 # Exit codes: the command's own, 124 on timeout, 125 if Docker failed.
@@ -25,11 +26,12 @@ fi
 
 project=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 # Named after the Dockerfile's content, so it is built only when that changes.
-image=interpres-test:$(sha256sum "$project/tests/docker/Dockerfile" | cut -c1-12)
+stage=${DOCKER_STAGE:-test}
+image=interpres-$stage:$(sha256sum "$project/tests/docker/Dockerfile" | cut -c1-12)
 
 if ! docker image inspect "$image" >/dev/null 2>&1; then
     echo "docker: building $image, which can take ten minutes or more" >&2
-    docker build --quiet --target test --tag "$image" "$project/tests/docker" >/dev/null || exit 125
+    docker build --quiet --target "$stage" --tag "$image" "$project/tests/docker" >/dev/null || exit 125
 fi
 
 # D-Bus only accepts users that have a name.

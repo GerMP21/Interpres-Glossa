@@ -14,6 +14,7 @@ Decisions taken by Germán. The PRD and the MVP specification are Spanish PDFs i
 | [0008](0008-machinery-buses-are-listen-only.md) | Machinery buses are listen only | 2026-12-22 |
 | [0009](0009-paid-services-come-before-selling-the-product.md) | Paid services come before selling the product | 2026-12-23 |
 | [0010](0010-modbus-reading-is-allowed-with-limits.md) | Modbus reading is allowed, with limits | 2026-12-23 |
-| [0011](0011-the-tool-is-gpl-and-two-libraries-are-permissive.md) | The tool is GPL and two libraries are permissive | 2026-12-23 |
+| [0011](0011-the-tool-is-gpl-and-two-libraries-are-permissive.md) | The tool is GPL and two libraries are permissive (replaced by 0012) | 2026-12-23 |
+| [0012](0012-our-code-is-permissive.md) | Our code is permissive | 2026-12-24 |
 
 To add one, copy the structure of an existing record and use the next number. Do not rewrite an accepted record: add a new one that replaces it.

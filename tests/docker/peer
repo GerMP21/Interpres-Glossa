@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 German Martinez
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT OR Apache-2.0
 #
 # What the other computer of `check-network` can be asked: a word and its argument, in
 # two lines. It only exists while the check runs, in a network without a way out.

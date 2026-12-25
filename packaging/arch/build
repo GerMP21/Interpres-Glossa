@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Builds the Arch packages from the working tree, in a clean container, and leaves them
+# in target/packages. It installs nothing.
+#
+#   packaging/arch/build                 # everything
+#   packaging/arch/build --without-glossa  # without compiling GTK
+#
+# DOCKER_CPUS, DOCKER_MEMORY  limits of the container (default: 2 and 2500m, or 4g with
+#                             Glossa: the optimized bindings of GTK do not fit in less)
+
+set -euo pipefail
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+cd "$root"
+without_glossa='' stage=package memory=4g
+case ${1:-} in
+'') ;;
+--without-glossa) without_glossa=1 stage=package-tools memory=2500m ;;
+*) echo "usage: packaging/arch/build [--without-glossa]" >&2; exit 2 ;;
+esac
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+output=$root/target/packages
+mkdir -p "$output"
+
+# A source file with what Git knows, always with the same bytes for the same files.
+archive() {
+    local name=$1 directory=$2 recipe=$3 file
+    mkdir -p "$work/$recipe"
+    cp "packaging/arch/$recipe"/* "$work/$recipe"
+    file=$work/$recipe/$name.tar.gz
+    (
+        cd "$directory"
+        git ls-files -z --cached --others --exclude-standard . |
+            while IFS= read -r -d '' path; do [ ! -f "$path" ] || printf '%s\0' "$path"; done |
+            sort -z |
+            tar --create --no-recursion --transform "s|^|$name/|S" \
+                --mtime "@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX \
+                --null --files-from=- |
+            gzip --no-name
+    ) >"$file"
+    sed -i "s/^sha256sums=.*/sha256sums=($(sha256sum "$file" | cut -d ' ' -f 1))/" "$work/$recipe/PKGBUILD"
+}
+SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+export SOURCE_DATE_EPOCH
+version() { bash -c 'source "$1" && echo "$pkgver"' - "packaging/arch/$1/PKGBUILD"; }
+archive "interpres-$(version interpres)" . interpres
+archive "interpres-ch347-$(version interpres-ch347-dkms)" kernel/ch347 interpres-ch347-dkms
+
+docker build --quiet --target "$stage" --tag "interpres-$stage" tests/docker >/dev/null
+chmod -R a+rwX "$work"
+docker run --rm --init --user builder \
+    --cap-drop ALL --security-opt no-new-privileges \
+    --cpus "${DOCKER_CPUS:-2}" --cpu-shares 128 \
+    --memory "${DOCKER_MEMORY:-$memory}" --memory-swap "${DOCKER_MEMORY:-$memory}" \
+    --env "CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-1}" --env SOURCE_DATE_EPOCH \
+    --env "INTERPRES_WITHOUT_GLOSSA=$without_glossa" \
+    --volume "$work:/build" --volume interpres-package-cargo:/cargo \
+    "interpres-$stage" bash -euo pipefail -c '
+        mkdir -p out
+        export PKGDEST=/build/out PACKAGER="Unknown Packager"
+        (cd interpres && makepkg --noconfirm)
+        # DKMS is for whoever installs it. Here nothing is compiled.
+        (cd interpres-ch347-dkms && makepkg --noconfirm --nodeps)
+        for file in interpres*/PKGBUILD out/*.pkg.tar.zst; do namcap "$file"; done | tee out/namcap.txt
+        chmod -R a+rwX /build
+    '
+rm -f "${output:?}"/*
+cp "$work"/out/* "$output"
+(cd "$output" && sha256sum -- *.pkg.tar.zst | tee SHA256SUMS)
