@@ -4,6 +4,7 @@
 //! Protocol decoders, written only from the documents that `SOURCES.md` names.
 //! This crate performs no I/O.
 
+pub mod ble;
 pub mod can;
 pub mod flash;
 pub mod isobus;

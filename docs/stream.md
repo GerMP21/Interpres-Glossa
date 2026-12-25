@@ -14,7 +14,7 @@ D-Bus cannot carry thousands of messages per second. While a bus is being captur
 
 ## Format
 
-Each packet has one or more complete records, up to 64 KiB in total. Numbers are little-endian.
+Each packet has one or more complete records, up to 128 KiB in total. Numbers are little-endian.
 
 | Field | Size |
 |---|---|
@@ -34,6 +34,8 @@ Each packet has one or more complete records, up to 64 KiB in total. Numbers are
 |---|---|
 | 1 | Bytes as they arrived. A record is not a message: it can hold a part of one or several. |
 | 2 | One CAN frame per record: its identifier (4), its length (1) and its data (0 to 8). In the identifier, bit 31 means extended, bit 30 a remote request, which has no data, and bit 29 a report of an error, as in `linux/can.h`. |
+| 3 | One complete message per record, such as a notification of a BLE device. It can be empty. |
+| 4 | What happens in a [network port](protocols/network.md): event (1), length of the source (1), address and port of the other end as UTF-8, and data. Events: 0, a TCP connection opened; 1, data arrived: a whole UDP datagram, or a block of TCP, which is not a message; 2, the other end closed the connection; 3, it failed, and the data is the reason. |
 
 - The first record is always Hello. **Close the stream if you do not know its major version.**
 - Skip types that you do not know, and ignore bytes after the fields that you do: a minor version can add them.

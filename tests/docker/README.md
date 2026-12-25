@@ -10,12 +10,16 @@ Integration tests run in a container with no privileges, network, hardware or wr
 ```bash
 just docker-test                            # isolation, service files and all tests except Glossa's
 tests/docker/run cargo test --locked --offline -p interpres-decoders
+tests/docker/check-network                  # the tests between computers, in internal networks
+tests/docker/check-capabilities             # which privileges each program has
 DOCKER_TIMEOUT=60 tests/docker/run COMMAND  # stop after 60 seconds; the default is 600
 ```
 
 The container is limited to one processor and 1.5 GB so it does not disturb other programs; `DOCKER_CPUS` and `DOCKER_MEMORY` change that.
 
 The runner returns the command's exit code, 124 on timeout or 125 if Docker failed. The first run downloads and builds the image, which can take ten minutes or more. Later runs reuse it.
+
+`check-capabilities` is the exception about privileges: it starts its container with those of the systemd units, to read which ones each program keeps. That container has no network either.
 
 ## Limits
 

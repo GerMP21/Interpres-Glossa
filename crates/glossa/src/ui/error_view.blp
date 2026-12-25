@@ -56,7 +56,8 @@ template $GlossaErrorView: Gtk.Box {
     child: Gtk.Label details {
       wrap: true;
       wrap-mode: word_char;
-      selectable: true;
+      // A closed expander would give it the focus, which could not leave any more.
+      selectable: bind expander.expanded;
       xalign: 0;
       margin-top: 6;
 

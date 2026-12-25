@@ -10,17 +10,19 @@ use std::{
 
 use adw::{prelude::*, subclass::prelude::*};
 use gtk::{gio, glib};
-use interpres_client::ApiError;
+use interpres_client::{ApiError, Client};
 
 use crate::{
-    APP_ID,
+    APP_ID, ble,
     bus_page::BusPage,
     daemon::{Daemon, State},
     devices::{Destination, Home, Open},
+    network,
     protocols::Protocols,
-    scripts, sessions, settings,
+    remote, scripts, sessions, settings,
     text::{self, fill, gettext},
     widgets::announce,
+    wifi,
 };
 
 mod imp {
@@ -37,6 +39,8 @@ mod imp {
         pub outputs: TemplateChild<adw::Banner>,
         #[template_child]
         pub power: TemplateChild<adw::Banner>,
+        #[template_child]
+        pub sharing: TemplateChild<adw::Banner>,
         /// Number of the last power warning that is shown, and of the last hidden.
         pub warning: Cell<u32>,
         pub hidden: Cell<u32>,
@@ -114,8 +118,24 @@ impl Window {
                 banner.set_revealed(false);
             }
         ));
+        window.imp().sharing.connect_button_clicked(glib::clone!(
+            #[weak]
+            window,
+            #[strong]
+            daemon,
+            move |_| {
+                let daemon = daemon.clone();
+                glib::spawn_future_local(async move {
+                    let stop = |client: Client| async move { client.sharing_stop().await };
+                    if let Err(error) = daemon.call(stop).await {
+                        window.warn(&error);
+                    }
+                });
+            }
+        ));
         daemon.follow(&window, |window, state| {
             window.show_outputs();
+            window.show_sharing(state);
             window.show_power(state);
         });
         window
@@ -133,7 +153,10 @@ impl Window {
                 move |destination| window.open(&daemon, destination)
             ));
             // Closing a page releases its outputs, and that must not be a surprise.
-            own.pages.borrow_mut().retain(|(_, page)| has_outputs(page));
+            // What is shared or looked at also continues.
+            own.pages
+                .borrow_mut()
+                .retain(|(place, page)| *place == Destination::Remote || has_outputs(page));
             let known = own
                 .pages
                 .borrow()
@@ -167,6 +190,10 @@ impl Window {
             Destination::Sessions => sessions::page(daemon),
             Destination::Scripts => scripts::page(daemon),
             Destination::Settings => settings::page(daemon),
+            Destination::Ble => ble::page(daemon),
+            Destination::Wifi => wifi::page(daemon),
+            Destination::Network => network::page(daemon),
+            Destination::Remote => remote::page(daemon),
             Destination::Bus { id, protocol } => {
                 let page = BusPage::new(daemon, id, *protocol);
                 let window = self.downgrade();
@@ -201,6 +228,37 @@ impl Window {
             let text = fill(&text, &[("lines", &active.join("; "))]);
             own.outputs.set_title(&glib::markup_escape_text(&text));
         }
+    }
+
+    /// Whoever works here must always know that others can look, and who does.
+    fn show_sharing(&self, state: &State) {
+        let banner = &self.imp().sharing;
+        let sharing = state.equipment().map(|equipment| &equipment.sharing);
+        let Some(sharing) = sharing.filter(|sharing| sharing.active) else {
+            banner.set_revealed(false);
+            banner.set_title("");
+            return;
+        };
+        let guests = sharing
+            .guests
+            .iter()
+            .map(|guest| remote::host(&guest.address));
+        let guests: Vec<_> = guests.filter(|address| !address.is_empty()).collect();
+        let text = if guests.is_empty() {
+            gettext("This computer is shared. Nobody is looking now.")
+        } else {
+            fill(
+                &gettext("Looking at this computer: {addresses}"),
+                &[("addresses", &guests.join(", "))],
+            )
+        };
+        let title = glib::markup_escape_text(&text);
+        if banner.title() != title {
+            let widget = banner.upcast_ref::<gtk::Widget>();
+            announce(widget, &text, gtk::AccessibleAnnouncementPriority::High);
+        }
+        banner.set_title(&title);
+        banner.set_revealed(true);
     }
 
     /// The last USB power problem, until somebody hides it. It can be the reason of

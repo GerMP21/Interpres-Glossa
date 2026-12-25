@@ -4,12 +4,14 @@
 //! What the Interpres programs share and does not belong in a library for others:
 //! the short syntax, scripts, session files, packages and reports.
 
+pub mod btsnoop;
 pub mod capture;
 mod chip;
 pub mod command;
 pub mod commands;
 pub mod decode;
 pub mod package;
+pub mod qr;
 pub mod report;
 mod run;
 pub mod runner;

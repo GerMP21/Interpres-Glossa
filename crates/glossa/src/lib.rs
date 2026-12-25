@@ -5,8 +5,11 @@
 //! the daemon.
 
 pub mod adc;
+pub mod ble;
 pub mod bus_page;
 pub mod can;
+pub mod chart;
+pub mod compose;
 pub mod console;
 pub mod daemon;
 pub mod devices;
@@ -19,9 +22,12 @@ pub mod log;
 pub mod logic;
 pub mod modbus;
 pub mod names;
+pub mod network;
 pub mod port;
 pub mod preferences;
 pub mod protocols;
+pub mod radio;
+pub mod remote;
 pub mod report;
 pub mod scripts;
 pub mod sessions;
@@ -32,6 +38,7 @@ pub mod text;
 pub mod uart;
 pub mod wave;
 pub mod widgets;
+pub mod wifi;
 pub mod window;
 
 use gtk::{gdk, gio, glib};

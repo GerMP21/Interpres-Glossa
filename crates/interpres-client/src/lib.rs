@@ -5,25 +5,38 @@
 
 mod client;
 mod error;
+#[cfg(feature = "remote")]
+mod follow;
+mod lookup;
+mod remote;
 mod stream;
 mod types;
 
-pub use client::{Client, StateWatch, Watch};
+pub use client::{Client, SharingWatch, StateWatch, Watch};
 pub use error::{ApiError, ErrorCode};
+#[cfg(feature = "remote")]
+pub use follow::{Gap, Remote, RemoteLink, RemoteStatus};
+pub use lookup::lookup;
+pub use remote::{
+    Invitation, REMOTE_ENDED, REMOTE_PORT, REMOTE_VERSION, RecordsRequest, RemoteCapture,
+    RemoteState, SubscribeRequest, Subscribed, rpc,
+};
 pub use stream::{
-    LiveStream, Losses, MAX_DATA, MAX_PACKET, ReceptionErrors, STREAM_VERSION, StreamKind,
-    StreamRecord, decode_packet,
+    LiveStream, Losses, MAX_DATA, MAX_PACKET, NetworkEvent, NetworkRecord, ReceptionErrors,
+    STREAM_VERSION, StreamKind, StreamRecord, decode_packet,
 };
 pub use types::{
-    AdcReading, Bridge, BridgeChange, Bus, BusState, BusStatus, CanActivity, CanPort,
-    CanStatistics, Capabilities, CapacitySource, ChangeKind, ExportedSession, FlagState,
-    FlagStatus, FlashComparison, FlashDump, FlashDumpRequest, FlashIdentity, FlashProgress,
-    FlashSettings, GpioDirection, GpioLine, I2cData, I2cMessage, I2cMethod, I2cProbeFailure,
-    I2cReadRequest, I2cScan, I2cTransferRequest, Limit, LimitSource, LogicCapture,
-    LogicCaptureRequest, LogicDevice, LogicProgress, ModbusData, ModbusRequest, PowerWarning,
-    RS232_MV, RS485_MV, RecordFilter, SessionFilter, SessionInfo, SessionNotes, SessionState,
-    SessionSummary, SfdpState, SpiData, SpiTransferRequest, TimeSource, UartCandidate,
-    UartDetection, UartParity, UartPort, UartSettings, Version, VoltageCheck,
+    AdcReading, BleCharacteristic, BleDevice, BleRadio, BleScan, BleService, BleTraffic,
+    BleTrafficProgress, BleTrafficState, Bridge, BridgeChange, Bus, BusState, BusStatus,
+    CanActivity, CanPort, CanStatistics, Capabilities, CapacitySource, ChangeKind, ExportedSession,
+    FlagState, FlagStatus, FlashComparison, FlashDump, FlashDumpRequest, FlashIdentity,
+    FlashProgress, FlashSettings, GpioDirection, GpioLine, I2cData, I2cMessage, I2cMethod,
+    I2cProbeFailure, I2cReadRequest, I2cScan, I2cTransferRequest, Limit, LimitSource, LogicCapture,
+    LogicCaptureRequest, LogicDevice, LogicProgress, ModbusData, ModbusRequest, NetworkPort,
+    PowerWarning, RS232_MV, RS485_MV, RadioState, RecordFilter, SessionFilter, SessionInfo,
+    SessionNotes, SessionState, SessionSummary, SfdpState, SharingGuest, SharingPlace,
+    SharingState, SpiData, SpiTransferRequest, TimeSource, UartCandidate, UartDetection,
+    UartParity, UartPort, UartSettings, Version, VoltageCheck, WifiNetwork, WifiScan, WifiStatus,
 };
 
 /// D-Bus name of the daemon.
@@ -34,6 +47,14 @@ pub use types::{
 pub const BUS_NAME: &str = "eco.interpres";
 /// Path of the daemon's main object.
 pub const OBJECT_PATH: &str = "/eco/interpres";
+/// Path of the object of the Bluetooth radio, which exists even without a radio.
+pub const BLE_PATH: &str = "/eco/interpres/Ble";
+/// Path of the object of the `WiFi` interfaces, which exists even without one.
+pub const WIFI_PATH: &str = "/eco/interpres/Wifi";
+/// Path of the object that opens network ports and connections.
+pub const NETWORK_PATH: &str = "/eco/interpres/Network";
+/// Path of the object that shows this computer to others, only to look.
+pub const SHARING_PATH: &str = "/eco/interpres/Sharing";
 /// Path of the object of a bus. D-Bus only accepts letters, digits and `_`, so the
 /// rest is written as `_` and its hexadecimal code.
 #[must_use]

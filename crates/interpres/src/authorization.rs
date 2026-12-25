@@ -35,7 +35,7 @@ const ANSWER_LIMIT: Duration = Duration::from_secs(120);
 pub struct WritePermit {
     bus: String,
     session: String,
-    voltage_mv: u32,
+    voltage_mv: Option<u32>,
 }
 
 impl WritePermit {
@@ -50,9 +50,9 @@ impl WritePermit {
         &self.session
     }
 
-    /// What the user declared about the circuit.
+    /// What the user declared about the circuit, if there is one.
     #[must_use]
-    pub fn voltage_mv(&self) -> u32 {
+    pub fn voltage_mv(&self) -> Option<u32> {
         self.voltage_mv
     }
 
@@ -61,7 +61,7 @@ impl WritePermit {
         Self {
             bus: bus.into(),
             session: session.into(),
-            voltage_mv: 3300,
+            voltage_mv: Some(3300),
         }
     }
 }
@@ -82,8 +82,22 @@ impl RequestPermission {
         WritePermit {
             bus: self.bus.clone(),
             session: self.session.clone(),
-            voltage_mv: self.voltage_mv,
+            voltage_mv: Some(self.voltage_mv),
         }
+    }
+}
+
+/// Proof that the user may subscribe to a BLE characteristic, which writes one
+/// descriptor of the device. It is not a permit to write anything else.
+#[cfg(feature = "ble")]
+#[derive(Debug)]
+pub struct SubscriptionPermit(WritePermit);
+
+#[cfg(feature = "ble")]
+impl SubscriptionPermit {
+    /// Only to record the intent.
+    pub(crate) fn permit(&self) -> &WritePermit {
+        &self.0
     }
 }
 
@@ -105,7 +119,8 @@ impl Authorizer {
         self.grants().remove(client);
     }
 
-    /// Allows a write, asking the user the first time in each session.
+    /// Allows a write, asking the user the first time in each session. The voltage is
+    /// needed if it drives a circuit.
     ///
     /// # Errors
     ///
@@ -116,7 +131,7 @@ impl Authorizer {
         header: &Header<'_>,
         label: &str,
         bus: &str,
-        voltage_mv: u32,
+        voltage_mv: Option<u32>,
         session: String,
     ) -> Result<WritePermit, ApiError> {
         let client = header.sender().map(ToString::to_string).unwrap_or_default();
@@ -158,6 +173,30 @@ impl Authorizer {
             session,
             voltage_mv,
         })
+    }
+
+    /// Allows a subscription to a characteristic. It changes no value of the device,
+    /// so it needs the same permission as a read.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the user may not read.
+    #[cfg(feature = "ble")]
+    pub async fn permit_subscription(
+        &self,
+        connection: &Connection,
+        header: &Header<'_>,
+        bus: &str,
+        session: String,
+    ) -> Result<SubscriptionPermit, ApiError> {
+        self.check(connection, header, READ, &HashMap::new())
+            .await
+            .map_err(|error| error.on_bus(bus))?;
+        Ok(SubscriptionPermit(WritePermit {
+            bus: bus.into(),
+            session,
+            voltage_mv: None,
+        }))
     }
 
     /// Asks polkit whether the sender of a message may do something.

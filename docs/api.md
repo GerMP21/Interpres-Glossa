@@ -36,7 +36,7 @@ busctl --system call eco.interpres /eco/interpres eco.interpres.Daemon GetCapabi
 ```
 
 ```
-(qq)sa(sssssa(sss)a(sss))a(sssu)a(ss)a(ussuas) 1 0 "0.1.0-dev" 0 0 7 "usb_bridges" "on" "logic_analyzer" "not_compiled" "ble" "not_compiled" "ch347" "not_compiled" "net_api" "not_compiled" "can_listen" "off" "modbus_read" "off" 0
+(qq)sa(sssssa(sss)a(sss))a(sssu)a(ss)a(ussuas) 1 0 "0.1.0-dev" 0 0 8 "usb_bridges" "on" "logic_analyzer" "on" "ble" "on" "ble_capture" "off" "ch347" "off" "net_api" "off" "can_listen" "off" "modbus_read" "off" 0
 ```
 
 In order: API version, program version, [bridges](#bridges) with their buses and limits, the [state of each bus](#using-a-bus), flags (name and state), and the last 20 [USB power problems](#usb-power). Here no bridge is connected.
@@ -192,6 +192,67 @@ The `eco.interpres.Can` interface listens to [CAN buses](protocols/can.md) that 
 | `GetStatistics` | None | Frames, errors, losses and the activity of each identifier since the last capture of that bus started |
 
 `Monitor` lasts until the caller releases the bus or leaves D-Bus, and then the interface goes down.
+
+## Bluetooth Low Energy
+
+The `eco.interpres.Ble` interface, in the object `/eco/interpres/Ble`, uses the [Bluetooth radio](protocols/ble.md) of the computer through BlueZ. It has no method to write to a device or to turn the radio on. Its buses are not acquired: several programs can scan at the same time, but each device has one client.
+
+| Method | Arguments | Result |
+|---|---|---|
+| `GetRadio` | None | Bus; state: `on`, `off`, `blocked`, `missing` or `no_service`; what to do; and whether it is scanning |
+| `StartScan` | None | Nothing. Asking again changes nothing. |
+| `GetDevices` | None | The radio and the devices that this scan heard. The signal means nothing if the next field is false. |
+| `StopScan` | None | The same, for the last time. Then the session has it. |
+| `Connect` | Address | Services with their characteristics, once the device says them. It must have been heard since the daemon started, or be connected already. |
+| `Disconnect` | Address | Nothing. A connection that another program made stays. |
+| `Read` | Address, handle | Bytes |
+| `Subscribe` | Address, handle | Socket with one record for each notification, as [live data](stream.md). It writes the descriptor of the device that starts them. |
+| `Unsubscribe` | Address, handle | Nothing, once everything is recorded |
+| `CaptureTraffic` | Address, seconds from 1 to 3600 | Answers when it ends: session, file, address, totals, SHA-256, whether the device was already connected, why it ended (`stopped`, `time`, `size` or `failed`), and what failed with what to do. One that failed in the middle is an answer too. |
+| `GetTraffic` | None | Address of the capture in progress, of any client, or empty; whether it started, seconds, and the packets saved, of others, with keys and lost |
+| `StopTraffic` | None | Nothing, once it is recorded |
+
+`StartScan`, `Connect`, `Subscribe` and `CaptureTraffic` need the `eco.interpres.read` permission. Leaving D-Bus ends the scan, the subscriptions, the capture and the connections. `CaptureTraffic` needs the flag `ble_capture` too.
+
+## WiFi
+
+The `eco.interpres.Wifi` interface, in the object `/eco/interpres/Wifi`, observes [WiFi networks](protocols/wifi.md) through NetworkManager. It has no method to connect or to change anything.
+
+| Method | Arguments | Result |
+|---|---|---|
+| `GetStatus` | None | Each WiFi interface: bus, name, state of its radio, what to do, whether it is connected, its access point and the speed in kbit/s. Without interfaces, one without a name says why. |
+| `Scan` | Interface, or empty for the first one | Interface, whether there was a new scan, why not, and the access points from the strongest |
+| `ReadSignal` | Interface, and BSSID or empty for the connected one | The access point. `no_response` if it is not heard. |
+
+`Scan` and `ReadSignal` need the `eco.interpres.read` permission and are recorded. A signal in dBm means nothing if `signal_known` is false.
+
+## Network messages
+
+The `eco.interpres.Network` interface, in the object `/eco/interpres/Network`, exchanges [UDP and TCP messages](protocols/network.md). It opens only what the caller asks for, and closes it when the caller leaves.
+
+| Method | Arguments | Result |
+|---|---|---|
+| `ListenUdp`, `ListenTcp` | Address of this computer, interface, or empty for all; and port, or 0 so that the system chooses | Port (bus, local address, and addresses where it can be reached) and a socket with [live data](stream.md) |
+| `ConnectTcp` | Address and port, such as `192.168.1.50:23` | The same |
+| `Send` | Bus, destination (empty in a connection) and bytes | How many bytes the system took, which does not mean that they arrived |
+| `Close` | Bus | Nothing, once everything is recorded |
+
+Opening needs the `eco.interpres.read` permission, and `Send` needs `eco.interpres.write`, as any other write. It needs no voltage. Names of devices are not looked up.
+
+## Remote access
+
+The `eco.interpres.Sharing` interface, in the object `/eco/interpres/Sharing`, shows this computer to [another one](remote-access.md), which can only look.
+
+| Method | Arguments | Result |
+|---|---|---|
+| `Start` | Interface, port or 0, minutes, and a session or empty for the active ones | State, and the only copy of the code |
+| `GetPlaces` | None | Interfaces that `Start` accepts now, each with its address and whether it is a tunnel |
+| `Invite` | Minutes | Another code, for another computer |
+| `Revoke` | Number of a code | Nothing. Its connection is closed. |
+| `Stop` | None | Nothing. Every connection is closed. |
+| `GetState` | None | Whether it is shared, address, interface, whether it is a tunnel, session, codes (number, end, address that uses it and since when) and refused connections |
+
+The `StateChanged` signal has the same state, and never a code. It ends when the program that called `Start` leaves. All except `GetState` and `GetPlaces` need the `eco.interpres.read` permission.
 
 ## Live data
 

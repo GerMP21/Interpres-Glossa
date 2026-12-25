@@ -20,8 +20,8 @@ use serde_json::json;
 
 use crate::output::Report;
 
-const NOTICE: &str = "This session can contain firmware, passwords, serial numbers and other data \
-                      of the client. Interpres does not remove anything. Check it before you \
+const NOTICE: &str = "This session can contain firmware, passwords, serial numbers, Bluetooth \
+                      traffic and other data of the client. Interpres does not remove anything. Check it before you \
                       share it.";
 
 pub async fn export(

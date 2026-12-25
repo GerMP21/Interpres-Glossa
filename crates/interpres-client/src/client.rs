@@ -16,13 +16,14 @@ use zbus::{
 };
 
 use crate::{
-    API_VERSION, AdcReading, ApiError, BUS_NAME, Bridge, BridgeChange, BusStatus, CanPort,
-    CanStatistics, Capabilities, ErrorCode, ExportedSession, FlashDump, FlashDumpRequest,
-    FlashIdentity, FlashProgress, FlashSettings, GpioLine, I2cData, I2cReadRequest, I2cScan,
-    I2cTransferRequest, LiveStream, LogicCapture, LogicCaptureRequest, LogicDevice, LogicProgress,
-    ModbusData, ModbusRequest, PowerWarning, RecordFilter, SessionFilter, SessionInfo,
-    SessionNotes, SessionSummary, SpiData, SpiTransferRequest, UartDetection, UartPort,
-    UartSettings, Version, VoltageCheck, bus_path,
+    API_VERSION, AdcReading, ApiError, BUS_NAME, BleRadio, BleScan, BleService, BleTraffic,
+    BleTrafficState, Bridge, BridgeChange, BusStatus, CanPort, CanStatistics, Capabilities,
+    ErrorCode, ExportedSession, FlashDump, FlashDumpRequest, FlashIdentity, FlashProgress,
+    FlashSettings, GpioLine, I2cData, I2cReadRequest, I2cScan, I2cTransferRequest, LiveStream,
+    LogicCapture, LogicCaptureRequest, LogicDevice, LogicProgress, ModbusData, ModbusRequest,
+    NetworkPort, PowerWarning, RecordFilter, SessionFilter, SessionInfo, SessionNotes,
+    SessionSummary, SharingPlace, SharingState, SpiData, SpiTransferRequest, UartDetection,
+    UartPort, UartSettings, Version, VoltageCheck, WifiNetwork, WifiScan, WifiStatus, bus_path,
 };
 
 /// Longer than any operation, whose limits the daemon enforces.
@@ -134,6 +135,70 @@ trait Can {
     fn get_statistics(&self) -> zbus::Result<CanStatistics>;
 }
 
+#[proxy(
+    interface = "eco.interpres.Ble",
+    default_service = "eco.interpres",
+    default_path = "/eco/interpres/Ble"
+)]
+trait Ble {
+    fn get_radio(&self) -> zbus::Result<BleRadio>;
+    fn start_scan(&self) -> zbus::Result<()>;
+    fn get_devices(&self) -> zbus::Result<BleScan>;
+    fn stop_scan(&self) -> zbus::Result<BleScan>;
+    fn connect(&self, address: &str) -> zbus::Result<Vec<BleService>>;
+    fn disconnect(&self, address: &str) -> zbus::Result<()>;
+    fn read(&self, address: &str, characteristic: u16) -> zbus::Result<Vec<u8>>;
+    fn subscribe(&self, address: &str, characteristic: u16) -> zbus::Result<zbus::OwnedFd>;
+    fn unsubscribe(&self, address: &str, characteristic: u16) -> zbus::Result<()>;
+    fn capture_traffic(&self, address: &str, seconds: u16) -> zbus::Result<BleTraffic>;
+    fn get_traffic(&self) -> zbus::Result<BleTrafficState>;
+    fn stop_traffic(&self) -> zbus::Result<()>;
+}
+
+#[proxy(
+    interface = "eco.interpres.Wifi",
+    default_service = "eco.interpres",
+    default_path = "/eco/interpres/Wifi"
+)]
+trait Wifi {
+    fn get_status(&self) -> zbus::Result<Vec<WifiStatus>>;
+    fn scan(&self, interface: &str) -> zbus::Result<WifiScan>;
+    fn read_signal(&self, interface: &str, bssid: &str) -> zbus::Result<WifiNetwork>;
+}
+
+#[proxy(
+    interface = "eco.interpres.Sharing",
+    default_service = "eco.interpres",
+    default_path = "/eco/interpres/Sharing"
+)]
+trait Sharing {
+    fn start(
+        &self,
+        interface: &str,
+        port: u16,
+        minutes: u32,
+        session: &str,
+    ) -> zbus::Result<(SharingState, String)>;
+    fn invite(&self, minutes: u32) -> zbus::Result<String>;
+    fn revoke(&self, number: u32) -> zbus::Result<()>;
+    fn stop(&self) -> zbus::Result<()>;
+    fn get_places(&self) -> zbus::Result<Vec<SharingPlace>>;
+    fn get_state(&self) -> zbus::Result<SharingState>;
+}
+
+#[proxy(
+    interface = "eco.interpres.Network",
+    default_service = "eco.interpres",
+    default_path = "/eco/interpres/Network"
+)]
+trait Network {
+    fn listen_udp(&self, address: &str, port: u16) -> zbus::Result<(NetworkPort, zbus::OwnedFd)>;
+    fn listen_tcp(&self, address: &str, port: u16) -> zbus::Result<(NetworkPort, zbus::OwnedFd)>;
+    fn connect_tcp(&self, address: &str) -> zbus::Result<(NetworkPort, zbus::OwnedFd)>;
+    fn send(&self, bus: &str, to: &str, data: &[u8]) -> zbus::Result<u64>;
+    fn close(&self, bus: &str) -> zbus::Result<()>;
+}
+
 #[proxy(interface = "eco.interpres.Stream", default_service = "eco.interpres")]
 trait Stream {
     fn subscribe(&self) -> zbus::Result<zbus::OwnedFd>;
@@ -192,6 +257,374 @@ impl Client {
     /// Fails if the daemon does not answer.
     pub async fn capabilities(&self) -> Result<Capabilities, ApiError> {
         limited(TIMEOUT, self.daemon.get_capabilities()).await
+    }
+
+    async fn ble(&self) -> Result<BleProxy<'static>, ApiError> {
+        let connection = self.daemon.inner().connection();
+        let builder = BleProxy::builder(connection);
+        Ok(builder
+            .cache_properties(CacheProperties::No)
+            .build()
+            .await?)
+    }
+
+    /// Asks whether the Bluetooth radio can be used.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the daemon does not answer or does not offer BLE.
+    pub async fn ble_radio(&self) -> Result<BleRadio, ApiError> {
+        limited(TIMEOUT, self.ble().await?.get_radio()).await
+    }
+
+    /// Records the Bluetooth traffic of one device for up to so many seconds, and returns
+    /// when it ends. Connect to it meanwhile to have that connection too.
+    /// [`Client::ble_traffic`] and [`Client::ble_stop_traffic`] work at the same time.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it is disabled, another capture is in progress or nothing was saved. One
+    /// that failed later is not an error: the result says it.
+    pub async fn ble_capture_traffic(
+        &self,
+        address: &str,
+        seconds: u16,
+    ) -> Result<BleTraffic, ApiError> {
+        let ble = self.ble().await?;
+        limited(DUMP_TIMEOUT, ble.capture_traffic(address, seconds)).await
+    }
+
+    /// The capture of traffic in progress, of any client.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the daemon does not answer or does not offer BLE.
+    pub async fn ble_traffic(&self) -> Result<BleTrafficState, ApiError> {
+        limited(TIMEOUT, self.ble().await?.get_traffic()).await
+    }
+
+    /// Ends the capture of traffic of this client. What was saved stays in the session.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it belongs to another client.
+    pub async fn ble_stop_traffic(&self) -> Result<(), ApiError> {
+        limited(CONFIRMATION_TIMEOUT, self.ble().await?.stop_traffic()).await
+    }
+
+    /// Starts to look for BLE devices, until [`Client::ble_stop_scan`] or the end of
+    /// this connection. Active scanning asks each device for its name.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the radio is not on, and says how to turn it on.
+    pub async fn ble_start_scan(&self) -> Result<(), ApiError> {
+        limited(CONFIRMATION_TIMEOUT, self.ble().await?.start_scan()).await
+    }
+
+    /// What the scan of this client has heard until now.
+    ///
+    /// # Errors
+    ///
+    /// Fails if this client is not scanning.
+    pub async fn ble_devices(&self) -> Result<BleScan, ApiError> {
+        limited(TIMEOUT, self.ble().await?.get_devices()).await
+    }
+
+    /// Ends the scan of this client, records it and returns what it heard.
+    ///
+    /// # Errors
+    ///
+    /// Fails if this client is not scanning.
+    pub async fn ble_stop_scan(&self) -> Result<BleScan, ApiError> {
+        limited(TIMEOUT, self.ble().await?.stop_scan()).await
+    }
+
+    /// Connects to a device that was heard, and lists what it offers. The device is
+    /// of this client until [`Client::ble_disconnect`] or the end of this connection.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it was not heard, does not answer or belongs to another client.
+    pub async fn ble_connect(&self, address: &str) -> Result<Vec<BleService>, ApiError> {
+        limited(CONFIRMATION_TIMEOUT, self.ble().await?.connect(address)).await
+    }
+
+    /// Leaves a device. A connection that another program made stays.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the device is not of this client.
+    pub async fn ble_disconnect(&self, address: &str) -> Result<(), ApiError> {
+        limited(TIMEOUT, self.ble().await?.disconnect(address)).await
+    }
+
+    /// Reads a characteristic, by its handle.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it cannot be read, with the reason of the device.
+    pub async fn ble_read(&self, address: &str, characteristic: u16) -> Result<Vec<u8>, ApiError> {
+        limited(TIMEOUT, self.ble().await?.read(address, characteristic)).await
+    }
+
+    /// Asks a device to notify a characteristic, which writes one descriptor of the
+    /// device. Each record of the stream is one notification.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the characteristic does not notify or another program listens to it.
+    pub async fn ble_subscribe(
+        &self,
+        address: &str,
+        characteristic: u16,
+    ) -> Result<LiveStream, ApiError> {
+        let socket = limited(
+            CONFIRMATION_TIMEOUT,
+            self.ble().await?.subscribe(address, characteristic),
+        )
+        .await?;
+        LiveStream::open(socket.into()).await
+    }
+
+    /// Ends a subscription, once everything that arrived is recorded.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the device is not of this client.
+    pub async fn ble_unsubscribe(
+        &self,
+        address: &str,
+        characteristic: u16,
+    ) -> Result<(), ApiError> {
+        limited(
+            TIMEOUT,
+            self.ble().await?.unsubscribe(address, characteristic),
+        )
+        .await
+    }
+
+    async fn wifi(&self) -> Result<WifiProxy<'static>, ApiError> {
+        let connection = self.daemon.inner().connection();
+        let builder = WifiProxy::builder(connection);
+        Ok(builder
+            .cache_properties(CacheProperties::No)
+            .build()
+            .await?)
+    }
+
+    /// Asks for the `WiFi` interfaces and their connections.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the daemon does not answer.
+    pub async fn wifi_status(&self) -> Result<Vec<WifiStatus>, ApiError> {
+        limited(TIMEOUT, self.wifi().await?.get_status()).await
+    }
+
+    /// Looks for `WiFi` networks with an interface, or with the first one if it is
+    /// empty. The connection does not change.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the radio is not on.
+    pub async fn wifi_scan(&self, interface: &str) -> Result<WifiScan, ApiError> {
+        limited(CONFIRMATION_TIMEOUT, self.wifi().await?.scan(interface)).await
+    }
+
+    /// Reads and records the signal of an access point once, or of the connected one
+    /// if `bssid` is empty.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it is not heard.
+    pub async fn wifi_signal(&self, interface: &str, bssid: &str) -> Result<WifiNetwork, ApiError> {
+        limited(
+            CONFIRMATION_TIMEOUT,
+            self.wifi().await?.read_signal(interface, bssid),
+        )
+        .await
+    }
+
+    async fn network(&self) -> Result<NetworkProxy<'static>, ApiError> {
+        let connection = self.daemon.inner().connection();
+        let builder = NetworkProxy::builder(connection);
+        Ok(builder
+            .cache_properties(CacheProperties::No)
+            .build()
+            .await?)
+    }
+
+    async fn sharing(&self) -> Result<SharingProxy<'static>, ApiError> {
+        let connection = self.daemon.inner().connection();
+        let builder = SharingProxy::builder(connection);
+        Ok(builder
+            .cache_properties(CacheProperties::No)
+            .build()
+            .await?)
+    }
+
+    /// Lets one computer of the network of an interface look at this one, until
+    /// [`Client::sharing_stop`] or the end of this connection. The other computer needs
+    /// the code, which is an [`crate::Invitation`] and is given only here. `session` is
+    /// the only one to show, or empty for the ones that are active meanwhile.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it is disabled, already active or the port cannot be opened.
+    pub async fn sharing_start(
+        &self,
+        interface: &str,
+        port: u16,
+        minutes: u32,
+        session: &str,
+    ) -> Result<(SharingState, String), ApiError> {
+        limited(
+            CONFIRMATION_TIMEOUT,
+            self.sharing()
+                .await?
+                .start(interface, port, minutes, session),
+        )
+        .await
+    }
+
+    /// The interfaces that [`Client::sharing_start`] accepts now.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the daemon does not answer.
+    pub async fn sharing_places(&self) -> Result<Vec<SharingPlace>, ApiError> {
+        limited(CONFIRMATION_TIMEOUT, self.sharing().await?.get_places()).await
+    }
+
+    /// Another code, for another computer.
+    ///
+    /// # Errors
+    ///
+    /// Fails if nobody is sharing.
+    pub async fn sharing_invite(&self, minutes: u32) -> Result<String, ApiError> {
+        limited(CONFIRMATION_TIMEOUT, self.sharing().await?.invite(minutes)).await
+    }
+
+    /// Makes a code useless and closes its connection.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there is no such code.
+    pub async fn sharing_revoke(&self, number: u32) -> Result<(), ApiError> {
+        limited(CONFIRMATION_TIMEOUT, self.sharing().await?.revoke(number)).await
+    }
+
+    /// Ends every remote connection, whichever program started to share.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the daemon does not answer.
+    pub async fn sharing_stop(&self) -> Result<(), ApiError> {
+        limited(CONFIRMATION_TIMEOUT, self.sharing().await?.stop()).await
+    }
+
+    /// Subscribes to every change of [`Client::sharing_state`].
+    ///
+    /// # Errors
+    ///
+    /// Fails if the subscription is not possible.
+    pub async fn watch_sharing(&self) -> Result<SharingWatch, ApiError> {
+        let connection = self.daemon.inner().connection();
+        let rule = MatchRule::builder()
+            .msg_type(zbus::message::Type::Signal)
+            .sender(BUS_NAME)
+            .interface("eco.interpres.Sharing")
+            .member("StateChanged")
+            .build()?;
+        let signals = MessageStream::for_match_rule(rule, connection, None).await?;
+        Ok(SharingWatch { signals })
+    }
+
+    /// Who can look at this computer, and who does.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the daemon does not answer.
+    pub async fn sharing_state(&self) -> Result<SharingState, ApiError> {
+        limited(CONFIRMATION_TIMEOUT, self.sharing().await?.get_state()).await
+    }
+
+    /// Receives the UDP datagrams of a port, until [`Client::net_close`] or the end of
+    /// this connection. `address` is one of this computer, one of its interfaces, or
+    /// empty for all of them. With port 0 the system chooses one.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the port cannot be opened.
+    pub async fn udp_listen(
+        &self,
+        address: &str,
+        port: u16,
+    ) -> Result<(NetworkPort, LiveStream), ApiError> {
+        let (port, socket) = limited(
+            CONFIRMATION_TIMEOUT,
+            self.network().await?.listen_udp(address, port),
+        )
+        .await?;
+        Ok((port, LiveStream::open(socket.into()).await?))
+    }
+
+    /// Accepts TCP connections on a port and receives from them. The rest is as in
+    /// [`Client::udp_listen`].
+    ///
+    /// # Errors
+    ///
+    /// Fails if the port cannot be opened.
+    pub async fn tcp_listen(
+        &self,
+        address: &str,
+        port: u16,
+    ) -> Result<(NetworkPort, LiveStream), ApiError> {
+        let (port, socket) = limited(
+            CONFIRMATION_TIMEOUT,
+            self.network().await?.listen_tcp(address, port),
+        )
+        .await?;
+        Ok((port, LiveStream::open(socket.into()).await?))
+    }
+
+    /// Connects to an address with its port, such as `192.168.1.50:23`.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the device refuses or does not answer.
+    pub async fn tcp_connect(&self, address: &str) -> Result<(NetworkPort, LiveStream), ApiError> {
+        let (port, socket) = limited(
+            CONFIRMATION_TIMEOUT,
+            self.network().await?.connect_tcp(address),
+        )
+        .await?;
+        Ok((port, LiveStream::open(socket.into()).await?))
+    }
+
+    /// Sends once through something that this client opened, after a confirmation.
+    /// `to` is the destination of a datagram, and empty for a connection. Returns the
+    /// bytes that the system took, which does not mean that they arrived.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the user declines, it cannot be recorded or the system refuses.
+    pub async fn net_send(&self, bus: &str, to: &str, data: &[u8]) -> Result<u64, ApiError> {
+        limited(
+            CONFIRMATION_TIMEOUT,
+            self.network().await?.send(bus, to, data),
+        )
+        .await
+    }
+
+    /// Closes a port or a connection of this client.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it is not of this client.
+    pub async fn net_close(&self, bus: &str) -> Result<(), ApiError> {
+        limited(TIMEOUT, self.network().await?.close(bus)).await
     }
 
     /// Asks for the connected bridges.
@@ -867,6 +1300,29 @@ impl Client {
             .build()?;
         let signals = MessageStream::for_match_rule(rule, connection, None).await?;
         Ok(StateWatch { signals })
+    }
+}
+
+/// Changes of who can look at this computer, or does.
+pub struct SharingWatch {
+    signals: MessageStream,
+}
+
+impl SharingWatch {
+    /// Waits for the next change.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the connection to D-Bus is lost.
+    pub async fn next(&mut self) -> Result<SharingState, ApiError> {
+        match self.signals.next().await {
+            Some(signal) => Ok(signal?.body().deserialize()?),
+            None => Err(ApiError::new(
+                ErrorCode::DaemonUnavailable,
+                "The connection to D-Bus was lost",
+                "Check that D-Bus is running.",
+            )),
+        }
     }
 }
 

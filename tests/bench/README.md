@@ -153,3 +153,31 @@ Tick the tasks of `pc-302` to `pc-306` and `pc-308` with these results. Nothing 
 2. Capture a signal of a known frequency, such as the clock of an I2C bridge. Decode it, and measure a period in Glossa.
 3. Export the session and open its `captura-N.sr` with PulseView. The signals must be the same.
 4. Capture at 24 MHz until one is `INCOMPLETE`. PulseView must also open that file.
+
+## M5: radios and network
+
+Tick task 2.2 of `pc-501`, 3.2 of `pc-505`, 3.1 of `pc-506` and 3.2 of `pc-507` with these results. Nothing here was done yet.
+
+### Parts
+
+- A BLE sensor or beacon of your own, and a second Bluetooth device in use, such as headphones
+- ESP32 or similar board that sends UDP or TCP
+- A second person with another computer
+
+### Bluetooth and network
+
+1. `interpres-cli ble scan` must hear the device. `ble inspect`, `ble read` and `ble watch` must agree with an application of the manufacturer or with `bluetoothctl`.
+2. Turn the device off during `ble watch`. The command must end with an error, and the session must have what arrived.
+3. Repeat it in Glossa, only with what the screen says. Do the same with the messages of the board.
+
+### Traffic of a device
+
+This records what a radio in use carries, so agree on it first. It needs the units of `packaging/systemd/interpres-ble-capture*` installed and `ble_capture = true`.
+
+1. Use the headphones, and start `interpres-cli ble capture ADDRESS --seconds 60` for the sensor. Read it from another terminal.
+2. `btmon -r trafico-1.btsnoop` must show the connection of the sensor. The address of the headphones must not be there.
+3. Repeat it while the sensor pairs. The command must say how many packets it left out, and `btmon` must not show any key.
+
+### Remote access
+
+Give the other person `docs/remote-access.md` and nothing else. They must see the same values as you, and you must be able to cut them off. Write down where they hesitated.

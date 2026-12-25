@@ -32,9 +32,19 @@ It keeps the advertisements and the connection of the chosen address, and change
 
 A list says which commands and events can be saved. Those that carry keys are not on it, and an unknown one is discarded and counted. A list of what to remove would let through whatever nobody thought of.
 
+### systemd starts the helper
+
+The daemon connects to `/run/interpres-ble-capture.sock`, which only the `interpres` user can open, and systemd starts one helper with that connection. The daemon needs no permission to start programs. There is one capture at a time, of an hour and 256 MiB at most, and it ends if the client or the daemon leaves.
+
+The helper needs the network namespace of the computer, because the kernel has Bluetooth only there. `RestrictAddressFamilies=AF_BLUETOOTH` prevents it from opening anything else.
+
+### Capture first, connect after
+
+A connection that already existed cannot be tied to an address, so it is left out and the result says so. Glossa disconnects, starts the capture and connects again.
+
 ### The Linux variant of btsnoop
 
-`btmon` and Wireshark open it. The daemon writes the file, so sessions still have one owner.
+`btmon` and Wireshark open it. The daemon writes the file, so sessions still have one owner. The file is `trafico-N.btsnoop`. One that a crash cut keeps its whole packets.
 
 ## Risks / Trade-offs
 

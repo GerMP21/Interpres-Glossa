@@ -14,6 +14,9 @@ mod i2c;
 mod log;
 mod logic;
 mod modbus;
+mod network;
+mod radio;
+mod remote;
 mod scripts;
 mod sessions;
 mod settings;
@@ -25,6 +28,7 @@ mod uart;
 
 use std::{
     env,
+    os::unix::process::CommandExt as _,
     path::Path,
     process::{Child, Command, ExitCode, Stdio},
     sync::atomic::{AtomicUsize, Ordering::Relaxed},
@@ -33,6 +37,7 @@ use std::{
 };
 
 use interpres_testing::Process;
+use rustix::process::{Pid, Signal, kill_process_group};
 
 /// Name, language and what to do.
 type Case = (&'static str, &'static str, fn());
@@ -55,6 +60,9 @@ fn cases() -> Vec<Case> {
         i2c::CASES,
         spi::CASES,
         logic::CASES,
+        radio::CASES,
+        network::CASES,
+        remote::CASES,
         log::CASES,
         tour::CASES,
     ]
@@ -161,6 +169,8 @@ fn run(name: &str, language: &str, directory: &Path) -> bool {
         .env("LANGUAGE", "")
         // The pictures have local times.
         .env("TZ", "America/Montevideo")
+        // What it starts has to end with it, even if it is stopped.
+        .process_group(0)
         .spawn()
         .expect("it can run itself");
     wait(&mut child)
@@ -174,7 +184,9 @@ fn wait(child: &mut Child) -> bool {
         }
         if start.elapsed() > LIMIT {
             println!("it did not end in {} s", LIMIT.as_secs());
-            let _ = child.kill();
+            if let Some(group) = Pid::from_raw(child.id().cast_signed()) {
+                let _ = kill_process_group(group, Signal::KILL);
+            }
             let _ = child.wait();
             return false;
         }

@@ -23,6 +23,7 @@ None.
 
 ## Impact
 
-- Adds `bluer` and its C dependency `libdbus`. Uses the system's BlueZ service.
+- Uses the system's BlueZ service through `zbus`, without new dependencies.
+- Adds the optional field `from` to the `data` records of a session.
 - Depends on: pc-008, pc-101, pc-214
 - PRD references: RF-19, CU-08, `ble` flag

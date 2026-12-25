@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use gettextrs::{bind_textdomain_codeset, bindtextdomain, textdomain};
-use interpres_client::{ErrorCode, RS232_MV, RS485_MV, VoltageCheck};
+use interpres_client::{ApiError, ErrorCode, RS232_MV, RS485_MV, VoltageCheck};
 
 const DOMAIN: &str = "glossa";
 const INSTALLED: &str = "/usr/share/locale";
@@ -146,6 +146,28 @@ pub fn error(code: ErrorCode) -> (String, String) {
         ),
     };
     (title, action)
+}
+
+/// The same for the radios and the network of the computer, which have no wires.
+#[must_use]
+pub fn error_of(error: &ApiError) -> (String, String) {
+    let bus = error.bus.as_deref().unwrap_or_default();
+    let is_bluetooth = bus.starts_with("bluetooth-");
+    let is_network = ["network/", "wifi-"].iter().any(|own| bus.starts_with(own));
+    if !is_bluetooth && !is_network {
+        return self::error(error.code);
+    }
+    let advice = if is_bluetooth {
+        gettext("Bring the device closer, and check that no other program is connected to it.")
+    } else {
+        gettext("Check the address, and that the device is on and in the same network.")
+    };
+    match error.code {
+        ErrorCode::BusFailure => (gettext("It did not work"), advice),
+        ErrorCode::NoResponse => (gettext("No response observed"), advice),
+        ErrorCode::Disconnected => (gettext("The device disconnected"), advice),
+        code => self::error(code),
+    }
 }
 
 /// A kind of bus or network that people look for.

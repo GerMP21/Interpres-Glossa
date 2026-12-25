@@ -1,0 +1,47 @@
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[Unit]
+Description=Capture of the traffic of one Bluetooth device
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/bin/interpres-ble-capture
+User=interpres-ble-capture
+Group=interpres-ble-capture
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+# It ends by itself before.
+RuntimeMaxSec=3700
+
+# The kernel asks for this one to give the traffic. The daemon does not have it.
+CapabilityBoundingSet=CAP_NET_RAW
+AmbientCapabilities=CAP_NET_RAW
+NoNewPrivileges=yes
+# It could read any network with that capability, so it can open nothing else. A
+# network of its own is not possible: the kernel has Bluetooth only in the main one.
+RestrictAddressFamilies=AF_BLUETOOTH
+IPAddressDeny=any
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+MemoryMax=64M
+TasksMax=4
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077

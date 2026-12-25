@@ -5,6 +5,7 @@
 
 mod adc;
 mod agent;
+mod ble;
 mod can;
 mod decode;
 mod flash;
@@ -14,16 +15,19 @@ mod isobus;
 mod j1939;
 mod logic;
 mod modbus;
+mod network;
 mod notice;
 mod output;
 mod package;
 mod profile;
+mod remote;
 mod script;
 mod shell;
 mod show;
 mod spi;
 mod traffic;
 mod uart;
+mod wifi;
 
 use std::{
     env,
@@ -78,6 +82,18 @@ enum Command {
     /// Listen and send on serial ports.
     #[command(subcommand)]
     Uart(uart::Uart),
+    /// Look for Bluetooth Low Energy devices and read them, without any way to write.
+    #[command(subcommand)]
+    Ble(ble::Ble),
+    /// Show WiFi networks and their signal, without changing the connection.
+    #[command(subcommand)]
+    Wifi(wifi::Wifi),
+    /// Exchange UDP and TCP messages with a device of the network.
+    #[command(subcommand)]
+    Net(network::Net),
+    /// Let another computer look at this one, or look at another one.
+    #[command(subcommand)]
+    Remote(remote::Remote),
     /// Listen to CAN buses, without any way to send.
     #[command(subcommand)]
     Can(can::Can),
@@ -167,6 +183,9 @@ async fn execute(command: &Command, json: bool) -> Result<Report, ApiError> {
         Command::Modbus(command) if !command.needs_daemon() => {
             return modbus::execute(None, command, json).await;
         }
+        Command::Remote(command) if !command.needs_daemon() => {
+            return remote::look(command, json).await;
+        }
         Command::Script(script::Command::Check { file }) => return script::check(file, json),
         Command::Logic(logic::Logic::Decode(arguments)) if arguments.session.is_none() => {
             return decode::file(arguments);
@@ -193,6 +212,10 @@ async fn execute(command: &Command, json: bool) -> Result<Report, ApiError> {
         Command::Interactive { bus } => return shell::run(&client, bus.as_deref(), json).await,
         Command::Adc(command) => return adc::execute(&client, command).await,
         Command::Uart(command) => return uart::execute(&client, command, json).await,
+        Command::Ble(command) => return ble::execute(&client, command, json).await,
+        Command::Wifi(command) => return wifi::execute(&client, command, json).await,
+        Command::Net(command) => return network::execute(&client, command, json).await,
+        Command::Remote(command) => return remote::execute(&client, command, json).await,
         Command::Can(command) => return can::execute(&client, command, json).await,
         Command::J1939(command) => {
             return j1939::execute(Some(&client), command, json).await;

@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# What the other computer of `check-network` can be asked: a word and its argument, in
+# two lines. It only exists while the check runs, in a network without a way out.
+
+read -r word
+read -r argument
+case $word in
+reach)
+    if timeout 2 bash -c ': < "/dev/tcp/$0/47373"' "$argument" 2>/dev/null; then
+        echo open
+    else
+        echo closed
+    fi
+    ;;
+look)
+    INTERPRES_REMOTE=$argument /target/debug/interpres-cli remote look --json
+    ;;
+follow)
+    INTERPRES_REMOTE=$argument /target/debug/interpres-cli remote follow \
+        candlelight-0001/can0 --j1939 --seconds 3 --json
+    ;;
+esac

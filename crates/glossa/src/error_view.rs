@@ -62,7 +62,7 @@ impl ErrorView {
     /// Shows what failed, where and what to do.
     pub fn show_error(&self, error: &ApiError) {
         let own = self.imp();
-        let (title, action) = text::error(error.code);
+        let (title, action) = text::error_of(error);
         own.title.set_label(&title);
         own.bus.set_visible(error.bus.is_some());
         let bus = error.bus.as_deref().unwrap_or_default();

@@ -19,7 +19,7 @@ use tokio::sync::mpsc::{self, Receiver, Sender, error::TrySendError};
 use crate::can;
 #[cfg(feature = "logic-analyzer")]
 use crate::logic;
-use crate::{adc, devices::Node, gpio, i2c, spi, uart};
+use crate::{adc, devices::Node, gpio, i2c, spi, uart, wifi};
 
 /// Multicast group where udev announces devices, once their permissions are set.
 const UDEV_GROUP: u32 = 2;
@@ -44,6 +44,11 @@ pub struct Adapters {
     /// How `sigrok-cli` finds an analyzer.
     #[cfg(feature = "logic-analyzer")]
     pub logic: Find,
+    /// Reaches the program that reads the Bluetooth traffic.
+    #[cfg(feature = "ble-capture")]
+    pub traffic: crate::traffic::Connect,
+    /// Signals of the `WiFi` networks in dBm, if the driver says them.
+    pub wifi: wifi::Meter,
     /// Measures the circuit's voltage in millivolts, if the bridge can.
     pub target_voltage: Measure,
 }
@@ -62,6 +67,9 @@ impl Adapters {
             can: Arc::new(|node| Box::new(can::KernelInterface::new(node))),
             #[cfg(feature = "logic-analyzer")]
             logic: Arc::new(logic::Source::usb),
+            #[cfg(feature = "ble-capture")]
+            traffic: Arc::new(crate::traffic::helper),
+            wifi: Arc::new(wifi::kernel_signals),
             // No bridge has a channel known to be connected to the circuit's supply.
             target_voltage: Arc::new(|_| None),
         }

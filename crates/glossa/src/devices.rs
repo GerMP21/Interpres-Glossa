@@ -22,6 +22,10 @@ pub enum Destination {
     Sessions,
     Scripts,
     Settings,
+    Ble,
+    Wifi,
+    Network,
+    Remote,
     Bus { id: String, protocol: Protocol },
 }
 
@@ -47,6 +51,14 @@ mod imp {
         pub sessions: TemplateChild<adw::ActionRow>,
         #[template_child]
         pub scripts: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub ble: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub wifi: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub network: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub remote: TemplateChild<adw::ActionRow>,
         #[template_child]
         pub bridges: TemplateChild<gtk::Box>,
         /// The bridges that have a group now.
@@ -87,15 +99,18 @@ impl Home {
     pub fn start(&self, daemon: &Daemon, open: &Open) {
         let own = self.imp();
         own.open.replace(Some(Rc::clone(open)));
-        let leave = Rc::clone(open);
-        own.protocols
-            .connect_activated(move |_| leave(Destination::Protocols));
-        let leave = Rc::clone(open);
-        own.sessions
-            .connect_activated(move |_| leave(Destination::Sessions));
-        let leave = Rc::clone(open);
-        own.scripts
-            .connect_activated(move |_| leave(Destination::Scripts));
+        for (row, destination) in [
+            (&own.protocols, Destination::Protocols),
+            (&own.sessions, Destination::Sessions),
+            (&own.scripts, Destination::Scripts),
+            (&own.ble, Destination::Ble),
+            (&own.wifi, Destination::Wifi),
+            (&own.network, Destination::Network),
+            (&own.remote, Destination::Remote),
+        ] {
+            let leave = Rc::clone(open);
+            row.connect_activated(move |_| leave(destination.clone()));
+        }
         daemon.follow(self, Self::update);
     }
 

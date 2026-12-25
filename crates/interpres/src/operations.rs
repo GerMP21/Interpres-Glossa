@@ -13,6 +13,8 @@ use std::{
 use interpres_client::{ApiError, ErrorCode};
 use serde_json::Value;
 
+#[cfg(feature = "ble")]
+use crate::authorization::SubscriptionPermit;
 use crate::{
     authorization::WritePermit,
     bridges::Bridge,
@@ -186,6 +188,85 @@ impl Operator {
     }
 }
 
+impl Operator {
+    /// Does something that only reads and has no thread of its own, such as asking
+    /// another service.
+    ///
+    /// # Errors
+    ///
+    /// Fails if nothing can be recorded, in which case nothing is asked, or if the
+    /// operation fails.
+    pub async fn ask<T: Recorded>(
+        &self,
+        request: Request,
+        action: impl Future<Output = Result<T, ApiError>>,
+    ) -> Result<T, ApiError> {
+        let bus = request.bus.clone();
+        self.session(&bus).await?;
+        let started = Instant::now();
+        let result = action.await;
+        let outcome = outcome(&result, started);
+        self.recorder(move |recorder| recorder.operation(request, outcome))
+            .await
+            .map_err(|error| not_recorded(&bus, &error, "The result was discarded"))?;
+        result
+    }
+
+    /// Subscribes to a characteristic, once its intent is on the disk. `action`
+    /// receives the permit as proof.
+    ///
+    /// # Errors
+    ///
+    /// The same as [`Operator::change`].
+    #[cfg(feature = "ble")]
+    pub async fn subscribe<T: Recorded, F: Future<Output = Result<T, ApiError>>>(
+        &self,
+        permit: SubscriptionPermit,
+        request: Request,
+        action: impl FnOnce(SubscriptionPermit) -> F,
+    ) -> Result<T, ApiError> {
+        let intent = self.intend(permit.permit(), request.clone(), Recorder::intent);
+        let intent = intent.await?;
+        self.finish(intent, &request.bus, action(permit)).await
+    }
+
+    /// Changes something that has no thread of its own, once its intent is on the
+    /// disk. `action` receives the permit as proof.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the intent cannot be recorded, in which case nothing is sent, if the
+    /// action fails, or if its result cannot be recorded.
+    pub async fn change<T: Recorded, F: Future<Output = Result<T, ApiError>>>(
+        &self,
+        permit: WritePermit,
+        request: Request,
+        action: impl FnOnce(WritePermit) -> F,
+    ) -> Result<T, ApiError> {
+        let intent = self.intend(&permit, request.clone(), Recorder::intent);
+        let intent = intent.await?;
+        self.finish(intent, &request.bus, action(permit)).await
+    }
+
+    async fn finish<T: Recorded>(
+        &self,
+        intent: Intent,
+        bus: &str,
+        action: impl Future<Output = Result<T, ApiError>>,
+    ) -> Result<T, ApiError> {
+        let started = Instant::now();
+        let result = action.await;
+        let outcome = outcome(&result, started);
+        self.recorder(move |recorder| recorder.result(intent, outcome))
+            .await
+            .map_err(|error| {
+                let consequence = "It was sent, but its result was not stored";
+                not_recorded(bus, &error, consequence)
+            })?;
+        result
+    }
+}
+
 /// A copy of a memory that is in progress.
 #[derive(Debug)]
 #[must_use = "its result must be recorded"]
@@ -209,7 +290,7 @@ impl Operator {
     ) -> Result<T, ApiError> {
         let bus = request.bus.clone();
         let valid = permit.bus() == bus;
-        request.voltage_mv = Some(permit.voltage_mv());
+        request.voltage_mv = permit.voltage_mv();
         let session = permit.session().to_owned();
         let stored = self
             .recorder(move |recorder| {
@@ -301,7 +382,8 @@ impl Signal {
 }
 
 impl Operator {
-    /// Starts a capture of at most `size` bytes, with its empty file. It sends nothing
+    /// Starts a capture of at most `size` bytes, with its empty file. The kind is the
+    /// start of its name and its extension. It sends nothing
     /// to the circuit, so it needs no permit.
     ///
     /// # Errors
@@ -310,10 +392,13 @@ impl Operator {
     pub async fn start_capture(
         &self,
         mut request: Request,
+        kind: (&'static str, &'static str),
         size: u64,
     ) -> Result<(Signal, File), ApiError> {
         let bus = request.bus.clone();
-        let started = self.recorder(move |recorder| recorder.capture(size)).await;
+        let started = self
+            .recorder(move |recorder| recorder.capture(kind, size))
+            .await;
         let (session, name, file) =
             started.map_err(|error| not_recorded(&bus, &error, "Nothing was captured"))?;
         request.parameters["file"] = name.as_str().into();

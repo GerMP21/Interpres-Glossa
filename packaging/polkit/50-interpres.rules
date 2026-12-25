@@ -1,0 +1,12 @@
+// SPDX-FileCopyrightText: 2026 German Martinez
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// A service has no session, so NetworkManager would ask for an administrator before
+// each scan. This lets the daemon ask for a scan, and nothing else: it cannot connect,
+// or change a profile or the radio.
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.NetworkManager.wifi.scan" &&
+        subject.user == "interpres") {
+        return polkit.Result.YES;
+    }
+});

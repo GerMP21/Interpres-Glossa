@@ -11,7 +11,7 @@ pub mod specification;
 pub use interpres_common::session as format;
 
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     fs::{self, DirBuilder, File, OpenOptions},
     io::{self, Read as _, Seek as _, SeekFrom, Write},
     os::unix::fs::{DirBuilderExt, OpenOptionsExt},
@@ -24,7 +24,7 @@ use format::{
     WRITES,
 };
 use interpres_client::{API_VERSION, ReceptionErrors, SessionInfo, SessionNotes, SessionState};
-use interpres_common::capture;
+use interpres_common::{btsnoop, capture};
 use interpres_decoders::can::{Frame, candump_line};
 use jiff::{Timestamp, ZonedDateTime, tz::TimeZone};
 use rustix::fs::OFlags;
@@ -158,6 +158,18 @@ impl Recorder {
     #[must_use]
     pub fn current(&self) -> Option<&str> {
         self.current.as_ref().map(|s| s.metadata.id.as_str())
+    }
+
+    /// One session, open or not.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it does not exist or cannot be read.
+    pub fn describe(&self, id: &str) -> io::Result<SessionInfo> {
+        match &self.current {
+            Some(session) if session.metadata.id == id => Ok(info(&session.metadata)),
+            _ => format::read_metadata(&directory(&self.root, id)?).map(|m| info(&m)),
+        }
     }
 
     /// Every session, from the newest.
@@ -390,15 +402,19 @@ impl Recorder {
         self.result(intent, outcome)
     }
 
-    /// Creates the file of a capture of at most `size` bytes. Returns the session, its
-    /// name and the file.
+    /// Creates the file of a capture of at most `size` bytes. The kind is the start of
+    /// its name and its extension. Returns the session, its name and the file.
     ///
     /// # Errors
     ///
     /// Fails if it cannot be created or does not fit.
-    pub fn capture(&mut self, size: u64) -> io::Result<(String, String, File)> {
+    pub fn capture(
+        &mut self,
+        (kind, extension): (&str, &str),
+        size: u64,
+    ) -> io::Result<(String, String, File)> {
         let session = self.session()?;
-        let (name, file) = new_file(&session.directory, "captura", "sr", size)?;
+        let (name, file) = new_file(&session.directory, kind, extension, size)?;
         sync_directory(&session.directory)?;
         session.copies += 1;
         Ok((session.metadata.id.clone(), name, file))
@@ -452,10 +468,26 @@ impl Recorder {
     ///
     /// Fails if it cannot be stored.
     pub fn data(&mut self, bus: &str, time_ns: u64, bytes: &[u8]) -> io::Result<()> {
+        self.message(bus, None, time_ns, bytes)
+    }
+
+    /// The same, for a complete message of a known sender.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it cannot be stored.
+    pub fn message(
+        &mut self,
+        bus: &str,
+        from: Option<&str>,
+        time_ns: u64,
+        bytes: &[u8],
+    ) -> io::Result<()> {
         let time = Timestamp::from_nanosecond(time_ns.into()).map_err(io::Error::other)?;
         let received = format::timestamp(&time.to_zoned_datetime(TimeZone::system()));
         self.append(Record::Data {
             bus: bus.into(),
+            from: from.map(Into::into),
             received,
             read: format::hex(bytes),
         })
@@ -883,17 +915,29 @@ fn new_file(
     Err(io::Error::other("there are too many files"))
 }
 
-/// Finishes the captures that a crash cut, and returns their names. Every sample that
-/// was whole stays.
-fn repair_captures(directory: &Path) -> io::Result<Vec<String>> {
+/// Finishes the captures that a crash cut, and returns their names. Every sample or
+/// packet that was whole stays.
+fn repair_captures(directory: &Path, finished: &HashSet<String>) -> io::Result<Vec<String>> {
     let mut repaired = Vec::new();
     for entry in fs::read_dir(directory)? {
         let name = entry?.file_name().to_string_lossy().into_owned();
-        if !name.starts_with("captura-") || !name.ends_with(".sr") {
+        let is_traffic = name.starts_with("trafico-") && name.ends_with(".btsnoop");
+        let is_signal = name.starts_with("captura-") && name.ends_with(".sr");
+        if !is_traffic && !is_signal {
             continue;
         }
         let path = directory.join(&name);
         let mut file = OpenOptions::new().read(true).write(true).open(path)?;
+        if is_traffic {
+            // The transactions say which ones ended well.
+            if !finished.contains(&name) {
+                if let Ok(whole) = btsnoop::whole(&mut file) {
+                    file.set_len(whole)?;
+                }
+                repaired.push(name);
+            }
+            continue;
+        }
         // One without any description stays as it is, and it is not whole either.
         if !matches!(capture::repair(&mut file), Ok(None)) {
             repaired.push(name);
@@ -920,7 +964,13 @@ fn recover(directory: &Path) -> io::Result<()> {
         metadata.discarded_bytes += rest;
     }
     metadata.discarded_bytes += repair_can_logs(directory)?;
-    let captures = repair_captures(directory)?;
+    let finished = lines.iter().filter_map(|line| match &line.record {
+        Record::Operation { request, .. } if request.operation == "ble.capture" => {
+            request.parameters["file"].as_str().map(ToOwned::to_owned)
+        }
+        _ => None,
+    });
+    let captures = repair_captures(directory, &finished.collect())?;
 
     let mut pending: Vec<(u64, Request)> = Vec::new();
     let (mut operations, mut losses, mut writes, mut requests) = (0, 0, 0, 0);

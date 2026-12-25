@@ -25,6 +25,7 @@ use interpres_decoders::{
 
 use crate::{
     bus_page::BusPage,
+    daemon::Daemon,
     live_list::{Entry, LiveList},
     log::{LogView, Marks, Reception, hex, now_ns},
     names::translated,
@@ -86,7 +87,8 @@ struct View {
     log: LogView,
     table: Table,
     traffic: Arc<Mutex<Traffic>>,
-    time_source: Cell<TimeSource>,
+    /// Nothing for another computer, which does not say it.
+    time_source: Cell<Option<TimeSource>>,
     reception: RefCell<Option<Reception>>,
     /// Whether the last picture was already shown.
     finished: Cell<bool>,
@@ -99,25 +101,75 @@ fn lock(traffic: &Mutex<Traffic>) -> MutexGuard<'_, Traffic> {
 /// Fills the page of a bus.
 #[must_use]
 pub fn view(page: &BusPage) -> gtk::Widget {
-    let names: Vec<_> = BITRATES
-        .iter()
-        .map(|bitrate| (bitrate / 1000).to_string())
-        .collect();
-    let names: Vec<_> = names.iter().map(String::as_str).collect();
-    let label = |class: &str| {
-        gtk::Label::builder()
-            .xalign(0.0)
-            .wrap(true)
-            .wrap_mode(gtk::pango::WrapMode::WordChar)
-            .css_classes([class])
-            .build()
+    let view = View::new(page.downgrade());
+    view.screens.add_named(&view.preparation(), Some("start"));
+    view.screens.add_named(&view.monitor(), Some("monitor"));
+    let group = adw::PreferencesGroup::builder()
+        .title(gettext("Bus"))
+        .build();
+    group.add(&view.bitrate);
+    page.add_settings(&group);
+    let summarize = |page: &BusPage, chosen: &adw::ComboRow| {
+        let speed = BITRATES[chosen.selected() as usize % BITRATES.len()] / 1000;
+        page.summarize(&format!("{speed} kbit/s"));
     };
-    let faults_state = label("heading");
-    faults_state.set_margin_start(12);
-    faults_state.set_margin_end(12);
-    faults_state.set_margin_bottom(6);
-    let view = Rc::new(View {
-        page: page.downgrade(),
+    summarize(page, &view.bitrate);
+    view.bitrate.connect_selected_notify(glib::clone!(
+        #[weak]
+        page,
+        move |chosen| summarize(&page, chosen)
+    ));
+    when_pressed(&view.start, &view, async |view| view.listen().await);
+    let weak = Rc::downgrade(&view);
+    page.lease().daemon().follow(page, move |page, _| {
+        if let Some(view) = weak.upgrade() {
+            view.start.set_sensitive(page.is_ready());
+        }
+    });
+    let screens = view.screens.clone();
+    page.keep(view);
+    screens.upcast()
+}
+
+/// The same for what another computer listens to. It ends with the widget.
+#[must_use]
+pub fn of_another(daemon: &Daemon, stream: LiveStream, computer: &str) -> gtk::Widget {
+    let view = View::new(glib::WeakRef::new());
+    view.screens.add_named(&view.monitor(), Some("monitor"));
+    view.begin(daemon, stream, None);
+    view.indicator.set_label(&fill(
+        &gettext("What {computer} hears"),
+        &[("computer", computer)],
+    ));
+    view.icon.set_icon_name(Some("view-reveal-symbolic"));
+    let screens = view.screens.clone();
+    screens.connect_destroy(move |_| {
+        let _ = &view;
+    });
+    screens.upcast()
+}
+
+impl View {
+    fn new(page: glib::WeakRef<BusPage>) -> Rc<Self> {
+        let names: Vec<_> = BITRATES
+            .iter()
+            .map(|bitrate| (bitrate / 1000).to_string())
+            .collect();
+        let names: Vec<_> = names.iter().map(String::as_str).collect();
+        let label = |class: &str| {
+            gtk::Label::builder()
+                .xalign(0.0)
+                .wrap(true)
+                .wrap_mode(gtk::pango::WrapMode::WordChar)
+                .css_classes([class])
+                .build()
+        };
+        let faults_state = label("heading");
+        faults_state.set_margin_start(12);
+        faults_state.set_margin_end(12);
+        faults_state.set_margin_bottom(6);
+        let view = Rc::new(View {
+        page,
         screens: gtk::Stack::new(),
         bitrate: adw::ComboRow::builder()
             .title(gettext("Speed, in kbit/s"))
@@ -144,46 +196,21 @@ pub fn view(page: &BusPage) -> gtk::Widget {
         log: LogView::default(),
         table: Table::base(),
         traffic: Arc::new(Mutex::new(Traffic::new(now_ns()))),
-        time_source: Cell::new(TimeSource::System),
+        time_source: Cell::default(),
         reception: RefCell::default(),
         finished: Cell::new(true),
     });
-    view.log.set_format(Rc::new(describe_frame));
-    view.screens.add_named(&view.preparation(), Some("start"));
-    view.screens.add_named(&view.monitor(), Some("monitor"));
-    let group = adw::PreferencesGroup::builder()
-        .title(gettext("Bus"))
-        .build();
-    group.add(&view.bitrate);
-    page.add_settings(&group);
-    let summarize = |page: &BusPage, chosen: &adw::ComboRow| {
-        let speed = BITRATES[chosen.selected() as usize % BITRATES.len()] / 1000;
-        page.summarize(&format!("{speed} kbit/s"));
-    };
-    summarize(page, &view.bitrate);
-    view.bitrate.connect_selected_notify(glib::clone!(
-        #[weak]
-        page,
-        move |chosen| summarize(&page, chosen)
-    ));
-    when_pressed(&view.start, &view, async |view| view.listen().await);
-    let weak = Rc::downgrade(&view);
-    page.lease().daemon().follow(page, move |page, _| {
-        if let Some(view) = weak.upgrade() {
-            view.start.set_sensitive(page.is_ready());
-        }
-    });
-    let weak = Rc::downgrade(&view);
-    glib::timeout_add_local(REFRESH, move || {
-        let Some(view) = weak.upgrade() else {
-            return glib::ControlFlow::Break;
-        };
-        view.refresh();
-        glib::ControlFlow::Continue
-    });
-    let screens = view.screens.clone();
-    page.keep(view);
-    screens.upcast()
+        view.log.set_format(Rc::new(describe_frame));
+        let weak = Rc::downgrade(&view);
+        glib::timeout_add_local(REFRESH, move || {
+            let Some(view) = weak.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            view.refresh();
+            glib::ControlFlow::Continue
+        });
+        view
+    }
 }
 
 fn describe_frame(data: &[u8]) -> String {
@@ -261,6 +288,8 @@ impl View {
             .valign(gtk::Align::Center)
             .build();
         when_pressed(&stop, self, async |view| view.stop().await);
+        // What another computer hears only ends there.
+        stop.set_visible(self.page.upgrade().is_some());
         bar.append(&stop);
         let states = gtk::Box::new(gtk::Orientation::Vertical, 0);
         self.status.add_css_class("numeric");
@@ -362,17 +391,7 @@ impl View {
         let Some((port, stream)) = page.report(open(&page, bitrate).await) else {
             return;
         };
-        self.log.clear();
-        *lock(&self.traffic) = Traffic::new(now_ns());
-        self.time_source.set(port.time_source);
-        let traffic = Arc::clone(&self.traffic);
-        let mut sink = Marks::default().into_sink(self.log.inbox());
-        let reception = Reception::start(page.lease().daemon(), stream, move |record| {
-            lock(&traffic).record(&record);
-            sink(record);
-        });
-        self.reception.replace(Some(reception));
-        self.finished.set(false);
+        self.begin(page.lease().daemon(), stream, Some(port.time_source));
         // The daemon only answers after the driver confirmed the mode twice.
         self.indicator.set_label(&fill(
             &gettext("Listen-only, confirmed · {speed} kbit/s"),
@@ -380,9 +399,35 @@ impl View {
         ));
         self.indicator.remove_css_class("error");
         self.icon.set_icon_name(Some("security-high-symbolic"));
-        self.show();
         self.screens.set_visible_child_name("monitor");
         page.lock_settings(Some(&gettext("Stop listening to change these settings.")));
+    }
+
+    /// Without a source of the times, the traffic is of another computer.
+    fn begin(&self, daemon: &Daemon, stream: LiveStream, time_source: Option<TimeSource>) {
+        self.log.clear();
+        let another = time_source.is_none();
+        let (new, marks) = if another {
+            (Traffic::of_another(now_ns()), Marks::of_another())
+        } else {
+            (Traffic::new(now_ns()), Marks::default())
+        };
+        *lock(&self.traffic) = new;
+        self.time_source.set(time_source);
+        let traffic = Arc::clone(&self.traffic);
+        let mut sink = marks.into_sink(self.log.inbox());
+        let reception = Reception::start(daemon, stream, move |record| {
+            let mut traffic = lock(&traffic);
+            if another {
+                traffic.compare_clocks(&record, now_ns());
+            }
+            traffic.record(&record);
+            drop(traffic);
+            sink(record);
+        });
+        self.reception.replace(Some(reception));
+        self.finished.set(false);
+        self.show();
     }
 
     async fn stop(&self) {
@@ -550,11 +595,13 @@ impl View {
                 ],
             );
         }
-        text += "\n";
-        text += &match self.time_source.get() {
-            TimeSource::Adapter => gettext("Times from the clock of the adapter"),
-            TimeSource::System => gettext("Times from the computer, less precise"),
-        };
+        if let Some(source) = self.time_source.get() {
+            text += "\n";
+            text += &match source {
+                TimeSource::Adapter => gettext("Times from the clock of the adapter"),
+                TimeSource::System => gettext("Times from the computer, less precise"),
+            };
+        }
         Some(text)
     }
 

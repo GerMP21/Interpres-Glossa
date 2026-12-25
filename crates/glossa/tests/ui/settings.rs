@@ -56,7 +56,7 @@ fn flags() {
     let state = |title: &str| expander(&user, title).subtitle();
     assert_eq!(state("CAN, J1939 and ISOBUS"), "Off");
     assert_eq!(state("Modbus RTU"), "On");
-    assert_eq!(state("Bluetooth LE"), "Not included");
+    assert_eq!(state("Bluetooth LE"), "On");
     user.expect("Off. Nothing listens on the network.");
 
     user.press("CAN, J1939 and ISOBUS");
@@ -70,9 +70,6 @@ fn flags() {
     user.press("Modbus RTU");
     user.expect("modbus_read = false");
     user.press("Modbus RTU");
-    user.press("Bluetooth LE");
-    user.expect("This build of Interpres does not include it.");
-    assert!(!user.sees("ble ="));
     // Nothing here changes a flag.
     let widgets = user.widgets();
     assert!(

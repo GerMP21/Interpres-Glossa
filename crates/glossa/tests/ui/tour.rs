@@ -30,8 +30,10 @@ use crate::{
 };
 
 pub const CASES: &[Case] = &[
-    ("tour_pictures_en", ENGLISH, pictures),
-    ("tour_pictures_es", SPANISH, pictures),
+    ("tour_pictures_en", ENGLISH, || pictures(bridges)),
+    ("tour_pictures_es", SPANISH, || pictures(bridges)),
+    ("tour_pictures_network_en", ENGLISH, || pictures(network)),
+    ("tour_pictures_network_es", SPANISH, || pictures(network)),
     ("tour_large_text_en", ENGLISH, large),
     ("tour_large_text_es", SPANISH, large),
     ("tour_high_contrast", ENGLISH, contrast),
@@ -118,7 +120,10 @@ fn bench() -> Bench {
         }),
         ..adapters(&i2c, &GpioChip::new(4), &input)
     };
-    equipment.start("can_listen = true\nmodbus_read = true", adapters);
+    equipment.start(
+        "can_listen = true\nmodbus_read = true\nnet_api = true",
+        adapters,
+    );
     Bench {
         equipment,
         can,
@@ -127,7 +132,15 @@ fn bench() -> Bench {
 }
 
 /// Visits every screen, in the language of the process.
-fn tour(bench: &Bench, user: &User, look: &dyn Fn(&str)) {
+fn tour(bench: &Bench, user: &User, look: Look<'_>) {
+    bridges(bench, user, look);
+    network(bench, user, look);
+}
+
+type Look<'a> = &'a dyn Fn(&str);
+
+/// What a bridge does, the sessions and the settings.
+fn bridges(bench: &Bench, user: &User, look: Look<'_>) {
     let press = |text: &str| user.press(&gettext(text));
     let expect = |text: &str| user.expect(&gettext(text));
     let look = |name: &str| {
@@ -278,6 +291,41 @@ fn tour(bench: &Bench, user: &User, look: &dyn Fn(&str)) {
     user.back();
 }
 
+/// What the computer does without a bridge.
+fn network(bench: &Bench, user: &User, look: Look<'_>) {
+    let press = |text: &str| user.press(&gettext(text));
+    let look = |name: &str| {
+        println!("at {name}");
+        look(name);
+    };
+    press("Bluetooth LE");
+    press("Look for devices");
+    bench
+        .equipment
+        .announce("C4:11:22:33:44:55", Some("Station"), -48);
+    user.expect("-48 dBm");
+    look("ble");
+    user.press("Station");
+    user.expect("Battery Level");
+    look("ble-device");
+    user.back();
+    user.back();
+
+    user.press("WiFi");
+    press("Look for networks");
+    user.expect("88 %");
+    look("wifi");
+    user.back();
+
+    user.press("UDP, TCP");
+    look("network");
+    user.back();
+
+    press("Remote access");
+    look("remote");
+    user.back();
+}
+
 /// They fade some time after the window changes its size, so whether they are in a
 /// picture would depend on the speed of the computer.
 fn hide_scrollbars() {
@@ -290,14 +338,14 @@ fn hide_scrollbars() {
     );
 }
 
-fn pictures() {
+fn pictures(visit: fn(&Bench, &User, Look<'_>)) {
     let bench = bench();
     let user = User::start(&bench.equipment, 360);
     hide_scrollbars();
     let language = gettext("Sessions").to_lowercase();
     let differences = RefCell::new(Vec::new());
     let compares = same_environment();
-    tour(&bench, &user, &|name| {
+    visit(&bench, &user, &|name| {
         for width in [360, 1200] {
             user.resize(width);
             user.expect_usable();

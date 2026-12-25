@@ -22,6 +22,7 @@ The [session format](session-format/README.md) defines every file and field, so 
 | `escrituras.log` | One line for each write, with its result. It only exists if something was written. |
 | `memoria-1.bin` | A [copy of a flash memory](protocols/spi.md#copy-a-flash-memory). `transacciones.jsonl` says whether it is complete and verified. |
 | `captura-1.sr` | What a [logic analyzer](protocols/logic-analyzer.md) captured. PulseView and `sigrok-cli` open it. |
+| `trafico-1.btsnoop` | The [traffic of a Bluetooth device](protocols/ble.md#record-the-traffic-of-a-device). `btmon` and Wireshark open it. **It can have personal data of whoever uses the device.** |
 | `can0.log` | The frames of a [CAN](protocols/can.md) interface, in the format of `candump`. It only exists if something arrived. |
 
 `interpres-cli session show` says what `sesion.toml` has.

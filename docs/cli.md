@@ -32,10 +32,25 @@ The program is provisionally called `interpres-cli`. It never opens hardware its
 | `interpres-cli uart detect BUS` | Looks for the speed of a [serial port](protocols/uart.md) by listening |
 | `interpres-cli uart monitor BUS --baud N` | Shows what a serial port receives |
 | `interpres-cli uart send BUS DATA --baud N` | Sends something, after a [confirmation](security.md) |
+| `interpres-cli ble scan` | Looks for [Bluetooth Low Energy](protocols/ble.md) devices |
+| `interpres-cli ble inspect ADDRESS` | Lists what a device offers |
+| `interpres-cli ble read ADDRESS UUID` | Reads a characteristic |
+| `interpres-cli ble watch ADDRESS UUID` | Shows its notifications, which **subscribes to the device** |
+| `interpres-cli ble capture ADDRESS` | [Records its Bluetooth traffic](protocols/ble.md#record-the-traffic-of-a-device) to the session |
+| `interpres-cli wifi status` | Shows the [WiFi](protocols/wifi.md) connection |
+| `interpres-cli wifi scan` | Shows the networks nearby, without changing the connection |
+| `interpres-cli wifi watch [BSSID]` | Follows a signal |
+| `interpres-cli net udp listen PORT` | Shows the [UDP](protocols/network.md) datagrams that arrive |
+| `interpres-cli net udp send ADDRESS:PORT DATA` | Sends a datagram, after a [confirmation](security.md), and shows the answers |
+| `interpres-cli net tcp listen PORT` | Accepts [TCP](protocols/network.md) connections and shows what arrives |
+| `interpres-cli net tcp connect ADDRESS:PORT` | Connects to a device and shows what arrives |
+| `interpres-cli net tcp send ADDRESS:PORT DATA` | The same, and sends something once, after a [confirmation](security.md) |
 | `interpres-cli can monitor BUS --bitrate N` | Shows the frames of a [CAN](protocols/can.md) bus, without sending |
 | `interpres-cli can stats BUS --bitrate N` | Shows the activity of each identifier |
 | `interpres-cli j1939 monitor BUS` | Shows the parameters and faults of [J1939](protocols/j1939.md) devices |
 | `interpres-cli j1939 table` | Lists the known J1939 parameters and their documents |
+| `interpres-cli remote share --on INTERFACE` | Lets another computer [look at this one](remote-access.md), until Ctrl+C |
+| `interpres-cli remote look`, `follow BUS`, `records` | Look at another computer, with its code |
 | `interpres-cli isobus nodes BUS` | Shows who is heard on an [ISOBUS](protocols/j1939.md#who-is-on-the-isobus) network |
 | `interpres-cli modbus sniff BUS --baud N` | Shows the traffic of a [Modbus RTU](protocols/modbus.md) network, without sending |
 | `interpres-cli modbus read BUS TABLE START [COUNT] --baud N --device N` | Reads from a [Modbus RTU](protocols/modbus.md#read) device, which **sends requests** |

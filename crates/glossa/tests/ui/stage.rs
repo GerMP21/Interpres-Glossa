@@ -22,7 +22,7 @@ use interpres::{
     sessions::Recorder,
     sim::I2cBus,
 };
-use interpres_testing::{Bus, Polkit, Sysfs};
+use interpres_testing::{AccessPoint, Bluez, Bus, NetworkManager, Polkit, Sysfs};
 use tokio::{
     runtime::{self, Handle},
     sync::mpsc::{self, Sender},
@@ -37,6 +37,8 @@ pub struct Equipment {
     pub bus: Bus,
     pub sysfs: Sysfs,
     pub polkit: Polkit,
+    pub bluez: Bluez,
+    pub networks: NetworkManager,
     handle: Handle,
     running: Option<(Sender<()>, JoinHandle<()>)>,
 }
@@ -51,14 +53,18 @@ impl Equipment {
         let handle = runtime.handle().clone();
         thread::spawn(move || runtime.block_on(std::future::pending::<()>()));
         let bus = Bus::start_for_current_user();
-        let (bus, polkit) = wait(&handle, async move {
+        let (bus, polkit, bluez, networks) = wait(&handle, async move {
             let polkit = Polkit::start(&bus).await;
-            (bus, polkit)
+            let bluez = Bluez::start(&bus).await;
+            let networks = NetworkManager::start(&bus, access_points(), Some(0)).await;
+            (bus, polkit, bluez, networks)
         });
         Self {
             bus,
             sysfs: Sysfs::new(),
             polkit,
+            bluez,
+            networks,
             handle,
             running: None,
         }
@@ -96,14 +102,25 @@ impl Equipment {
         i2c
     }
 
-    /// Stops the daemon as if the process had died.
+    /// Stops the daemon.
     pub fn stop(&mut self) {
-        if let Some((_, task)) = self.running.take() {
-            task.abort();
+        if let Some((changes, task)) = self.running.take() {
+            // It ends by itself without them, and closes its connection. If it were
+            // aborted, its own objects would keep it open, unlike in a process.
+            drop(changes);
             wait(&self.handle, async move {
                 let _ = task.await;
             });
         }
+    }
+
+    /// A Bluetooth device announces itself.
+    pub fn announce(&self, address: &str, name: Option<&str>, rssi: i16) {
+        let (bluez, address) = (self.bluez.clone(), address.to_owned());
+        let name = name.map(ToOwned::to_owned);
+        wait(&self.handle, async move {
+            bluez.announce(&address, name.as_deref(), rssi).await;
+        });
     }
 
     /// Tells the daemon that the device tree changed.
@@ -117,6 +134,23 @@ impl Equipment {
     pub fn run<T: Send + 'static>(&self, action: impl Future<Output = T> + Send + 'static) -> T {
         wait(&self.handle, action)
     }
+}
+
+/// Two with the same name, the second one heard long ago, and a hidden one.
+fn access_points() -> Vec<AccessPoint> {
+    vec![
+        AccessPoint::new("Workshop", "02:00:00:00:00:01", 2437, 71),
+        AccessPoint {
+            age: Some(40),
+            ..AccessPoint::new("Workshop", "02:00:00:00:00:02", 5500, 88)
+        },
+        AccessPoint {
+            flags: 0,
+            rsn: 0,
+            age: None,
+            ..AccessPoint::new("", "02:00:00:00:00:03", 5180, 20)
+        },
+    ]
 }
 
 fn wait<T: Send + 'static>(handle: &Handle, action: impl Future<Output = T> + Send + 'static) -> T {
@@ -498,6 +532,10 @@ impl Stand {
             let focus = focus.expect("something has it");
             if reached.last() == Some(&focus) {
                 let list = list_of(&focus).filter(WidgetExt::can_focus);
+                if list.is_none() && reached.len() == 1 {
+                    // There is nothing else in the window.
+                    break;
+                }
                 let list = list.unwrap_or_else(|| panic!("the focus cannot leave {focus:?}"));
                 list.set_can_focus(false);
                 left.push(list);
@@ -607,7 +645,11 @@ fn is_control(widget: &gtk::Widget) -> bool {
         || widget.is::<gtk::DropDown>()
         || widget.is::<gtk::Text>()
         || widget.is::<gtk::TextView>()
-        || widget.is::<gtk::ListView>()
+        // There is nothing to use in an empty one.
+        || widget
+            .downcast_ref::<gtk::ListView>()
+            .and_then(gtk::ListView::model)
+            .is_some_and(|rows| rows.n_items() > 0)
         || widget
             .downcast_ref::<gtk::ListBoxRow>()
             .is_some_and(gtk::ListBoxRow::is_activatable);
@@ -694,6 +736,9 @@ fn is_target(widget: &gtk::Widget) -> bool {
         || widget.is::<adw::ExpanderRow>()
         || widget.is::<gtk::Expander>()
         || row.is_some_and(|row| row.is_activatable())
+        || widget
+            .parent()
+            .is_some_and(|parent| parent.is::<gtk::ListView>())
 }
 
 fn text_of(widget: &gtk::Widget) -> Option<String> {

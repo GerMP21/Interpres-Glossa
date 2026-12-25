@@ -13,13 +13,20 @@ set -euo pipefail
     exit 125
 }
 
-cargo build --locked --offline --quiet -p interpres
+cargo build --locked --offline --quiet -p interpres -p interpres-ble-capture
 program=$CARGO_TARGET_DIR/debug/interpres
 work=$(mktemp -d)
 
 echo "== systemd unit"
 sed "s|/usr/bin/interpres|$program|" packaging/systemd/interpres.service > "$work/interpres.service"
 systemd-analyze verify --man=no "$work/interpres.service"
+reader=$CARGO_TARGET_DIR/debug/interpres-ble-capture
+sed "s|/usr/bin/interpres-ble-capture|$reader|" \
+    packaging/systemd/interpres-ble-capture@.service > "$work/interpres-ble-capture@.service"
+cp packaging/systemd/interpres-ble-capture.socket "$work"
+systemd-analyze verify --man=no "$work/interpres-ble-capture.socket"
+grep -x 'SocketUser=interpres' "$work/interpres-ble-capture.socket"
+grep -x 'SocketMode=0600' "$work/interpres-ble-capture.socket"
 grep -x 'Restart=on-failure' "$work/interpres.service"
 
 echo "== udev rules"

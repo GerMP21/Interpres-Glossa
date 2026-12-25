@@ -20,9 +20,18 @@ template $GlossaWindow: Adw.ApplicationWindow {
   }
 
   content: Adw.ToolbarView {
+    // Two bars would leave a space between them, also when they are hidden.
     [top]
-    Adw.Banner power {
-      button-label: _("Hide");
+    Box {
+      orientation: vertical;
+
+      Adw.Banner power {
+        button-label: _("Hide");
+      }
+
+      Adw.Banner sharing {
+        button-label: _("Stop sharing");
+      }
     }
 
     [bottom]

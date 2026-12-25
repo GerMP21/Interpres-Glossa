@@ -142,13 +142,7 @@ impl Entry {
                 gettext("Not included")
             }
             Some(FlagState::Off) => {
-                let text = gettext(
-                    "It is off in the configuration, so nothing is wrong with the connection. The \
-                     administrator can turn on {flag} in /etc/interpres/flags.toml and restart \
-                     the service.",
-                );
-                let text = fill(&text, &[("flag", protocol.flag())]);
-                self.inside.push(explain(&text));
+                self.inside.push(explain(&turned_off(protocol.flag())));
                 gettext("Off")
             }
         };
@@ -158,4 +152,14 @@ impl Entry {
         let subtitle = format!("{}\n{state}", protocol.purpose());
         self.row.set_subtitle(&subtitle);
     }
+}
+
+/// Why something that is off in the configuration does nothing, and who can change it.
+#[must_use]
+pub fn turned_off(flag: &str) -> String {
+    let text = gettext(
+        "It is off in the configuration, so nothing is wrong with the connection. The \
+         administrator can turn on {flag} in /etc/interpres/flags.toml and restart the service.",
+    );
+    fill(&text, &[("flag", flag)])
 }

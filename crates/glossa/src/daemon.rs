@@ -7,7 +7,9 @@
 use std::{io, sync::Arc, thread, time::Duration};
 
 use gtk::{glib, prelude::*};
-use interpres_client::{ApiError, Bridge, BusStatus, Capabilities, Client, ErrorCode, FlagState};
+use interpres_client::{
+    ApiError, Bridge, BusStatus, Capabilities, Client, ErrorCode, FlagState, SharingState,
+};
 use tokio::{
     runtime::{self, Handle},
     sync::{Notify, watch},
@@ -27,6 +29,8 @@ pub struct Equipment {
     pub capabilities: Capabilities,
     pub bridges: Vec<Bridge>,
     pub statuses: Vec<BusStatus>,
+    /// Who can look at this computer from another one.
+    pub sharing: SharingState,
 }
 
 impl Equipment {
@@ -131,7 +135,19 @@ impl Daemon {
                 ));
             }
         };
-        match self.handle.spawn(action(client)).await {
+        self.run(action(client)).await
+    }
+
+    /// Runs something that does not need the daemon in its thread.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the action fails.
+    pub async fn run<T: Send + 'static>(
+        &self,
+        action: impl Future<Output = Result<T, ApiError>> + Send + 'static,
+    ) -> Result<T, ApiError> {
+        match self.handle.spawn(action).await {
             Ok(result) => result,
             Err(error) => Err(ApiError::new(
                 ErrorCode::Internal,
@@ -210,6 +226,7 @@ async fn serve(
     let mut changes = client.watch().await?;
     let mut states = client.watch_states().await?;
     let mut power = client.watch_power().await?;
+    let mut sharing = client.watch_sharing().await?;
     loop {
         // Always the whole state, so that a lost change does not matter.
         let capabilities = client.capabilities().await?;
@@ -217,6 +234,7 @@ async fn serve(
             generation,
             bridges: capabilities.bridges.clone(),
             statuses: capabilities.status.clone(),
+            sharing: client.sharing_state().await?,
             capabilities,
             client: client.clone(),
         };
@@ -225,6 +243,7 @@ async fn serve(
             change = changes.next() => { change?; }
             change = states.next() => { change?; }
             warning = power.next() => { warning?; }
+            state = sharing.next() => { state?; }
             () = refresh.notified() => {}
         }
     }

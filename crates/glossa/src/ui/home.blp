@@ -75,6 +75,74 @@ template $GlossaHome: Adw.Bin {
         orientation: vertical;
         spacing: 18;
       }
+
+      Adw.PreferencesGroup {
+        title: _("Radios and network");
+
+        Adw.ActionRow ble {
+          title: _("Bluetooth LE");
+          subtitle: _("Sensors and stations nearby");
+          activatable: true;
+
+          [prefix]
+          Gtk.Image {
+            icon-name: "bluetooth-active-symbolic";
+          }
+
+          [suffix]
+          Gtk.Image {
+            icon-name: "go-next-symbolic";
+          }
+        }
+
+        Adw.ActionRow wifi {
+          title: _("WiFi");
+          subtitle: _("Networks that reach this place");
+          activatable: true;
+
+          [prefix]
+          Gtk.Image {
+            icon-name: "network-wireless-symbolic";
+          }
+
+          [suffix]
+          Gtk.Image {
+            icon-name: "go-next-symbolic";
+          }
+        }
+
+        Adw.ActionRow network {
+          title: _("UDP, TCP");
+          subtitle: _("Messages of boards and machines");
+          activatable: true;
+
+          [prefix]
+          Gtk.Image {
+            icon-name: "network-server-symbolic";
+          }
+
+          [suffix]
+          Gtk.Image {
+            icon-name: "go-next-symbolic";
+          }
+        }
+
+        Adw.ActionRow remote {
+          title: _("Remote access");
+          subtitle: _("Show this computer, or look at another");
+          activatable: true;
+
+          [prefix]
+          Gtk.Image {
+            icon-name: "network-workgroup-symbolic";
+          }
+
+          [suffix]
+          Gtk.Image {
+            icon-name: "go-next-symbolic";
+          }
+        }
+      }
     };
   };
 }

@@ -95,16 +95,7 @@ pub async fn execute(
             pgns,
             changes,
         } => {
-            let mut viewer = Viewer {
-                table: tables.load(),
-                pgns,
-                changes: *changes,
-                json,
-                assembler: Assembler::default(),
-                last: BTreeMap::new(),
-                first_ns: None,
-                open: true,
-            };
+            let mut viewer = Viewer::new(tables.load(), pgns, *changes, json);
             input.run(client, None, &mut viewer).await?;
             Ok(Report::Nothing)
         }
@@ -153,7 +144,7 @@ fn note(definition: &Definition) -> &'static str {
     }
 }
 
-struct Viewer<'a> {
+pub struct Viewer<'a> {
     table: Table,
     pgns: &'a [u32],
     changes: bool,
@@ -188,6 +179,21 @@ impl Listener for Viewer<'_> {
         }
         if self.first_ns.is_none() {
             eprintln!("No traffic. Check the wiring, the speed and that the equipment is on.");
+        }
+    }
+}
+
+impl<'a> Viewer<'a> {
+    pub fn new(table: Table, pgns: &'a [u32], changes: bool, json: bool) -> Self {
+        Self {
+            table,
+            pgns,
+            changes,
+            json,
+            assembler: Assembler::default(),
+            last: BTreeMap::new(),
+            first_ns: None,
+            open: true,
         }
     }
 }

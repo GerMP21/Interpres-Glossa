@@ -15,6 +15,7 @@ A session is one directory. Its name is the `id` of the session. All the text is
 | `escrituras.log` | If something was written | One readable line for each write |
 | `memoria-N.bin` | If a memory was copied | Its bytes from the address 0. N starts at 1. The operation `flash.dump` says whether it is complete. |
 | `captura-N.sr` | If a logic analyzer captured something | Its samples, in version 2 of the [format of sigrok](https://sigrok.org/wiki/File_format:Sigrok/v2). N starts at 1. The operation `logic.capture` says whether it is complete. It never has anything from a bridge. |
+| `trafico-N.btsnoop` | If the traffic of a Bluetooth device was captured | Its packets, in the format of `btmon`, which `btsnoop(7)` describes, with the type 2001 of Linux. N starts at 1. It never has packets of other devices nor of a pairing. The operation `ble.capture` says how many are not there. |
 | `<interface>.log` | If a CAN interface received something | Its frames, in the format of `candump -L` |
 
 The names are in Spanish and do not change with the language of the program. Other files are allowed only if a later version defines them.
@@ -29,7 +30,7 @@ The names are in Spanish and do not change with the language of the program. Oth
 ## Identifiers
 
 - `id` of a session: the local date and time when it started, as `20261223-093000`. If it exists, `-02`, `-03` and so on are added.
-- `id` of a bridge: its model and its serial number or USB port, such as `mcp2221-0001` or `cp2112-usb1-3`.
+- `id` of a bridge: its model and its serial number or USB port, such as `mcp2221-0001` or `cp2112-usb1-3`. The Bluetooth radio of the computer is `bluetooth-` and its name in Linux, such as `bluetooth-hci0`. A WiFi interface is `wifi-` and its name, such as `wifi-wlan0`. Network ports and connections are of `network`.
 - `id` of a bus: the identifier of its bridge, a slash, and the protocol with a number if there can be several, such as `mcp2221-0001/i2c`.
 
 ## `sesion.toml`
@@ -52,7 +53,7 @@ The names are in Spanish and do not change with the language of the program. Oth
 | `operations` | integer | 1 | Number of `operation` records |
 | `losses` | integer | 1 | Number of `loss` records |
 | `writes` | integer | 2 | Number of writes: `operation` records that have `intent`, except the ones that `requests` counts |
-| `requests` | integer | 2 | Number of `operation` records of `modbus.read`, `flash.identify` and `flash.dump`. They only read, but something had to be sent to the circuit. |
+| `requests` | integer | 2 | Number of `operation` records of `modbus.read`, `flash.identify`, `flash.dump` and `ble.subscribe`. They only read, but something had to be sent to the circuit or the device. |
 | `discarded_bytes` | integer | 1 | Bytes of the incomplete last lines that a crash left. They are not in the files any more. |
 | `computer` | table | 2 | Where it was recorded |
 | `flags` | table | 2 | State of each flag of the program, by its name: `on`, `off` or `not_compiled` |
@@ -184,8 +185,22 @@ Something that was done. It has the fields of a request and these:
 | `modbus.open` | `baud`, `format` | The same: `baud`, `reception_errors`, `dtr_rts` |
 | `modbus.read` | `function`: from 1 to 4, `start`: first register or bit, `count` | |
 | `modbus.stop` | | `reason`, `received_bytes` |
+| `udp.listen`, `tcp.listen` | `address`: with the port that was asked for, where 0 lets the system choose | `local`: address and port, `exposed`: list of addresses where it can be reached |
+| `tcp.connect` | `address`: of the device, with its port | `local`: address and port of this computer, `exposed`: empty |
+| `tcp.opened`, `tcp.closed` | `address`, `from`: the other end | A `tcp.closed` with an `error` was not a normal end |
+| `net.send` | `to`: destination of the datagram, or empty in a connection | `sent`: bytes that the system took, which does not mean that they arrived |
+| `net.close` | `address` | `reason`, `received_bytes` |
+| `wifi.scan` | | `networks`: list of access points, `fresh`: whether there was a new scan, and `note`: why not, or empty. Each one has `name`: empty if it is hidden, `ssid`: its bytes, `bssid`, `frequency_mhz`, `channel`: 0 if it is not a known one, `band`, `security`, `strength_percent`: a quality without a unit, `age_s`: seconds since it was heard, which mean nothing without `age_known`, `signal_dbm` and `signal_age_ms`: what the driver measured and how long ago, which mean nothing without `signal_known`, and `connected` |
+| `wifi.signal` | `bssid`: empty for the connected one | `network`: the same fields |
+| `ble.scan` | | `devices`: list of what was heard, with `address`, `address_type`: `public` or `random`, `name`: empty if it is not known, `rssi_dbm`: last signal, which means nothing without `rssi_known`, `services`: UUIDs, `last_seen`: date, or empty if this scan did not hear it, and `connected` |
+| `ble.connect` | `device`: address, `address_type` | `services`: list of `handle`, `uuid`, `name` and `characteristics`, which have `handle`, `uuid`, `name` and `operations`: what the device permits |
+| `ble.read` | `device`, `handle`: number of the characteristic in the device, `uuid` | |
+| `ble.subscribe` | `device`, `handle`, `uuid` | |
+| `ble.stop` | `device`, `handle`, `uuid` | `reason`, `notifications`: how many arrived |
+| `ble.capture` | `device`: address, `seconds`: most time that was asked for, `file`: where the packets are | `packets`: how many the file has, with the state of the radio, `others`: how many were left out because they are of other devices or nobody can tell, `keys`: how many because they can carry keys, `lost`: how many the computer discarded, `sha256`: hash of the file, `was_connected`: whether the device was already connected, and then the packets of that connection are among `others`, `end`: `stopped` by the user, `time`, `size` or `failed` |
+| `ble.disconnect` | `device` | `closed`: whether the connection was ended. If not, another program had made it. |
 
-The `written` of `i2c.read` is the register that was asked for, and it is not a write. `read` of `spi.transfer` is what arrived while `written` was sent, byte by byte, and it does not prove that a chip answered. If `samples` of the result of `logic.capture` is 0 there is no file. `read` of `flash.identify` is the JEDEC ID. **A copy with `comparison` `different` is unreliable. One without `complete`, or whose intent has no result with `details`, is partial.** `read` of `modbus.read` is the whole answer, with its address and CRC.
+The `written` of `i2c.read` is the register that was asked for, and it is not a write. `read` of `spi.transfer` is what arrived while `written` was sent, byte by byte, and it does not prove that a chip answered. If `samples` of the result of `logic.capture`, or `packets` of `ble.capture`, is 0 there is no file. `read` of `flash.identify` is the JEDEC ID. `ble.subscribe` writes the descriptor of the device that starts its notifications, and nothing else. **A copy with `comparison` `different` is unreliable. One without `complete`, or whose intent has no result with `details`, is partial.** `read` of `modbus.read` is the whole answer, with its address and CRC.
 
 ### Type `data`
 
@@ -194,10 +209,11 @@ Bytes that arrived without asking for them.
 | Field | Type | Meaning |
 |---|---|---|
 | `bus` | text | Identifier of the bus |
+| `from` | text | Who sent them, if it is known. In BLE, the address of the device, a slash and the `handle` of the characteristic with four hexadecimal digits. Then the record is one complete message. In a network port, the address and port of the other end: in UDP the record is one datagram, and in TCP it is not a message. |
 | `received` | date | When they arrived, which is before `time` |
 | `read` | bytes | The bytes |
 
-Limits between bytes are only those of the driver: one record is not one message.
+Without `from`, limits between bytes are only those of the driver: one record is not one message.
 
 ### Type `reception_errors`
 
@@ -219,7 +235,7 @@ Something that should be in the session and is not.
 |---|---|---|
 | `source` | text | Bridge, bus or file. Missing if it is the whole session. |
 | `reason` | text | One of the reasons below |
-| `amount` | integer or `null` | Bytes or CAN frames that are missing. `null` if it cannot be known. |
+| `amount` | integer or `null` | Bytes, CAN frames or Bluetooth packets that are missing. `null` if it cannot be known. |
 
 | Reason | Meaning |
 |---|---|
@@ -228,7 +244,8 @@ Something that should be in the session and is not.
 | `overrun` | The computer did not read a port in time |
 | `adapter_overrun` | The adapter received more than it could deliver |
 | `disk_too_slow` | The records did not reach the disk in time |
-| `capture_cut` | The program stopped suddenly during a capture. The file in `source` has only the samples that reached the disk, and there is no `logic.capture` for it. |
+| `capture_cut` | The program stopped suddenly during a capture. The file in `source` has only the samples or packets that reached the disk, and there is no `logic.capture` or `ble.capture` for it. |
+| `traffic_overrun` | Bluetooth packets were not read in time, or did not fit in the file in `source` |
 | `daemon_stopped` | The program stopped suddenly. It is the last record of an interrupted session. |
 
 ### Type `overcurrent`
@@ -257,7 +274,7 @@ The hashes show that nothing was damaged. They do not show who made it.
 
 ## Data that can identify somebody
 
-`serial`, `name`, `notes` and `client`, and everything that was read or written, which can be passwords, firmware or positions. Check a session before you publish it.
+`serial`, `name`, `notes` and `client`, the addresses and names of the Bluetooth devices and WiFi networks nearby, and everything that was read or written, which can be passwords, firmware or positions. Check a session before you publish it.
 
 ## Example
 

@@ -71,6 +71,8 @@ pub struct Traffic {
     pub started_ns: u64,
     /// The last time that is known.
     pub now_ns: u64,
+    /// How far the clock of another computer is ahead of this one, once it is known.
+    ahead_ns: Option<i128>,
     /// Why the capture closed.
     pub ended: Option<String>,
 }
@@ -89,8 +91,32 @@ impl Traffic {
             lost: Losses::default(),
             started_ns: now_ns,
             now_ns,
+            ahead_ns: Some(0),
             ended: None,
         }
+    }
+
+    /// For the traffic of another computer, with its own clock.
+    #[must_use]
+    pub fn of_another(now_ns: u64) -> Self {
+        Self {
+            ahead_ns: None,
+            ..Self::new(now_ns)
+        }
+    }
+
+    /// Learns the clock of the other computer from a record that arrives now. The one
+    /// that took the least to arrive knows it best.
+    pub fn compare_clocks(&mut self, record: &StreamRecord, now_ns: u64) {
+        let StreamRecord::Data { time_ns, .. } = record else {
+            return;
+        };
+        let ahead = i128::from(*time_ns) - i128::from(now_ns);
+        if self.ahead_ns.is_none() {
+            self.started_ns = shift(self.started_ns, ahead);
+            self.now_ns = *time_ns;
+        }
+        self.ahead_ns = Some(self.ahead_ns.map_or(ahead, |known| known.max(ahead)));
     }
 
     pub fn record(&mut self, record: &StreamRecord) {
@@ -134,9 +160,10 @@ impl Traffic {
 
     /// Time also passes without traffic. It does nothing after the end.
     pub fn advance(&mut self, now_ns: u64) {
-        if self.ended.is_some() {
+        let Some(ahead) = self.ahead_ns.filter(|_| self.ended.is_none()) else {
             return;
-        }
+        };
+        let now_ns = shift(now_ns, ahead);
         self.now_ns = self.now_ns.max(now_ns);
         let heard_ns = now_ns.saturating_sub(DELIVERY_NS);
         for event in self.assembler.expire(heard_ns) {
@@ -224,6 +251,10 @@ impl Traffic {
     }
 }
 
+fn shift(time_ns: u64, ahead_ns: i128) -> u64 {
+    u64::try_from(i128::from(time_ns) + ahead_ns).unwrap_or(0)
+}
+
 impl Gap {
     fn size() -> Self {
         Self {
@@ -303,6 +334,25 @@ mod tests {
         });
         traffic.advance(50 * SECOND);
         assert_eq!(traffic.now_ns, SECOND);
+    }
+
+    #[test]
+    fn another_computer_has_its_own_clock() {
+        // This clock says 100 s when the other one says 7000 s.
+        let mut traffic = Traffic::of_another(100 * SECOND);
+        traffic.advance(105 * SECOND);
+        assert_eq!(traffic.statistics.frames(), 0);
+        let mut arrive = |time: u64, now: u64| {
+            let record = data(time * SECOND, "123#01");
+            traffic.compare_clocks(&record, now * SECOND);
+            traffic.record(&record);
+        };
+        // The first one arrives late.
+        arrive(7008, 110);
+        arrive(7011, 111);
+        traffic.advance(113 * SECOND);
+        assert_eq!(traffic.now_ns, 7013 * SECOND);
+        assert_eq!(traffic.since(7011 * SECOND), 2 * SECOND);
     }
 
     #[test]

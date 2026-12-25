@@ -9,9 +9,16 @@ edition.workspace = true
 license = "MIT OR Apache-2.0"
 publish.workspace = true
 
+[features]
+# To follow another computer through its network API.
+remote = ["dep:sha2", "dep:tokio-rustls", "dep:tokio-tungstenite"]
+
 [dependencies]
 futures-util.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2 = { workspace = true, optional = true }
 tokio.workspace = true
+tokio-rustls = { workspace = true, optional = true }
+tokio-tungstenite = { workspace = true, optional = true }
 zbus.workspace = true

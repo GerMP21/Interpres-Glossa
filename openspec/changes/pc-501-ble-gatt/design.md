@@ -17,9 +17,25 @@ This PC has an active Intel Bluetooth radio and BlueZ 5.88. Subscribing writes a
 
 ## Decisions
 
-### `bluer` instead of direct D-Bus calls
+### `zbus` instead of `bluer`
 
-It is BlueZ's official crate and handles object lifecycles. The C dependency is accepted only here.
+The first plan was `bluer`. BlueZ is a D-Bus service and the daemon already has a D-Bus connection, so `bluer` would add a second D-Bus library and the C library `libdbus`, which also has to be built for musl in `pc-902`. The few calls that are needed fit in one module.
+
+### Notifications through a socket
+
+`AcquireNotify` gives a socket with one packet for each notification, which keeps their order and limits and fits the capture engine. `StartNotify` is not used as an alternative: it announces changes of a property that a read also changes, so a read could be recorded as a notification. If another program is already subscribed, the error says so.
+
+### A subscription is recorded before it happens
+
+It writes a descriptor on the other device, so it passes through the authorization point and its intent is on the disk first. It asks for the permission to read, not the one to write, because it changes no value of the device, and it declares no voltage because no circuit is driven. The session counts it as a request.
+
+### One client for each connected device
+
+As with buses. The daemon closes only the connections that it opened, so a headset that was already in use stays connected.
+
+### Only devices heard in a scan
+
+BlueZ remembers devices from other days. They are not listed as if they were near, and connecting needs one that was heard in a scan or is already connected.
 
 ### Do not stop another program's scan
 

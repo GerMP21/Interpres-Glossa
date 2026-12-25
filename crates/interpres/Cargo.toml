@@ -10,9 +10,15 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-default = ["can-listen", "ch347", "logic-analyzer", "modbus"]
+default = ["ble", "ble-capture", "can-listen", "ch347", "logic-analyzer", "modbus", "net-api"]
+# Bluetooth Low Energy, through the BlueZ service of the system.
+ble = []
+# Recording the traffic of one BLE device, with a separate program.
+ble-capture = ["ble", "dep:interpres-ble-capture"]
 # Listening to CAN. There is no feature to send, on purpose.
-can-listen = ["dep:nix", "dep:socketcan"]
+can-listen = ["dep:socketcan"]
+# Showing this computer to another one through the network, only to read.
+net-api = ["dep:rcgen", "dep:tokio-rustls", "dep:tokio-tungstenite"]
 # SPI, I2C and GPIO of the CH347, with a kernel module that is not reviewed by
 # the kernel.
 ch347 = []
@@ -21,18 +27,20 @@ logic-analyzer = []
 # Listening to Modbus RTU.
 modbus = []
 # Simulated devices for tests. Release builds reject it.
-sim = ["can-listen", "ch347", "logic-analyzer", "modbus"]
+sim = ["ble", "ble-capture", "can-listen", "ch347", "logic-analyzer", "modbus", "net-api"]
 
 [dependencies]
 futures-util.workspace = true
 gpiocdev-uapi.workspace = true
 gpiocdev.workspace = true
 i2cdev.workspace = true
+interpres-ble-capture = { workspace = true, optional = true }
 interpres-client.workspace = true
 interpres-common.workspace = true
 interpres-decoders.workspace = true
 jiff.workspace = true
-nix = { workspace = true, optional = true }
+nix.workspace = true
+rcgen = { workspace = true, optional = true }
 rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -41,6 +49,8 @@ socketcan = { workspace = true, optional = true }
 spidev.workspace = true
 tar.workspace = true
 tokio.workspace = true
+tokio-rustls = { workspace = true, optional = true }
+tokio-tungstenite = { workspace = true, optional = true }
 toml.workspace = true
 zbus.workspace = true
 zbus_polkit.workspace = true
@@ -49,5 +59,6 @@ zstd.workspace = true
 [dev-dependencies]
 # Itself, so that only its tests have simulated devices.
 interpres = { path = ".", features = ["sim"] }
+interpres-client = { workspace = true, features = ["remote"] }
 interpres-testing.workspace = true
 tempfile.workspace = true

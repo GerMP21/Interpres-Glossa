@@ -63,6 +63,17 @@ impl Inbox {
         });
     }
 
+    /// Adds something that this program did now.
+    pub fn event(&self, text: impl Into<String>) {
+        self.push(Line {
+            time_ns: now_ns(),
+            content: Content::Event {
+                text: text.into(),
+                data: Vec::new(),
+            },
+        });
+    }
+
     /// The rows, and how many before them were discarded.
     #[must_use]
     pub fn take(&self) -> (VecDeque<Line>, u64) {
@@ -96,6 +107,12 @@ impl Drop for Reception {
 }
 
 impl Reception {
+    /// Whether nothing else will arrive.
+    #[must_use]
+    pub fn is_over(&self) -> bool {
+        self.0.is_finished()
+    }
+
     /// Gives each record to `sink`, in the thread of the daemon.
     pub fn start(
         daemon: &Daemon,
@@ -121,11 +138,22 @@ impl Reception {
 /// Turns records into rows, with a mark where something is missing.
 #[derive(Default)]
 pub struct Marks {
+    /// Whether the records come from another computer.
+    remote: bool,
     losses: Losses,
     errors: ReceptionErrors,
 }
 
 impl Marks {
+    /// For what another computer sends. What an interruption hides is also a loss.
+    #[must_use]
+    pub fn of_another() -> Self {
+        Self {
+            remote: true,
+            ..Self::default()
+        }
+    }
+
     /// The rows of a record, which has totals instead of differences.
     pub fn lines(&mut self, record: StreamRecord) -> Vec<Content> {
         match record {
@@ -133,7 +161,7 @@ impl Marks {
             StreamRecord::Data { data, .. } => vec![Content::Data(data)],
             StreamRecord::Loss(losses) => {
                 let before = std::mem::replace(&mut self.losses, losses);
-                loss_notes(before, losses)
+                loss_notes(before, losses, self.remote)
             }
             StreamRecord::Errors(errors) => {
                 let before = std::mem::replace(&mut self.errors, errors);
@@ -164,11 +192,18 @@ fn counted(text: &str, count: u64) -> Content {
     Content::Note(fill(text, &[("n", &count.to_string())]))
 }
 
-fn loss_notes(before: Losses, now: Losses) -> Vec<Content> {
+fn loss_notes(before: Losses, now: Losses, remote: bool) -> Vec<Content> {
     let mut notes = Vec::new();
     let client = now.client.saturating_sub(before.client);
     if client > 0 {
-        let text = gettext("Lost records: {n}. Glossa was too slow; the session has them.");
+        let text = if remote {
+            gettext(
+                "Lost records: {n}. They did not reach this computer; the session of the other \
+                 one has them.",
+            )
+        } else {
+            gettext("Lost records: {n}. Glossa was too slow; the session has them.")
+        };
         notes.push(counted(&text, client));
     }
     let source = now.source.saturating_sub(before.source);

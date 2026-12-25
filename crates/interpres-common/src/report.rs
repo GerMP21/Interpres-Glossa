@@ -182,6 +182,8 @@ struct Collected {
     memories: Rows<(u64, String, Value)>,
     /// Files with the samples of an analyzer, and how each capture ended.
     captures: Rows<(u64, String, Value)>,
+    /// The same, of Bluetooth.
+    traffic: Rows<(u64, String, Value)>,
     /// Requests that only read, but were transmitted.
     requests: u64,
     configuration: BTreeSet<(String, String, String)>,
@@ -245,6 +247,12 @@ impl Collected {
                     let file = plain(&request.parameters["file"]);
                     shown |= self.captures.push((seq, file, outcome.details.clone()));
                 }
+                if request.operation == "ble.capture" && outcome.details["packets"] != 0 {
+                    let file = plain(&request.parameters["file"]);
+                    let device = plain(&request.parameters["device"]);
+                    let entry = (seq, format!("{file} · {device}"), outcome.details.clone());
+                    shown |= self.traffic.push(entry);
+                }
                 if is_request(&request.operation) {
                     self.requests += 1;
                 } else if intent.is_some() {
@@ -252,13 +260,13 @@ impl Collected {
                 }
                 self.configure(request);
             }
-            Record::Data { bus, read, .. } => {
+            Record::Data {
+                bus, from, read, ..
+            } => {
                 self.uses(bus, bus.split('/').next().unwrap_or_default());
+                let source = sender(bus, from.as_deref());
                 let bytes = unhex(read);
-                let entry = self
-                    .received
-                    .entry(bus.clone())
-                    .or_insert((Vec::new(), 0, seq));
+                let entry = self.received.entry(source).or_insert((Vec::new(), 0, seq));
                 entry.1 += bytes.len();
                 let room = TEXT.saturating_sub(entry.0.len());
                 entry.0.extend(bytes.iter().take(room));
@@ -734,6 +742,20 @@ impl Writer<'_> {
             facts.push((
                 self.t("Signal capture", "Captura de señales"),
                 format!("{file} · {state} · {samples} {unit} · SHA-256 {hash}"),
+            ));
+        }
+        for (_, file, details) in &data.traffic.kept {
+            let count = |name: &str| plain(&details[name]);
+            facts.push((
+                self.t("Bluetooth traffic", "Tráfico Bluetooth"),
+                format!(
+                    "{file} · {} {} · {} {} · SHA-256 {}",
+                    count("packets"),
+                    self.t("packets", "paquetes"),
+                    count("lost"),
+                    self.t("lost", "perdidos"),
+                    count("sha256")
+                ),
             ));
         }
         self.facts(html, &facts);
@@ -1290,8 +1312,14 @@ impl Writer<'_> {
                 Record::Operation {
                     request, outcome, ..
                 } => (self.asked(request), self.result(outcome)),
-                Record::Data { bus, read, .. } => (
-                    format!("{} · {}", self.t("Received", "Recibido"), escape(bus)),
+                Record::Data {
+                    bus, from, read, ..
+                } => (
+                    format!(
+                        "{} · {}",
+                        self.t("Received", "Recibido"),
+                        escape(&sender(bus, from.as_deref()))
+                    ),
                     format!("<span class=\"bytes\">{}</span>", hexadecimal(read)),
                 ),
                 Record::ReceptionErrors { bus, totals } => (
@@ -1401,4 +1429,8 @@ fn readable(time: &str) -> String {
 
 fn time(time: &str) -> &str {
     time.get(11..23).unwrap_or(time)
+}
+/// Where something came from: the bus, and who sent it if it is known.
+fn sender(bus: &str, from: Option<&str>) -> String {
+    from.map_or_else(|| bus.into(), |from| format!("{bus} · {from}"))
 }

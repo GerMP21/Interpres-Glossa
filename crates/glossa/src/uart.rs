@@ -4,7 +4,7 @@
 //! Serial terminal: listening, finding the speed, and sending only what was shown.
 
 use std::{
-    cell::{Cell, RefCell},
+    cell::RefCell,
     rc::Rc,
     sync::{
         Arc,
@@ -18,15 +18,15 @@ use interpres_client::{ApiError, StreamRecord, UartCandidate, UartDetection, Uar
 
 use crate::{
     bus_page::BusPage,
-    console,
+    compose::Composer,
     daemon::State,
     log::{Marks, Reception, hex},
     port::{FORMATS, PortForm},
     terminal::{Decoder, Terminal},
     text::{fill, gettext},
     widgets::{
-        action_button, announce_changes, check_button, column, has_large_text, line_direction,
-        name_field, note, scrolled, when_pressed,
+        action_button, announce_changes, column, has_large_text, line_direction, note, scrolled,
+        when_pressed,
     },
 };
 
@@ -45,9 +45,6 @@ const KEYS: [(&str, &[u8]); 7] = [
     ("→", b"\x1b[C"),
 ];
 
-/// What can follow a text.
-const ENDINGS: [(&str, &[u8]); 4] = [("CR", b"\r"), ("LF", b"\n"), ("CR LF", b"\r\n"), ("—", b"")];
-
 struct View {
     page: glib::WeakRef<BusPage>,
     screens: gtk::Stack,
@@ -62,13 +59,7 @@ struct View {
     reception: RefCell<Option<Reception>>,
     enable: gtk::Button,
     input: gtk::Box,
-    entry: gtk::Entry,
-    ending: gtk::DropDown,
-    as_bytes: gtk::CheckButton,
-    preview: gtk::Label,
-    send: gtk::Button,
-    /// Whether something is being sent, which is never done twice at once.
-    sending: Cell<bool>,
+    composer: Rc<Composer>,
 }
 
 /// Fills the page of a bus.
@@ -99,27 +90,7 @@ pub fn view(page: &BusPage) -> gtk::Widget {
         reception: RefCell::default(),
         enable: action_button("document-edit-symbolic", &gettext("Enable sending…")),
         input: gtk::Box::new(gtk::Orientation::Vertical, 6),
-        entry: gtk::Entry::builder()
-            .hexpand(true)
-            .placeholder_text(gettext("Text to send"))
-            .input_hints(gtk::InputHints::NO_SPELLCHECK | gtk::InputHints::NO_EMOJI)
-            .css_classes(["monospace"])
-            .build(),
-        ending: gtk::DropDown::from_strings(&ENDINGS.map(|(name, _)| name)),
-        as_bytes: check_button(&gettext("Bytes")),
-        preview: gtk::Label::builder()
-            .wrap(true)
-            .wrap_mode(gtk::pango::WrapMode::WordChar)
-            .xalign(0.0)
-            .lines(3)
-            .ellipsize(gtk::pango::EllipsizeMode::End)
-            .css_classes(["monospace", "caption"])
-            .build(),
-        send: gtk::Button::builder()
-            .label(gettext("Send"))
-            .css_classes(["destructive-action"])
-            .build(),
-        sending: Cell::default(),
+        composer: Composer::new(0),
     });
     view.screens.add_named(&view.settings(), Some("settings"));
     view.screens.add_named(&view.monitor(), Some("monitor"));
@@ -202,20 +173,7 @@ impl View {
         let bottom = padded(gtk::Orientation::Vertical);
         bottom.append(&self.enable);
         self.input.set_visible(false);
-        self.input.append(&self.preview);
-        let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        name_field(&self.entry, &gettext("Text to send"));
-        row.append(&self.entry);
-        row.append(&self.send);
-        self.input.append(&row);
-        let options = gtk::Box::new(line_direction(), 6);
-        let label = gtk::Label::new(Some(&gettext("Line ending")));
-        self.ending
-            .set_tooltip_text(Some(&gettext("What is sent after the text")));
-        options.append(&label);
-        options.append(&self.ending);
-        options.append(&self.as_bytes);
-        self.input.append(&options);
+        self.input.append(&self.composer.root);
         self.input.append(&self.keys());
         bottom.append(&self.input);
         root.append(&bottom);
@@ -244,7 +202,7 @@ impl View {
                 .css_classes(["terminal-key"])
                 .build();
             when_pressed(&key, self, async |view| {
-                view.transmit(bytes.to_vec()).await;
+                view.composer.transmit(bytes.to_vec()).await;
             });
             let child = gtk::FlowBoxChild::builder()
                 .child(&key)
@@ -264,39 +222,19 @@ impl View {
             };
             if page.report(page.ensure_voltage().await) == Some(true) {
                 view.set_input(true);
-                view.entry.grab_focus();
+                view.composer.focus();
             }
         });
         let weak = Rc::downgrade(self);
-        let update = move || {
-            if let Some(view) = weak.upgrade() {
-                view.show_preview();
-            }
-        };
-        self.entry.connect_changed({
-            let update = update.clone();
-            move |_| update()
+        self.composer.on_send(move |bytes| {
+            let view = weak.upgrade();
+            Box::pin(async move {
+                match view {
+                    Some(view) => view.transmit(bytes).await,
+                    None => false,
+                }
+            })
         });
-        self.ending.connect_selected_notify({
-            let update = update.clone();
-            move |_| update()
-        });
-        self.as_bytes.connect_toggled({
-            let update = update.clone();
-            move |_| update()
-        });
-        update();
-        let weak = Rc::downgrade(self);
-        let send = move || {
-            if let Some(view) = weak.upgrade() {
-                glib::spawn_future_local(async move { view.send_entry().await });
-            }
-        };
-        self.entry.connect_activate({
-            let send = send.clone();
-            move |_| send()
-        });
-        self.send.connect_clicked(move |_| send());
     }
 
     fn follow(&self, page: &BusPage, _: &State) {
@@ -435,58 +373,19 @@ impl View {
         }
     }
 
-    /// The exact bytes that would be sent.
-    fn bytes(&self) -> Option<Vec<u8>> {
-        let text = self.entry.text();
-        if self.as_bytes.is_active() {
-            let digits: String = text.split_whitespace().collect();
-            return console::bytes(&digits);
-        }
-        let ending = ENDINGS.get(self.ending.selected() as usize)?.1;
-        let bytes = [text.as_bytes(), ending].concat();
-        Some(bytes).filter(|bytes| !bytes.is_empty())
-    }
-
-    fn show_preview(&self) {
-        let as_bytes = self.as_bytes.is_active();
-        self.ending.set_sensitive(!as_bytes);
-        let bytes = self.bytes();
-        self.send
-            .set_sensitive(bytes.is_some() && !self.sending.get());
-        self.preview.set_label(&match bytes {
-            Some(bytes) => fill(&gettext("Will send: {bytes}"), &[("bytes", &hex(&bytes))]),
-            None if as_bytes => {
-                gettext("Bytes are pairs of hexadecimal digits, such as 27 or 01 FF.")
-            }
-            None => gettext("Nothing to send."),
-        });
-    }
-
-    async fn send_entry(&self) {
-        let Some(bytes) = self.bytes() else { return };
-        if self.transmit(bytes).await {
-            self.entry.set_text("");
-        }
-    }
-
-    /// Returns whether it was sent. A failure is never tried again.
     async fn transmit(&self, bytes: Vec<u8>) -> bool {
-        let Some(page) = self.page.upgrade().filter(|_| !self.sending.get()) else {
+        let Some(page) = self.page.upgrade() else {
             return false;
         };
-        self.sending.set(true);
-        self.show_preview();
         let bus = page.lease().bus().to_owned();
         let daemon = page.lease().daemon();
         let sent = daemon.call(|client| async move { client.uart_send(&bus, &bytes).await });
-        let sent = page.report(sent.await).is_some();
-        self.sending.set(false);
-        self.show_preview();
-        sent
+        page.report(sent.await).is_some()
     }
 }
 
-fn padded(orientation: gtk::Orientation) -> gtk::Box {
+/// A bar or a part with some space around it.
+pub fn padded(orientation: gtk::Orientation) -> gtk::Box {
     gtk::Box::builder()
         .orientation(orientation)
         .spacing(6)

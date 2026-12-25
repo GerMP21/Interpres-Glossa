@@ -14,7 +14,7 @@ from pathlib import Path
 
 NEWEST = 2
 # They need an intent, and only read.
-REQUESTS = ("modbus.read", "flash.identify", "flash.dump")
+REQUESTS = ("modbus.read", "flash.identify", "flash.dump", "ble.subscribe")
 
 
 def read(directory):

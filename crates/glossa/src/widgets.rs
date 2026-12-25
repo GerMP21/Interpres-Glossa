@@ -339,6 +339,20 @@ pub fn announce_changes(label: &gtk::Label) {
     });
 }
 
+/// Runs `action` when a page is not in the window any more. A change of size also takes
+/// it out for a moment, and that does not count.
+pub fn when_left(page: &adw::NavigationPage, action: impl Fn() + 'static) {
+    let action = std::rc::Rc::new(action);
+    page.connect_unmap(move |page| {
+        let (page, action) = (page.downgrade(), std::rc::Rc::clone(&action));
+        glib::timeout_add_local_once(Duration::from_millis(300), move || {
+            if page.upgrade().is_none_or(|page| !page.is_mapped()) {
+                action();
+            }
+        });
+    });
+}
+
 /// Announces a loss or another event of live data. If there are many, only the
 /// newest one is said, and not more often than every ten seconds.
 pub fn announce_event(widget: &impl IsA<gtk::Widget>, text: &str) {

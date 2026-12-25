@@ -9,6 +9,8 @@ compile_error!("simulated devices must never be part of a release build");
 pub mod access;
 pub mod adc;
 pub mod authorization;
+#[cfg(feature = "ble")]
+pub mod ble;
 pub mod bridges;
 #[cfg(feature = "can-listen")]
 pub mod can;
@@ -27,12 +29,19 @@ pub mod live;
 pub mod logic;
 #[cfg(feature = "modbus")]
 pub mod modbus;
+pub mod network;
 pub mod operations;
 pub mod power;
+mod properties;
+#[cfg(feature = "net-api")]
+pub mod remote;
 pub mod service;
 pub mod sessions;
 #[cfg(any(test, feature = "sim"))]
 pub mod sim;
 pub mod spi;
+#[cfg(feature = "ble-capture")]
+pub mod traffic;
 pub mod uart;
+pub mod wifi;
 pub mod worker;

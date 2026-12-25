@@ -219,7 +219,13 @@ pub struct Equipment {
 /// Whether an operation that had an intent only asked for something.
 #[must_use]
 pub fn is_request(operation: &str) -> bool {
-    ["modbus.read", "flash.identify", "flash.dump"].contains(&operation)
+    [
+        "modbus.read",
+        "flash.identify",
+        "flash.dump",
+        "ble.subscribe",
+    ]
+    .contains(&operation)
 }
 
 /// A line of `transacciones.jsonl`.
@@ -253,6 +259,9 @@ pub enum Record {
     /// Bytes that arrived without asking for them.
     Data {
         bus: String,
+        /// Who sent them, if the bus says it, such as `C4:11:22:33:44:55/000b`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<String>,
         /// When they arrived, which is before the time of the line.
         received: String,
         read: String,

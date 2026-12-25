@@ -11,9 +11,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 | Action | Someone at the computer | Over SSH |
 |---|---|---|
-| `eco.interpres.read`: take a bus to scan or read, and control sessions | Allowed | Asks for the user's password, and remembers it for a few minutes |
+| `eco.interpres.read`: take a bus to scan or read, use [Bluetooth](protocols/ble.md), look for [WiFi networks](protocols/wifi.md), open [network ports](protocols/network.md), control sessions, and [share this computer](remote-access.md) | Allowed | Asks for the user's password, and remembers it for a few minutes |
 | `eco.interpres.modbus-read`: send [Modbus requests that read](protocols/modbus.md#read) | Asks for the user's password, every time a port is prepared | The same |
-| `eco.interpres.write`: change a circuit | Asks for the user's password | Asks for the user's password |
+| `eco.interpres.write`: change a circuit, or send network messages | Asks for the user's password | Asks for the user's password |
 
 **A write is confirmed once for each program and [session](sessions.md).** Closing the program or the session ends the permission. Every `interpres-cli` command is a new program, so each one asks.
 
@@ -36,7 +36,7 @@ Without an agent, writes fail with `permission_denied` and nothing is sent.
 ## What every write needs
 
 1. **The bus**, which only one program can have.
-2. **The voltage of the circuit**, 3.3 V or 5 V, or RS-232 or RS-485 levels on a serial port. If the bridge can measure it and it is more than 10 % away, Interpres warns. No bridge measures it yet, so check it with a multimeter.
+2. **The voltage of the circuit**, except for network messages: 3.3 V or 5 V, or RS-232 or RS-485 levels on a serial port. If the bridge can measure it and it is more than 10 % away, Interpres warns. No bridge measures it yet, so check it with a multimeter.
 3. **A confirmation**, as above. Addresses that usually belong to memories need another one.
 4. **Its record.** The write is stored on the disk before it happens. If that fails, nothing is sent.
 
@@ -44,7 +44,26 @@ These rules are in the daemon, so they apply to every program.
 
 ## Privileges of the daemon
 
-It runs as the `interpres` user and never as root. Its only capability is `CAP_NET_ADMIN`, which it needs to put a CAN adapter in listen-only mode. It reaches USB bridges only through its udev rules. Ports that are only for listening are opened without permission to write, and nothing in the program can send on CAN.
+It runs as the `interpres` user and never as root. Its only capability is `CAP_NET_ADMIN`, which it needs to put a CAN adapter in listen-only mode. It reaches USB bridges only through its udev rules. Ports that are only for listening are opened without permission to write, and nothing in the program can send on CAN. It asks BlueZ, the Bluetooth service of the system, to scan and read, and has no way to write to a device, pair, or turn the radio on. It asks NetworkManager for WiFi scans: `50-interpres.rules` permits only that, since a service without a session would need an administrator for each one.
+
+## The reader of Bluetooth traffic
+
+[Recording the traffic of a device](protocols/ble.md#record-the-traffic-of-a-device) is off by default. The kernel only gives that traffic to a program with `CAP_NET_RAW`, and gives all of it: also what a keyboard sends. The daemon does not have that capability. Another program does:
+
+- systemd starts `interpres-ble-capture` for each capture, with its own user, only that capability, no network and no access to files. Only the `interpres` user can open its socket. It refuses to run as root.
+- It accepts two orders: start with one address, and stop. It ends by itself after an hour at most, or if the daemon leaves.
+- It gives the daemon only what is certain to belong to the chosen device. A list says which messages can be saved, and one that is not there is counted and forgotten. **Pairing messages and the orders with keys are never on it**, so they reach neither the daemon nor the disk.
+- It cannot send anything through that channel.
+
+`tests/docker/check-capabilities` checks that each process has only its own capability.
+
+## Network ports
+
+Interpres has none open until a program asks for one, and closes it when that program ends. The answer says at which addresses it can be reached, and anyone in those networks can send to it. What arrives is only shown and recorded. Interpres does not change the firewall.
+
+## Remote access
+
+With the flag `net_api`, which is off by default, a program can [show this computer](remote-access.md) to another one of the same network. It needs a code, everything is encrypted, and there is nothing to operate the equipment with. It needs the `eco.interpres.read` permission, since whoever has it can already read and export the same.
 
 ## The write log
 

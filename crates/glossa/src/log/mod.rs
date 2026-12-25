@@ -29,6 +29,9 @@ const FRAME: Duration = Duration::from_millis(16);
 /// How a protocol writes its data.
 pub type Format = Rc<dyn Fn(&[u8]) -> String>;
 
+/// The part of the data that arrived, when the source adds something to it.
+pub type Payload = fn(&[u8]) -> &[u8];
+
 mod imp {
     use super::*;
 
@@ -56,6 +59,7 @@ mod imp {
         pub lines: OnceCell<Lines>,
         pub inbox: OnceCell<Inbox>,
         pub format: RefCell<Option<Format>>,
+        pub payload: Cell<Option<Payload>>,
         pub searching: Cell<bool>,
         pub without_times: Cell<bool>,
     }
@@ -161,12 +165,21 @@ impl LogView {
         self.imp().format.replace(Some(format));
     }
 
+    /// Chooses which bytes the chosen row shows. Without it, all of them.
+    pub fn set_payload(&self, payload: Payload) {
+        self.imp().payload.set(Some(payload));
+    }
+
+    /// Writes every row again, because the format changed.
+    pub fn rewrite(&self) {
+        self.imp().list.set_factory(Some(&self.factory()));
+    }
+
     /// Chooses whether every row starts with its time, as it does at first.
     pub fn show_times(&self, show: bool) {
         let own = self.imp();
         if own.without_times.replace(!show) == show {
-            // The rows are written again.
-            own.list.set_factory(Some(&self.factory()));
+            self.rewrite();
         }
     }
 
@@ -328,7 +341,10 @@ impl LogView {
         let line = selection.selected_item().and_downcast::<Row>()?.line();
         let mut text = self.describe(&line);
         if let Content::Data(data) | Content::Event { data, .. } = &line.content {
-            let bytes = hex(data);
+            let bytes = match (&line.content, self.imp().payload.get()) {
+                (Content::Data(data), Some(payload)) => hex(payload(data)),
+                _ => hex(data),
+            };
             if !text.contains(&bytes) {
                 text += &format!("\n{bytes}");
             }

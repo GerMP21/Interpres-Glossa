@@ -20,7 +20,7 @@ struct Definition {
 
 /// Every flag of the MVP. The change that implements a feature adds its Cargo
 /// feature and replaces `compiled` with `cfg!(feature = "...")`.
-const DEFINITIONS: [Definition; 7] = [
+const DEFINITIONS: [Definition; 8] = [
     Definition {
         name: "usb_bridges",
         default: true,
@@ -31,13 +31,26 @@ const DEFINITIONS: [Definition; 7] = [
         default: true,
         compiled: cfg!(feature = "logic-analyzer"),
     },
-    define("ble", true),
+    Definition {
+        name: "ble",
+        default: true,
+        compiled: cfg!(feature = "ble"),
+    },
+    Definition {
+        name: "ble_capture",
+        default: false,
+        compiled: cfg!(feature = "ble-capture"),
+    },
     Definition {
         name: "ch347",
         default: false,
         compiled: cfg!(feature = "ch347"),
     },
-    define("net_api", false),
+    Definition {
+        name: "net_api",
+        default: false,
+        compiled: cfg!(feature = "net-api"),
+    },
     Definition {
         name: "can_listen",
         default: false,
@@ -49,14 +62,6 @@ const DEFINITIONS: [Definition; 7] = [
         compiled: cfg!(feature = "modbus"),
     },
 ];
-
-const fn define(name: &'static str, default: bool) -> Definition {
-    Definition {
-        name,
-        default,
-        compiled: false,
-    }
-}
 
 /// Reads the flags file. A missing file means every default.
 ///
@@ -152,7 +157,16 @@ mod tests {
             .filter(|flag| !flag.default)
             .map(|flag| flag.name)
             .collect();
-        assert_eq!(off, ["ch347", "net_api", "can_listen", "modbus_read"]);
+        assert_eq!(
+            off,
+            [
+                "ble_capture",
+                "ch347",
+                "net_api",
+                "can_listen",
+                "modbus_read"
+            ]
+        );
     }
 
     #[test]

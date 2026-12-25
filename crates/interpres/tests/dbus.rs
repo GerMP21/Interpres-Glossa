@@ -95,18 +95,19 @@ async fn reports_versions_no_buses_and_every_flag() {
     assert_eq!(capabilities.api_version, API_VERSION);
     assert_eq!(capabilities.program_version, env!("CARGO_PKG_VERSION"));
     assert!(capabilities.bridges.is_empty() && capabilities.status.is_empty());
-    assert_eq!(capabilities.flags.len(), 7);
+    assert_eq!(capabilities.flags.len(), 8);
 }
 
 #[tokio::test]
-async fn enabling_a_flag_that_was_not_compiled_has_no_effect() {
+async fn the_file_changes_only_the_flags_that_it_names() {
     let bus = Bus::start_for_current_user();
     let _daemon = daemon(&bus, &flags_file(&bus, "net_api = true"));
     let client = Client::with_connection(&bus.connect().await)
         .await
         .expect("the versions match");
     let capabilities = client.capabilities().await.expect("the daemon answers");
-    assert_eq!(state(&capabilities, "net_api"), FlagState::NotCompiled);
+    assert_eq!(state(&capabilities, "net_api"), FlagState::On);
+    assert_eq!(state(&capabilities, "can_listen"), FlagState::Off);
 }
 
 #[test]
@@ -287,7 +288,7 @@ fn packaged_flags_document_every_default() {
         .filter(|line| line.contains(" = ") && !line.starts_with(' '))
         .map(|line| format!("{line}\n"))
         .collect();
-    assert_eq!(documented.lines().count(), 7);
+    assert_eq!(documented.lines().count(), 8);
     let bus = Bus::start_for_current_user();
     drop(daemon(&bus, &flags_file(&bus, &documented)));
 }

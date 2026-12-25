@@ -102,19 +102,32 @@ impl Input {
             bus: bus.into(),
             bitrate: self.bitrate,
         };
-        let mut live = Live {
-            stream: can::open(client, &port).await?,
-            bus,
-            losses: Losses::default(),
-            doubtful_until_ns: 0,
-            listener,
-        };
-        let result = until(time, async || live.next().await).await;
-        // What was understood is useful even if the adapter was disconnected.
-        let losses = Some(live.losses);
-        listener.end(now_ns(), losses);
-        result
+        follow(bus, can::open(client, &port).await?, time, false, listener).await
     }
+}
+
+/// Gives the frames of a stream to `listener`. The times of another computer are of its
+/// own clock.
+pub async fn follow(
+    bus: &str,
+    stream: LiveStream,
+    time: Option<Duration>,
+    other_clock: bool,
+    listener: &mut impl Listener,
+) -> Result<(), ApiError> {
+    let mut live = Live {
+        stream,
+        bus,
+        losses: Losses::default(),
+        doubtful_until_ns: 0,
+        ahead: other_clock.then_some(None),
+        listener,
+    };
+    let result = until(time, async || live.next().await).await;
+    // What was understood is useful even if the adapter was disconnected.
+    let (losses, now) = (Some(live.losses), live.now());
+    listener.end(now, losses);
+    result
 }
 
 pub fn now_ns() -> u64 {
@@ -128,16 +141,29 @@ struct Live<'a, L> {
     losses: Losses,
     /// The daemon tells a loss before the frames that it read together with it.
     doubtful_until_ns: u64,
+    /// For another clock, how much later it is than this one, once it is known.
+    ahead: Option<Option<i128>>,
     listener: &'a mut L,
 }
 
 impl<L: Listener> Live<'_, L> {
+    /// The present, in the clock of the frames.
+    fn now(&self) -> u64 {
+        let ahead = self.ahead.flatten().unwrap_or(0);
+        u64::try_from(i128::from(now_ns()) + ahead).unwrap_or(0)
+    }
+
     async fn next(&mut self) -> Result<bool, ApiError> {
         match self.stream.next().await? {
             Some(StreamRecord::Data { time_ns, data, .. }) => {
                 let Some(frame) = Frame::decode(&data) else {
                     return Ok(true);
                 };
+                // The frame that took less to arrive tells it best.
+                if let Some(ahead) = &mut self.ahead {
+                    let new = i128::from(time_ns) - i128::from(now_ns());
+                    *ahead = Some(ahead.map_or(new, |last| last.max(new)));
+                }
                 // The same precision as a recording.
                 let more = self.listener.frame(time_ns / 1000 * 1000, &frame);
                 if time_ns <= self.doubtful_until_ns {
@@ -147,7 +173,7 @@ impl<L: Listener> Live<'_, L> {
             }
             Some(StreamRecord::Loss(losses)) => {
                 self.losses = losses;
-                self.doubtful_until_ns = now_ns();
+                self.doubtful_until_ns = self.now();
                 self.listener.lost();
                 Ok(true)
             }

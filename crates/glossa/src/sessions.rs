@@ -35,7 +35,7 @@ use crate::{
 };
 
 /// Rows that are added at a time.
-const PART: usize = 50;
+pub const PART: usize = 50;
 
 /// The list, which stays under the session that is open.
 struct List {
@@ -525,8 +525,8 @@ impl Detail {
         own.append(&self.report);
         own.append(&self.export);
         own.append(&note(&gettext(
-            "It can contain firmware, passwords, serial numbers and other data of the client. \
-             Nothing is removed, so check it before you share it.",
+            "It can contain firmware, passwords, serial numbers, Bluetooth traffic and other data \
+             of the client. Nothing is removed, so check it before you share it.",
         )));
         let copy = gtk::Button::builder()
             .icon_name("edit-copy-symbolic")
@@ -842,14 +842,7 @@ impl Detail {
             result.unwrap_or_default()
         };
         for line in &lines {
-            let (title, text) = describe(line);
-            let row = adw::ActionRow::builder()
-                .use_markup(false)
-                .title(title)
-                .subtitle(text)
-                .subtitle_selectable(true)
-                .build();
-            self.records.append(&row);
+            self.records.append(&record_row(line));
         }
         if let Some(line) = lines.last() {
             self.last.set(line.seq);
@@ -943,7 +936,7 @@ fn warnings(session: &SessionSummary) -> Vec<String> {
     texts
 }
 
-fn property(title: &str, value: &str) -> adw::ActionRow {
+pub fn property(title: &str, value: &str) -> adw::ActionRow {
     adw::ActionRow::builder()
         .use_markup(false)
         .title(title)
@@ -1087,6 +1080,17 @@ fn bytes(hexadecimal: &str) -> String {
     text
 }
 
+/// A record of a session, only to read it.
+pub fn record_row(line: &Line) -> adw::ActionRow {
+    let (title, text) = describe(line);
+    adw::ActionRow::builder()
+        .use_markup(false)
+        .title(title)
+        .subtitle(text)
+        .subtitle_selectable(true)
+        .build()
+}
+
 /// Title and content of a record.
 fn describe(line: &Line) -> (String, String) {
     let time = line.time.get(11..23).unwrap_or(&line.time);
@@ -1102,9 +1106,14 @@ fn describe(line: &Line) -> (String, String) {
             title(&request.operation),
             format!("{}\n{}", asked(request), result(outcome)),
         ),
-        Record::Data { bus, read, .. } => (
+        Record::Data {
+            bus, from, read, ..
+        } => (
             title(&gettext("received")),
-            format!("{bus}\n{}", bytes(read)),
+            match from {
+                Some(from) => format!("{bus} · {from}\n{}", bytes(read)),
+                None => format!("{bus}\n{}", bytes(read)),
+            },
         ),
         Record::ReceptionErrors { bus, .. } => (
             title(&gettext("reception errors")),

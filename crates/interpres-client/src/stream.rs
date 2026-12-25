@@ -14,8 +14,8 @@ use crate::{ApiError, ErrorCode, Version};
 /// Version of the format.
 pub const STREAM_VERSION: Version = Version { major: 1, minor: 0 };
 /// Largest packet.
-pub const MAX_PACKET: usize = 64 * 1024;
-/// Largest data of one record.
+pub const MAX_PACKET: usize = 128 * 1024;
+/// Largest data of one record, except for [`StreamKind::Network`].
 pub const MAX_DATA: usize = 32 * 1024;
 
 const MAGIC: &[u8; 4] = b"IPRS";
@@ -29,12 +29,17 @@ const END: u32 = 4;
 const ERRORS: u32 = 5;
 
 /// What the data of a stream is.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum StreamKind {
     /// Bytes as they arrived.
     Bytes,
     /// One CAN frame per record.
     CanFrames,
+    /// One complete message per record, which can be empty.
+    Messages,
+    /// One [`NetworkRecord`] per record.
+    Network,
 }
 
 impl StreamKind {
@@ -42,7 +47,73 @@ impl StreamKind {
         match self {
             Self::Bytes => 1,
             Self::CanFrames => 2,
+            Self::Messages => 3,
+            Self::Network => 4,
         }
+    }
+}
+
+/// What happened in a port or a connection.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum NetworkEvent {
+    /// A TCP connection opened.
+    Opened,
+    /// A whole datagram of UDP, or a block of TCP, which is not a message.
+    Data,
+    /// The other end closed the connection.
+    Closed,
+    /// The connection failed. The data is the reason.
+    Failed,
+}
+
+/// The data of a stream of a port or a connection.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NetworkRecord {
+    pub event: NetworkEvent,
+    /// Address and port of the other end.
+    pub source: String,
+    pub data: Vec<u8>,
+}
+
+impl NetworkRecord {
+    /// The bytes of the record.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the source has more than 255 bytes, which no address has.
+    #[must_use]
+    pub fn encode(&self) -> Vec<u8> {
+        let event = match self.event {
+            NetworkEvent::Opened => 0,
+            NetworkEvent::Data => 1,
+            NetworkEvent::Closed => 2,
+            NetworkEvent::Failed => 3,
+        };
+        let length = u8::try_from(self.source.len()).expect("addresses are short");
+        let mut bytes = vec![event, length];
+        bytes.extend(self.source.as_bytes());
+        bytes.extend(&self.data);
+        bytes
+    }
+
+    /// Nothing if the bytes are not a record.
+    #[must_use]
+    pub fn decode(bytes: &[u8]) -> Option<Self> {
+        let [event, length, rest @ ..] = bytes else {
+            return None;
+        };
+        let (source, data) = rest.split_at_checked((*length).into())?;
+        Some(Self {
+            event: match event {
+                0 => NetworkEvent::Opened,
+                1 => NetworkEvent::Data,
+                2 => NetworkEvent::Closed,
+                3 => NetworkEvent::Failed,
+                _ => return None,
+            },
+            source: String::from_utf8(source.into()).ok()?,
+            data: data.into(),
+        })
     }
 }
 
@@ -205,6 +276,8 @@ pub fn decode_packet(mut packet: &[u8]) -> Result<Vec<StreamRecord>, String> {
                 let kind = match content.u32()? {
                     1 => StreamKind::Bytes,
                     2 => StreamKind::CanFrames,
+                    3 => StreamKind::Messages,
+                    4 => StreamKind::Network,
                     other => return Err(format!("the kind of data {other} is unknown")),
                 };
                 let bus = content.text();

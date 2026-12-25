@@ -184,6 +184,21 @@ impl<K: Clone + Ord + 'static> LiveList<K> {
         class(&labels.value, "dim-label", entry.dim);
     }
 
+    /// Runs `action` when somebody opens a row, instead of showing its details.
+    pub fn connect_open(self: &Rc<Self>, action: impl Fn(&K) + 'static) {
+        self.list.set_single_click_activate(true);
+        let weak = Rc::downgrade(self);
+        self.list.connect_activate(move |_, position| {
+            let Some(this) = weak.upgrade() else { return };
+            let key = this.keys.item(position);
+            if let Some(key) = key.and_downcast::<glib::BoxedAnyObject>() {
+                // The action may change the list.
+                let key = key.borrow::<K>().clone();
+                action(&key);
+            }
+        });
+    }
+
     /// Replaces everything. `nothing` is what an empty list says, and `explain`
     /// gives the details of the chosen row.
     pub fn update(

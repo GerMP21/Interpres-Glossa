@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Runs the tests that need other computers, which are containers on two internal Docker
+# networks, without a way out. Run it on the PC, not in a container.
+
+set -euo pipefail
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+image=interpres-test:$(sha256sum "$here/Dockerfile" | cut -c1-12)
+name=interpres-test-$$
+peers=()
+
+leave() {
+    for peer in "${peers[@]}"; do
+        docker rm --force "$peer" >/dev/null 2>&1 || true
+        docker network rm "$peer" >/dev/null 2>&1 || true
+    done
+}
+trap leave EXIT
+
+# Starts a computer in a network of its own and writes its address.
+start() {
+    peers+=("$1")
+    docker network create --internal "$1" >/dev/null
+    # It returns what it receives, on UDP and on TCP, and does what `peer` says.
+    docker run --detach --rm --init --name "$1" --network "$1" \
+        --cap-drop ALL --security-opt no-new-privileges --read-only --user 65534:65534 \
+        --cpus 0.5 --memory 128m --pids-limit 64 \
+        --volume "$here/peer:/peer:ro" --volume interpres-test-target:/target:ro \
+        "$image" bash -c '
+            socat UDP4-LISTEN:5005,fork,reuseaddr PIPE &
+            socat TCP4-LISTEN:5006,fork,reuseaddr PIPE &
+            socat TCP4-LISTEN:5007,fork,reuseaddr EXEC:/peer &
+            wait' >/dev/null
+    address=$(docker inspect --format \
+        '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$1")
+}
+
+# Also builds the program that the other computers use.
+"$here/run" cargo build --locked --offline --quiet -p interpres-cli
+start "$name-a"
+export INTERPRES_PEER=$address
+start "$name-b"
+export INTERPRES_OUTSIDER=$address
+
+DOCKER_ENV="INTERPRES_PEER INTERPRES_OUTSIDER" DOCKER_NETWORK="$name-a $name-b" \
+    "$here/run" cargo test --locked --offline -p interpres-cli --test cli -- \
+    --ignored another_computer --nocapture

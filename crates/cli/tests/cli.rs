@@ -5,6 +5,7 @@
 
 use std::{
     io::{BufRead, BufReader, Read as _, Write as _},
+    net::{TcpListener, UdpSocket},
     process::{Command, Output, Stdio},
     sync::Arc,
 };
@@ -14,13 +15,16 @@ use interpres::{
     hardware::{Adapters, Hardware},
     logic::Source,
     operations::Operator,
+    remote::Place,
     service::Service,
     sessions::Recorder,
-    sim::{AdcInput, CanBus, Flash, GpioChip, I2cBus, SerialLine, SpiBus, adapters},
+    sim::{AdcInput, AirTraffic, CanBus, Flash, GpioChip, I2cBus, SerialLine, SpiBus, adapters},
 };
 use interpres_client::ReceptionErrors;
 use interpres_decoders::modbus;
-use interpres_testing::{Answer, Bus, Polkit, Process, SIGROK, Sysfs, misread};
+use interpres_testing::{
+    AccessPoint, Answer, Bluez, Bus, NetworkManager, Polkit, Process, SIGROK, Sysfs, misread,
+};
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{self, Sender};
 use zbus::connection;
@@ -160,11 +164,11 @@ async fn a_running_daemon_is_reported() {
     assert_eq!(value["schema"], 1);
     assert_eq!(value["result"]["bridges"], json!([]));
     assert_eq!(value["result"]["status"], json!([]));
-    assert_eq!(value["result"]["flags"][3]["name"], "ch347");
+    assert_eq!(value["result"]["flags"][3]["name"], "ble_capture");
 
     let output = cli(bus.address(), &["capabilities"]).await;
     assert!(stdout(&output).contains("Buses\n  none\n"));
-    assert!(stdout(&output).contains("net_api         not in this program\n"));
+    assert!(stdout(&output).contains("net_api         off\n"));
 }
 
 #[tokio::test]
@@ -2140,4 +2144,463 @@ async fn a_flash_memory_is_identified_and_copied() {
         "{text}"
     );
     assert!(text.contains("memoria-1.bin"), "{text}");
+}
+
+#[tokio::test]
+async fn ble_shows_what_the_document_says() {
+    let bus = Bus::start_for_current_user();
+    let bluez = Bluez::start(&bus).await;
+    bluez.nearby("C4:11:22:33:44:55", Some("Station"), -61);
+    bluez.nearby("D0:00:00:00:00:01", None, -88);
+    bluez.greet(&[0xc4, 0x09]);
+    let _service = serve_with(&bus, &Sysfs::new(), &I2cBus::new()).await;
+    let examples = documented(include_str!("../../../docs/protocols/ble.md"));
+    assert_eq!(examples.len(), 4);
+    for (arguments, expected) in examples {
+        let output = cli(bus.address(), &arguments).await;
+        let error = stderr(&output);
+        assert_eq!(stdout(&output), expected, "{arguments:?} {error}");
+    }
+    assert!(!bluez.calls().iter().any(|call| call.contains("Write")));
+
+    let run = async |arguments: &[&str]| cli(bus.address(), arguments).await;
+    let output = run(&["ble", "scan", "--seconds", "1", "--json"]).await;
+    let devices = &parse(&output)["result"];
+    assert_eq!(devices[0]["rssi_dbm"], -61);
+    assert_eq!(devices[1]["name"], json!(null));
+    let station = "c4:11:22:33:44:55";
+    let output = run(&["ble", "inspect", station, "--json"]).await;
+    let services = &parse(&output)["result"];
+    assert_eq!(services[0]["characteristics"][0]["handle"], 11);
+    let output = run(&["ble", "read", station, "0x000b", "--json"]).await;
+    assert_eq!(parse(&output)["result"]["data"], "57");
+    let watch = ["ble", "watch", station, "2a6e", "--seconds", "1", "--json"];
+    assert!(stdout(&run(&watch).await).contains("\"data\":\"c409\""));
+
+    let output = run(&["ble", "read", station, "2a6e"]).await;
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(stderr(&output).contains("It permits: notify"));
+    let output = run(&["ble", "read", station, "2aff"]).await;
+    assert!(stderr(&output).contains("ble inspect"));
+    let output = run(&["ble", "read", station, "battery"]).await;
+    assert_eq!(output.status.code(), Some(2));
+    bluez.power(Some("off"));
+    let output = run(&["ble", "scan", "--seconds", "1"]).await;
+    assert!(stderr(&output).contains("bluetoothctl power on"));
+}
+
+#[tokio::test]
+async fn the_traffic_of_a_device_is_recorded() {
+    let bus = Bus::start_for_current_user();
+    let _bluez = Bluez::start(&bus).await;
+    let air = AirTraffic::default();
+    let (sysfs, flags) = (Sysfs::new(), "ble_capture = true");
+    let _service = serve_flags(&bus, &sysfs, air.adapters(), flags).await;
+    let station = "c4:11:22:33:44:55";
+    let connection = connection::Builder::address(bus.address()).build().await;
+    let connection = connection.expect("it connects");
+    let client = interpres_client::Client::with_connection(&connection)
+        .await
+        .expect("it works");
+    let speak = tokio::spawn(async move {
+        while !client
+            .ble_traffic()
+            .await
+            .expect("it answers")
+            .progress
+            .active
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        air.announce([0xc4, 0x11, 0x22, 0x33, 0x44, 0x55]);
+        air.announce([0xd0, 0, 0, 0, 0, 1]);
+    });
+    let output = cli(
+        bus.address(),
+        &["ble", "capture", station, "--seconds", "2"],
+    )
+    .await;
+    speak.await.expect("it speaks");
+    let (text, notes) = (stdout(&output), stderr(&output));
+    assert!(output.status.success(), "{notes}");
+    for expected in [
+        "1 packets in",
+        "Left out: 1 of other devices or unknown, and 0 that can have keys.",
+        "trafico-1.btsnoop",
+    ] {
+        assert!(text.contains(expected), "{expected}: {text}");
+    }
+    assert!(notes.contains("Ask whoever owns it") && notes.contains("Connect to the device now"));
+    let guide = include_str!("../../../docs/protocols/ble.md");
+    assert!(guide.contains("interpres-cli ble capture C4:11:22:33:44:55 --seconds 60"));
+    let output = cli(
+        bus.address(),
+        &["ble", "capture", station, "--seconds", "3601"],
+    )
+    .await;
+    assert_eq!(output.status.code(), Some(2));
+}
+
+#[tokio::test]
+async fn wifi_shows_what_the_document_says() {
+    let bus = Bus::start_for_current_user();
+    let points = vec![
+        AccessPoint::new("Workshop", "02:00:00:00:00:01", 2437, 71),
+        AccessPoint {
+            age: Some(40),
+            ..AccessPoint::new("Workshop", "02:00:00:00:00:02", 5500, 88)
+        },
+        AccessPoint {
+            ssid: Vec::new(),
+            flags: 0,
+            rsn: 0,
+            age: None,
+            ..AccessPoint::new("", "02:00:00:00:00:03", 5180, 20)
+        },
+    ];
+    let manager = NetworkManager::start(&bus, points, Some(0)).await;
+    let mut adapters = I2cBus::new().adapters();
+    adapters.wifi = Arc::new(|_| {
+        vec![interpres::wifi::Signal {
+            bssid: [2, 0, 0, 0, 0, 1],
+            dbm: -47,
+            age_ms: 5,
+        }]
+    });
+    let _service = serve_adapters(&bus, &Sysfs::new(), adapters).await;
+    // The clock can change of second between the network and the command.
+    let seconds = |text: &str| {
+        text.replace("    41 s", "    40 s")
+            .replace("     1 s ", "     0 s ")
+    };
+    let examples = documented(include_str!("../../../docs/protocols/wifi.md"));
+    assert_eq!(examples.len(), 3);
+    for (arguments, expected) in examples {
+        let output = cli(bus.address(), &arguments).await;
+        let error = stderr(&output);
+        assert_eq!(seconds(stdout(&output)), expected, "{arguments:?} {error}");
+    }
+
+    let run = async |arguments: &[&str]| cli(bus.address(), arguments).await;
+    let status = &parse(&run(&["wifi", "status", "--json"]).await)["result"][0];
+    assert_eq!(status["network"]["signal_dbm"], -47);
+    manager.refuse_scans(true);
+    let output = run(&["wifi", "scan", "--json"]).await;
+    let scan = &parse(&output)["result"];
+    assert_eq!(scan["fresh"], false);
+    assert_eq!(scan["networks"][0]["signal_dbm"], json!(null));
+    assert!(stderr(&output).contains("there is no new scan"));
+    let far = ["wifi", "watch", "02:00:00:00:00:99", "--seconds", "1"];
+    assert!(stdout(&run(&far).await).contains("not heard"));
+    manager.radio(false, true);
+    assert!(stdout(&run(&["wifi", "status"]).await).starts_with("wlan9: off\n"));
+    let output = run(&["wifi", "scan"]).await;
+    assert_eq!(output.status.code(), Some(2));
+    assert!(stderr(&output).contains("nmcli radio wifi on"));
+}
+
+/// The ports are fixed, as in the document. Each test program runs once at a time.
+#[tokio::test]
+async fn network_messages_are_shown_as_the_document_says() {
+    let bus = Bus::start_for_current_user();
+    let (_service, polkit) = serve_with(&bus, &Sysfs::new(), &I2cBus::new()).await;
+    let document = include_str!("../../../docs/protocols/network.md");
+    let examples = documented(document);
+    assert_eq!(examples.len(), 3);
+    let same = |(arguments, expected): &(Vec<&str>, &str), output: &Output| {
+        let error = stderr(output);
+        assert_eq!(stdout(output), *expected, "{arguments:?} {error}");
+    };
+
+    let board = UdpSocket::bind("127.0.0.1:40001").expect("the port is free");
+    let sender = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(1000));
+        for message in [&b"temp=21.5 C\n"[..], b"\x01\xff"] {
+            board.send_to(message, "127.0.0.1:5005").expect("sent");
+        }
+    });
+    let output = cli(bus.address(), &examples[0].0).await;
+    sender.join().expect("it ends");
+    same(&examples[0], &output);
+    let error = stderr(&output);
+    assert!(error.contains("reachable at:\n  127.0.0.1\n"), "{error}");
+
+    let board = UdpSocket::bind("127.0.0.1:5006").expect("the port is free");
+    let answer = std::thread::spawn(move || {
+        let mut buffer = [0; 64];
+        let (length, from) = board.recv_from(&mut buffer).expect("it arrives");
+        assert_eq!(&buffer[..length], b"status");
+        board.send_to(b"ok", from).expect("sent");
+    });
+    let output = cli(bus.address(), &examples[1].0).await;
+    answer.join().expect("it ends");
+    same(&examples[1], &output);
+    assert!(stderr(&output).contains("Sent 6 bytes"));
+
+    let device = TcpListener::bind("127.0.0.1:5007").expect("the port is free");
+    let greeting = std::thread::spawn(move || {
+        let (mut peer, _) = device.accept().expect("it connects");
+        peer.write_all(b"READY v1.4.2\r\n").expect("sent");
+        std::thread::sleep(std::time::Duration::from_millis(300));
+    });
+    let output = cli(bus.address(), &examples[2].0).await;
+    greeting.join().expect("it ends");
+    same(&examples[2], &output);
+
+    let run = async |arguments: &[&str]| cli(bus.address(), arguments).await;
+    let send = ["net", "udp", "send", "127.0.0.1:5008", "02 31", "--bytes"];
+    polkit.answer(Answer::NoAgent);
+    assert_eq!(run(&send).await.status.code(), Some(4));
+    polkit.answer(Answer::Allow);
+    let output = run(&send).await;
+    assert_eq!(output.status.code(), Some(0));
+    assert!(stderr(&output).contains("Nothing arrived"));
+    let output = run(&["net", "tcp", "connect", "127.0.0.1:5009", "--json"]).await;
+    let error = &parse(&output)["error"];
+    assert!(error["message"].as_str().expect("text").contains("refused"));
+}
+
+/// `tests/docker/check-network` starts the other computer, which returns what it
+/// receives, and runs this test.
+#[tokio::test]
+#[ignore = "needs another computer"]
+async fn messages_reach_another_computer_and_return() {
+    let Ok(peer) = std::env::var("INTERPRES_PEER") else {
+        eprintln!("there is no other computer, so nothing was checked");
+        return;
+    };
+    let bus = Bus::start_for_current_user();
+    let (_service, _polkit) = serve_with(&bus, &Sysfs::new(), &I2cBus::new()).await;
+    for (protocol, port, message) in [("udp", 5005, "over UDP"), ("tcp", 5006, "over TCP")] {
+        let to = format!("{peer}:{port}");
+        let arguments = ["net", protocol, "send", &to, message, "--json"];
+        let output = cli(bus.address(), &arguments).await;
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        let events = stdout(&output).lines().map(|line| {
+            let value: Value = serde_json::from_str(line).expect("it is JSON");
+            ["event", "from", "data"].map(|name| value["result"][name].clone())
+        });
+        let data: Vec<_> = events.filter(|[event, ..]| event == "data").collect();
+        let returned: String = message.bytes().map(|b| format!("{b:02x}")).collect();
+        let expected = [["data".into(), to.into(), returned.into()] as [Value; 3]];
+        assert_eq!(data, expected, "{}", stderr(&output));
+    }
+}
+
+/// A program that looks at another computer, without any D-Bus.
+fn looking(code: &str, arguments: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_interpres-cli"));
+    command
+        .args(arguments)
+        .env("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent")
+        .env("INTERPRES_REMOTE", code);
+    command
+}
+
+async fn finish(mut command: Command) -> Output {
+    tokio::task::spawn_blocking(move || command.output().expect("the program runs"))
+        .await
+        .expect("it does not panic")
+}
+
+/// CU-11 between two programs of this computer.
+#[tokio::test]
+async fn another_computer_sees_the_same_and_operates_nothing() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_can("1-3", Some("0001"), 0);
+    let can = CanBus::new();
+    let flags = "can_listen = true\nnet_api = true";
+    let _service = serve_flags(&bus, &sysfs, can.adapters(), flags).await;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_interpres-cli"))
+        .args(["remote", "share", "--on", "lo", "--port", "0", "--json"])
+        .env("DBUS_SYSTEM_BUS_ADDRESS", bus.address())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("the program runs");
+    let mut lines = BufReader::new(child.stdout.take().expect("it is captured"));
+    let mut sharing = Process(child);
+    let (code, _lines) = tokio::task::spawn_blocking(move || {
+        let mut line = String::new();
+        lines.read_line(&mut line).expect("it says something");
+        let shared: Value = serde_json::from_str(&line).expect("it is JSON");
+        let code = shared["result"]["code"].as_str().map(str::to_owned);
+        (code.expect("it has a code"), lines)
+    })
+    .await
+    .expect("it does not panic");
+
+    let port = "candlelight-0001/can0";
+    let mut local = Command::new(env!("CARGO_BIN_EXE_interpres-cli"));
+    local
+        .args(["j1939", "monitor", port, "--seconds", "4", "--json"])
+        .env("DBUS_SYSTEM_BUS_ADDRESS", bus.address());
+    let local = tokio::spawn(finish(local));
+    loop {
+        let state = finish(looking(&code, &["remote", "look", "--json"])).await;
+        let state = parse(&state)["result"].take();
+        assert_eq!(state["bridges"][0]["id"], "candlelight-0001");
+        if state["captures"][0]["bus"] == port {
+            break;
+        }
+    }
+    let follow = [
+        "remote",
+        "follow",
+        port,
+        "--j1939",
+        "--seconds",
+        "2",
+        "--json",
+    ];
+    let remote = tokio::spawn(finish(looking(&code, &follow)));
+    // Both are listening before anything arrives.
+    let status = ["remote", "status", "--json"];
+    while parse(&cli(bus.address(), &status).await)["result"]["guests"][0]["address"] == "" {}
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    MACHINE.iter().for_each(|frame| can.send(frame));
+    let (remote, local) = (
+        remote.await.expect("it ends"),
+        local.await.expect("it ends"),
+    );
+    assert_eq!(remote.status.code(), Some(0), "{}", stderr(&remote));
+    assert!(
+        stdout(&remote).contains("Engine speed"),
+        "{}",
+        stderr(&remote)
+    );
+    assert_eq!(stdout(&remote), stdout(&local));
+    assert!(stderr(&remote).contains("read only"));
+
+    let records = finish(looking(&code, &["remote", "records"])).await;
+    let records: Vec<Value> = stdout(&records)
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("it is JSON"))
+        .collect();
+    assert!(
+        records
+            .iter()
+            .any(|record| record["operation"] == "can.monitor"),
+        "{records:?}"
+    );
+
+    // Nothing else can be said to the other computer.
+    let help = finish(looking("", &["remote", "--help"])).await;
+    let commands: Vec<_> = stdout(&help)
+        .lines()
+        .skip_while(|line| *line != "Commands:")
+        .skip(1)
+        .take_while(|line| !line.is_empty())
+        .filter_map(|line| line.split_whitespace().next())
+        .collect();
+    let expected = [
+        "share", "invite", "status", "revoke", "stop", "look", "follow", "records", "help",
+    ];
+    assert_eq!(commands, expected);
+
+    let another = cli(bus.address(), &["remote", "invite", "--minutes", "1"]).await;
+    let another = stdout(&another).trim();
+    let look = finish(looking(another, &["remote", "look"])).await;
+    assert!(stdout(&look).contains(port), "{}", stderr(&look));
+
+    let wrong = finish(looking("interpres://x", &["remote", "look"])).await;
+    assert_eq!(wrong.status.code(), Some(2), "{}", stderr(&wrong));
+    let stop = cli(bus.address(), &["remote", "stop"]).await;
+    assert_eq!(stop.status.code(), Some(0));
+    let ended = tokio::task::spawn_blocking(move || sharing.0.wait());
+    assert!(
+        ended
+            .await
+            .expect("it ends")
+            .expect("it is known")
+            .success()
+    );
+    let late = finish(looking(&code, &["remote", "look"])).await;
+    assert_ne!(late.status.code(), Some(0));
+}
+
+/// Asks a container of `tests/docker/check-network` to do something.
+fn ask_peer(peer: &str, words: &[&str]) -> String {
+    let mut stream = std::net::TcpStream::connect((peer, 5007)).expect("it listens");
+    writeln!(stream, "{}", words.join("\n")).expect("it is sent");
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).expect("it answers");
+    answer.trim().into()
+}
+
+/// PRU-24 between computers of two networks: only the chosen one can look.
+#[tokio::test]
+#[ignore = "needs other computers"]
+async fn only_another_computer_of_the_chosen_network_can_look() {
+    let peers = ["INTERPRES_PEER", "INTERPRES_OUTSIDER"].map(|name| std::env::var(name).ok());
+    let [Some(peer), Some(outsider)] = peers else {
+        eprintln!("there are no other computers, so nothing was checked");
+        return;
+    };
+    let place = |other: &str| {
+        let other = other.parse().expect("it is an address");
+        let mut all = ["eth0", "eth1"]
+            .iter()
+            .filter_map(|name| Place::find(name).ok());
+        all.find(|place| place.admits(other))
+            .expect("both are connected")
+    };
+    let (chosen, other) = (place(&peer), place(&outsider));
+    assert_ne!(chosen.interface, other.interface);
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_can("1-3", Some("0001"), 0);
+    let can = CanBus::new();
+    let flags = "can_listen = true\nnet_api = true";
+    let _service = serve_flags(&bus, &sysfs, can.adapters(), flags).await;
+    let connection = bus.connect().await;
+    let client = interpres_client::Client::with_connection(&connection).await;
+    let client = client.expect("it connects");
+    let shared = client.sharing_start(&chosen.interface, 47_373, 5, "").await;
+    let (_, code) = shared.expect("it shares");
+    let ask = async |peer: &str, words: &[&str]| {
+        let (peer, words) = (peer.to_owned(), words.join("\n"));
+        tokio::task::spawn_blocking(move || ask_peer(&peer, &[&words]))
+            .await
+            .expect("it does not panic")
+    };
+    let (here, there) = (chosen.address.to_string(), other.address.to_string());
+    assert_eq!(ask(&peer, &["reach", &here]).await, "open");
+    assert_eq!(ask(&peer, &["reach", &there]).await, "closed");
+    assert_eq!(ask(&outsider, &["reach", &there]).await, "closed");
+    assert_eq!(ask(&outsider, &["reach", &here]).await, "closed");
+
+    let seen: Value = serde_json::from_str(&ask(&peer, &["look", &code]).await).expect("JSON");
+    let own = client.capabilities().await.expect("it answers");
+    assert_eq!(seen["result"]["bridges"], json!(own.bridges));
+    // CU-11: the same capture on both sides.
+    let port = "candlelight-0001/can0";
+    let mut local = Command::new(env!("CARGO_BIN_EXE_interpres-cli"));
+    local
+        .args(["j1939", "monitor", port, "--seconds", "5", "--json"])
+        .env("DBUS_SYSTEM_BUS_ADDRESS", bus.address());
+    let local = tokio::spawn(finish(local));
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    let far = tokio::spawn({
+        let (peer, code) = (peer.clone(), code.clone());
+        async move {
+            let ask = move || ask_peer(&peer, &["follow", &code]);
+            tokio::task::spawn_blocking(ask).await.expect("it works")
+        }
+    });
+    let state = || async { client.sharing_state().await.expect("it answers") };
+    while state().await.guests[0].address.is_empty() {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    MACHINE.iter().for_each(|frame| can.send(frame));
+    let (far, local) = (far.await.expect("it ends"), local.await.expect("it ends"));
+    assert!(far.contains("Engine speed"), "{far}");
+    assert_eq!(far, stdout(&local).trim());
+
+    // With the code but from another network.
+    let refused: Value =
+        serde_json::from_str(&ask(&outsider, &["look", &code]).await).expect("JSON");
+    assert_eq!(refused["error"]["code"], "disconnected");
 }

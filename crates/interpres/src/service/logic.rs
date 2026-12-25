@@ -136,7 +136,7 @@ impl Logic {
         let (signal, file) = self
             .context
             .operator
-            .start_capture(record, plan.bytes())
+            .start_capture(record, ("captura", "sr"), plan.bytes())
             .await?;
         result.session.clone_from(&signal.session);
         result.file.clone_from(&signal.name);

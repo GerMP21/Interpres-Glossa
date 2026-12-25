@@ -82,15 +82,8 @@ async fn run(client: &Client, command: &Can, json: bool) -> Result<Report, ApiEr
             filters,
             seconds,
         } => {
-            let mut viewer = Viewer {
-                bus: &port.bus,
-                stream: open(client, port).await?,
-                filters,
-                json,
-                first_ns: None,
-                errors: BTreeSet::new(),
-            };
-            until(*seconds, async || viewer.show_next().await).await?;
+            let stream = open(client, port).await?;
+            show(&port.bus, stream, filters, *seconds, json).await?;
             Ok(Report::Nothing)
         }
         Can::Stats { port, seconds } => {
@@ -107,6 +100,25 @@ async fn run(client: &Client, command: &Can, json: bool) -> Result<Report, ApiEr
             })
         }
     }
+}
+
+/// Shows the frames of a stream until it ends.
+pub async fn show(
+    bus: &str,
+    stream: LiveStream,
+    filters: &[Filter],
+    time: Option<Duration>,
+    json: bool,
+) -> Result<(), ApiError> {
+    let mut viewer = Viewer {
+        bus,
+        stream,
+        filters,
+        json,
+        first_ns: None,
+        errors: BTreeSet::new(),
+    };
+    until(time, async || viewer.show_next().await).await
 }
 
 pub fn ended(bus: &str, reason: &str) -> ApiError {

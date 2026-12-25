@@ -23,6 +23,8 @@ use interpres_client::{
 use rustix::net::{AddressFamily, SocketFlags, SocketType, socketpair};
 use tokio::{net::UnixDatagram, sync::Notify};
 
+use crate::uart::now_ns;
+
 /// Memory for each client that does not keep up.
 const QUEUE_BYTES: usize = 4 * 1024 * 1024;
 /// Memory that a queued record uses besides its data.
@@ -200,6 +202,8 @@ struct Clients {
 /// Gives what arrives on a bus to every client that asked for it.
 struct Channel {
     bus: String,
+    /// Nanoseconds since 1970 when it started.
+    number: u64,
     kind: StreamKind,
     limit: usize,
     clients: Mutex<Clients>,
@@ -212,7 +216,14 @@ impl Channel {
         clients.source_unknown |= batch.lost_unknown;
         let mut records: Vec<_> = Vec::with_capacity(batch.items.len().max(1));
         for item in &batch.items {
-            for data in item.data.chunks(MAX_DATA) {
+            // A message without content is still a message.
+            let empty = item.data.is_empty().then_some(&[][..]);
+            // The data of a message belongs to its source, so it is never divided.
+            let largest = match self.kind {
+                StreamKind::Network => usize::MAX,
+                _ => MAX_DATA,
+            };
+            for data in item.data.chunks(largest).chain(empty) {
                 records.push(Some(StreamRecord::Data {
                     sequence: clients.sequence,
                     time_ns: item.time_ns,
@@ -256,7 +267,8 @@ impl Channel {
         }
     }
 
-    fn subscribe(&self) -> io::Result<OwnedFd> {
+    /// The stream of a new client, and the number of its first record.
+    fn subscribe(&self) -> io::Result<(OwnedFd, u64)> {
         let mut clients = lock(&self.clients);
         clients.queues.retain(|queue| queue.strong_count() > 0);
         if clients.ended {
@@ -296,8 +308,15 @@ impl Channel {
                 () = late => {}
             }
         });
-        Ok(theirs)
+        Ok((theirs, clients.sequence))
     }
+}
+
+/// A capture that someone else started.
+pub struct Followed {
+    pub capture: u64,
+    pub sequence: u64,
+    pub socket: OwnedFd,
 }
 
 async fn deliver(queue: &Queue, socket: &UnixDatagram, hello: Vec<u8>) -> io::Result<()> {
@@ -366,6 +385,7 @@ impl Captures {
         }
         let channel = Arc::new(Channel {
             bus: bus.into(),
+            number: now_ns(),
             kind,
             limit,
             clients: Mutex::new(Clients {
@@ -376,7 +396,7 @@ impl Captures {
                 ended: false,
             }),
         });
-        let first = channel.subscribe()?;
+        let (first, _) = channel.subscribe()?;
         let stop = Arc::new(AtomicBool::new(false));
         let thread_channel = Arc::clone(&channel);
         let thread_stop = Arc::clone(&stop);
@@ -419,11 +439,38 @@ impl Captures {
     ///
     /// Fails if there are too many clients or no descriptors left.
     pub fn subscribe(&self, bus: &str) -> io::Result<Option<OwnedFd>> {
+        Ok(self.follow(bus)?.map(|followed| followed.socket))
+    }
+
+    /// The same as [`Captures::subscribe`], for a client that may have to return.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there are too many clients or no descriptors left.
+    pub fn follow(&self, bus: &str) -> io::Result<Option<Followed>> {
         let captures = lock(&self.0);
-        match captures.get(bus).map(|capture| capture.channel.subscribe()) {
-            Some(Err(error)) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-            other => other.transpose(),
+        let Some(capture) = captures.get(bus) else {
+            return Ok(None);
+        };
+        match capture.channel.subscribe() {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+            Ok((socket, sequence)) => Ok(Some(Followed {
+                capture: capture.channel.number,
+                sequence,
+                socket,
+            })),
         }
+    }
+
+    /// Every bus that is being captured, with the kind and the number of the capture.
+    #[must_use]
+    pub fn active(&self) -> Vec<(String, StreamKind, u64)> {
+        let captures = lock(&self.0);
+        let active = captures.iter().filter(|(_, c)| !c.reader.is_finished());
+        active
+            .map(|(bus, c)| (bus.clone(), c.channel.kind, c.channel.number))
+            .collect()
     }
 }
 
@@ -472,7 +519,7 @@ fn capture(
             Err(TrySendError::Full(_)) => {
                 let count = |item: &Item| match channel.kind {
                     StreamKind::Bytes => item.data.len() as u64,
-                    StreamKind::CanFrames => 1,
+                    StreamKind::CanFrames | StreamKind::Messages | StreamKind::Network => 1,
                 };
                 dropped += batch.items.iter().map(count).sum::<u64>() + batch.lost;
             }

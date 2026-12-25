@@ -11,6 +11,8 @@
 # DOCKER_TIMEOUT  seconds before the command is stopped (default: 600)
 # DOCKER_CPUS     processors it may use (default: 1)
 # DOCKER_MEMORY   memory limit, without extra swap (default: 1500m)
+# DOCKER_NETWORK  internal networks, for the checks between computers (default: none)
+# DOCKER_ENV      names of variables to pass to the command
 #
 # Exit codes: the command's own, 124 on timeout, 125 if Docker failed.
 
@@ -52,9 +54,22 @@ options=(
     --volume interpres-test-cargo:/cargo
     --volume interpres-test-target:/target
 )
+for variable in ${DOCKER_ENV:-}; do
+    options+=(--env "$variable")
+done
+
+networks=()
+for network in ${DOCKER_NETWORK:-none}; do
+    if [ "$network" != none ] &&
+        [ "$(docker network inspect --format '{{.Internal}}' "$network")" != true ]; then
+        echo "docker: $network is not an internal network" >&2
+        exit 125
+    fi
+    networks+=(--network "$network")
+done
 
 # Dependencies are downloaded first, because the tests run without a network.
 docker run "${options[@]}" "$image" cargo fetch --locked --quiet || exit 125
 
-docker run "${options[@]}" --network none "$image" \
+docker run "${options[@]}" "${networks[@]}" "$image" \
     timeout --kill-after=5 "${DOCKER_TIMEOUT:-600}" "$@"

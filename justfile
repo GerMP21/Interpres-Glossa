@@ -61,3 +61,5 @@ docker-test:
     tests/docker/run tests/docker/check-isolation
     tests/docker/run tests/docker/check-service
     tests/docker/run cargo test --locked --offline -- --include-ignored
+    tests/docker/check-network
+    tests/docker/check-capabilities

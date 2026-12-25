@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Starts the daemon and the program that reads the Bluetooth traffic with the
+# privileges of their systemd units, and reads which ones they have. Run it on the PC.
+#
+# The container has no network and its own network namespace, where the kernel has no
+# Bluetooth, so nothing here can reach a radio.
+
+set -euo pipefail
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+project=$(cd "$here/../.." && pwd)
+image=interpres-test:$(sha256sum "$here/Dockerfile" | cut -c1-12)
+
+"$here/run" cargo build --locked --offline --quiet -p interpres -p interpres-ble-capture
+
+docker run --rm --init --network none --read-only --tmpfs /tmp:mode=1777 \
+    --cap-drop ALL --cap-add NET_ADMIN --cap-add NET_RAW --cap-add SETUID \
+    --cap-add SETGID --cap-add SETPCAP --user 0:0 \
+    --cpus 1 --memory 512m --pids-limit 64 \
+    --volume "$project:/src:ro" --volume interpres-test-target:/target:ro \
+    "$image" bash -c '
+set -euo pipefail
+
+# start UNIT USER PROGRAM ARGUMENT...
+start() {
+    local unit=packaging/systemd/$1 user=$2 only
+    shift 2
+    only=$(sed -n "s/^AmbientCapabilities=CAP_//p" "$unit" | tr "[:upper:]" "[:lower:]")
+    [ "$(sed -n "s/^CapabilityBoundingSet=CAP_//p" "$unit" | tr "[:upper:]" "[:lower:]")" = "$only" ]
+    grep -qx "NoNewPrivileges=yes" "$unit"
+    exec setpriv --reuid "$user" --regid "$user" --clear-groups --no-new-privs \
+        --bounding-set "-all,+$only" --inh-caps "-all,+$only" --ambient-caps "-all,+$only" "$@"
+}
+
+# expect PROCESS NUMBER: the only capability that it can ever have
+expect() {
+    local mask
+    mask=$(printf "%016x" $((1 << $2)))
+    for set in Inh Prm Eff Bnd Amb; do
+        grep -E "^Cap$set:" "/proc/$1/status"
+        grep -qE "^Cap$set:\s+$mask$" "/proc/$1/status"
+    done
+    if grep -qE "^Uid:.*\s0(\s|$)" "/proc/$1/status"; then return 1; fi
+}
+
+cd /src
+export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/tmp/bus
+cat > /tmp/bus.conf <<END
+<busconfig><type>session</type><listen>unix:path=/tmp/bus</listen>
+<policy context="default"><allow send_destination="*" eavesdrop="true"/>
+<allow eavesdrop="true"/><allow own="*"/><allow user="*"/></policy></busconfig>
+END
+dbus-daemon --config-file=/tmp/bus.conf --fork
+mkdir -m 777 /tmp/sessions
+
+echo "== daemon: CAP_NET_ADMIN"
+(start interpres.service 65534 /target/debug/interpres \
+    --flags packaging/config/flags.toml --sessions /tmp/sessions/of) 2> /tmp/log &
+for _ in {1..50}; do grep -q ready /tmp/log && break; sleep 0.1; done
+cat /tmp/log
+expect "$(pidof interpres)" 12
+
+echo "== reader of Bluetooth: CAP_NET_RAW"
+mkfifo -m 666 /tmp/orders
+(start interpres-ble-capture@.service 65533 /target/debug/interpres-ble-capture < /tmp/orders) 2> /dev/null &
+exec 9> /tmp/orders
+for _ in {1..50}; do pidof interpres-ble-capture > /dev/null && break; sleep 0.1; done
+expect "$(pidof interpres-ble-capture)" 13
+
+echo "== as root, it refuses"
+if /target/debug/interpres-ble-capture < /dev/null; then exit 1; fi
+echo "each one has only its own"
+'

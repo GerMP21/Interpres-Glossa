@@ -133,7 +133,23 @@ pub fn level(text: &str) -> Result<u32, String> {
     millivolts(text).map_err(|_| "it must be 3.3, 5, rs232 or rs485".into())
 }
 
-/// Bytes such as `02 31 03`, `0x02 0x31` or `023103`.
+/// What the user wants to send.
+pub fn message(data: &str, bytes: bool, ending: Ending) -> Result<Vec<u8>, ApiError> {
+    let mut message = if bytes {
+        parse_bytes(data).ok_or_else(|| {
+            ApiError::new(
+                ErrorCode::Unsupported,
+                "The data is not hexadecimal bytes",
+                "Write two digits for each byte, such as \"02 31 03\".",
+            )
+        })?
+    } else {
+        data.into()
+    };
+    message.extend(ending.bytes());
+    Ok(message)
+}
+
 fn parse_bytes(text: &str) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
     for word in text.split_whitespace() {
@@ -211,6 +227,25 @@ impl Printable {
             text.push('\n');
         }
     }
+}
+
+/// Shows the bytes of a stream until it ends.
+pub async fn show(
+    bus: &str,
+    stream: LiveStream,
+    hex: bool,
+    time: Option<Duration>,
+    json: bool,
+) -> Result<(), ApiError> {
+    let mut viewer = Viewer {
+        bus,
+        stream,
+        hex,
+        json,
+        printable: Printable::default(),
+        first_ns: None,
+    };
+    viewer.show(time).await
 }
 
 /// Shows a stream until it ends.
@@ -416,18 +451,7 @@ async fn run(client: &Client, command: &Uart, json: bool) -> Result<Report, ApiE
             voltage,
             seconds,
         } => {
-            let mut message = if *bytes {
-                parse_bytes(data).ok_or_else(|| {
-                    ApiError::new(
-                        ErrorCode::Unsupported,
-                        "The data is not hexadecimal bytes",
-                        "Write two digits for each byte, such as \"02 31 03\".",
-                    )
-                })?
-            } else {
-                data.clone().into_bytes()
-            };
-            message.extend(ending.bytes());
+            let message = message(data, *bytes, *ending)?;
             let mut viewer = open(client, port, json).await?;
             declare(client, &port.bus, *voltage).await?;
             let agent = Agent::start(&client.name());

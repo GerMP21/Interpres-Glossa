@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: glossa\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 04:51-0300\n"
+"POT-Creation-Date: 2026-12-24 19:46-0300\n"
 "Language: es\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -48,7 +48,7 @@ msgstr "Referencia: {volts} V, la que se midió"
 msgid "Reference: the one of the bridge"
 msgstr "Referencia: la del puente"
 
-#: src/adc.rs src/devices.rs src/settings.rs src/text.rs
+#: src/adc.rs src/devices.rs src/remote/look.rs src/settings.rs src/text.rs
 msgid "Unknown"
 msgstr "Desconocida"
 
@@ -74,7 +74,214 @@ msgstr "Medir la alimentación del puente y escribirla en los ajustes."
 msgid "Raw {raw} of {max}, reference: {reference}"
 msgstr "Valor crudo {raw} de {max}, referencia: {reference}"
 
-#: src/bus_page.rs
+#: src/ble.rs
+msgid "Any signal"
+msgstr "Cualquier señal"
+
+#: src/ble.rs
+#, rust-format
+msgid "{dbm} dBm or more"
+msgstr "{dbm} dBm o más"
+
+#: src/ble.rs
+msgid "Name, address or service"
+msgstr "Nombre, dirección o servicio"
+
+#: src/ble.rs src/can/mod.rs
+msgid "Devices"
+msgstr "Dispositivos"
+
+#: src/ble.rs
+msgid "Filter the list"
+msgstr "Filtrar la lista"
+
+#: src/ble.rs
+msgid "Put the strongest first"
+msgstr "Poner primero los más fuertes"
+
+#: src/ble.rs
+msgid "The weakest signal that is shown"
+msgstr "La señal más débil que se muestra"
+
+#: src/ble.rs
+msgid "Stop looking"
+msgstr "Detener la búsqueda"
+
+#: src/ble.rs
+msgid "Look for devices"
+msgstr "Buscar dispositivos"
+
+#: src/ble.rs
+#, rust-format
+msgid "{n} device heard"
+msgid_plural "{n} devices heard"
+msgstr[0] "{n} dispositivo oído"
+msgstr[1] "{n} dispositivos oídos"
+
+#: src/ble.rs
+#, rust-format
+msgid "{shown} shown of {n} devices heard"
+msgstr "Se muestran {shown} de {n} dispositivos oídos"
+
+#: src/ble.rs
+msgid "The filter hides all of them."
+msgstr "El filtro los oculta a todos."
+
+#: src/ble.rs
+msgid "Looking for devices…"
+msgstr "Buscando dispositivos…"
+
+#: src/ble.rs
+msgid ""
+"No device was heard. It may be asleep, far away or connected to another one."
+msgstr "No se oyó ningún dispositivo. Puede estar dormido, lejos o conectado a otro."
+
+#: src/ble.rs
+msgid ""
+"Devices announce themselves. Nothing is sent to them until you open one."
+msgstr "Los dispositivos se anuncian solos. No se les envía nada hasta que se abre uno."
+
+#: src/ble.rs
+msgid "Without a name"
+msgstr "Sin nombre"
+
+#: src/ble.rs src/network.rs src/wifi.rs
+msgid "connected"
+msgstr "conectado"
+
+#: src/ble.rs
+msgid "signal unknown"
+msgstr "señal desconocida"
+
+#: src/ble.rs
+msgid "empty"
+msgstr "vacío"
+
+#: src/ble.rs
+msgid "read"
+msgstr "se lee"
+
+#: src/ble.rs
+msgid "notifies"
+msgstr "notifica"
+
+#: src/ble.rs
+msgid "indicates"
+msgstr "indica"
+
+#: src/ble.rs
+msgid "can be written, but not from here"
+msgstr "se puede escribir, pero no desde aquí"
+
+#: src/ble.rs
+msgid "can be written without an answer, but not from here"
+msgstr "se puede escribir sin respuesta, pero no desde aquí"
+
+#: src/ble.rs
+msgid "Connect"
+msgstr "Conectar"
+
+#: src/ble.rs
+msgid "Record the traffic…"
+msgstr "Grabar el tráfico…"
+
+#: src/ble.rs
+msgid "Stop recording"
+msgstr "Detener la grabación"
+
+#: src/ble.rs
+msgid "Services"
+msgstr "Servicios"
+
+#: src/ble.rs src/remote/look.rs
+msgid "Notifications"
+msgstr "Notificaciones"
+
+#: src/ble.rs
+msgid "Connecting…"
+msgstr "Conectando…"
+
+#: src/ble.rs
+msgid "Connected"
+msgstr "Conectado"
+
+#: src/ble.rs
+msgid "Not connected"
+msgstr "Sin conexión"
+
+#: src/ble.rs
+msgid "Record the traffic of this device?"
+msgstr "¿Grabar el tráfico de este dispositivo?"
+
+#: src/ble.rs
+msgid ""
+"The file will have its names, values and messages. Ask whoever owns it. "
+"Other devices and keys are left out. It connects again, and the recording "
+"ends after 15 minutes or when you leave this page."
+msgstr "El archivo tendrá sus nombres, valores y mensajes. Pide permiso a su dueño. Los demás dispositivos y las claves quedan afuera. Se conecta de nuevo, y la grabación termina a los 15 minutos o cuando sales de esta página."
+
+#: src/ble.rs
+msgid "Record"
+msgstr "Grabar"
+
+#: src/ble.rs
+#, rust-format
+msgid "Recording the traffic: {n} packet"
+msgid_plural "Recording the traffic: {n} packets"
+msgstr[0] "Grabando el tráfico: {n} paquete"
+msgstr[1] "Grabando el tráfico: {n} paquetes"
+
+#: src/ble.rs
+#, rust-format
+msgid "Recorded {n} packet"
+msgid_plural "Recorded {n} packets"
+msgstr[0] "{n} paquete grabado"
+msgstr[1] "{n} paquetes grabados"
+
+#: src/ble.rs
+#, rust-format
+msgid "{saved}, in {file} of the session."
+msgstr "{saved}, en {file} de la sesión."
+
+#: src/ble.rs
+#, rust-format
+msgid ""
+"Left out: {others} of other devices or unknown, {keys} that can have keys."
+msgstr "Quedaron afuera: {others} de otros dispositivos o desconocidos, {keys} que pueden tener claves."
+
+#: src/ble.rs
+#, rust-format
+msgid "⚠ INCOMPLETE: {n} packets were lost."
+msgstr "⚠ INCOMPLETO: se perdieron {n} paquetes."
+
+#: src/ble.rs
+msgid ""
+"Another program was already connected to it, so what that connection carried "
+"is not there."
+msgstr "Otro programa ya estaba conectado, así que falta lo que llevó esa conexión."
+
+#: src/ble.rs
+#, rust-format
+msgid "⚠ It ended before you stopped it: {reason}"
+msgstr "⚠ Terminó antes de que la detuvieras: {reason}"
+
+#: src/ble.rs src/text.rs
+msgid "The device disconnected"
+msgstr "El dispositivo se desconectó"
+
+#: src/ble.rs
+msgid "The device does not offer any service."
+msgstr "El dispositivo no ofrece ningún servicio."
+
+#: src/ble.rs src/i2c.rs src/modbus.rs
+msgid "Read"
+msgstr "Leer"
+
+#: src/ble.rs
+msgid "Receive notifications"
+msgstr "Recibir notificaciones"
+
+#: src/bus_page.rs src/radio.rs
 msgid "There is no connection with Interpres. Trying again…"
 msgstr "No hay conexión con Interpres. Reintentando…"
 
@@ -103,6 +310,15 @@ msgstr ""
 msgid "Cancel"
 msgstr "Cancelar"
 
+#: src/can/mod.rs src/i2c.rs src/spi.rs
+msgid "Bus"
+msgstr "Bus"
+
+#: src/can/mod.rs
+#, rust-format
+msgid "What {computer} hears"
+msgstr "Lo que oye {computer}"
+
 #: src/can/mod.rs
 msgid "Speed, in kbit/s"
 msgstr "Velocidad, en kbit/s"
@@ -128,20 +344,12 @@ msgid "Faults"
 msgstr "Fallas"
 
 #: src/can/mod.rs
-msgid "Devices"
-msgstr "Equipos"
-
-#: src/can/mod.rs
 msgid "Traffic"
 msgstr "Tráfico"
 
 #: src/can/mod.rs
 msgid "Part of an identifier"
 msgstr "Parte de un identificador"
-
-#: src/can/mod.rs src/i2c.rs src/spi.rs
-msgid "Bus"
-msgstr "Bus"
 
 #: src/can/mod.rs
 #, rust-format
@@ -442,6 +650,39 @@ msgstr "Se perdieron tramas en ese momento, así que pudo haberla."
 msgid "{source} asked {destination} for PGN {pgn}"
 msgstr "{source} pidió a {destination} el PGN {pgn}"
 
+#: src/compose.rs
+msgid "Text to send"
+msgstr "Texto a enviar"
+
+#: src/compose.rs
+msgid "Bytes"
+msgstr "Bytes"
+
+#: src/compose.rs
+msgid "Send"
+msgstr "Enviar"
+
+#: src/compose.rs
+msgid "Line ending"
+msgstr "Fin de línea"
+
+#: src/compose.rs
+msgid "What is sent after the text"
+msgstr "Lo que se envía después del texto"
+
+#: src/compose.rs
+#, rust-format
+msgid "Will send: {bytes}"
+msgstr "Se enviará: {bytes}"
+
+#: src/compose.rs src/console.rs
+msgid "Bytes are pairs of hexadecimal digits, such as 27 or 01 FF."
+msgstr "Los bytes son pares de dígitos hexadecimales, como 27 o 01 FF."
+
+#: src/compose.rs
+msgid "Nothing to send."
+msgstr "Nada que enviar."
+
 #: src/console.rs
 msgid ""
 "The address has 7 bits: from 08 to 77 in hexadecimal. If the datasheet gives "
@@ -457,10 +698,6 @@ msgid ""
 msgstr ""
 "El registro es un número hexadecimal, como F4. Con tres o cuatro dígitos, "
 "como 0010, se envía en dos bytes."
-
-#: src/console.rs src/uart.rs
-msgid "Bytes are pairs of hexadecimal digits, such as 27 or 01 FF."
-msgstr "Los bytes son pares de dígitos hexadecimales, como 27 o 01 FF."
 
 #: src/console.rs
 #, rust-format
@@ -492,7 +729,7 @@ msgstr "Detalles y límites"
 msgid "Serial number"
 msgstr "Número de serie"
 
-#: src/devices.rs
+#: src/devices.rs src/remote/look.rs
 msgid "Free"
 msgstr "Libre"
 
@@ -505,7 +742,7 @@ msgstr "Abierto en Glossa"
 msgid "In use by {program}"
 msgstr "En uso por {program}"
 
-#: src/devices.rs
+#: src/devices.rs src/remote/look.rs
 msgid "Stuck"
 msgstr "Trabado"
 
@@ -716,10 +953,6 @@ msgstr "Cuántos bytes, decimal"
 msgid "Bytes to write, hexadecimal"
 msgstr "Bytes a escribir, hexadecimal"
 
-#: src/i2c.rs src/modbus.rs
-msgid "Read"
-msgstr "Leer"
-
 #: src/i2c.rs
 msgid "Read from the device"
 msgstr "Leer del dispositivo"
@@ -838,6 +1071,13 @@ msgstr "Terminó la recepción: {reason}"
 
 #: src/log/feed.rs
 #, rust-format
+msgid ""
+"Lost records: {n}. They did not reach this computer; the session of the "
+"other one has them."
+msgstr "Registros perdidos: {n}. No llegaron a esta computadora; la sesión de la otra los tiene."
+
+#: src/log/feed.rs
+#, rust-format
 msgid "Lost records: {n}. Glossa was too slow; the session has them."
 msgstr ""
 "Registros perdidos: {n}. Glossa fue demasiado lenta; la sesión los tiene."
@@ -900,7 +1140,9 @@ msgstr "Las filas más viejas ya no están aquí. La sesión las tiene."
 msgid ""
 "INCOMPLETE: it ends after {time}, and {n} samples are missing. The ones that "
 "are here have no gaps."
-msgstr "INCOMPLETA: termina a los {time} y faltan {n} muestras. Las que están no tienen huecos."
+msgstr ""
+"INCOMPLETA: termina a los {time} y faltan {n} muestras. Las que están no "
+"tienen huecos."
 
 #: src/logic.rs
 msgid "Nobody answered"
@@ -923,19 +1165,24 @@ msgstr "Mensaje incompleto"
 msgid ""
 "NOT RELIABLE: a cycle has only {n} samples, and at least {least} are needed. "
 "Capture it again with a higher rate."
-msgstr "NO ES FIABLE: un ciclo tiene solo {n} muestras y hacen falta al menos {least}. Vuelve a capturar con más muestras por segundo."
+msgstr ""
+"NO ES FIABLE: un ciclo tiene solo {n} muestras y hacen falta al menos "
+"{least}. Vuelve a capturar con más muestras por segundo."
 
 #: src/logic.rs
 msgid ""
 "Nothing was found. Check the channels, the settings and that there was "
 "traffic."
-msgstr "No se encontró nada. Revisa los canales, los ajustes y que hubiera tráfico."
+msgstr ""
+"No se encontró nada. Revisa los canales, los ajustes y que hubiera tráfico."
 
 #: src/logic.rs
 msgid ""
 "There is too much for one screen, so the end is not decoded. Capture a "
 "shorter time."
-msgstr "Hay demasiado para una pantalla, así que el final no está decodificado. Captura menos tiempo."
+msgstr ""
+"Hay demasiado para una pantalla, así que el final no está decodificado. "
+"Captura menos tiempo."
 
 #: src/logic.rs
 msgid "Capture"
@@ -945,7 +1192,9 @@ msgstr "Capturar"
 msgid ""
 "The analyzer only listens. Its inputs are for circuits of 3.3 V or 5 V: more "
 "than that destroys it. Connect GND first."
-msgstr "El analizador solo escucha. Sus entradas son para circuitos de 3.3 V o 5 V: con más se destruye. Conecta GND primero."
+msgstr ""
+"El analizador solo escucha. Sus entradas son para circuitos de 3.3 V o 5 V: "
+"con más se destruye. Conecta GND primero."
 
 #: src/logic.rs
 msgid "Prepare the analyzer"
@@ -980,7 +1229,10 @@ msgid ""
 "Drag to move and pinch to zoom, or use Ctrl and the wheel. Tap to place the "
 "cursor. Keys: arrows, + and −, 0 for all, and Shift with the arrows for the "
 "cursor."
-msgstr "Arrastra para mover y pellizca para ampliar, o usa Ctrl y la rueda. Toca para colocar el cursor. Teclas: flechas, + y −, 0 para ver todo, y Mayús con las flechas para el cursor."
+msgstr ""
+"Arrastra para mover y pellizca para ampliar, o usa Ctrl y la rueda. Toca "
+"para colocar el cursor. Teclas: flechas, + y −, 0 para ver todo, y Mayús con "
+"las flechas para el cursor."
 
 #: src/logic.rs
 msgid "Signals of the capture"
@@ -1019,7 +1271,7 @@ msgstr "Línea"
 msgid "Mode"
 msgstr "Modo"
 
-#: src/logic.rs src/sessions.rs
+#: src/logic.rs src/remote/look.rs src/sessions.rs
 msgid "Problems"
 msgstr "Problemas"
 
@@ -1035,13 +1287,16 @@ msgstr "Problema siguiente"
 msgid ""
 "Preparing it. The first time it receives its firmware, which takes some "
 "seconds."
-msgstr "Preparándolo. La primera vez recibe su firmware, que tarda unos segundos."
+msgstr ""
+"Preparándolo. La primera vez recibe su firmware, que tarda unos segundos."
 
 #: src/logic.rs
 msgid ""
 "It did not answer. Check its cable, and that sigrok-cli and its firmware for "
 "fx2 are installed."
-msgstr "No respondió. Revisa el cable, y que sigrok-cli y su firmware para fx2 estén instalados."
+msgstr ""
+"No respondió. Revisa el cable, y que sigrok-cli y su firmware para fx2 estén "
+"instalados."
 
 #: src/logic.rs
 #, rust-format
@@ -1070,7 +1325,9 @@ msgstr "{file} de la sesión {session}. Se exporta en Sesiones."
 msgid ""
 "It is too long for the memory, so only its start is shown. The file has all "
 "of it."
-msgstr "Es demasiado larga para la memoria, así que solo se muestra el principio. El archivo la tiene entera."
+msgstr ""
+"Es demasiado larga para la memoria, así que solo se muestra el principio. El "
+"archivo la tiene entera."
 
 #: src/logic.rs
 msgid "Preparing the picture…"
@@ -1111,7 +1368,9 @@ msgstr[1] "{n} problemas"
 msgid ""
 "S start, Sr repeated start, P stop, W write, R read, A acknowledged, N not "
 "acknowledged. The last byte of a read always has N."
-msgstr "S inicio, Sr inicio repetido, P parada, W escritura, R lectura, A con respuesta, N sin respuesta. El último byte de una lectura siempre lleva N."
+msgstr ""
+"S inicio, Sr inicio repetido, P parada, W escritura, R lectura, A con "
+"respuesta, N sin respuesta. El último byte de una lectura siempre lleva N."
 
 #: src/logic.rs
 msgid "Each pair is MOSI/MISO, in hexadecimal."
@@ -1125,7 +1384,8 @@ msgstr "Cada byte está en hexadecimal."
 msgid ""
 "Those with ? are doubtful: the capture may have started in the middle of a "
 "message."
-msgstr "Los que llevan ? son dudosos: la captura pudo empezar en mitad de un mensaje."
+msgstr ""
+"Los que llevan ? son dudosos: la captura pudo empezar en mitad de un mensaje."
 
 #: src/main.rs
 msgid "Glossa changed how it draws"
@@ -1843,6 +2103,109 @@ msgstr "el equipo detrás de la pasarela no respondió"
 msgid "unknown code"
 msgstr "código desconocido"
 
+#: src/network.rs
+msgid "Receive UDP messages"
+msgstr "Recibir mensajes UDP"
+
+#: src/network.rs
+msgid "Wait for TCP connections"
+msgstr "Esperar conexiones TCP"
+
+#: src/network.rs
+msgid "Connect to a TCP device"
+msgstr "Conectarse a un dispositivo TCP"
+
+#: src/network.rs
+msgid "What to do"
+msgstr "Qué hacer"
+
+#: src/network.rs
+msgid "Port of this computer, from 1024"
+msgstr "Puerto de esta computadora, desde el 1024"
+
+#: src/network.rs
+msgid "Only on this interface, optional"
+msgstr "Solo en esta interfaz, opcional"
+
+#: src/network.rs
+msgid "Device, such as 192.168.1.50:23"
+msgstr "Dispositivo, por ejemplo 192.168.1.50:23"
+
+#: src/network.rs
+msgid "Open"
+msgstr "Abrir"
+
+#: src/network.rs
+msgid "Send to, such as 192.168.1.50:5005"
+msgstr "Enviar a, por ejemplo 192.168.1.50:5005"
+
+#: src/network.rs
+msgid ""
+"While a port is open, anybody in its networks can send to it. What arrives "
+"is only shown and recorded. The port closes when you leave this page."
+msgstr "Mientras un puerto está abierto, cualquiera en sus redes puede enviarle. Lo que llega solo se muestra y se graba. El puerto se cierra al salir de esta página."
+
+#: src/network.rs
+msgid ""
+"If nothing arrives, check the address and the port in the device, and that "
+"the firewall of this computer permits it."
+msgstr "Si no llega nada, revisa la dirección y el puerto en el dispositivo, y que el cortafuegos de esta computadora lo permita."
+
+#: src/network.rs src/remote.rs src/window.rs
+msgid "Close"
+msgstr "Cerrar"
+
+#: src/network.rs src/uart.rs
+msgid "Text"
+msgstr "Texto"
+
+#: src/network.rs src/remote/look.rs src/uart.rs
+msgid "Hexadecimal"
+msgstr "Hexadecimal"
+
+#: src/network.rs
+#, rust-format
+msgid "Receiving UDP on {address}"
+msgstr "Recibiendo UDP en {address}"
+
+#: src/network.rs
+#, rust-format
+msgid "Waiting for connections on {address}"
+msgstr "Esperando conexiones en {address}"
+
+#: src/network.rs
+#, rust-format
+msgid "Connected from {address}"
+msgstr "Conectado desde {address}"
+
+#: src/network.rs
+#, rust-format
+msgid "It can be reached at {addresses}"
+msgstr "Se puede llegar en {addresses}"
+
+#: src/network.rs
+msgid "Closed"
+msgstr "Cerrado"
+
+#: src/network.rs
+#, rust-format
+msgid "Sent {n} bytes, which does not mean that they arrived"
+msgstr "Se enviaron {n} bytes, lo que no significa que hayan llegado"
+
+#: src/network.rs
+#, rust-format
+msgid "Sent {n} bytes to {address}, which does not mean that they arrived"
+msgstr "Se enviaron {n} bytes a {address}, lo que no significa que hayan llegado"
+
+#: src/network.rs
+msgid "closed the connection"
+msgstr "cerró la conexión"
+
+#: src/network.rs
+#, rust-format
+msgid "the connection failed: {reason}"
+msgstr "la conexión falló: {reason}"
+
 #: src/port.rs
 msgid "Another…"
 msgstr "Otra…"
@@ -1882,13 +2245,17 @@ msgid_plural "{n} buses"
 msgstr[0] "{n} bus"
 msgstr[1] "{n} buses"
 
-#: src/protocols.rs src/settings.rs
+#: src/protocols.rs src/radio.rs src/settings.rs
 msgid "This build of Interpres does not include it."
 msgstr "Esta compilación de Interpres no lo incluye."
 
-#: src/protocols.rs src/settings.rs
+#: src/protocols.rs src/radio.rs src/settings.rs
 msgid "Not included"
 msgstr "No incluido"
+
+#: src/protocols.rs src/radio.rs src/settings.rs
+msgid "Off"
+msgstr "Desactivado"
 
 #: src/protocols.rs
 #, rust-format
@@ -1901,9 +2268,291 @@ msgstr ""
 "problema. El administrador puede activar {flag} en /etc/interpres/flags.toml "
 "y reiniciar el servicio."
 
-#: src/protocols.rs src/settings.rs
-msgid "Off"
-msgstr "Desactivado"
+#: src/radio.rs
+msgid "Bluetooth is off"
+msgstr "Bluetooth está apagado"
+
+#: src/radio.rs
+msgid "WiFi is off"
+msgstr "WiFi está apagado"
+
+#: src/radio.rs
+msgid "Turn it on in the settings of the system. Interpres never does it."
+msgstr "Enciéndelo en la configuración del sistema. Interpres nunca lo hace."
+
+#: src/radio.rs
+msgid "Bluetooth is blocked"
+msgstr "Bluetooth está bloqueado"
+
+#: src/radio.rs
+msgid "WiFi is blocked"
+msgstr "WiFi está bloqueado"
+
+#: src/radio.rs
+msgid "Turn off airplane mode, or use the switch or the key of the computer."
+msgstr "Desactiva el modo avión, o usa el interruptor o la tecla de la computadora."
+
+#: src/radio.rs
+msgid "This computer has no Bluetooth"
+msgstr "Esta computadora no tiene Bluetooth"
+
+#: src/radio.rs
+msgid "This computer has no WiFi"
+msgstr "Esta computadora no tiene WiFi"
+
+#: src/radio.rs
+msgid "Connect a USB adapter. If it has one, its driver did not start."
+msgstr "Conecta un adaptador USB. Si tiene uno, su controlador no arrancó."
+
+#: src/radio.rs
+msgid "The Bluetooth service is not running"
+msgstr "El servicio de Bluetooth no está funcionando"
+
+#: src/radio.rs
+msgid "The network service is not running"
+msgstr "El servicio de red no está funcionando"
+
+#: src/radio.rs
+msgid "Start BlueZ, the service called bluetooth."
+msgstr "Inicia BlueZ, el servicio llamado bluetooth."
+
+#: src/radio.rs
+msgid "Start NetworkManager, which gives the WiFi networks."
+msgstr "Inicia NetworkManager, que da las redes WiFi."
+
+#: src/remote.rs
+#, rust-format
+msgid "{n} hour"
+msgid_plural "{n} hours"
+msgstr[0] "{n} hora"
+msgstr[1] "{n} horas"
+
+#: src/remote.rs src/settings.rs
+msgid "Network"
+msgstr "Red"
+
+#: src/remote.rs
+msgid "Only computers of this one can connect"
+msgstr "Solo pueden conectarse computadoras de esta"
+
+#: src/remote.rs
+msgid "The code is valid for"
+msgstr "El código vale por"
+
+#: src/remote.rs
+msgid "Share…"
+msgstr "Compartir…"
+
+#: src/remote.rs
+msgid "Shared at"
+msgstr "Compartida en"
+
+#: src/remote.rs
+msgid "Connections that were refused"
+msgstr "Conexiones rechazadas"
+
+#: src/remote.rs
+msgid "Codes"
+msgstr "Códigos"
+
+#: src/remote.rs
+msgid "Each one is for one computer. Send it in a private message."
+msgstr "Cada uno es para una computadora. Envíalo en un mensaje privado."
+
+#: src/remote.rs
+msgid "Code of the other computer"
+msgstr "Código de la otra computadora"
+
+#: src/remote.rs
+msgid "Look"
+msgstr "Ver"
+
+#: src/remote.rs
+msgid "Remote access"
+msgstr "Acceso remoto"
+
+#: src/remote.rs
+msgid "Share this computer"
+msgstr "Compartir esta computadora"
+
+#: src/remote.rs
+msgid ""
+"Somebody with the code can look at what you capture: the traffic and the "
+"session. They cannot operate anything. Ask your client first."
+msgstr "Quien tenga el código puede ver lo que se captura: el tráfico y la sesión. No puede operar nada. Consulta antes a tu cliente."
+
+#: src/remote.rs
+msgid ""
+"If the other person is somewhere else, start a tunnel such as WireGuard "
+"first, and choose it here."
+msgstr "Si la otra persona está en otro lugar, inicia antes un túnel como WireGuard y elígelo aquí."
+
+#: src/remote.rs
+msgid "Another code"
+msgstr "Otro código"
+
+#: src/remote.rs
+msgid "Stop sharing"
+msgstr "Dejar de compartir"
+
+#: src/remote.rs
+msgid "Look at another computer"
+msgstr "Ver otra computadora"
+
+#: src/remote.rs
+msgid "The other person shares theirs, and sends you a code."
+msgstr "La otra persona comparte la suya y te envía un código."
+
+#: src/remote.rs
+msgid "tunnel"
+msgstr "túnel"
+
+#: src/remote.rs
+msgid "network"
+msgstr "red"
+
+#: src/remote.rs
+msgid "Nobody uses it"
+msgstr "Nadie lo usa"
+
+#: src/remote.rs
+#, rust-format
+msgid "{address} is looking since {time}"
+msgstr "{address} está viendo desde las {time}"
+
+#: src/remote.rs
+#, rust-format
+msgid "Valid until {time}"
+msgstr "Vale hasta las {time}"
+
+#: src/remote.rs
+#, rust-format
+msgid "Code {n}"
+msgstr "Código {n}"
+
+#: src/remote.rs
+#, rust-format
+msgid "Show the code {n}"
+msgstr "Mostrar el código {n}"
+
+#: src/remote.rs
+#, rust-format
+msgid "Revoke the code {n}"
+msgstr "Anular el código {n}"
+
+#: src/remote.rs
+msgid "Revoke this code?"
+msgstr "¿Anular este código?"
+
+#: src/remote.rs
+msgid "Whoever uses it stops looking now, and cannot return with it."
+msgstr "Quien lo usa deja de ver ahora, y no puede volver con él."
+
+#: src/remote.rs
+msgid "Revoke"
+msgstr "Anular"
+
+#: src/remote.rs
+msgid "Copy the code"
+msgstr "Copiar el código"
+
+#: src/remote.rs src/settings.rs
+msgid "Copied"
+msgstr "Copiado"
+
+#: src/remote.rs
+msgid "Code to look at this computer"
+msgstr "Código para ver esta computadora"
+
+#: src/remote.rs
+msgid ""
+"Whoever has it can look until it ends or you revoke it. Send it only to the "
+"person who has to look."
+msgstr "Quien lo tenga puede ver hasta que venza o se anule. Envíalo solo a la persona que tiene que ver."
+
+#: src/remote.rs
+msgid "The code as a QR"
+msgstr "El código como QR"
+
+#: src/remote/look.rs
+#, rust-format
+msgid "You are looking at {computer}. Read only."
+msgstr "Estás viendo {computer}. Solo lectura."
+
+#: src/remote/look.rs
+#, rust-format
+msgid ""
+"⚠ Without a connection with {computer} since {time}. What you see is old. "
+"Trying again…"
+msgstr "⚠ Sin conexión con {computer} desde las {time}. Lo que se ve es viejo. Reintentando…"
+
+#: src/remote/look.rs
+#, rust-format
+msgid "⚠ The access to {computer} ended. What you see is old."
+msgstr "⚠ El acceso a {computer} terminó. Lo que se ve es viejo."
+
+#: src/remote/look.rs
+#, rust-format
+msgid "There was no connection at: {times}"
+msgstr "No hubo conexión a las: {times}"
+
+#: src/remote/look.rs
+#, rust-format
+msgid "{computer} · read only"
+msgstr "{computer} · solo lectura"
+
+#: src/remote/look.rs
+msgid ""
+"Nothing is being listened to now. It appears here when the technician starts."
+msgstr "Ahora no se escucha nada. Aparece aquí cuando el técnico empieza."
+
+#: src/remote/look.rs
+msgid "Session"
+msgstr "Sesión"
+
+#: src/remote/look.rs src/report.rs
+msgid "Equipment"
+msgstr "Equipos"
+
+#: src/remote/look.rs
+msgid "Live"
+msgstr "En vivo"
+
+#: src/remote/look.rs src/sessions.rs
+msgid "Automatic session"
+msgstr "Sesión automática"
+
+#: src/remote/look.rs
+msgid "In use"
+msgstr "En uso"
+
+#: src/remote/look.rs
+msgid "CAN, with its values and faults"
+msgstr "CAN, con sus valores y fallas"
+
+#: src/remote/look.rs src/text.rs
+msgid "Serial port"
+msgstr "Puerto serie"
+
+#: src/remote/look.rs
+msgid "Network messages"
+msgstr "Mensajes de red"
+
+#: src/remote/look.rs src/sessions.rs
+msgid "All"
+msgstr "Todos"
+
+#: src/remote/look.rs src/report.rs src/sessions.rs
+msgid "Writes"
+msgstr "Escrituras"
+
+#: src/remote/look.rs
+msgid "Look for more"
+msgstr "Buscar más"
+
+#: src/remote/look.rs src/sessions.rs
+msgid "There is nothing here."
+msgstr "No hay nada aquí."
 
 #: src/report.rs
 msgid "Configuration"
@@ -1916,10 +2565,6 @@ msgstr "Valores medidos"
 #: src/report.rs src/terminal.rs
 msgid "Received text"
 msgstr "Texto recibido"
-
-#: src/report.rs src/sessions.rs
-msgid "Writes"
-msgstr "Escrituras"
 
 #: src/report.rs src/sessions.rs
 msgid "Records"
@@ -1936,10 +2581,6 @@ msgstr "Técnico"
 #: src/report.rs
 msgid "Client"
 msgstr "Cliente"
-
-#: src/report.rs
-msgid "Equipment"
-msgstr "Equipos"
 
 #: src/report.rs
 msgid "Conclusions"
@@ -2277,10 +2918,6 @@ msgstr[0] "{n} sesión"
 msgstr[1] "{n} sesiones"
 
 #: src/sessions.rs
-msgid "Automatic session"
-msgstr "Sesión automática"
-
-#: src/sessions.rs
 msgid "Recording"
 msgstr "Grabando"
 
@@ -2361,11 +2998,10 @@ msgstr "Entregarla"
 
 #: src/sessions.rs
 msgid ""
-"It can contain firmware, passwords, serial numbers and other data of the "
-"client. Nothing is removed, so check it before you share it."
-msgstr ""
-"Puede contener firmware, contraseñas, números de serie y otros datos del "
-"cliente. No se quita nada, así que conviene revisarla antes de compartirla."
+"It can contain firmware, passwords, serial numbers, Bluetooth traffic and "
+"other data of the client. Nothing is removed, so check it before you share "
+"it."
+msgstr "Puede contener firmware, contraseñas, números de serie, tráfico Bluetooth y otros datos del cliente. No se quita nada, así que revísala antes de compartirla."
 
 #: src/sessions.rs
 msgid "Copy the number"
@@ -2397,10 +3033,6 @@ msgid "They are kept apart from what was recorded, which never changes."
 msgstr "Se guardan aparte de lo grabado, que nunca cambia."
 
 #: src/sessions.rs
-msgid "All"
-msgstr "Todos"
-
-#: src/sessions.rs
 #, rust-format
 msgid "Changed on {date}"
 msgstr "Modificadas el {date}"
@@ -2427,10 +3059,6 @@ msgid ""
 msgstr ""
 "Enviar este número por otra vía, para que quien reciba el archivo pueda "
 "comprobar que no cambió."
-
-#: src/sessions.rs
-msgid "There is nothing here."
-msgstr "No hay nada aquí."
 
 #: src/sessions.rs
 #, rust-format
@@ -2651,6 +3279,19 @@ msgid "Low. The devices can notice the connection."
 msgstr "Bajo. Los dispositivos pueden notar la conexión."
 
 #: src/settings.rs
+msgid "Bluetooth traffic"
+msgstr "Tráfico Bluetooth"
+
+#: src/settings.rs
+msgid "Records what one device and this computer say to each other."
+msgstr "Graba lo que un dispositivo y esta computadora se dicen."
+
+#: src/settings.rs
+msgid ""
+"Medium. The file can have personal data. Other devices and keys are left out."
+msgstr "Medio. El archivo puede tener datos personales. Los demás dispositivos y las claves quedan afuera."
+
+#: src/settings.rs
 msgid "CH347 bridges"
 msgstr "Puentes CH347"
 
@@ -2716,10 +3357,6 @@ msgid "Copy: {text}"
 msgstr "Copiar: {text}"
 
 #: src/settings.rs
-msgid "Copied"
-msgstr "Copiado"
-
-#: src/settings.rs
 msgid "Preferences"
 msgstr "Preferencias"
 
@@ -2739,10 +3376,6 @@ msgstr ""
 #: src/settings.rs
 msgid "They are unknown without a connection."
 msgstr "No se conocen sin conexión."
-
-#: src/settings.rs
-msgid "Network"
-msgstr "Red"
 
 #: src/settings.rs
 msgid ""
@@ -2794,6 +3427,10 @@ msgstr "Forma de dibujar"
 #: src/settings.rs
 msgid "Draws now with"
 msgstr "Dibuja ahora con"
+
+#: src/settings.rs
+msgid "Another computer can look at this one now. See Remote access."
+msgstr "Otra computadora puede ver esta ahora. Mira en Acceso remoto."
 
 #: src/settings.rs
 msgid "Available. Nobody has access until you share."
@@ -3321,12 +3958,21 @@ msgid "Try again. If it repeats, report it with the details."
 msgstr "Volver a intentarlo. Si se repite, informarlo con los detalles."
 
 #: src/text.rs
-msgid "Analog inputs"
-msgstr "Entradas analógicas"
+msgid ""
+"Bring the device closer, and check that no other program is connected to it."
+msgstr "Acerca el dispositivo, y revisa que ningún otro programa esté conectado a él."
 
 #: src/text.rs
-msgid "Serial port"
-msgstr "Puerto serie"
+msgid "Check the address, and that the device is on and in the same network."
+msgstr "Revisa la dirección, y que el dispositivo esté encendido y en la misma red."
+
+#: src/text.rs
+msgid "It did not work"
+msgstr "No funcionó"
+
+#: src/text.rs
+msgid "Analog inputs"
+msgstr "Entradas analógicas"
 
 #: src/text.rs
 msgid "Sensors and memories on a board"
@@ -3394,7 +4040,9 @@ msgstr ""
 msgid ""
 "Connect a logic analyzer of 8 or 16 channels with an FX2 chip. It needs "
 "sigrok-cli."
-msgstr "Conecta un analizador lógico de 8 o 16 canales con un chip FX2. Necesita sigrok-cli."
+msgstr ""
+"Conecta un analizador lógico de 8 o 16 canales con un chip FX2. Necesita "
+"sigrok-cli."
 
 #: src/text.rs
 #, rust-format
@@ -3435,18 +4083,6 @@ msgid "Enable sending…"
 msgstr "Activar el envío…"
 
 #: src/uart.rs
-msgid "Text to send"
-msgstr "Texto a enviar"
-
-#: src/uart.rs
-msgid "Bytes"
-msgstr "Bytes"
-
-#: src/uart.rs
-msgid "Send"
-msgstr "Enviar"
-
-#: src/uart.rs
 msgid ""
 "An RS-232 line destroys a 3.3 V or 5 V adapter, and Glossa cannot see which "
 "one it is. Measure the idle line against GND first: a negative voltage means "
@@ -3466,24 +4102,8 @@ msgstr ""
 "mientras tanto."
 
 #: src/uart.rs
-msgid "Text"
-msgstr "Texto"
-
-#: src/uart.rs
-msgid "Hexadecimal"
-msgstr "Hexadecimal"
-
-#: src/uart.rs
 msgid "Show when each line started to arrive"
 msgstr "Mostrar cuándo empezó a llegar cada línea"
-
-#: src/uart.rs
-msgid "Line ending"
-msgstr "Fin de línea"
-
-#: src/uart.rs
-msgid "What is sent after the text"
-msgstr "Lo que se envía después del texto"
 
 #: src/uart.rs
 msgid "This bridge does not report reception errors, so there may be some."
@@ -3506,15 +4126,6 @@ msgstr "Glossa está buscando la velocidad."
 #: src/uart.rs
 msgid "Use"
 msgstr "Usar"
-
-#: src/uart.rs
-#, rust-format
-msgid "Will send: {bytes}"
-msgstr "Se enviará: {bytes}"
-
-#: src/uart.rs
-msgid "Nothing to send."
-msgstr "Nada que enviar."
 
 #: src/uart.rs
 msgid ""
@@ -3556,6 +4167,101 @@ msgstr "Lo mismo en una terminal"
 msgid "Copy the command"
 msgstr "Copiar el comando"
 
+#: src/wifi.rs
+msgid "Look for networks"
+msgstr "Buscar redes"
+
+#: src/wifi.rs
+msgid "Networks"
+msgstr "Redes"
+
+#: src/wifi.rs
+msgid "The interface that listens"
+msgstr "La interfaz que escucha"
+
+#: src/wifi.rs
+msgid ""
+"The system did not look again, so this is what it already knew. Look at the "
+"age of each network."
+msgstr "El sistema no volvió a buscar, así que esto es lo que ya sabía. Mira la antigüedad de cada red."
+
+#: src/wifi.rs
+#, rust-format
+msgid "{n} access point"
+msgid_plural "{n} access points"
+msgstr[0] "{n} punto de acceso"
+msgstr[1] "{n} puntos de acceso"
+
+#: src/wifi.rs
+msgid "No network was heard."
+msgstr "No se oyó ninguna red."
+
+#: src/wifi.rs
+msgid "Looking for networks does not change the connection."
+msgstr "Buscar redes no cambia la conexión."
+
+#: src/wifi.rs
+#, rust-format
+msgid "{interface}: not connected"
+msgstr "{interface}: sin conexión"
+
+#: src/wifi.rs
+#, rust-format
+msgid "{interface}: connected to {name}, {signal}"
+msgstr "{interface}: conectada a {name}, {signal}"
+
+#: src/wifi.rs
+msgid "Hidden network"
+msgstr "Red oculta"
+
+#: src/wifi.rs
+#, rust-format
+msgid "channel {channel}, {band}"
+msgstr "canal {channel}, {band}"
+
+#: src/wifi.rs
+#, rust-format
+msgid "heard {n} s ago"
+msgstr "oída hace {n} s"
+
+#: src/wifi.rs
+msgid "it is unknown when it was heard"
+msgstr "no se sabe cuándo se oyó"
+
+#: src/wifi.rs
+msgid "without a password"
+msgstr "sin contraseña"
+
+#: src/wifi.rs
+msgid "Power that the radio measured"
+msgstr "Potencia que midió la radio"
+
+#: src/wifi.rs
+msgid "Quality that NetworkManager calculates"
+msgstr "Calidad que calcula NetworkManager"
+
+#: src/wifi.rs
+msgid ""
+"There is a reading every second, and the session keeps all of them. Where "
+"the line is missing, the network was not heard or that number is not known. "
+"A faint line is an old reading."
+msgstr "Hay una lectura por segundo, y la sesión las guarda todas. Donde falta la línea, la red no se oyó o no se conoce ese número. Una línea tenue es una lectura vieja."
+
+#: src/wifi.rs
+msgid ""
+"This computer is not connected to it, so its signal only changes when the "
+"system looks for networks, every ten seconds at most. Wait at each place."
+msgstr "Esta computadora no está conectada a ella, así que su señal solo cambia cuando el sistema busca redes, como mucho cada diez segundos. Espera en cada lugar."
+
+#: src/wifi.rs
+msgid "Not heard now. It can come back."
+msgstr "Ahora no se oye. Puede volver."
+
+#: src/wifi.rs
+#, rust-format
+msgid "the power, {n} s ago"
+msgstr "la potencia, hace {n} s"
+
 #: src/window.rs
 #, rust-format
 msgid "Active outputs. {lines}"
@@ -3565,6 +4271,15 @@ msgstr "Salidas activas. {lines}"
 #, rust-format
 msgid "There is no connection, so these outputs may still be active. {lines}"
 msgstr "No hay conexión, así que estas salidas pueden seguir activas. {lines}"
+
+#: src/window.rs
+msgid "This computer is shared. Nobody is looking now."
+msgstr "Esta computadora está compartida. Ahora nadie la ve."
+
+#: src/window.rs
+#, rust-format
+msgid "Looking at this computer: {addresses}"
+msgstr "Viendo esta computadora: {addresses}"
 
 #: src/window.rs
 msgid "None of the known bridges is in that hub."
@@ -3583,10 +4298,6 @@ msgid ""
 msgstr ""
 "Demasiada corriente en el puerto USB {port} a las {time}. {bridges} Conviene "
 "desconectar el circuito y usar un concentrador con alimentación propia."
-
-#: src/window.rs
-msgid "Close"
-msgstr "Cerrar"
 
 #: src/window.rs
 msgid "Diagnosis of buses through USB bridges, with Interpres."
@@ -3631,6 +4342,34 @@ msgstr "Todo lo que se grabó"
 #: src/ui/home.blp
 msgid "Repeat the same operations"
 msgstr "Repetir las mismas operaciones"
+
+#: src/ui/home.blp
+msgid "Radios and network"
+msgstr "Radios y red"
+
+#: src/ui/home.blp
+msgid "Sensors and stations nearby"
+msgstr "Sensores y estaciones cercanos"
+
+#: src/ui/home.blp
+msgid "WiFi"
+msgstr "WiFi"
+
+#: src/ui/home.blp
+msgid "Networks that reach this place"
+msgstr "Redes que llegan a este lugar"
+
+#: src/ui/home.blp
+msgid "UDP, TCP"
+msgstr "UDP, TCP"
+
+#: src/ui/home.blp
+msgid "Messages of boards and machines"
+msgstr "Mensajes de placas y máquinas"
+
+#: src/ui/home.blp
+msgid "Show this computer, or look at another"
+msgstr "Mostrar esta computadora, o ver otra"
 
 #: src/ui/log.blp
 msgid "Pause the view"

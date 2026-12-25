@@ -170,6 +170,17 @@ fn whole() -> (TempDir, PathBuf) {
     let details = json!({ "complete": false, "samples": 5, "sha256": "cd34" });
     let outcome = Outcome { details, ..ok("") };
     recorder.operation(capture, outcome).expect("it records");
+    let traffic = Request {
+        bus: "bluetooth-hci0/ble".into(),
+        bridge: "bluetooth-hci0".into(),
+        parameters: json!({
+            "file": "trafico-1.btsnoop", "device": "C4:11:22:33:44:55", "seconds": 60,
+        }),
+        ..request("ble.capture", None, "")
+    };
+    let details = json!({ "packets": 12, "lost": 1, "sha256": "ef56" });
+    let outcome = Outcome { details, ..ok("") };
+    recorder.operation(traffic, outcome).expect("it records");
     // A corrupt answer gives no value.
     let mut corrupt = answer;
     corrupt[3] ^= 1;
@@ -216,6 +227,7 @@ fn every_value_leads_to_its_record() {
         "baud = 9600, format = 8N1",
         "memoria-1.bin · UNRELIABLE, two readings were different · 65536 bytes · SHA-256 ab12",
         "captura-1.sr · INCOMPLETE · 5 samples · SHA-256 cd34",
+        "trafico-1.btsnoop · C4:11:22:33:44:55 · 12 packets · 1 lost · SHA-256 ef56",
         "boot ok\nready\\xff",
         "Written by Ana Pérez. It is an opinion of that person",
         "See #999.",

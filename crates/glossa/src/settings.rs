@@ -13,7 +13,7 @@ use interpres_client::{FlagState, RS232_MV, RS485_MV};
 use crate::{
     daemon::{Daemon, State},
     preferences::{Preferences, RENDERERS},
-    sessions::in_page,
+    sessions::{in_page, property},
     text::{self, fill, gettext},
     widgets::{column, note},
 };
@@ -46,6 +46,13 @@ fn flag(name: &str) -> Flag {
             gettext("Bluetooth LE"),
             gettext("Looks for devices, and reads what they offer."),
             gettext("Low. The devices can notice the connection."),
+        ),
+        "ble_capture" => (
+            gettext("Bluetooth traffic"),
+            gettext("Records what one device and this computer say to each other."),
+            gettext(
+                "Medium. The file can have personal data. Other devices and keys are left out.",
+            ),
         ),
         "ch347" => (
             gettext("CH347 bridges"),
@@ -92,16 +99,6 @@ fn state(state: FlagState) -> String {
         FlagState::Off => gettext("Off"),
         FlagState::NotCompiled => gettext("Not included"),
     }
-}
-
-fn property(title: &str, value: &str) -> adw::ActionRow {
-    adw::ActionRow::builder()
-        .use_markup(false)
-        .title(title)
-        .subtitle(value)
-        .subtitle_selectable(true)
-        .css_classes(["property"])
-        .build()
 }
 
 /// A line that somebody has to write elsewhere.
@@ -287,7 +284,9 @@ impl Settings {
         self.api.set_subtitle(&api);
         let network = equipment.and_then(|equipment| equipment.flag("net_api"));
         self.network.set_subtitle(&match network {
-            // The sharing itself comes with its own change.
+            Some(FlagState::On) if equipment.is_some_and(|e| e.sharing.active) => {
+                gettext("Another computer can look at this one now. See Remote access.")
+            }
             Some(FlagState::On) => gettext("Available. Nobody has access until you share."),
             Some(FlagState::Off | FlagState::NotCompiled) => {
                 gettext("Off. Nothing listens on the network.")
@@ -338,4 +337,15 @@ fn flag_row(name: &str, now: FlagState) -> adw::ExpanderRow {
     ));
     row.add_row(&to_copy(&gettext("Then restart the service"), RESTART));
     row
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_a_build_lacks_is_not_off() {
+        assert_eq!(state(FlagState::NotCompiled), "Not included");
+        assert_eq!(state(FlagState::Off), "Off");
+    }
 }

@@ -7,6 +7,7 @@
 #usb_bridges = true
 #logic_analyzer = true
 #ble = true
+#ble_capture = false
 #ch347 = false
 #net_api = false
 #can_listen = false

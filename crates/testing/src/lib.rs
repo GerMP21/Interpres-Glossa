@@ -4,8 +4,10 @@
 //! A private D-Bus bus with the packaged policy and fake devices, for tests.
 
 // A permissive crate cannot depend on this one, so the file is there.
+mod bluez;
 #[path = "../../interpres-decoders/src/speed/misread.rs"]
 mod misread;
+mod network_manager;
 mod polkit;
 mod signals;
 mod sysfs;
@@ -20,7 +22,9 @@ use std::{
 use tempfile::TempDir;
 use zbus::{Connection, connection};
 
+pub use bluez::Bluez;
 pub use misread::misread;
+pub use network_manager::{AccessPoint, NetworkManager};
 pub use polkit::{Answer, Polkit};
 pub use signals::Signals;
 pub use sysfs::Sysfs;
@@ -78,6 +82,10 @@ impl Bus {
     <allow receive_type="error"/>
     <allow receive_type="signal"/>
     <allow send_destination="org.freedesktop.DBus"/>
+    <allow own="org.bluez"/>
+    <allow own="org.freedesktop.NetworkManager"/>
+    <allow send_destination="org.freedesktop.NetworkManager"/>
+    <allow send_destination="org.bluez"/>
     <allow own="org.freedesktop.PolicyKit1"/>
     <allow send_destination="org.freedesktop.PolicyKit1"/>
   </policy>

@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[Unit]
+Description=Orders to capture the traffic of one Bluetooth device
+
+[Socket]
+ListenSequentialPacket=/run/interpres-ble-capture.sock
+# Only the daemon can ask for a capture. It decides who can ask the daemon.
+SocketUser=interpres
+SocketGroup=interpres
+SocketMode=0600
+# One program for each capture, and one capture at a time.
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

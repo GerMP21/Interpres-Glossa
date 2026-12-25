@@ -2,7 +2,7 @@
 
 ## Context
 
-Only the x86_64 target is installed on this PC. The daemon uses `bluer`, which needs `libdbus`, so a fully static cross-build is not straightforward. Alpine uses dynamic linking.
+Only the x86_64 target is installed on this PC. The daemon needs no C library besides the one of the system, since `pc-501` uses `zbus` instead of `bluer` and its `libdbus`. Alpine uses dynamic linking.
 
 ## Goals / Non-Goals
 
@@ -19,10 +19,6 @@ Only the x86_64 target is installed on this PC. The daemon uses `bluer`, which n
 ### Two separate checks
 
 `cargo-zigbuild` gives a quick signal for the CLI and daemon; the Alpine container is the reference for packages.
-
-### Sysroot with Alpine's `libdbus` for the cross-build
-
-Preferred to disabling BLE, because the tested binary would be different.
 
 ### Glossa only in the aarch64 environment
 

@@ -24,9 +24,9 @@ The remote implementation has only the read interface, so screens can adapt to i
 
 No online service receives the code. Text is also available for sharing by another channel.
 
-### Remembered devices without token
+### No remembered devices
 
-Name and fingerprint are kept; a new token is requested for each session.
+The plan was to keep the name and fingerprint of each device. The certificate is now new each time that somebody shares, and the code carries its fingerprint, so there is nothing useful to remember. It also leaves no list of clients in the expert's computer.
 
 ## Risks / Trade-offs
 

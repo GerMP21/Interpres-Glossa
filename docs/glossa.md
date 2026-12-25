@@ -181,6 +181,46 @@ Reading sends requests. With another master on the network, such as a PLC, that 
 
 A register has a name and a unit only if a map says so. **Add a map…** copies [a file like this one](protocols/modbus-example.toml) to `~/.local/share/glossa/modbus/`.
 
+## Bluetooth, WiFi and network
+
+They use the radios of the computer, so they need no bridge. They are on the first page.
+
+### Bluetooth LE
+
+1. Press **Look for devices**. **Filter the list** hides the weakest ones or looks for a name, and says how many are hidden.
+2. Press a device to connect to it. Each service shows what it has.
+3. **Read** shows the value as it arrives, in bytes. **Receive notifications** writes in the device to turn them on. They appear under **Notifications**.
+
+There is no way to write a value. If the device disconnects, press **Connect**: nothing is subscribed again by itself. Leaving the page disconnects it.
+
+**Record the traffic…** saves everything that the device and this computer say to each other, to find out why it fails. It has to be [turned on first](protocols/ble.md#record-the-traffic-of-a-device). The file can have personal data, so ask whoever owns the device. While it records, a line at the top says it and has the button that stops it. It also stops after 15 minutes or when you leave the page.
+
+### WiFi
+
+**Look for networks** lists the access points, also those with the same name, and does not change the connection. Press one to follow its signal while you walk. The units are explained in [WiFi](protocols/wifi.md): Glossa never turns a percentage into dBm.
+
+### UDP, TCP
+
+1. In **What to do**, choose to receive UDP messages, wait for connections, or connect to a device.
+2. Write the port or the address, and press **Open**. If you wait, the page says at which addresses this computer can be reached.
+3. **Text** and **Hexadecimal** change how the messages are shown. To answer, write below and press **Send**. The system asks for its confirmation, as in any other write. Sent does not mean that it arrived.
+
+The port closes when you leave the page. More about [UDP and TCP](protocols/network.md).
+
+## Remote access
+
+Somebody in another computer can look at what you capture. They cannot operate anything. It has to be [turned on first](remote-access.md#turn-it-on).
+
+To share yours:
+
+1. Open **Remote access** and choose the network of the other person. If they are somewhere else, start a tunnel first and choose it.
+2. Choose for how long, and press **Share…**.
+3. Send the code in a private message, or let them read the QR.
+
+A notice at the top says that the computer is shared while it is, in every page. **Remote access** says who is looking and since when. **Revoke** cuts one off at once, and **Stop sharing** all of them.
+
+To look at another computer, press **Look at another computer** and paste its code. The page always has the name of that computer and **read only**. If the connection drops, it says since when, tries again, and marks what you did not receive.
+
 ## Sessions
 
 **Sessions**, on the first page, has [everything that was recorded](sessions.md), from the newest.
@@ -223,7 +263,7 @@ The forms of I2C and Modbus also show **the same in a terminal**, with a button 
 - **Usual voltage** is the one that the dialog offers first. You still have to measure and confirm it for each circuit, and nothing is declared before that.
 - **How to draw** chooses what draws the window, from the next start. It says which one is in use. If Glossa did not manage to draw with it, the next start uses the automatic one and says so.
 - **Functions of Interpres** shows what is on, what is off and what this build does not include. Open one to see its purpose, its risk, the line for `/etc/interpres/flags.toml` and the command that restarts the service. Glossa does not change them, because turning on CAN or Modbus is a decision of whoever manages the computer.
-- **Network** says whether something listens on the network. In this version nothing does.
+- **Network** says whether this computer is shared with another one, and where. Nothing listens on the network until you ask for it.
 
 Your preferences are in `~/.config/glossa/preferences.ini`.
 

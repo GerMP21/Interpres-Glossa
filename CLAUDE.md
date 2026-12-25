@@ -7,7 +7,7 @@ Guidance for Claude Code in this repository. If a request contradicts a decision
 Write everything in English: replies, code, comments, commits, documentation and OpenSpec artifacts. Exceptions:
 
 - Glossa's interface ships in English and Spanish through gettext.
-- Session file names fixed by the PRD keep their Spanish names: `sesion.toml`, `transacciones.jsonl`, `escrituras.log`, `captura-N.sr`, `memoria-N.bin`.
+- Session file names fixed by the PRD keep their Spanish names: `sesion.toml`, `transacciones.jsonl`, `escrituras.log`, `captura-N.sr`, `memoria-N.bin`, `trafico-N.btsnoop`.
 
 ## What this is
 
@@ -21,8 +21,8 @@ The first user is Germán, who will use it for paid diagnostic work. Results mus
 
 ## Current state
 
-- Stages 0 (`pc-001` to `pc-016`), 1 (`pc-101` to `pc-111`), 2 (`pc-201` to `pc-216`) and 3 (`pc-301` to `pc-309`) are implemented as far as possible without hardware, and match the PDFs of 2026-12-23. **Next: `pc-501`.**
-- **Nothing has been accepted on real hardware.** Tests use fake buses and pseudoterminals. Unticked tasks in `pc-010`, `pc-012`, `pc-016`, `pc-111`, `pc-212`, `pc-216`, `pc-302` to `pc-306` and `pc-308` need the bench or Germán; see `tests/bench/README.md`.
+- Stages 0 (`pc-001` to `pc-016`), 1 (`pc-101` to `pc-111`), 2 (`pc-201` to `pc-216`), 3 (`pc-301` to `pc-309`) and 5 (`pc-501` to `pc-507`) are implemented as far as possible without hardware, and match the PDFs of 2026-12-23. **Next: `pc-900`**, which runs VMs, so ask before the first run.
+- **Nothing has been accepted on real hardware.** Tests use fake buses and pseudoterminals. Unticked tasks in `pc-010`, `pc-012`, `pc-016`, `pc-111`, `pc-212`, `pc-216`, `pc-302` to `pc-306`, `pc-308`, `pc-501`, `pc-505`, `pc-506` and `pc-507` need the bench or Germán; see `tests/bench/README.md`.
 - `tests/vm/` holds an unfinished draft for `pc-900`.
 - New flags add a Cargo feature in `crates/interpres/src/flags.rs`. The D-Bus API is in `docs/api.md`.
 - Commands and paths marked *(planned)* do not exist until their change is implemented. Check before relying on them.
@@ -45,7 +45,7 @@ These hold in every change. Do not weaken them, even temporarily or for a test.
 3. **Never touch internal buses** of the PC or phone. This laptop has eight internal I2C buses (i801 SMBus, Synopsys, i915). Do not run `i2cdetect`, `i2cget`, `i2cset` or similar on them, even to debug.
 4. **Every bus write goes through the single authorization point**, with a declared voltage when it drives a circuit, and is recorded before it happens. If it cannot be recorded, it is not done.
 5. **Never retry a write automatically.** After a timeout, report the outcome as unknown.
-6. **The daemon never runs as root.** Its only capability is `CAP_NET_ADMIN`.
+6. **The daemon never runs as root.** Its only capability is `CAP_NET_ADMIN`. The reader of Bluetooth traffic is another program, with only `CAP_NET_RAW`.
 7. **The network API is off by default, token-protected and read-only.** No telemetry or unrequested connections.
 8. **SPI flash is read-only:** no erase or program operations.
 9. **Simulated devices exist only behind the `sim` feature**, which release builds must reject.
@@ -69,11 +69,11 @@ network ---+    (sole owner)
 
 - **Control:** D-Bus system bus through zbus. **Live data:** Unix socket passed by descriptor. **Remote:** JSON-RPC over WebSocket, read-only.
 - Clients never open a hardware node.
-- Kernel interfaces only: i2c-dev, spidev, gpiochip v2, IIO, SocketCAN, tty and BlueZ. The one declared exception is the logic analyzer, which sigrok drives over USB.
+- Kernel interfaces only: i2c-dev, spidev, gpiochip v2, IIO, SocketCAN, tty and BlueZ, and NetworkManager for WiFi. The one declared exception is the logic analyzer, which sigrok drives over USB.
 - One thread per open bus. Every operation has a timeout, and a stuck bus becomes `degraded` without blocking the others.
 - Protocol logic is pure and lives in `interpres-decoders`, so live traffic and recordings use the same code.
 - Session files are the source of truth. Indexes must be rebuildable from them.
-- Flags in `/etc/interpres/flags.toml`. Off by default at release: `can_listen`, `modbus_read`, `ch347`, `net_api`.
+- Flags in `/etc/interpres/flags.toml`. Off by default at release: `can_listen`, `modbus_read`, `ch347`, `net_api`, `ble_capture`.
 
 ### Layout
 
@@ -83,6 +83,7 @@ network ---+    (sole owner)
 | `crates/interpres-client` | API types and client library | MIT OR Apache-2.0 |
 | `crates/interpres-decoders` | Decoders, no I/O. `SOURCES.md` has the document behind each one. | MIT OR Apache-2.0 |
 | `crates/interpres-common` | Session files, reports, syntax and scripts, for the daemon and both clients | GPL-3.0-or-later |
+| `crates/ble-capture` | Reader of Bluetooth traffic: another program, with only `CAP_NET_RAW`. The daemon asks it through a socket. | GPL-3.0-or-later |
 | `crates/glossa` | GTK app, outside `default-members` | GPL-3.0-or-later |
 | `crates/cli` | CLI | GPL-3.0-or-later |
 | `crates/testing` | Fakes for the tests: D-Bus, polkit, sysfs | GPL-3.0-or-later |
@@ -97,7 +98,7 @@ network ---+    (sole owner)
 
 ### Main libraries
 
-`zbus`, `zbus_polkit`, `tokio`, `i2cdev`, `spidev`, `gpiocdev`, `rustix` (serial ports), `socketcan` with `nix`, `tar`, `zstd`, `sha2`, `bluer`, `axum`, `jsonrpsee`, `gtk4`, `libadwaita`. Check current documentation before using an API; versions in the research date from 2026-12-23. Keep young crates behind our own interfaces.
+`zbus`, `zbus_polkit`, `tokio`, `i2cdev`, `spidev`, `gpiocdev`, `rustix` (serial ports), `socketcan` with `nix`, `tar`, `zstd`, `sha2`, `tokio-tungstenite` with `tokio-rustls` and `rcgen` (remote access), `qrcodegen`, `gtk4`, `libadwaita`. Check current documentation before using an API; versions in the research date from 2026-12-23. Keep young crates behind our own interfaces.
 
 ## Licensing
 

@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[package]
+name = "interpres-ble-capture"
+description = "Helper that reads the Bluetooth traffic of one chosen device"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# As few as possible: it is the program with the privilege.
+[dependencies]
+nix.workspace = true
+rustix.workspace = true

@@ -318,6 +318,247 @@ pub struct LogicDevice {
     pub program: String,
 }
 
+/// Whether a radio of this computer can be used. Interpres never turns it on.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+#[zbus(signature = "s")]
+pub enum RadioState {
+    On,
+    Off,
+    /// A switch, a key or airplane mode keeps it off.
+    Blocked,
+    /// The computer has none, or its driver did not start.
+    #[default]
+    Missing,
+    /// The service of the system that controls it is not running.
+    NoService,
+}
+
+/// One code to look at this computer, which one other computer can use at a time.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct SharingGuest {
+    pub number: u32,
+    /// When the code stops being valid.
+    pub expires: String,
+    /// Address of the computer that is connected, or empty.
+    pub address: String,
+    /// When it connected, or empty.
+    pub since: String,
+}
+
+/// An interface of this computer that can be shared.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct SharingPlace {
+    pub interface: String,
+    pub address: String,
+    pub tunnel: bool,
+}
+
+/// Whether other computers can look at this one.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct SharingState {
+    pub active: bool,
+    /// Address and port where it listens, or empty.
+    pub address: String,
+    pub interface: String,
+    /// Whether the interface is a tunnel, which can lead to any other network.
+    pub tunnel: bool,
+    /// The only session that is shown, or empty for the ones that are active meanwhile.
+    pub session: String,
+    pub guests: Vec<SharingGuest>,
+    /// Connections that were refused.
+    pub refused: u32,
+}
+
+/// An open network port or connection.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct NetworkPort {
+    /// Its identifier, to send, to close it and in the sessions.
+    pub bus: String,
+    /// Address and port of this computer.
+    pub local: String,
+    /// Addresses where a listener can be reached, with their interface if it uses all
+    /// of them.
+    pub exposed: Vec<String>,
+}
+
+/// An access point.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct WifiNetwork {
+    /// Name of the network, which may be repeated. Empty if it is hidden.
+    pub name: String,
+    /// The bytes of the name in hexadecimal, since any byte is valid.
+    pub ssid: String,
+    /// Address of the access point.
+    pub bssid: String,
+    pub frequency_mhz: u32,
+    /// 0 if the frequency is not a known one.
+    pub channel: u16,
+    /// `2.4 GHz`, `5 GHz`, `6 GHz`, or empty.
+    pub band: String,
+    /// Such as `open`, `WPA2` or `WPA2, WPA3`.
+    pub security: String,
+    /// Quality that `NetworkManager` calculates. It is not a measurement.
+    pub strength_percent: u8,
+    /// Seconds since it was heard in a scan. It means nothing without `age_known`.
+    pub age_s: u32,
+    pub age_known: bool,
+    /// Measured by the driver. It means nothing without `signal_known`.
+    pub signal_dbm: i16,
+    pub signal_age_ms: u32,
+    pub signal_known: bool,
+    pub connected: bool,
+}
+
+/// A `WiFi` interface of this computer.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct WifiStatus {
+    /// Its identifier in the sessions, such as `wifi-wlan0/wifi`, or empty.
+    pub bus: String,
+    /// Such as `wlan0`, or empty if there is none.
+    pub interface: String,
+    pub state: RadioState,
+    /// What to do to use it, or empty if it is on.
+    pub action: String,
+    pub connected: bool,
+    /// The access point in use, if there is one.
+    pub network: WifiNetwork,
+    pub bitrate_kbps: u32,
+}
+
+/// The networks that an interface knows, from the strongest.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct WifiScan {
+    pub interface: String,
+    /// Whether there was a new scan. If not, look at the age of each network.
+    pub fresh: bool,
+    /// Why there was not, or empty.
+    pub note: String,
+    pub networks: Vec<WifiNetwork>,
+}
+
+/// The Bluetooth radio of this computer.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct BleRadio {
+    /// Its identifier in the sessions, such as `bluetooth-hci0/ble`, or empty.
+    pub bus: String,
+    pub state: RadioState,
+    /// What to do to use it, or empty if it is on.
+    pub action: String,
+    /// Whether it is scanning because a client of Interpres asked for it.
+    pub scanning: bool,
+}
+
+/// A device that was heard, or that is connected.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct BleDevice {
+    pub address: String,
+    /// `public` or `random`. A random one can change, so two addresses may be the
+    /// same device.
+    pub address_type: String,
+    /// Empty if the device does not publish it.
+    pub name: String,
+    /// The last signal in dBm. It means nothing without `rssi_known`.
+    pub rssi_dbm: i16,
+    pub rssi_known: bool,
+    /// UUIDs that it announces.
+    pub services: Vec<String>,
+    /// When it was heard for the last time, or empty if this scan did not hear it.
+    pub last_seen: String,
+    pub connected: bool,
+}
+
+/// What a scan has heard until now.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct BleScan {
+    pub radio: BleRadio,
+    /// In the order in which they were heard for the first time.
+    pub devices: Vec<BleDevice>,
+}
+
+/// How far a capture of Bluetooth traffic is.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct BleTrafficProgress {
+    /// Whether every packet since now is accounted for.
+    pub active: bool,
+    pub seconds: u32,
+    /// Packets in the file.
+    pub packets: u64,
+    /// Not saved, because they are of other devices or nobody can tell.
+    pub others: u64,
+    /// Not saved, because they can carry keys.
+    pub keys: u64,
+    /// That the kernel discarded, or that did not fit.
+    pub lost: u64,
+}
+
+/// The capture of Bluetooth traffic in progress, of any client.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct BleTrafficState {
+    /// Address of the device, or empty if there is no capture.
+    pub device: String,
+    pub progress: BleTrafficProgress,
+}
+
+/// A capture of the traffic of one BLE device that ended.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct BleTraffic {
+    pub session: String,
+    /// Its name in the session, or empty if nothing was saved.
+    pub file: String,
+    pub device: String,
+    /// The same totals, at the end.
+    pub progress: BleTrafficProgress,
+    pub sha256: String,
+    /// Whether the device was connected before. The number of that connection is not
+    /// known, so its packets are among the ones that nobody can tell.
+    pub was_connected: bool,
+    /// Why it ended: `stopped`, `time`, `size` or `failed`.
+    pub end: String,
+    /// What failed, or empty.
+    pub problem: String,
+    pub action: String,
+}
+
+/// A service of a connected device.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct BleService {
+    pub handle: u16,
+    pub uuid: String,
+    /// Empty if it is not a standard one.
+    pub name: String,
+    pub characteristics: Vec<BleCharacteristic>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct BleCharacteristic {
+    /// Identifies it in its device, since a UUID can be repeated.
+    pub handle: u16,
+    pub uuid: String,
+    /// Empty if it is not a standard one.
+    pub name: String,
+    /// What the device permits, such as `read`, `notify` or `write`. Interpres never
+    /// writes.
+    pub operations: Vec<String>,
+}
+
+impl BleCharacteristic {
+    #[must_use]
+    pub fn can_read(&self) -> bool {
+        self.permits(&["read"])
+    }
+
+    #[must_use]
+    pub fn can_subscribe(&self) -> bool {
+        self.permits(&["notify", "indicate"])
+    }
+
+    fn permits(&self, names: &[&str]) -> bool {
+        let mut operations = self.operations.iter();
+        operations.any(|operation| names.contains(&operation.as_str()))
+    }
+}
+
 /// What to capture with a logic analyzer.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct LogicCaptureRequest {

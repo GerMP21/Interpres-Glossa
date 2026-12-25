@@ -4,6 +4,8 @@
 //! D-Bus objects of the daemon.
 
 mod adc;
+#[cfg(feature = "ble")]
+mod ble;
 mod bus;
 #[cfg(feature = "can-listen")]
 mod can;
@@ -14,9 +16,13 @@ mod i2c;
 mod logic;
 #[cfg(feature = "modbus")]
 mod modbus;
+mod network;
+#[cfg(feature = "net-api")]
+mod sharing;
 mod spi;
 mod stream;
 mod uart;
+mod wifi;
 
 use std::{
     collections::HashMap,
@@ -89,6 +95,15 @@ struct Context {
     captures: Captures,
     copies: Jobs<FlashProgress>,
     signals: Jobs<LogicProgress>,
+    network: crate::network::Network,
+    #[cfg(feature = "net-api")]
+    sharing: sharing::Sharing,
+    /// Missing if BLE is disabled.
+    #[cfg(feature = "ble")]
+    radio: Option<crate::ble::Radio>,
+    /// Missing if captures of the Bluetooth traffic are disabled.
+    #[cfg(feature = "ble-capture")]
+    traffic: Option<crate::traffic::Traffic>,
     /// Something may have changed the state of a bus.
     changed: Arc<Notify>,
     /// The connected devices must be read again.
@@ -141,6 +156,18 @@ impl Context {
     /// Takes everything back from a client that left.
     async fn leave(&self, client: &str) {
         self.authorizer.forget(client);
+        #[cfg(feature = "net-api")]
+        self.sharing.leave(client).await;
+        for bus in self.network.of_client(client) {
+            let _ = self.network.close(client, &bus);
+            self.captures.stop(&bus).await;
+        }
+        #[cfg(feature = "ble-capture")]
+        if let Some(traffic) = &self.traffic {
+            traffic.stop(client).await;
+        }
+        #[cfg(feature = "ble")]
+        self.leave_radio(client).await;
         let buses = lock(&self.state).access.buses_of(client);
         for bus in buses {
             self.captures.stop(&bus).await;
@@ -152,6 +179,55 @@ impl Context {
         }
         lock(&self.state).access.release_client(client);
         self.changed.notify_one();
+    }
+
+    /// Ends the subscriptions to a device, and then its connection.
+    #[cfg(feature = "ble")]
+    async fn leave_device(&self, client: &str, address: &str) -> Result<(), ApiError> {
+        let Some(radio) = &self.radio else {
+            return Ok(());
+        };
+        for capture in radio.captures(client, address)? {
+            self.captures.stop(&capture).await;
+        }
+        radio.disconnect(client, address).await
+    }
+
+    #[cfg(feature = "ble")]
+    async fn leave_radio(&self, client: &str) {
+        let Some(radio) = &self.radio else {
+            return;
+        };
+        for address in radio.devices_of(client) {
+            if let Err(error) = self.leave_device(client, &address).await {
+                eprintln!("interpres: {address} was not left well: {error}");
+            }
+        }
+        if radio.is_scanning(client)
+            && let Err(error) = radio.stop_scan(client).await
+        {
+            eprintln!("interpres: a scan did not end well: {error}");
+        }
+    }
+
+    /// Waits for a change of who looks at this computer, and announces it.
+    async fn announce_sharing(&self, connection: &Connection) {
+        #[cfg(feature = "net-api")]
+        {
+            self.sharing.changed.notified().await;
+            let announced = async {
+                let emitter = SignalEmitter::new(connection, interpres_client::SHARING_PATH)?;
+                sharing::Interface::state_changed(&emitter, self.sharing.state()).await
+            };
+            if let Err(error) = announced.await {
+                eprintln!("interpres: cannot announce who looks at this computer: {error}");
+            }
+        }
+        #[cfg(not(feature = "net-api"))]
+        {
+            let _ = connection;
+            std::future::pending().await
+        }
     }
 
     async fn may_read(&self, connection: &Connection, header: &Header<'_>) -> Result<(), ApiError> {
@@ -174,7 +250,7 @@ impl Context {
         };
         let session = self.operator.session(bus).await?;
         self.authorizer
-            .permit(connection, header, &label, bus, voltage, session)
+            .permit(connection, header, &label, bus, Some(voltage), session)
             .await
     }
 
@@ -600,6 +676,8 @@ impl Service {
         };
         let enabled = is_on("usb_bridges");
         let (can, modbus) = (is_on("can_listen"), is_on("modbus_read"));
+        #[cfg(feature = "net-api")]
+        let shared = is_on("net_api");
         let mut registry = Registry::new(&hardware.sysfs);
         if is_on("ch347") {
             registry.enable("ch347");
@@ -630,14 +708,26 @@ impl Service {
             warnings: Vec::new(),
         }));
         let index = Index::new(operator.recorder_now(|r| Ok(r.root().to_owned()))?);
+        // Its objects are added before the name is requested.
+        let connection = builder.build().await?;
+        #[cfg(feature = "ble")]
+        let radio =
+            is_on("ble").then(|| crate::ble::Radio::new(connection.clone(), operator.clone()));
         let context = Context {
             state,
+            network: crate::network::Network::new(operator.clone()),
+            #[cfg(feature = "net-api")]
+            sharing: sharing::Sharing::default(),
             operator,
             adapters: hardware.adapters.clone(),
             authorizer: Authorizer::default(),
             captures: Captures::default(),
             copies: Jobs::new("A memory is being copied on this bus. Nothing was sent"),
             signals: Jobs::new("The analyzer is already in use"),
+            #[cfg(feature = "ble")]
+            radio,
+            #[cfg(feature = "ble-capture")]
+            traffic: is_on("ble_capture").then(crate::traffic::Traffic::default),
             changed: Arc::default(),
             look: Arc::default(),
         };
@@ -646,7 +736,35 @@ impl Service {
             context: context.clone(),
             index: Arc::new(Mutex::new(index)),
         };
-        let connection = builder.serve_at(OBJECT_PATH, daemon).build().await?;
+        let server = connection.object_server();
+        server.at(OBJECT_PATH, daemon).await?;
+        #[cfg(feature = "ble")]
+        {
+            let ble = ble::Ble {
+                radio: context.radio.clone(),
+                context: context.clone(),
+            };
+            server.at(interpres_client::BLE_PATH, ble).await?;
+        }
+        let meter = Arc::clone(&hardware.adapters.wifi);
+        let operator = context.operator.clone();
+        let wifi = wifi::Wifi {
+            wifi: crate::wifi::Wifi::new(connection.clone(), operator, meter),
+            context: context.clone(),
+        };
+        server.at(interpres_client::WIFI_PATH, wifi).await?;
+        let network = network::Network {
+            context: context.clone(),
+        };
+        server.at(interpres_client::NETWORK_PATH, network).await?;
+        #[cfg(feature = "net-api")]
+        {
+            let sharing = sharing::Interface {
+                context: context.clone(),
+                enabled: shared,
+            };
+            server.at(interpres_client::SHARING_PATH, sharing).await?;
+        }
         let mut objects = bus::Objects::new(connection.clone(), context.clone(), can, modbus);
         objects.update().await?;
         // Before the name exists, so no client can leave unnoticed.
@@ -696,7 +814,17 @@ impl Service {
     /// # Errors
     ///
     /// Always ends with the reason why the daemon cannot continue.
-    pub async fn run(mut self) -> Result<(), String> {
+    pub async fn run(self) -> Result<(), String> {
+        let connection = self.connection.clone();
+        let stopper = Stopper(self.context.clone());
+        let result = self.serve().await;
+        // Leaving a radio needs the connection, whose own objects keep it open.
+        stopper.stop().await;
+        let _ = connection.close().await;
+        result
+    }
+
+    async fn serve(mut self) -> Result<(), String> {
         let emitter = SignalEmitter::new(&self.connection, OBJECT_PATH)
             .map_err(|error| format!("cannot send signals: {error}"))?;
         let mut sync = tokio::time::interval(SYNC_INTERVAL);
@@ -734,6 +862,7 @@ impl Service {
                     }
                     continue;
                 }
+                () = self.context.announce_sharing(&self.connection) => continue,
                 () = self.context.look.notified() => {}
                 () = self.connection.closed() => {
                     return Err("lost the connection to the system bus".into());
@@ -842,7 +971,19 @@ pub struct Stopper(Context);
 impl Stopper {
     /// Returns every output to input and takes back every bus.
     pub async fn stop(self) {
-        let clients = lock(&self.0.state).access.clients();
+        #[cfg(feature = "net-api")]
+        self.0.sharing.stop().await;
+        let mut clients = lock(&self.0.state).access.clients();
+        clients.extend(self.0.network.clients());
+        #[cfg(feature = "ble")]
+        clients.extend(self.0.radio.iter().flat_map(crate::ble::Radio::clients));
+        #[cfg(feature = "ble-capture")]
+        clients.extend(
+            self.0
+                .traffic
+                .iter()
+                .filter_map(crate::traffic::Traffic::client),
+        );
         for client in clients {
             self.0.leave(&client).await;
         }

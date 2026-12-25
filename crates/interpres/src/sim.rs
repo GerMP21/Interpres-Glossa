@@ -7,7 +7,7 @@ use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     fs::{File, OpenOptions},
     io::{self, Read as _, Write as _},
-    os::unix::fs::OpenOptionsExt,
+    os::{fd::OwnedFd, unix::fs::OpenOptionsExt},
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
     thread,
@@ -22,6 +22,7 @@ use rustix::{
     event::PollFlags,
     fs::OFlags,
     io::Errno,
+    net::{AddressFamily, SendFlags, SocketFlags, SocketType, send, socketpair},
     pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt},
 };
 
@@ -32,6 +33,7 @@ use crate::{
     can, gpio,
     hardware::Adapters,
     i2c::{Adapter, Functions, Probe},
+    jobs::lock,
     spi, uart,
 };
 
@@ -132,18 +134,71 @@ impl I2cBus {
     }
 }
 
+/// The Bluetooth traffic of a computer, read by the real helper program.
+#[derive(Clone, Default)]
+pub struct AirTraffic {
+    monitor: Arc<Mutex<Option<OwnedFd>>>,
+}
+
+impl AirTraffic {
+    #[must_use]
+    pub fn adapters(&self) -> Adapters {
+        let air = self.clone();
+        Adapters {
+            traffic: air.connect(),
+            ..I2cBus::new().adapters()
+        }
+    }
+
+    /// Starts the program for each capture, as systemd does.
+    #[must_use]
+    pub fn connect(self) -> crate::traffic::Connect {
+        Arc::new(move || {
+            let pair = |kind| socketpair(AddressFamily::UNIX, kind, SocketFlags::CLOEXEC, None);
+            let (daemon, helper) = pair(SocketType::SEQPACKET)?;
+            let (inside, monitor) = pair(SocketType::DGRAM)?;
+            *lock(&self.monitor) = Some(monitor);
+            thread::spawn(move || interpres_ble_capture::serve(&helper, || Ok(inside)));
+            Ok(daemon)
+        })
+    }
+
+    /// The kernel sees a packet, with the numbers of `btsnoop(7)`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there was no capture.
+    pub fn send(&self, kind: u16, data: &[u8]) {
+        let length = u16::try_from(data.len()).expect("it is short");
+        let header = [kind, 0, length].map(u16::to_le_bytes).concat();
+        let monitor = lock(&self.monitor);
+        let monitor = monitor.as_ref().expect("somebody captures");
+        send(monitor, &[&header, data].concat(), SendFlags::NOSIGNAL).expect("it is read");
+    }
+
+    /// A device announces itself.
+    pub fn announce(&self, address: [u8; 6]) {
+        let mut address = address;
+        address.reverse();
+        let start = [0x3e, 12, 0x02, 1, 0, 1];
+        self.send(3, &[&start[..], &address, &[0, 0xc0]].concat());
+    }
+}
+
 /// Uses the same simulated devices for every bridge of a daemon.
 #[must_use]
 pub fn adapters(i2c: &I2cBus, chip: &GpioChip, input: &AdcInput) -> Adapters {
     let (i2c, chip, input) = (i2c.clone(), chip.clone(), input.clone());
     Adapters {
         logic: Arc::new(|_| Err(Errno::NODEV.into())),
+        traffic: Arc::new(|| Err(Errno::NOENT.into())),
         i2c: Arc::new(move |node| i2c.adapter(node.bridge())),
         gpio: Arc::new(move |_| chip.adapter()),
         adc: Arc::new(move |_| Box::new(input.clone())),
         uart: Arc::new(|_| Box::new(NoSerial)),
         spi: Arc::new(|_| SpiBus::default().adapter()),
         can: Arc::new(|_| Box::new(CanBus::new())),
+        wifi: Arc::new(|_| Vec::new()),
         target_voltage: Arc::new(|_| None),
     }
 }
