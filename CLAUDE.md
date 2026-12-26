@@ -31,7 +31,7 @@ The first user is Germán, who will use it for paid diagnostic work. Results mus
 
 1. Germán's latest instruction.
 2. This file.
-3. `openspec/changes/<name>/` for planned work and `openspec/specs/` for implemented behavior.
+3. `openspec/changes/<name>/` for planned work, `openspec/specs/` for the behavior of completed changes and `openspec/changes/archive/` for their plans.
 4. `docs/roadmap.md` for order, hardware, departures from the PRD, open decisions and questions for a lawyer.
 5. The Spanish PDFs in `docs/pdfs/`, which are not in Git: the PRD (requirement IDs such as RF-10, SEG-11, CU-02), the MVP specification, the technical research and the licensing document. Read them with `pdftotext -layout`.
 

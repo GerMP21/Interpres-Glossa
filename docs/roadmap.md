@@ -1,6 +1,6 @@
 # Roadmap to version 0.1
 
-The implementation order: 79 atomic OpenSpec changes in eight stages, from this CachyOS PC to a real job in the field with the phone. Each has a full plan in `openspec/changes/<name>/`. Check live status with `openspec list`.
+The implementation order: 81 atomic OpenSpec changes in eight stages, from this CachyOS PC to a real job in the field with the phone. Each has a full plan in `openspec/changes/<name>/`, or in `openspec/changes/archive/` once it is complete. Check live status with `openspec list`.
 
 Reviewed on 2026-12-23 against the four PDFs in `docs/pdfs/`. What changed is at the [end](#changes-of-the-2026-12-23-review).
 
@@ -31,37 +31,37 @@ The table order respects every dependency. Hardware changes can wait while softw
 
 | # | Change | Delivers | Depends on |
 |---|---|---|---|
-| 1 | [`pc-001-workspace-licensing`](../openspec/changes/pc-001-workspace-licensing/proposal.md) | Git, Rust workspace, SPDX and license checks, `just check` | none |
-| 2 | [`pc-002-docker-test-harness`](../openspec/changes/pc-002-docker-test-harness/proposal.md) | Integration tests in Docker, plus CI definition | pc-001 |
-| 3 | [`pc-003-daemon-dbus-skeleton`](../openspec/changes/pc-003-daemon-dbus-skeleton/proposal.md) | Unprivileged daemon, D-Bus API, versions, capabilities, flags | pc-001, pc-002 |
-| 4 | [`pc-004-cli-oneshot`](../openspec/changes/pc-004-cli-oneshot/proposal.md) | One-shot CLI, `--json`, exit codes | pc-003 |
-| 5 | [`pc-005-udev-bridge-allowlist`](../openspec/changes/pc-005-udev-bridge-allowlist/proposal.md) | Access only to known USB bridges (PRU-23) | pc-003 |
-| 6 | [`pc-006-bridge-hotplug`](../openspec/changes/pc-006-bridge-hotplug/proposal.md) | Hotplug, bridge identity and declared limits | pc-004, pc-005 |
-| 7 | [`pc-007-bus-lease-errors`](../openspec/changes/pc-007-bus-lease-errors/proposal.md) | Exclusive access, timeouts, exact errors | pc-006 |
-| 8 | [`pc-008-session-core`](../openspec/changes/pc-008-session-core/proposal.md) | Automatic sessions, transactions, losses, crash recovery | pc-007 |
-| 9 | [`pc-009-i2c-read`](../openspec/changes/pc-009-i2c-read/proposal.md) | I2C scan and register reads | pc-008 |
+| 1 | [`pc-001-workspace-licensing`](../openspec/changes/archive/2026-12-26-pc-001-workspace-licensing/proposal.md) | Git, Rust workspace, SPDX and license checks, `just check` | none |
+| 2 | [`pc-002-docker-test-harness`](../openspec/changes/archive/2026-12-26-pc-002-docker-test-harness/proposal.md) | Integration tests in Docker, plus CI definition | pc-001 |
+| 3 | [`pc-003-daemon-dbus-skeleton`](../openspec/changes/archive/2026-12-26-pc-003-daemon-dbus-skeleton/proposal.md) | Unprivileged daemon, D-Bus API, versions, capabilities, flags | pc-001, pc-002 |
+| 4 | [`pc-004-cli-oneshot`](../openspec/changes/archive/2026-12-26-pc-004-cli-oneshot/proposal.md) | One-shot CLI, `--json`, exit codes | pc-003 |
+| 5 | [`pc-005-udev-bridge-allowlist`](../openspec/changes/archive/2026-12-26-pc-005-udev-bridge-allowlist/proposal.md) | Access only to known USB bridges (PRU-23) | pc-003 |
+| 6 | [`pc-006-bridge-hotplug`](../openspec/changes/archive/2026-12-26-pc-006-bridge-hotplug/proposal.md) | Hotplug, bridge identity and declared limits | pc-004, pc-005 |
+| 7 | [`pc-007-bus-lease-errors`](../openspec/changes/archive/2026-12-26-pc-007-bus-lease-errors/proposal.md) | Exclusive access, timeouts, exact errors | pc-006 |
+| 8 | [`pc-008-session-core`](../openspec/changes/archive/2026-12-26-pc-008-session-core/proposal.md) | Automatic sessions, transactions, losses, crash recovery | pc-007 |
+| 9 | [`pc-009-i2c-read`](../openspec/changes/archive/2026-12-26-pc-009-i2c-read/proposal.md) | I2C scan and register reads | pc-008 |
 | 10 | [`pc-010-write-guard`](../openspec/changes/pc-010-write-guard/proposal.md) | polkit, target voltage, write log | pc-008 |
-| 11 | [`pc-011-i2c-write`](../openspec/changes/pc-011-i2c-write/proposal.md) | Authorized I2C writes and EEPROM warning | pc-009, pc-010 |
+| 11 | [`pc-011-i2c-write`](../openspec/changes/archive/2026-12-26-pc-011-i2c-write/proposal.md) | Authorized I2C writes and EEPROM warning | pc-009, pc-010 |
 | 12 | [`pc-012-gpio-lines`](../openspec/changes/pc-012-gpio-lines/proposal.md) | GPIO read, write and edges | pc-010 |
-| 13 | [`pc-013-adc-iio`](../openspec/changes/pc-013-adc-iio/proposal.md) | MCP2221 ADC in volts | pc-012 |
-| 14 | [`pc-014-cli-buspirate-syntax`](../openspec/changes/pc-014-cli-buspirate-syntax/proposal.md) | Interactive `[0x50 0x00 r:8]` syntax | pc-011, pc-012, pc-013 |
-| 15 | [`pc-015-chip-profiles`](../openspec/changes/pc-015-chip-profiles/proposal.md) | BME280 values with units | pc-011 |
+| 13 | [`pc-013-adc-iio`](../openspec/changes/archive/2026-12-26-pc-013-adc-iio/proposal.md) | MCP2221 ADC in volts | pc-012 |
+| 14 | [`pc-014-cli-buspirate-syntax`](../openspec/changes/archive/2026-12-26-pc-014-cli-buspirate-syntax/proposal.md) | Interactive `[0x50 0x00 r:8]` syntax | pc-011, pc-012, pc-013 |
+| 15 | [`pc-015-chip-profiles`](../openspec/changes/archive/2026-12-26-pc-015-chip-profiles/proposal.md) | BME280 values with units | pc-011 |
 | 16 | [`pc-016-m0-bench-acceptance`](../openspec/changes/pc-016-m0-bench-acceptance/proposal.md) | M0 accepted on real hardware | pc-001 to pc-015 |
 
 ## Stage 1: Serial, CAN and Modbus (PRD M1)
 
 | # | Change | Delivers | Depends on |
 |---|---|---|---|
-| 17 | [`pc-101-stream-channel`](../openspec/changes/pc-101-stream-channel/proposal.md) | High-rate live data with loss counters | pc-008 |
-| 18 | [`pc-102-uart-terminal`](../openspec/changes/pc-102-uart-terminal/proposal.md) | UART and RS-232 | pc-010, pc-101 |
-| 19 | [`pc-103-uart-autobaud`](../openspec/changes/pc-103-uart-autobaud/proposal.md) | Passive speed detection | pc-102 |
-| 20 | [`pc-104-can-listen-only`](../openspec/changes/pc-104-can-listen-only/proposal.md) | CAN with two no-transmit barriers | pc-101 |
-| 21 | [`pc-105-can-log-stats`](../openspec/changes/pc-105-can-log-stats/proposal.md) | candump recording, filters, statistics | pc-104 |
-| 22 | [`pc-106-j1939-decode`](../openspec/changes/pc-106-j1939-decode/proposal.md) | PGN, SPN, DM1 and user tables | pc-105 |
-| 23 | [`pc-107-isobus-nodes`](../openspec/changes/pc-107-isobus-nodes/proposal.md) | Who is on the ISOBUS and who does not answer | pc-106 |
-| 24 | [`pc-108-modbus-sniff`](../openspec/changes/pc-108-modbus-sniff/proposal.md) | Passive Modbus RTU listening | pc-102 |
-| 25 | [`pc-109-modbus-active-read`](../openspec/changes/pc-109-modbus-active-read/proposal.md) | Guarded Modbus reads that transmit requests | pc-010, pc-108 |
-| 26 | [`pc-110-session-export`](../openspec/changes/pc-110-session-export/proposal.md) | Single verifiable session file | pc-105 |
+| 17 | [`pc-101-stream-channel`](../openspec/changes/archive/2026-12-26-pc-101-stream-channel/proposal.md) | High-rate live data with loss counters | pc-008 |
+| 18 | [`pc-102-uart-terminal`](../openspec/changes/archive/2026-12-26-pc-102-uart-terminal/proposal.md) | UART and RS-232 | pc-010, pc-101 |
+| 19 | [`pc-103-uart-autobaud`](../openspec/changes/archive/2026-12-26-pc-103-uart-autobaud/proposal.md) | Passive speed detection | pc-102 |
+| 20 | [`pc-104-can-listen-only`](../openspec/changes/archive/2026-12-26-pc-104-can-listen-only/proposal.md) | CAN with two no-transmit barriers | pc-101 |
+| 21 | [`pc-105-can-log-stats`](../openspec/changes/archive/2026-12-26-pc-105-can-log-stats/proposal.md) | candump recording, filters, statistics | pc-104 |
+| 22 | [`pc-106-j1939-decode`](../openspec/changes/archive/2026-12-26-pc-106-j1939-decode/proposal.md) | PGN, SPN, DM1 and user tables | pc-105 |
+| 23 | [`pc-107-isobus-nodes`](../openspec/changes/archive/2026-12-26-pc-107-isobus-nodes/proposal.md) | Who is on the ISOBUS and who does not answer | pc-106 |
+| 24 | [`pc-108-modbus-sniff`](../openspec/changes/archive/2026-12-26-pc-108-modbus-sniff/proposal.md) | Passive Modbus RTU listening | pc-102 |
+| 25 | [`pc-109-modbus-active-read`](../openspec/changes/archive/2026-12-26-pc-109-modbus-active-read/proposal.md) | Guarded Modbus reads that transmit requests | pc-010, pc-108 |
+| 26 | [`pc-110-session-export`](../openspec/changes/archive/2026-12-26-pc-110-session-export/proposal.md) | Single verifiable session file | pc-105 |
 | 27 | [`pc-111-m1-safety-acceptance`](../openspec/changes/pc-111-m1-safety-acceptance/proposal.md) | M1 accepted; electrical proof of listen-only | pc-016, pc-103, pc-107, pc-109, pc-110 |
 
 ## Stage 2: Glossa and licenses (PRD M2)
@@ -70,20 +70,20 @@ All are implemented. `pc-212` waits for Orca and the bench, and `pc-216` for a h
 
 | # | Change | Delivers | Depends on |
 |---|---|---|---|
-| 28 | [`pc-201-glossa-shell`](../openspec/changes/pc-201-glossa-shell/proposal.md) | Adaptive window, connection, errors, translations | pc-008 |
-| 29 | [`pc-202-glossa-devices`](../openspec/changes/pc-202-glossa-devices/proposal.md) | Home and protocol selector (CU-01) | pc-201, pc-010 |
-| 30 | [`pc-203-glossa-live-log`](../openspec/changes/pc-203-glossa-live-log/proposal.md) | Smooth, bounded live log | pc-201, pc-101 |
-| 31 | [`pc-204-glossa-i2c`](../openspec/changes/pc-204-glossa-i2c/proposal.md) | I2C map, console and profiles (CU-02) | pc-015, pc-202, pc-203 |
-| 32 | [`pc-205-glossa-gpio-adc`](../openspec/changes/pc-205-glossa-gpio-adc/proposal.md) | GPIO and ADC (CU-05) | pc-012, pc-013, pc-204 |
-| 33 | [`pc-206-glossa-uart`](../openspec/changes/pc-206-glossa-uart/proposal.md) | Serial terminal (CU-04) | pc-103, pc-203, pc-204 |
-| 34 | [`pc-207-glossa-can-j1939`](../openspec/changes/pc-207-glossa-can-j1939/proposal.md) | CAN, faults and ISOBUS nodes (CU-06) | pc-107, pc-203, pc-204 |
-| 35 | [`pc-208-glossa-modbus`](../openspec/changes/pc-208-glossa-modbus/proposal.md) | Listening and reading, clearly separated (CU-07) | pc-109, pc-204 |
-| 36 | [`pc-209-glossa-sessions`](../openspec/changes/pc-209-glossa-sessions/proposal.md) | Search, detail and export (CU-10) | pc-110, pc-201 |
-| 37 | [`pc-210-session-report`](../openspec/changes/pc-210-session-report/proposal.md) | Readable client report | pc-209 |
-| 38 | [`pc-211-command-scripts`](../openspec/changes/pc-211-command-scripts/proposal.md) | Repeatable sequences and equivalent CLI command | pc-014, pc-204 |
+| 28 | [`pc-201-glossa-shell`](../openspec/changes/archive/2026-12-26-pc-201-glossa-shell/proposal.md) | Adaptive window, connection, errors, translations | pc-008 |
+| 29 | [`pc-202-glossa-devices`](../openspec/changes/archive/2026-12-26-pc-202-glossa-devices/proposal.md) | Home and protocol selector (CU-01) | pc-201, pc-010 |
+| 30 | [`pc-203-glossa-live-log`](../openspec/changes/archive/2026-12-26-pc-203-glossa-live-log/proposal.md) | Smooth, bounded live log | pc-201, pc-101 |
+| 31 | [`pc-204-glossa-i2c`](../openspec/changes/archive/2026-12-26-pc-204-glossa-i2c/proposal.md) | I2C map, console and profiles (CU-02) | pc-015, pc-202, pc-203 |
+| 32 | [`pc-205-glossa-gpio-adc`](../openspec/changes/archive/2026-12-26-pc-205-glossa-gpio-adc/proposal.md) | GPIO and ADC (CU-05) | pc-012, pc-013, pc-204 |
+| 33 | [`pc-206-glossa-uart`](../openspec/changes/archive/2026-12-26-pc-206-glossa-uart/proposal.md) | Serial terminal (CU-04) | pc-103, pc-203, pc-204 |
+| 34 | [`pc-207-glossa-can-j1939`](../openspec/changes/archive/2026-12-26-pc-207-glossa-can-j1939/proposal.md) | CAN, faults and ISOBUS nodes (CU-06) | pc-107, pc-203, pc-204 |
+| 35 | [`pc-208-glossa-modbus`](../openspec/changes/archive/2026-12-26-pc-208-glossa-modbus/proposal.md) | Listening and reading, clearly separated (CU-07) | pc-109, pc-204 |
+| 36 | [`pc-209-glossa-sessions`](../openspec/changes/archive/2026-12-26-pc-209-glossa-sessions/proposal.md) | Search, detail and export (CU-10) | pc-110, pc-201 |
+| 37 | [`pc-210-session-report`](../openspec/changes/archive/2026-12-26-pc-210-session-report/proposal.md) | Readable client report | pc-209 |
+| 38 | [`pc-211-command-scripts`](../openspec/changes/archive/2026-12-26-pc-211-command-scripts/proposal.md) | Repeatable sequences and equivalent CLI command | pc-014, pc-204 |
 | 39 | [`pc-212-glossa-m2-acceptance`](../openspec/changes/pc-212-glossa-m2-acceptance/proposal.md) | Accessibility, visual tests, M2 accepted | pc-202 to pc-211 |
-| 40 | [`pc-213-mixed-licensing`](../openspec/changes/pc-213-mixed-licensing/proposal.md) | Permissive decoders and client library; sample data; DCO | pc-001, pc-211 |
-| 41 | [`pc-214-session-format`](../openspec/changes/pc-214-session-format/proposal.md) | Complete session metadata and published format | pc-110, pc-210, pc-213 |
+| 40 | [`pc-213-mixed-licensing`](../openspec/changes/archive/2026-12-26-pc-213-mixed-licensing/proposal.md) | Permissive decoders and client library; sample data; DCO | pc-001, pc-211 |
+| 41 | [`pc-214-session-format`](../openspec/changes/archive/2026-12-26-pc-214-session-format/proposal.md) | Complete session metadata and published format | pc-110, pc-210, pc-213 |
 | 42 | [`pc-215-glossa-settings`](../openspec/changes/pc-215-glossa-settings/proposal.md) | Flags, usual voltage and renderer (screen 13) | pc-201, pc-202, pc-010 |
 | 43 | [`pc-216-usb-power-warning`](../openspec/changes/pc-216-usb-power-warning/proposal.md) | Warning when the kernel reports overcurrent (SEG-20) | pc-006, pc-008, pc-202 |
 | 44 | [`pc-217-permissive-licensing`](../openspec/changes/pc-217-permissive-licensing/proposal.md) | MIT OR Apache-2.0 for everything that we wrote | pc-213, pc-215, pc-507 |
@@ -94,24 +94,24 @@ All are implemented. `pc-302` to `pc-306` and `pc-308` wait for the bench, and `
 
 | # | Change | Delivers | Depends on |
 |---|---|---|---|
-| 45 | [`pc-301-spi-core`](../openspec/changes/pc-301-spi-core/proposal.md) | SPI engine and simulator | pc-014, pc-213 |
+| 45 | [`pc-301-spi-core`](../openspec/changes/archive/2026-12-26-pc-301-spi-core/proposal.md) | SPI engine and simulator | pc-014, pc-213 |
 | 46 | [`pc-302-ch341a-spi`](../openspec/changes/pc-302-ch341a-spi/proposal.md) | Optional second SPI path with an in-kernel driver | pc-301 |
 | 47 | [`pc-303-ch347-dkms`](../openspec/changes/pc-303-ch347-dkms/proposal.md) | Reviewed CH347 module for the installed kernels | pc-001, pc-301 |
 | 48 | [`pc-304-ch347-bridge`](../openspec/changes/pc-304-ch347-bridge/proposal.md) | Experimental CH347 support behind a flag | pc-303, pc-009, pc-012, pc-102 |
 | 49 | [`pc-305-spi-flash-dump`](../openspec/changes/pc-305-spi-flash-dump/proposal.md) | Read-only, verified flash dumps (CU-03) | pc-301, pc-213; for hardware acceptance, pc-302 or pc-304 |
 | 50 | [`pc-306-logic-capture`](../openspec/changes/pc-306-logic-capture/proposal.md) | FX2 captures in `.sr` | pc-008, pc-005, pc-101, pc-214 |
-| 51 | [`pc-307-logic-decode`](../openspec/changes/pc-307-logic-decode/proposal.md) | I2C, SPI and UART decoding over captures | pc-306, pc-213 |
+| 51 | [`pc-307-logic-decode`](../openspec/changes/archive/2026-12-26-pc-307-logic-decode/proposal.md) | I2C, SPI and UART decoding over captures | pc-306, pc-213 |
 | 52 | [`pc-308-glossa-spi-flash`](../openspec/changes/pc-308-glossa-spi-flash/proposal.md) | Guided flash copy | pc-204, pc-305 |
-| 53 | [`pc-309-glossa-waveform`](../openspec/changes/pc-309-glossa-waveform/proposal.md) | Waveform, annotations and cursors | pc-307, pc-201 |
+| 53 | [`pc-309-glossa-waveform`](../openspec/changes/archive/2026-12-26-pc-309-glossa-waveform/proposal.md) | Waveform, annotations and cursors | pc-307, pc-201 |
 
 ## Stage 5: Radios and network on the PC (PRD M5)
 
 | # | Change | Delivers | Depends on |
 |---|---|---|---|
 | 54 | [`pc-501-ble-gatt`](../openspec/changes/pc-501-ble-gatt/proposal.md) | BLE scan, read and subscribe | pc-008, pc-101, pc-214 |
-| 55 | [`pc-502-wifi-status`](../openspec/changes/pc-502-wifi-status/proposal.md) | WiFi networks and signal | pc-008, pc-101 |
-| 56 | [`pc-503-udp-tcp`](../openspec/changes/pc-503-udp-tcp/proposal.md) | UDP and TCP messages | pc-010, pc-101 |
-| 57 | [`pc-504-net-api-readonly`](../openspec/changes/pc-504-net-api-readonly/proposal.md) | Read-only network API (PRU-24, rest of PRU-21) | pc-101, pc-109, pc-110, pc-213, pc-214 |
+| 55 | [`pc-502-wifi-status`](../openspec/changes/archive/2026-12-26-pc-502-wifi-status/proposal.md) | WiFi networks and signal | pc-008, pc-101 |
+| 56 | [`pc-503-udp-tcp`](../openspec/changes/archive/2026-12-26-pc-503-udp-tcp/proposal.md) | UDP and TCP messages | pc-010, pc-101 |
+| 57 | [`pc-504-net-api-readonly`](../openspec/changes/archive/2026-12-26-pc-504-net-api-readonly/proposal.md) | Read-only network API (PRU-24, rest of PRU-21) | pc-101, pc-109, pc-110, pc-213, pc-214 |
 | 58 | [`pc-505-remote-assist`](../openspec/changes/pc-505-remote-assist/proposal.md) | Remote viewing (CU-11) | pc-504, pc-207, pc-209 |
 | 59 | [`pc-506-glossa-ble-net`](../openspec/changes/pc-506-glossa-ble-net/proposal.md) | BLE, WiFi and network screens (CU-08, CU-09) | pc-203, pc-204, pc-215, pc-501, pc-502, pc-503 |
 | 60 | [`pc-507-ble-traffic-capture`](../openspec/changes/pc-507-ble-traffic-capture/proposal.md) | Traffic of one BLE device as btsnoop, through a separate helper | pc-501, pc-506, pc-214 |
@@ -122,7 +122,7 @@ All are implemented. `pc-302` to `pc-306` and `pc-308` wait for the bench, and `
 |---|---|---|---|
 | 61 | [`pc-900-vm-kernel-tests`](../openspec/changes/pc-900-vm-kernel-tests/proposal.md) | Kernel interface tests in a disposable VM, postponed from earlier changes | pc-002, pc-015, pc-107, pc-205, pc-216, pc-501 |
 | 62 | [`pc-901-arch-packages`](../openspec/changes/pc-901-arch-packages/proposal.md) | Arch packages and hardened service | pc-900, pc-212 to pc-216, pc-304, pc-307, pc-309, pc-506, pc-507 |
-| 63 | [`pc-902-aarch64-musl-build`](../openspec/changes/pc-902-aarch64-musl-build/proposal.md) | aarch64 musl build and phone handoff | pc-506, pc-309 |
+| 63 | [`pc-902-aarch64-musl-build`](../openspec/changes/archive/2026-12-26-pc-902-aarch64-musl-build/proposal.md) | aarch64 musl build and phone handoff | pc-506, pc-309 |
 | 64 | [`pc-903-bench-measurements`](../openspec/changes/pc-903-bench-measurements/proposal.md) | Measured speeds, 1,000 transactions per bridge | pc-111, pc-304, pc-305, pc-306, pc-901 |
 | 65 | [`pc-904-user-docs`](../openspec/changes/pc-904-user-docs/proposal.md) | Manuals, references and machinery safety guide | pc-213, pc-901, pc-903 |
 | 66 | [`pc-905-pc-release-candidate`](../openspec/changes/pc-905-pc-release-candidate/proposal.md) | Signed `0.1.0-rc.1` candidate for PC | pc-001 to pc-904, with pc-302 optional |
