@@ -7,6 +7,7 @@ Guidance for Claude Code in this repository. If a request contradicts a decision
 Write everything in English: replies, code, comments, commits, documentation and OpenSpec artifacts. Exceptions:
 
 - Glossa's interface ships in English and Spanish through gettext.
+- `README-ES.md` is `README.md` in Spanish. Change both together.
 - Session file names fixed by the PRD keep their Spanish names: `sesion.toml`, `transacciones.jsonl`, `escrituras.log`, `captura-N.sr`, `memoria-N.bin`, `trafico-N.btsnoop`.
 
 ## What this is

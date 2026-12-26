@@ -4,7 +4,7 @@
 version = 1
 
 [[annotations]]
-path = ["README.md", "CLAUDE.md", "CONTRIBUTING.md", "docs/**", "openspec/**"]
+path = ["README.md", "README-ES.md", "CLAUDE.md", "CONTRIBUTING.md", "docs/**", "openspec/**"]
 SPDX-FileCopyrightText = "2026 German Martinez"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
 

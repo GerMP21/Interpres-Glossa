@@ -2,8 +2,8 @@
 # SPDX-FileCopyrightText: 2026 German Martinez
 # SPDX-License-Identifier: MIT OR Apache-2.0
 """Checks that every link of the documentation leads somewhere, that the manual has every
-page, that the pages about machinery start with the safety guide, and that the ones of
-`docs/guide` name only bridges, functions, commands and screens that the program has."""
+page, that the pages about machinery start with the safety guide, and that both READMEs and the
+pages of `docs/guide` name only bridges, functions, commands and screens that the program has."""
 
 import re
 import sys
@@ -70,18 +70,19 @@ for name, known in [("guide/with-each-adapter.md", bridges), ("guide/with-a-usb-
 
 flags = dict(re.findall(r"^#(\w+) = (\w+)$", (ROOT / "packaging/config/flags.toml").read_text(encoding="utf-8"), flags=re.M))
 commands = set(re.findall(r"^## (interpres-cli.*)$", (DOCS / "reference/cli.md").read_text(encoding="utf-8"), flags=re.M))
-for page in sorted((DOCS / "guide").glob("*.md")):
+for page in [ROOT / "README.md", ROOT / "README-ES.md", *sorted((DOCS / "guide").glob("*.md"))]:
     text = page.read_text(encoding="utf-8")
-    for flag in re.findall(r"`(\w+) = true`", text):
+    for flag in re.findall(r"^`?(\w+) = true`?$|`(\w+) = true`", text, flags=re.M):
+        flag = "".join(flag)
         if flags.get(flag) != "false":
-            problems.append(f"docs/guide/{page.name}: {flag} is not a function that is off")
+            problems.append(f"{page.relative_to(ROOT)}: {flag} is not a function that is off")
     for line in re.findall(r"interpres-cli((?: [a-z0-9]+)+)", text):
         words = line.split()
         # The words that follow the command are its arguments.
         group = " ".join(["interpres-cli", words[0]])
         deeper = any(command.startswith(group + " ") for command in commands)
         if group not in commands or deeper and " ".join([group, *words[1:2]]) not in commands:
-            problems.append(f"docs/guide/{page.name}: there is no command{line}")
+            problems.append(f"{page.relative_to(ROOT)}: there is no command{line}")
 
 # Its pictures are the ones that the tests of Glossa compare.
 pictures = {(page.parent / target).resolve() for page in listed for target in LINK.findall(page.read_text(encoding="utf-8")) if target.endswith(".png")}

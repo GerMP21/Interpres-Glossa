@@ -352,7 +352,7 @@ What `--help` says of every command. [The guide](../cli.md) has a summary, the e
     fn every_command_of_the_manual_is_valid() {
         let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs");
         let (mut checked, mut wrong) = (0, Vec::new());
-        for directory in ["", "guide", "protocols", "examples"] {
+        for directory in ["..", "", "guide", "protocols", "examples"] {
             let files = fs::read_dir(docs.join(directory)).expect("it exists");
             for file in files.map(|file| file.expect("it can be read").path()) {
                 if file.extension().is_none_or(|extension| extension != "md") {
