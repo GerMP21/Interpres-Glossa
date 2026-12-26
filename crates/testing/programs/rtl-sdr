@@ -1,0 +1,103 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Answers like `rtl_test` and `rtl_power`, by the name that it is called with. The file
+# `behavior` next to it chooses how it fails, and `arguments` keeps what it was asked.
+# It gives 20 sweeps each second, with a signal at 433.92 MHz from the third one and a
+# false one at the center of each tuning.
+
+directory=${0%/*}
+name=${0##*/}
+behavior=$(cat "$directory/behavior")
+echo "$name $*" >>"$directory/arguments"
+
+if [ "$behavior" = missing ]; then
+    echo 'No supported devices found.' >&2
+    exit 1
+fi
+{
+    echo 'Found 1 device(s):'
+    echo '  0:  Simulated, RTL2832U, SN: 1'
+    echo
+    echo 'Using device 0: Simulated'
+} >&2
+if [ "$behavior" = busy ]; then
+    echo 'usb_claim_interface error -6' >&2
+    echo 'Failed to open rtlsdr device #0.' >&2
+    exit 1
+fi
+if [ "$behavior" = unknown ]; then
+    echo 'Found Acme X1 tuner' >&2
+else
+    echo 'Found Fitipower FC0013 tuner' >&2
+fi
+
+if [ "$name" = rtl_test ]; then
+    echo 'Supported gain values (4): -9.9 0.0 7.1 19.7 ' >&2
+    if [ "$behavior" = benchmark ]; then
+        exec sleep 60
+    fi
+    echo 'No E4000 tuner found, aborting.' >&2
+    exit 0
+fi
+
+while [ $# -gt 0 ]; do
+    case $1 in
+        -f) range=$2; shift ;;
+        -d | -i | -c | -w | -g) shift ;;
+        -) ;;
+        *)
+            echo "Unknown option $1" >&2
+            exit 1
+            ;;
+    esac
+    shift
+done
+if [ "$behavior" = stubborn ]; then
+    trap '' TERM
+fi
+if [ "$behavior" = silent ]; then
+    exec sleep 60
+fi
+exec awk -v range="$range" -v behavior="$behavior" -v marks="$directory" '
+function part(sweep, index_, low, high,    level, line, i, hz) {
+    line = sprintf("2026-12-26, 10:%02d:%02d, %d, %d, %.2f, %d", int(sweep / 60) % 60,
+        sweep % 60, low, high, step, sweep == 1 ? 16 : 4096)
+    for (i = 0; i <= bins; i++) {
+        hz = low + step * (i < bins ? i : bins - 1)
+        level = -20 + ((i * 7 + sweep) % 5) / 10
+        if (i == bins / 2) level = -5
+        if (sweep > 2 && hz <= 433920000 && hz + step > 433920000) level = 10.25
+        # Presses of a button, to see them in a picture.
+        if (behavior == "presses" && level > 0 && sweep % 9 > 3) level = -19.75
+        if (sweep == 1) level += 30
+        if (behavior == "invalid" && sweep == 3 && i == 4) level = "nan"
+        line = line ", " (level == "nan" ? level : sprintf("%.2f", level))
+    }
+    print line
+}
+BEGIN {
+    split(range, limits, ":")
+    width = limits[2] - limits[1]
+    tunings = int((width + 1999999) / 2000000)
+    each = width / tunings
+    bins = 2
+    while (each / bins > limits[3]) bins *= 2
+    step = each / bins
+    for (sweep = 1; ; sweep++) {
+        if (behavior == "ends" && sweep == 4) exit 0
+        if (behavior == "presses" && sweep == 41) exit 0
+        if (behavior == "pulled" && sweep == 4) {
+            print "WARNING: sync read failed." >"/dev/stderr"
+            fflush()
+        }
+        shift_ = behavior == "elsewhere" && sweep == 3 ? 5000000 : 0
+        for (n = 0; n < tunings; n++) {
+            if (behavior == "cut" && sweep == 3 && n == tunings - 1) break
+            part(sweep, n, limits[1] + n * each + shift_, limits[1] + (n + 1) * each + shift_)
+        }
+        fflush()
+        system("sleep 0.05")
+    }
+}'

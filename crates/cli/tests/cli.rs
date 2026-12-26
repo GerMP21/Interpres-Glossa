@@ -26,7 +26,8 @@ use interpres::{
 use interpres_client::ReceptionErrors;
 use interpres_decoders::modbus;
 use interpres_testing::{
-    AccessPoint, Answer, Bluez, Bus, NetworkManager, Polkit, Process, SIGROK, Sysfs, misread,
+    AccessPoint, Answer, Bluez, Bus, NetworkManager, Polkit, Process, RTL_SDR, SIGROK, Sysfs,
+    misread,
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{self, Sender};
@@ -907,6 +908,107 @@ async fn signals_are_captured_as_in_the_guide() {
     assert!(
         text.contains("INCOMPLETE: 1500000 samples are missing"),
         "{text}"
+    );
+}
+
+/// The ones of `docs/protocols/radio.md`.
+#[tokio::test]
+async fn a_spectrum_is_measured_as_in_the_guide() {
+    let bus = Bus::start_for_current_user();
+    let programs = bus.directory().join("programs");
+    std::fs::create_dir(&programs).expect("it is created");
+    for name in ["rtl_test", "rtl_power"] {
+        std::os::unix::fs::symlink(RTL_SDR, programs.join(name)).expect("it is linked");
+    }
+    let behave = |how: &str| std::fs::write(programs.join("behavior"), how).expect("written");
+    behave("good");
+    let sysfs = Sysfs::new();
+    sysfs.plug_receiver("1-3", "00000001", None);
+    let directory = programs.clone();
+    let adapters = Adapters {
+        radio: Arc::new(move |node| interpres::radio::Source {
+            test: directory.join("rtl_test"),
+            power: directory.join("rtl_power"),
+            ..interpres::radio::Source::usb(node)
+        }),
+        ..Adapters::kernel()
+    };
+    let flags = "radio_spectrum = true";
+    let (_service, _polkit) = serve_flags(&bus, &sysfs, adapters, flags).await;
+    let guide = include_str!("../../../docs/protocols/radio.md").replace("\n   ", "\n");
+    let examples: Vec<_> = guide.split("$ interpres-cli ").skip(1).collect();
+    assert_eq!(examples.len(), 2);
+    let example = |index: usize| {
+        let (command, rest) = examples[index].split_once('\n').expect("it has an answer");
+        let (expected, _) = rest.split_once("```").expect("the example ends");
+        (command.split(' ').collect::<Vec<_>>(), expected)
+    };
+    let (show, expected) = example(0);
+    let output = cli(bus.address(), &show).await;
+    assert_eq!(stdout(&output), expected, "{}", stderr(&output));
+
+    let (measure, expected) = example(1);
+    let short = |more: &[&'static str]| {
+        let mut arguments = measure.clone();
+        let time = arguments.iter().position(|a| *a == "10s").expect("a time");
+        arguments[time] = "1s";
+        arguments.extend(more);
+        arguments
+    };
+    let output = cli(bus.address(), &short(&[])).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let shown = stdout(&output);
+    // The simulated one is quicker, so only their number changes.
+    for line in expected
+        .lines()
+        .filter(|l| !l.contains("sweeps") && *l != "...")
+    {
+        assert!(shown.contains(line), "{line}\n{shown}");
+    }
+    for text in [
+        "not calibrated",
+        "(?) The receiver",
+        "can be missed",
+        "espectro-1.csv",
+    ] {
+        assert!(shown.contains(text), "{text}: {shown}");
+    }
+    assert!(!shown.contains("dBm"));
+
+    let output = cli(bus.address(), &short(&["--gain", "auto", "--json"])).await;
+    let result = &parse(&output)["result"];
+    assert_eq!(result["complete"], true);
+    assert_eq!(result["calibrated"], false);
+    assert_eq!(result["gain_db"], Value::Null);
+    assert_eq!(result["peaks"][1]["doubtful"], true);
+    let output = cli(bus.address(), &short(&["--gain", "3"])).await;
+    assert_ne!(output.status.code(), Some(0));
+    assert!(stderr(&output).contains("-9.9, 0.0, 7.1, 19.7"));
+
+    // What it measured is shown although it failed.
+    behave("ends");
+    let output = cli(bus.address(), &measure).await;
+    assert_eq!(output.status.code(), Some(5));
+    let shown = stdout(&output);
+    assert!(shown.contains("INCOMPLETE: 3 sweeps"), "{shown}");
+
+    // Ctrl+C stops it, and what it measured stays.
+    behave("good");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_interpres-cli"));
+    command.env("DBUS_SYSTEM_BUS_ADDRESS", bus.address());
+    command.args(&measure).stdout(Stdio::piped());
+    let child = command.spawn().expect("it starts");
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    let mut interrupt = Command::new("kill");
+    let interrupt = interrupt.args(["-INT", &child.id().to_string()]).status();
+    assert!(interrupt.expect("it runs").success());
+    let output = tokio::task::spawn_blocking(move || child.wait_with_output()).await;
+    let output = output.expect("it does not panic").expect("it ends");
+    assert_eq!(output.status.code(), Some(5));
+    let shown = String::from_utf8(output.stdout).expect("it is text");
+    assert!(
+        shown.contains("INCOMPLETE") && shown.contains("It was stopped"),
+        "{shown}"
     );
 }
 

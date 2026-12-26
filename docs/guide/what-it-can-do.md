@@ -19,12 +19,13 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 | Know what a PLC asks and who answers | [Listen to Modbus RTU](../protocols/modbus.md#listen) | An isolated RS-485 adapter |
 | Read the registers of a Modbus device | [Ask for them, with precautions](../protocols/modbus.md#read) | The same |
 | See a signal in time | [Capture it and decode I2C, SPI or UART](../protocols/logic-analyzer.md) | An FX2 logic analyzer |
+| Know whether a remote control transmits, or what interferes | [Measure the levels of a range of frequencies](../protocols/radio.md) | An RTL-SDR receiver |
 | Read a Bluetooth sensor | [Find it, read it and receive notifications](../protocols/ble.md) | The Bluetooth of the computer |
 | Know which WiFi networks reach a place | [List them and follow a signal](../protocols/wifi.md) | The WiFi of the computer |
 | Talk with a board of the network | [Exchange UDP and TCP messages](../protocols/network.md) | The network |
 | Repeat the code of a remote control | [Record it and send it](../protocols/infrared.md) | An infrared transceiver |
 
-Of these, **CAN, Modbus, infrared and the CH347 adapter are off** in a new installation. [Turn on](../installation-pc.md#turn-on-what-is-off) the ones that you need.
+Of these, **CAN, Modbus, infrared, the radio spectrum and the CH347 adapter are off** in a new installation. [Turn on](../installation-pc.md#turn-on-what-is-off) the ones that you need.
 
 ## With what you obtained
 
@@ -37,4 +38,4 @@ Of these, **CAN, Modbus, infrared and the CH347 adapter are off** in a new insta
 
 ## How sure is each one
 
-All of it was tested with simulated devices, and **none of it on our bench with real equipment**. [What was tested](what-was-tested.md) goes one by one.
+All of it was tested with simulated devices, and **none of it on our bench with real equipment**. Only the radio spectrum was also tried once with a real receiver. [What was tested](what-was-tested.md) goes one by one.

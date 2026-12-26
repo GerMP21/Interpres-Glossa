@@ -23,6 +23,7 @@ mod scripts;
 mod sessions;
 mod settings;
 mod shell;
+mod spectrum;
 mod spi;
 mod stage;
 mod tour;
@@ -67,6 +68,7 @@ fn cases() -> Vec<Case> {
         i2c::CASES,
         spi::CASES,
         logic::CASES,
+        spectrum::CASES,
         radio::CASES,
         network::CASES,
         remote::CASES,

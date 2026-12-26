@@ -21,6 +21,7 @@ mod notice;
 mod output;
 mod package;
 mod profile;
+mod radio;
 mod remote;
 mod script;
 mod shell;
@@ -74,6 +75,9 @@ enum Command {
     /// Capture signals with a logic analyzer.
     #[command(subcommand)]
     Logic(logic::Logic),
+    /// Measure the levels of radio frequencies, without any way to transmit.
+    #[command(subcommand)]
+    Radio(radio::Radio),
     /// Read and control GPIO lines.
     #[command(subcommand)]
     Gpio(gpio::Gpio),
@@ -212,6 +216,7 @@ async fn execute(command: &Command, json: bool) -> Result<Report, ApiError> {
         Command::Spi(command) => return spi::execute(&client, command).await,
         Command::Flash(command) => return flash::execute(&client, command, json).await,
         Command::Logic(command) => return logic::execute(&client, command, json).await,
+        Command::Radio(command) => return radio::execute(&client, command, json).await,
         Command::Gpio(command) => return gpio::execute(&client, command, json).await,
         Command::Interactive { bus } => return shell::run(&client, bus.as_deref(), json).await,
         Command::Ir(command) => return infrared::execute(&client, command).await,

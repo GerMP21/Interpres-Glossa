@@ -218,9 +218,10 @@ impl Channel {
         for item in &batch.items {
             // A message without content is still a message.
             let empty = item.data.is_empty().then_some(&[][..]);
-            // The data of a message belongs to its source, so it is never divided.
+            // The data of a message belongs to its source, and a sweep is only useful
+            // whole, so they are never divided.
             let largest = match self.kind {
-                StreamKind::Network => usize::MAX,
+                StreamKind::Network | StreamKind::Spectrum => usize::MAX,
                 _ => MAX_DATA,
             };
             for data in item.data.chunks(largest).chain(empty) {
@@ -519,7 +520,10 @@ fn capture(
             Err(TrySendError::Full(_)) => {
                 let count = |item: &Item| match channel.kind {
                     StreamKind::Bytes => item.data.len() as u64,
-                    StreamKind::CanFrames | StreamKind::Messages | StreamKind::Network => 1,
+                    StreamKind::CanFrames
+                    | StreamKind::Messages
+                    | StreamKind::Network
+                    | StreamKind::Spectrum => 1,
                 };
                 dropped += batch.items.iter().map(count).sum::<u64>() + batch.lost;
             }
@@ -548,7 +552,7 @@ fn capture(
 mod tests {
     use std::time::Instant;
 
-    use interpres_client::LiveStream;
+    use interpres_client::{LiveStream, SpectrumPart, SpectrumSweep};
 
     use super::*;
 
@@ -640,8 +644,8 @@ mod tests {
         seen
     }
 
-    async fn subscribe(captures: &Captures) -> LiveStream {
-        let socket = captures.subscribe("x/can").expect("it works");
+    async fn subscribe(captures: &Captures, bus: &str) -> LiveStream {
+        let socket = captures.subscribe(bus).expect("it works");
         LiveStream::open(socket.expect("it is captured"))
             .await
             .expect("it is compatible")
@@ -668,14 +672,14 @@ mod tests {
                 2 * 1024 * 1024,
             )
             .expect("it starts");
-        let mut quick = subscribe(&captures).await;
+        let mut quick = subscribe(&captures, "x/can").await;
         assert_eq!(
             (quick.bus(), quick.kind()),
             ("x/can", StreamKind::CanFrames)
         );
-        let mut slow = subscribe(&captures).await;
-        let mut absent = subscribe(&captures).await;
-        drop(subscribe(&captures).await);
+        let mut slow = subscribe(&captures, "x/can").await;
+        let mut absent = subscribe(&captures, "x/can").await;
+        drop(subscribe(&captures, "x/can").await);
         gate.store(true, Ordering::Release);
 
         let quick = tokio::spawn(async move { read_all(&mut quick, Duration::ZERO).await });
@@ -749,7 +753,7 @@ mod tests {
                 )
                 .is_err()
         );
-        let mut stream = subscribe(&captures).await;
+        let mut stream = subscribe(&captures, "x/can").await;
         gate.store(true, Ordering::Release);
         let mut totals = Vec::new();
         while totals.len() < 3 {
@@ -773,6 +777,63 @@ mod tests {
                 None => panic!("the end has a reason"),
             }
         }
+    }
+
+    #[tokio::test]
+    async fn a_slow_client_loses_whole_sweeps_and_the_record_none() {
+        const TOTAL: u32 = 300;
+        let sweep = |number| SpectrumSweep {
+            number,
+            parts: vec![SpectrumPart {
+                low_hz: 100_000_000,
+                step_hz: 5000.0,
+                samples: 16,
+                levels: vec![-20.0; 16_384],
+            }],
+        };
+        let captures = Captures::default();
+        let gate = Arc::new(AtomicBool::new(false));
+        let mut script: Vec<_> = (1..=TOTAL)
+            .map(|number| {
+                let item = Item {
+                    time_ns: 0,
+                    data: sweep(number).encode(),
+                };
+                Ok(Batch {
+                    items: vec![item],
+                    ..Batch::default()
+                })
+            })
+            .collect();
+        script.push(Err(io::Error::other("it ended")));
+        let memory = Memory::default();
+        let feed = Gate(Arc::clone(&gate), Script(script));
+        captures
+            .start("x/radio", StreamKind::Spectrum, feed, memory.clone())
+            .expect("it starts");
+        let mut stream = subscribe(&captures, "x/radio").await;
+        gate.store(true, Ordering::Release);
+        while captures.is_active("x/radio") {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let (mut received, mut lost) = (0, 0);
+        loop {
+            match stream.next().await.expect("it works") {
+                Some(StreamRecord::Data { data, .. }) => {
+                    received += 1;
+                    let number = received + u32::try_from(lost).expect("few");
+                    assert_eq!(SpectrumSweep::decode(&data), Ok(sweep(number)));
+                }
+                Some(StreamRecord::Loss(losses)) => lost = losses.client,
+                Some(StreamRecord::End { .. }) => break,
+                other => panic!("unexpected: {other:?}"),
+            }
+        }
+        assert!(lost > 0 && received > 0);
+        assert_eq!(u64::from(received) + lost, u64::from(TOTAL));
+        let memory = lock(&memory.0);
+        let size = sweep(1).encode().len();
+        assert_eq!((memory.0.len(), memory.1), (size * TOTAL as usize, 0));
     }
 
     struct SlowDisk(Duration, Memory);
@@ -827,7 +888,7 @@ mod tests {
         captures
             .start("x/can", StreamKind::CanFrames, feed, FullDisk)
             .expect("it starts");
-        let mut stream = subscribe(&captures).await;
+        let mut stream = subscribe(&captures, "x/can").await;
         gate.store(true, Ordering::Release);
         let reason = read_to_end(&mut stream).await;
         assert!(reason.contains("could not be recorded"), "{reason}");

@@ -21,10 +21,10 @@ use crate::{
     ErrorCode, ExportedSession, FlashDump, FlashDumpRequest, FlashIdentity, FlashProgress,
     FlashSettings, GpioLine, I2cData, I2cReadRequest, I2cScan, I2cTransferRequest, IrCode,
     IrDevice, LiveStream, LogicCapture, LogicCaptureRequest, LogicDevice, LogicProgress,
-    ModbusData, ModbusRequest, NetworkPort, PowerWarning, RecordFilter, SessionFilter, SessionInfo,
-    SessionNotes, SessionSummary, SharingPlace, SharingState, SpiData, SpiTransferRequest,
-    UartDetection, UartPort, UartSettings, Version, VoltageCheck, WifiNetwork, WifiScan,
-    WifiStatus, bus_path,
+    ModbusData, ModbusRequest, NetworkPort, PowerWarning, RadioReceiver, RecordFilter,
+    SessionFilter, SessionInfo, SessionNotes, SessionSummary, SharingPlace, SharingState,
+    SpectrumCapture, SpectrumRequest, SpectrumStarted, SpiData, SpiTransferRequest, UartDetection,
+    UartPort, UartSettings, Version, VoltageCheck, WifiNetwork, WifiScan, WifiStatus, bus_path,
 };
 
 /// Longer than any operation, whose limits the daemon enforces.
@@ -99,6 +99,14 @@ trait Logic {
     fn describe(&self) -> zbus::Result<LogicDevice>;
     fn capture(&self, request: &LogicCaptureRequest) -> zbus::Result<LogicCapture>;
     fn get_progress(&self) -> zbus::Result<LogicProgress>;
+    fn stop(&self) -> zbus::Result<()>;
+}
+
+#[proxy(interface = "eco.interpres.Radio", default_service = "eco.interpres")]
+trait Radio {
+    fn describe(&self) -> zbus::Result<RadioReceiver>;
+    fn capture(&self, request: SpectrumRequest) -> zbus::Result<(SpectrumStarted, zbus::OwnedFd)>;
+    fn get_result(&self) -> zbus::Result<SpectrumCapture>;
     fn stop(&self) -> zbus::Result<()>;
 }
 
@@ -919,6 +927,67 @@ impl Client {
     /// Fails if this client does not have the bus.
     pub async fn logic_stop(&self, bus: &str) -> Result<(), ApiError> {
         self.on(bus, TIMEOUT, |device: LogicProxy<'static>| async move {
+            device.stop().await
+        })
+        .await
+    }
+
+    /// Asks the radio receiver of a bus of this client what it has.
+    ///
+    /// # Errors
+    ///
+    /// Fails if radio is disabled, something else uses the receiver or the programs that
+    /// it needs are not installed.
+    pub async fn radio_describe(&self, bus: &str) -> Result<RadioReceiver, ApiError> {
+        self.on(
+            bus,
+            CONFIRMATION_TIMEOUT,
+            |device: RadioProxy<'static>| async move { device.describe().await },
+        )
+        .await
+    }
+
+    /// Starts to measure a range of frequencies. It only receives. The stream gives every
+    /// [`crate::SpectrumSweep`] and ends with the capture. [`Client::radio_result`] says
+    /// then how it was.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the receiver does not reach the range or cannot be used.
+    pub async fn radio_capture(
+        &self,
+        bus: &str,
+        request: SpectrumRequest,
+    ) -> Result<(SpectrumStarted, LiveStream), ApiError> {
+        let (started, socket) = self
+            .on(
+                bus,
+                CONFIRMATION_TIMEOUT,
+                |device: RadioProxy<'static>| async move { device.capture(request).await },
+            )
+            .await?;
+        Ok((started, LiveStream::open(socket.into()).await?))
+    }
+
+    /// How the last spectrum of a bus of this client ended.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there is none or it has not ended.
+    pub async fn radio_result(&self, bus: &str) -> Result<SpectrumCapture, ApiError> {
+        self.on(bus, TIMEOUT, |device: RadioProxy<'static>| async move {
+            device.get_result().await
+        })
+        .await
+    }
+
+    /// Ends the spectrum of a bus of this client. What was measured stays in the session.
+    ///
+    /// # Errors
+    ///
+    /// Fails if this client does not have the bus.
+    pub async fn radio_stop(&self, bus: &str) -> Result<(), ApiError> {
+        self.on(bus, TIMEOUT, |device: RadioProxy<'static>| async move {
             device.stop().await
         })
         .await

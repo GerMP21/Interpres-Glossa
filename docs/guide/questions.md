@@ -19,6 +19,10 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 **Does it work with my car?** It can listen to a CAN bus. It cannot do OBD-II requests, and many cars show little or nothing at their connector without them.
 
+**Can it receive my 433 MHz sensors or LoRa?** Not what they say. With an RTL-SDR it [shows that something transmits](look-at-the-radio-spectrum.md), and at which frequency.
+
+**Can I connect my handheld radio to it?** Never by cable: a transmitter destroys the receiver. Through the air, from some meters away, the spectrum shows it.
+
 **Does it do what a Bus Pirate does?** It uses a similar [short syntax](../cli-syntax.md) for I2C and SPI, with normal USB adapters instead of a board. It has no relation to that project.
 
 ## Privacy and money

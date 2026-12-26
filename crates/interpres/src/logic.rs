@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Captures of a logic analyzer. It is the only hardware that Interpres does not use
-//! through a driver of the kernel: `sigrok-cli` opens its USB device, in another
-//! process, so its failures do not reach the daemon.
+//! Captures of a logic analyzer. The kernel has no driver for it, so `sigrok-cli` opens
+//! its USB device, in another process, and its failures do not reach the daemon.
 //!
 //! The samples come through a pipe, which lets the daemon count them. `sigrok-cli`
 //! says that everything went well even when it writes no file.
@@ -12,7 +11,7 @@ use std::{
     fs::{self, File},
     io::{self, Read, Seek as _},
     path::PathBuf,
-    process::{Child, ChildStderr, ChildStdout, Command, Stdio},
+    process::Command,
     sync::mpsc::{Receiver, SyncSender, sync_channel},
     thread,
     time::{Duration, Instant},
@@ -20,10 +19,15 @@ use std::{
 
 use interpres_client::{ApiError, ErrorCode, LogicCaptureRequest, LogicDevice, LogicProgress};
 use interpres_common::capture::{Capture, Description, Writer, parse_rate, rate_text};
-use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use sha2::{Digest, Sha256};
 
-use crate::{bridges::Protocol, devices::Node, jobs::Running, sessions::format::hex};
+use crate::{
+    bridges::Protocol,
+    devices::Node,
+    jobs::Running,
+    program::{self, MAX_TEXT, Process, collect, read_soon},
+    sessions::format::hex,
+};
 
 /// Where the packages of the distributions install it.
 const PROGRAM: &str = "/usr/bin/sigrok-cli";
@@ -33,14 +37,9 @@ const TESTED: &str = "sigrok-cli 0.7.";
 const MAX_BYTES: u64 = 2 << 30;
 /// Loading the firmware takes some seconds.
 const START: Duration = Duration::from_secs(20);
-/// How often a capture looks at whether it must stop.
-const TICK: Duration = Duration::from_millis(100);
 const PIECE: usize = 64 * 1024;
 /// Pieces that wait for the disk: 16 MiB.
 const QUEUE: usize = 256;
-/// Most text that is kept of what the program prints.
-const MAX_TEXT: u64 = 64 * 1024;
-
 /// An analyzer, as `sigrok-cli` finds it. No text of a user is ever here.
 #[derive(Clone, Debug)]
 pub struct Source {
@@ -72,80 +71,8 @@ impl Source {
     }
 
     fn command(&self) -> Command {
-        let mut command = Command::new(&self.program);
-        // Nothing of the daemon passes to it.
-        command.env_clear().env("LC_ALL", "C");
-        command.stdin(Stdio::null());
-        command.stdout(Stdio::piped()).stderr(Stdio::piped());
-        command
+        program::command(&self.program)
     }
-}
-
-/// A process that never outlives its owner.
-struct Process(Child);
-
-impl Drop for Process {
-    fn drop(&mut self) {
-        // An error means that it ended by itself.
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-
-impl Process {
-    /// Starts it without the capability of the daemon.
-    fn start(mut command: Command) -> io::Result<(Self, ChildStdout, ChildStderr)> {
-        // The set belongs to each thread, and a process inherits the one of its thread.
-        let start = thread::spawn(move || {
-            rustix::thread::clear_ambient_capability_set()?;
-            command.spawn()
-        });
-        let started = start.join();
-        let mut child = started.map_err(|_| io::Error::other("a thread ended"))??;
-        let pipes = child.stdout.take().zip(child.stderr.take());
-        let process = Self(child);
-        let (output, errors) = pipes.ok_or_else(|| io::Error::other("it has no output"))?;
-        Ok((process, output, errors))
-    }
-
-    /// Whether it ended well, after some time to do it.
-    fn finish(&mut self) -> io::Result<bool> {
-        let limit = Instant::now() + Duration::from_secs(2);
-        loop {
-            if let Some(status) = self.0.try_wait()? {
-                return Ok(status.success());
-            }
-            if Instant::now() > limit {
-                return Ok(false);
-            }
-            thread::sleep(TICK / 10);
-        }
-    }
-}
-
-/// What a pipe has, or nothing if it has nothing yet. No bytes mean its end.
-fn read_soon<'a>(pipe: &mut ChildStdout, buffer: &'a mut [u8]) -> io::Result<Option<&'a [u8]>> {
-    let wait = Timespec {
-        tv_sec: 0,
-        tv_nsec: TICK.as_nanos() as _,
-    };
-    let mut ready = [PollFd::new(pipe, PollFlags::IN)];
-    if poll(&mut ready, Some(&wait))? == 0 {
-        return Ok(None);
-    }
-    let length = pipe.read(buffer)?;
-    Ok(Some(&buffer[..length]))
-}
-
-/// The first lines of a pipe. The rest is read too, or the program would wait.
-fn collect(mut pipe: impl Read) -> String {
-    let mut text = Vec::new();
-    let _ = pipe.by_ref().take(MAX_TEXT).read_to_end(&mut text);
-    let _ = io::copy(&mut pipe, &mut io::sink());
-    let text = String::from_utf8_lossy(&text);
-    let clean = |c: char| if c.is_control() { ' ' } else { c };
-    let lines = text.lines().map(|line| line.chars().map(clean).collect());
-    lines.collect::<Vec<String>>().join("\n")
 }
 
 fn failed(message: impl Into<String>, action: &str) -> ApiError {

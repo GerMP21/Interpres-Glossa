@@ -13,3 +13,4 @@
 #can_listen = false
 #modbus_read = false
 #ir = false
+#radio_spectrum = false

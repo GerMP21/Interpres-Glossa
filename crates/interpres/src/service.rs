@@ -19,6 +19,8 @@ mod logic;
 #[cfg(feature = "modbus")]
 mod modbus;
 mod network;
+#[cfg(feature = "radio-spectrum")]
+mod radio;
 #[cfg(feature = "net-api")]
 mod sharing;
 mod spi;
@@ -97,6 +99,9 @@ struct Context {
     captures: Captures,
     copies: Jobs<FlashProgress>,
     signals: Jobs<LogicProgress>,
+    /// Radio receivers that are being asked something.
+    #[cfg(feature = "radio-spectrum")]
+    receivers: Jobs<()>,
     network: crate::network::Network,
     #[cfg(feature = "net-api")]
     sharing: sharing::Sharing,
@@ -155,6 +160,16 @@ impl Context {
             .map(|_| ())
     }
 
+    /// Ends whatever takes a bus for a long time, once it is recorded.
+    async fn stop_work(&self, bus: &str) {
+        // First, since it can be about to start a capture.
+        #[cfg(feature = "radio-spectrum")]
+        self.receivers.stop(bus).await;
+        self.captures.stop(bus).await;
+        self.copies.stop(bus).await;
+        self.signals.stop(bus).await;
+    }
+
     /// Takes everything back from a client that left.
     async fn leave(&self, client: &str) {
         self.authorizer.forget(client);
@@ -172,9 +187,7 @@ impl Context {
         self.leave_radio(client).await;
         let buses = lock(&self.state).access.buses_of(client);
         for bus in buses {
-            self.captures.stop(&bus).await;
-            self.copies.stop(&bus).await;
-            self.signals.stop(&bus).await;
+            self.stop_work(&bus).await;
             if let Err(error) = self.free_outputs(&bus, client).await {
                 eprintln!("interpres: {bus} may still have outputs: {error}");
             }
@@ -681,6 +694,7 @@ impl Service {
             can: is_on("can_listen"),
             modbus: is_on("modbus_read"),
             infrared: is_on("ir"),
+            radio: is_on("radio_spectrum"),
         };
         #[cfg(feature = "net-api")]
         let shared = is_on("net_api");
@@ -730,6 +744,8 @@ impl Service {
             captures: Captures::default(),
             copies: Jobs::new("A memory is being copied on this bus. Nothing was sent"),
             signals: Jobs::new("The analyzer is already in use"),
+            #[cfg(feature = "radio-spectrum")]
+            receivers: Jobs::new("The receiver is already in use"),
             #[cfg(feature = "ble")]
             radio,
             #[cfg(feature = "ble-capture")]
@@ -898,9 +914,7 @@ impl Service {
                 self.warn_of_power(&emitter, warning).await;
             }
             for bus in &lost {
-                self.context.captures.stop(bus).await;
-                self.context.copies.stop(bus).await;
-                self.context.signals.stop(bus).await;
+                self.context.stop_work(bus).await;
             }
             let bridges: Vec<_> = changes.iter().map(|c| c.bridge.clone()).collect();
             let connected = equipment::describe(&bridges);

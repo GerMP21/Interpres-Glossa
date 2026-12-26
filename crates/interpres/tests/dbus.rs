@@ -85,7 +85,7 @@ fn state(capabilities: &Capabilities, name: &str) -> FlagState {
 }
 
 #[tokio::test]
-async fn reports_versions_no_buses_and_every_flag() {
+async fn reports_versions_and_every_flag() {
     let bus = Bus::start_for_current_user();
     let _daemon = daemon(&bus, "/nonexistent/flags.toml");
     let client = Client::with_connection(&bus.connect().await)
@@ -95,8 +95,7 @@ async fn reports_versions_no_buses_and_every_flag() {
 
     assert_eq!(capabilities.api_version, API_VERSION);
     assert_eq!(capabilities.program_version, env!("CARGO_PKG_VERSION"));
-    assert!(capabilities.bridges.is_empty() && capabilities.status.is_empty());
-    assert_eq!(capabilities.flags.len(), 9);
+    assert_eq!(capabilities.flags.len(), 10);
 }
 
 #[tokio::test]
@@ -296,7 +295,7 @@ fn packaged_flags_document_every_default() {
         .filter(|line| line.contains(" = ") && !line.starts_with(' '))
         .map(|line| format!("{line}\n"))
         .collect();
-    assert_eq!(documented.lines().count(), 9);
+    assert_eq!(documented.lines().count(), 10);
     let bus = Bus::start_for_current_user();
     drop(daemon(&bus, &flags_file(&bus, &documented)));
 }

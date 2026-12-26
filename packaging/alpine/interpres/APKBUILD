@@ -20,7 +20,8 @@ makedepends="cargo cargo-auditable python3"
 	makedepends="$makedepends blueprint-compiler gettext glib-dev gtk4.0-dev libadwaita-dev"
 install="$pkgname.pre-install $pkgname.pre-upgrade $pkgname.post-install $pkgname.post-upgrade
 	$pkgname.post-deinstall $pkgname-openrc.pre-deinstall $pkgname-systemd.pre-deinstall"
-subpackages="$pkgname-openrc $pkgname-systemd $pkgname-cli $pkgname-logic-analyzer:logic:noarch"
+subpackages="$pkgname-openrc $pkgname-systemd $pkgname-cli $pkgname-logic-analyzer:logic:noarch
+	$pkgname-radio:radio:noarch"
 [ -n "${INTERPRES_WITHOUT_GLOSSA:-}" ] || subpackages="$subpackages glossa glossa-lang:glossa_lang:noarch"
 source="$pkgname-$pkgver.tar.gz"
 # The tests need a D-Bus and take long. `just phone-test` runs them on Alpine.
@@ -83,6 +84,13 @@ cli() {
 logic() {
 	pkgdesc="Programs that Interpres needs for logic analyzers"
 	depends="interpres=$pkgver-r$pkgrel sigrok-cli sigrok-firmware-fx2lafw-bin"
+	mkdir -p "$subpkgdir"
+}
+
+# rtl-sdr is also a separate program under the GPL.
+radio() {
+	pkgdesc="Programs that Interpres needs for the radio spectrum"
+	depends="interpres=$pkgver-r$pkgrel rtl-sdr"
 	mkdir -p "$subpkgdir"
 }
 

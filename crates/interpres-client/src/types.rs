@@ -370,6 +370,110 @@ pub struct LogicDevice {
     pub program: String,
 }
 
+/// What a radio receiver has. It cannot transmit.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct RadioReceiver {
+    /// Its tuner, such as `Fitipower FC0013`.
+    pub tuner: String,
+    /// Lowest and highest frequencies that this tuner usually reaches, or empty if they
+    /// are not known. Some tuners have a gap.
+    pub ranges_hz: Vec<(u64, u64)>,
+    /// Its gains, in tenths of a decibel.
+    pub gains_tenths: Vec<i32>,
+    /// The program that measures.
+    pub program: String,
+    /// SHA-256 of that program, which does not say its version.
+    pub program_sha256: String,
+}
+
+impl RadioReceiver {
+    /// Whether the range of its tuner is known.
+    #[must_use]
+    pub fn is_range_known(&self) -> bool {
+        !self.ranges_hz.is_empty()
+    }
+
+    /// Whether its tuner can reach a whole range. An unknown tuner may.
+    #[must_use]
+    pub fn reaches(&self, low_hz: u64, high_hz: u64) -> bool {
+        let mut ranges = self.ranges_hz.iter();
+        !self.is_range_known() || ranges.any(|(low, high)| *low <= low_hz && high_hz <= *high)
+    }
+}
+
+/// Which frequencies to measure, and how.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct SpectrumRequest {
+    /// Start of the range.
+    pub low_hz: u64,
+    /// End of the range.
+    pub high_hz: u64,
+    /// Largest distance between two levels. The real one can be smaller.
+    pub step_hz: u32,
+    /// Let the receiver choose the gain, so that its levels cannot be compared with
+    /// those of another capture.
+    pub automatic_gain: bool,
+    /// One of the gains of the receiver, unless it is automatic.
+    pub gain_tenths: i32,
+    /// How long to measure.
+    pub seconds: u32,
+}
+
+/// A spectrum that is being captured.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct SpectrumStarted {
+    /// Where it is.
+    pub session: String,
+    /// Its name in the session.
+    pub file: String,
+    /// What measures it.
+    pub receiver: RadioReceiver,
+    /// Seconds between two sweeps, at least.
+    pub interval_s: u32,
+}
+
+/// A frequency that stood out.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize, Type)]
+pub struct SpectrumPeak {
+    /// Where its level was the highest.
+    pub hz: u64,
+    /// Its highest level, in decibels that are relative and not calibrated.
+    pub level_db: f64,
+    /// Whether the receiver itself can have produced it.
+    pub doubtful: bool,
+}
+
+/// How the capture of a spectrum ended, complete or not.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize, Type)]
+pub struct SpectrumCapture {
+    /// Where it is.
+    pub session: String,
+    /// Its name in the session, or empty if there are no sweeps.
+    pub file: String,
+    /// What measured it.
+    pub receiver: RadioReceiver,
+    /// What was asked for.
+    pub request: SpectrumRequest,
+    /// Sweeps in the file. The first one does not count for the peaks.
+    pub sweeps: u32,
+    /// Sweeps that were cut and discarded.
+    pub cut: u32,
+    /// Sweeps that could not wait for the disk.
+    pub not_stored: u32,
+    /// Whether it lasted as long as requested.
+    pub complete: bool,
+    /// Median of the highest levels, in the same decibels as the peaks.
+    pub floor_db: f64,
+    /// What stood out over it, from the strongest.
+    pub peaks: Vec<SpectrumPeak>,
+    /// SHA-256 of the file, in hexadecimal, or empty.
+    pub sha256: String,
+    /// Why it ended early, or empty.
+    pub problem: String,
+    /// What to do about it, or empty.
+    pub action: String,
+}
+
 /// Whether a radio of this computer can be used. Interpres never turns it on.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
 #[serde(rename_all = "snake_case")]

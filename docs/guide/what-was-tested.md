@@ -29,6 +29,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 | SPI, and copies of memories | Yes | No | No |
 | CH347 and its kernel module | Yes | It compiles, loads and installs, without a CH347 | No |
 | Logic analyzer | Yes, with the simulated one of sigrok | No | No |
+| Radio spectrum | Yes | No | No. It was tried once with a generic receiver, see below |
 | Bluetooth LE | Yes | Yes | No |
 | WiFi, UDP and TCP | Yes. UDP and TCP also between two containers | No | No |
 | Infrared | Yes | Yes | No |
@@ -36,6 +37,10 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 | Installation, permissions and service | Yes | Yes | No |
 | Glossa | Yes, with pictures of every page | No | No |
 | The phone | It compiles for its processor | Installation, on a virtual computer | No |
+
+## The radio receiver
+
+On 2026-12-26 a generic RTL-SDR with the tuner FC0013 measured 433 to 435 MHz and 902 to 928 MHz through Interpres, for 5 seconds each. It says that the program understands that receiver. It does not say that the levels are right, and nobody has compared them with an instrument.
 
 ## What that means for you
 

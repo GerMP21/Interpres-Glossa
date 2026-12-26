@@ -64,6 +64,7 @@ package_interpres() {
                 'networkmanager: WiFi networks'
                 'sigrok-cli: logic analyzers, a separate program under the GPL'
                 'sigrok-firmware-fx2lafw: logic analyzers with an FX2'
+                'rtl-sdr: radio spectrum, a separate program under the GPL'
                 'interpres-ch347-dkms: SPI, I2C and GPIO of the CH347')
     backup=(etc/interpres/flags.toml)
     install=interpres.install

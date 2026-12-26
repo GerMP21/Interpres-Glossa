@@ -36,7 +36,7 @@ busctl --system call eco.interpres /eco/interpres eco.interpres.Daemon GetCapabi
 ```
 
 ```
-(qq)sa(sssssa(sss)a(sss))a(sssu)a(ss)a(ussuas) 1 0 "0.1.0-dev" 0 0 9 "usb_bridges" "on" "logic_analyzer" "on" "ble" "on" "ble_capture" "off" "ch347" "off" "net_api" "off" "can_listen" "off" "modbus_read" "off" "ir" "off" 0
+(qq)sa(sssssa(sss)a(sss))a(sssu)a(ss)a(ussuas) 1 0 "0.1.0-dev" 0 0 10 "usb_bridges" "on" "logic_analyzer" "on" "ble" "on" "ble_capture" "off" "ch347" "off" "net_api" "off" "can_listen" "off" "modbus_read" "off" "ir" "off" "radio_spectrum" "off" 0
 ```
 
 In order: API version, program version, [bridges](#bridges) with their buses and limits, the [state of each bus](#using-a-bus), flags (name and state), and the last 20 [USB power problems](#usb-power). Here no bridge is connected.
@@ -141,6 +141,23 @@ The `eco.interpres.Logic` interface operates [logic analyzers](protocols/logic-a
 | `Stop` | None | Nothing, once the capture is recorded |
 
 `Capture` needs a declared voltage, since a higher one destroys the analyzer. **An incomplete capture is a result, not an error:** compare both numbers of samples. It is an error only if nothing arrived. During a capture the session cannot be closed. Releasing the bus or leaving D-Bus stops it.
+
+## Radio
+
+`eco.interpres.Radio`, on the buses that end in `/radio`, measures the levels of a range with a [receiver](protocols/radio.md) that the caller acquired. It only receives, so nothing needs a voltage or a confirmation. It is disabled unless the flag `radio_spectrum` is on, and rejects everything while there are two receivers.
+
+| Method | Arguments | Result |
+|---|---|---|
+| `Describe` | None | Tuner, list of ranges in hertz that it usually reaches, gains in tenths of a decibel, program and SHA-256 of the program. An empty list means that the ranges of that tuner are not known. |
+| `Capture` | Start and end of the range in hertz, largest distance between two levels, whether the gain is automatic, the gain in tenths of a decibel, seconds | Session, file, the receiver, seconds between two sweeps, and a socket with the [live data](stream.md) |
+| `GetResult` | None | How the last one ended: session, file, receiver, request, sweeps, sweeps that were cut, sweeps that the disk had no time for, whether it is complete, usual level, the frequencies that stood out, SHA-256, and the problem with what to do |
+| `Stop` | None | Nothing, once it is recorded |
+
+- A range has from 100 kHz to 100 MHz, in 10 to 4096 parts of 500 Hz to 100 kHz, for up to one hour. The tuner must reach all of it.
+- **The levels are relative decibels that nothing calibrated.** Never show them as dBm.
+- The socket ends with the capture. **An incomplete one is a result, not an error:** look at `GetResult`.
+- Say that the receiver can have produced a frequency if it is marked, and never that nothing transmits.
+- Releasing the bus or leaving D-Bus stops it. Meanwhile the session cannot be closed.
 
 ## GPIO
 

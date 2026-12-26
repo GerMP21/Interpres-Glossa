@@ -30,6 +30,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 - [See the faults of a machine](guide/see-machine-faults.md)
 - [Read Modbus](guide/read-modbus.md)
 - [Look at a signal](guide/look-at-a-signal.md)
+- [Look at the radio spectrum](guide/look-at-the-radio-spectrum.md)
 - [Deliver a report](guide/deliver-a-report.md)
 - [Guide somebody remotely](guide/guide-somebody-remotely.md)
 
@@ -73,6 +74,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 - [J1939 and ISOBUS](protocols/j1939.md)
 - [Modbus RTU](protocols/modbus.md)
 - [Logic analyzer](protocols/logic-analyzer.md)
+- [Radio spectrum](protocols/radio.md)
 - [Bluetooth Low Energy](protocols/ble.md)
 - [WiFi](protocols/wifi.md)
 - [UDP and TCP](protocols/network.md)

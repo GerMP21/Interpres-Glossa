@@ -102,6 +102,25 @@ The list has the first 50 problems, and the arrows go through all of them. If th
 
 A capture that says **INCOMPLETE** has no gaps, but it ends before what you asked, and the reason is there. The file `captura-N.sr` is in the [session](#sessions) and has every sample. Glossa shows up to 256 million samples of 8 channels, or 128 million of 16, and says so if there are more.
 
+## Radio spectrum
+
+It measures how strong the radio is at each frequency, with an RTL-SDR receiver. It only receives. The [guide of the receiver](protocols/radio.md) says what its levels mean.
+
+1. Connect the antenna and press **Prepare the receiver**. Glossa says its tuner and which frequencies it reaches.
+2. Choose what to look at. A range that the tuner does not reach cannot be chosen. **Another range** takes any other, up to 100 MHz wide.
+3. Press **Start**. **Stop** ends it before its time, and what was measured stays.
+
+| On the chart | Meaning |
+|---|---|
+| Thick line | The last sweep |
+| Thin line | The highest level of each frequency, without the first sweep |
+| Triangle with `?` | The receiver itself can have produced what is there |
+| Below | The last 600 sweeps, with the newest at the top. Lighter is stronger. If there is no room for all, each line has the highest of several, so a short signal does not disappear |
+
+Tap the chart to read a frequency, or use the arrows, Page Up, Page Down, Home and End. **Frequencies that stood out** has the strongest ones as text; press one to see it on the chart.
+
+If Glossa is late, it says how many sweeps it did not draw. The file `espectro-N.csv` of the [session](#sessions) has all of them.
+
 ## GPIO
 
 Each line shows its direction and its level, as the daemon read them. Press a line to see its options; that changes nothing by itself.

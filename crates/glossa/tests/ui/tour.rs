@@ -34,6 +34,8 @@ pub const CASES: &[Case] = &[
     ("tour_pictures_es", SPANISH, || pictures(bridges)),
     ("tour_pictures_network_en", ENGLISH, || pictures(network)),
     ("tour_pictures_network_es", SPANISH, || pictures(network)),
+    ("tour_pictures_radio_en", ENGLISH, || pictures(radio)),
+    ("tour_pictures_radio_es", SPANISH, || pictures(radio)),
     ("tour_large_text_en", ENGLISH, large),
     ("tour_large_text_es", SPANISH, large),
     ("tour_high_contrast", ENGLISH, contrast),
@@ -102,6 +104,8 @@ fn bench() -> Bench {
     equipment.sysfs.plug_spi("1-5", Some("0001"), 0, 1);
     equipment.sysfs.plug_analyzer("1-6", true);
     equipment.sysfs.plug_infrared("1-7", Some("0001"), 0);
+    equipment.sysfs.plug_receiver("1-8", "00000001", None);
+    let radio = crate::spectrum::receiver(&equipment, "presses");
     let spi = SpiBus::memory(crate::spi::memory(64 * 1024));
     let samples = equipment.bus.directory().join("samples");
     let mut signals = crate::logic::traffic();
@@ -112,6 +116,7 @@ fn bench() -> Bench {
     let adapters = Adapters {
         can: Arc::new(move |_| Box::new(bus.clone())),
         uart: Arc::new(move |_| port.adapter()),
+        radio,
         spi: Arc::new(move |_| spi.adapter()),
         logic: Arc::new(move |_| {
             Ok(Source {
@@ -122,7 +127,8 @@ fn bench() -> Bench {
         ..adapters(&i2c, &GpioChip::new(4), &input)
     };
     equipment.start(
-        "can_listen = true\nmodbus_read = true\nnet_api = true\nir = true",
+        "can_listen = true\nmodbus_read = true\nnet_api = true\nir = true\n\
+         radio_spectrum = true",
         adapters,
     );
     Bench {
@@ -136,6 +142,7 @@ fn bench() -> Bench {
 fn tour(bench: &Bench, user: &User, look: Look<'_>) {
     bridges(bench, user, look);
     network(bench, user, look);
+    radio(bench, user, look);
 }
 
 type Look<'a> = &'a dyn Fn(&str);
@@ -294,6 +301,25 @@ fn bridges(bench: &Bench, user: &User, look: Look<'_>) {
     user.expect("10 ");
     press("Nobody answered");
     look("logic-decoded");
+    user.back();
+}
+
+/// The receiver, which is apart because the others already take long.
+fn radio(_: &Bench, user: &User, look: Look<'_>) {
+    let press = |text: &str| user.press(&gettext(text));
+    let look = |name: &str| {
+        println!("at {name}");
+        look(name);
+    };
+    press("Radio spectrum");
+    press("Prepare the receiver");
+    user.expect("Fitipower FC0013");
+    look("spectrum");
+    press("Start");
+    // It ends by itself, so that every picture has the same sweeps.
+    user.expect("espectro-1.csv");
+    user.press("433.917969 MHz · 10.2 dB");
+    look("spectrum-measured");
     user.back();
 }
 

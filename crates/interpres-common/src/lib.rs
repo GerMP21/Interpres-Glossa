@@ -18,6 +18,7 @@ mod run;
 pub mod runner;
 pub mod script;
 pub mod session;
+pub mod spectrum;
 pub mod syntax;
 
 pub use chip::{ChipValues, read_chip};

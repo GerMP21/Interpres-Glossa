@@ -21,6 +21,8 @@ use crate::can;
 use crate::infrared;
 #[cfg(feature = "logic-analyzer")]
 use crate::logic;
+#[cfg(feature = "radio-spectrum")]
+use crate::radio;
 use crate::{adc, devices::Node, gpio, i2c, spi, uart, wifi};
 
 /// Multicast group where udev announces devices, once their permissions are set.
@@ -48,6 +50,9 @@ pub struct Adapters {
     /// How `sigrok-cli` finds an analyzer.
     #[cfg(feature = "logic-analyzer")]
     pub logic: Find,
+    /// Which programs use a radio receiver.
+    #[cfg(feature = "radio-spectrum")]
+    pub radio: Arc<dyn Fn(&Node) -> radio::Source + Send + Sync>,
     /// Reaches the program that reads the Bluetooth traffic.
     #[cfg(feature = "ble-capture")]
     pub traffic: crate::traffic::Connect,
@@ -73,6 +78,8 @@ impl Adapters {
             infrared: Arc::new(|node| Box::new(infrared::KernelAdapter::new(node))),
             #[cfg(feature = "logic-analyzer")]
             logic: Arc::new(logic::Source::usb),
+            #[cfg(feature = "radio-spectrum")]
+            radio: Arc::new(radio::Source::usb),
             #[cfg(feature = "ble-capture")]
             traffic: Arc::new(crate::traffic::helper),
             wifi: Arc::new(wifi::kernel_signals),

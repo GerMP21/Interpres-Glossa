@@ -16,6 +16,7 @@ A session is one directory. Its name is the `id` of the session. All the text is
 | `memoria-N.bin` | If a memory was copied | Its bytes from the address 0. N starts at 1. The operation `flash.dump` says whether it is complete. |
 | `captura-N.sr` | If a logic analyzer captured something | Its samples, in version 2 of the [format of sigrok](https://sigrok.org/wiki/File_format:Sigrok/v2). N starts at 1. The operation `logic.capture` says whether it is complete. It never has anything from a bridge. |
 | `trafico-N.btsnoop` | If the traffic of a Bluetooth device was captured | Its packets, in the format of `btmon`, which `btsnoop(7)` describes, with the type 2001 of Linux. N starts at 1. It never has packets of other devices nor of a pairing. The operation `ble.capture` says how many are not there. |
+| `espectro-N.csv` | If the levels of radio frequencies were measured | [Every sweep](#spectrum), as text. N starts at 1. The operation `radio.spectrum` says how it was measured and whether it is complete. |
 | `<interface>.log` | If a CAN interface received something | Its frames, in the format of `candump -L` |
 
 The names are in Spanish and do not change with the language of the program. Other files are allowed only if a later version defines them.
@@ -170,6 +171,7 @@ Something that was done. It has the fields of a request and these:
 | `flash.identify` | `clock_hz`, `signals_checked`: as in `spi.transfer` | `manufacturer`, `name`: empty if they are not known, `capacity`: bytes, or 0 if it is not known, `capacity_source`: `sfdp` if the memory says it, `datasheet`, `user` or `unknown`, `sfdp`: whether the parameters of the memory were `found`, `missing` or `damaged`, `busy`: whether it was erasing or programming |
 | `flash.dump` | `clock_hz`, `signals_checked`, `jedec_id`: bytes, `capacity`, `capacity_source`: as in `flash.identify`, `read_command`: number, `once`: whether a second reading was not asked for, `file`: where the copy is | `complete`: whether the file has the whole capacity, `valid_bytes`: size of the file, `sha256`: hash of the file, `comparison`: `identical`, `different` or `not_done`, `first_difference`: address, or `null`, `different_bytes`, `stopped`: whether the user ended it |
 | `logic.capture` | `rate_hz`: samples per second, `samples`: how many of each channel were asked for, `channels`: names, `file`: where they are | `complete`: whether the file has all of them, `samples`: how many it has, `sha256`: hash of the file, `stopped`: whether the user ended it, `model`: what the analyzer says that it is, `program`: the one that used it, with its version |
+| `radio.spectrum` | `low_hz`, `high_hz`: range, `step_hz`: largest distance between two levels, `gain_db`: gain that was chosen, or `null` if the receiver chose it, and then its levels cannot be compared with those of another capture, `seconds`: how long to measure, `file`: where the levels are | `complete`: whether it lasted what was asked for and the file has every sweep that arrived, `stopped`: whether the user ended it, `sweeps`: how many the file has, `cut`: how many were discarded because a part was missing, `not_stored`: how many the disk had no time for, `sha256`: hash of the file, `tuner`: what the receiver says that it has, `range_checked`: whether it is known what that tuner reaches, `program`: the one that measured, `program_sha256`: its hash, since it does not say its version, `floor_db`: median of the highest level of each frequency, `peaks`: list, from the strongest, of the frequencies that were 6 dB or more over it, up to 10. Each one has `hz`, `level_db`: its highest level, and `doubtful`: whether the receiver itself can have produced it. The first sweep does not count for `floor_db` nor `peaks`. |
 | `gpio.lines` | | |
 | `gpio.get` | `line`: number | `line`, `high`: whether its level is high |
 | `gpio.set` | `line`, `high` | `line`, `high`: the level that was set |
@@ -203,7 +205,7 @@ Something that was done. It has the fields of a request and these:
 | `ble.capture` | `device`: address, `seconds`: most time that was asked for, `file`: where the packets are | `packets`: how many the file has, with the state of the radio, `others`: how many were left out because they are of other devices or nobody can tell, `keys`: how many because they can carry keys, `lost`: how many the computer discarded, `sha256`: hash of the file, `was_connected`: whether the device was already connected, and then the packets of that connection are among `others`, `end`: `stopped` by the user, `time`, `size` or `failed` |
 | `ble.disconnect` | `device` | `closed`: whether the connection was ended. If not, another program had made it. |
 
-The `written` of `i2c.read` is the register that was asked for, and it is not a write. `read` of `spi.transfer` is what arrived while `written` was sent, byte by byte, and it does not prove that a chip answered. If `samples` of the result of `logic.capture`, or `packets` of `ble.capture`, is 0 there is no file. `read` of `flash.identify` is the JEDEC ID. `ble.subscribe` writes the descriptor of the device that starts its notifications, and nothing else. **A copy with `comparison` `different` is unreliable. One without `complete`, or whose intent has no result with `details`, is partial.** `read` of `modbus.read` is the whole answer, with its address and CRC. `written` of `ir.send` has the microseconds of light and of darkness in turn, each one as 4 bytes with the lowest first.
+The `written` of `i2c.read` is the register that was asked for, and it is not a write. `read` of `spi.transfer` is what arrived while `written` was sent, byte by byte, and it does not prove that a chip answered. If `samples` of the result of `logic.capture`, `packets` of `ble.capture`, or `sweeps` of `radio.spectrum`, is 0 there is no file. `read` of `flash.identify` is the JEDEC ID. `ble.subscribe` writes the descriptor of the device that starts its notifications, and nothing else. **A copy with `comparison` `different` is unreliable. One without `complete`, or whose intent has no result with `details`, is partial.** `read` of `modbus.read` is the whole answer, with its address and CRC. `written` of `ir.send` has the microseconds of light and of darkness in turn, each one as 4 bytes with the lowest first.
 
 ### Type `data`
 
@@ -248,7 +250,7 @@ Something that should be in the session and is not.
 | `kernel_queue_full` | UDP messages arrived faster than the program read them, and the kernel threw them away |
 | `adapter_overrun` | The adapter received more than it could deliver |
 | `disk_too_slow` | The records did not reach the disk in time |
-| `capture_cut` | The program stopped suddenly during a capture. The file in `source` has only the samples or packets that reached the disk, and there is no `logic.capture` or `ble.capture` for it. |
+| `capture_cut` | The program stopped suddenly during a capture. The file in `source` has only the samples, packets or sweeps that reached the disk, and there is no `logic.capture`, `ble.capture` or `radio.spectrum` for it. |
 | `traffic_overrun` | Bluetooth packets were not read in time, or did not fit in the file in `source` |
 | `daemon_stopped` | The program stopped suddenly. It is the last record of an interrupted session. |
 
@@ -269,6 +271,31 @@ It repeats, for people, each `operation` that has `intent`. The line has the `ti
 ## CAN logs
 
 Each line is `(1766492994.123456) can0 18FEEE00#7D7D7D7D7D7D7D7D`: seconds since 1970, interface, and identifier and data in hexadecimal. A standard identifier has three digits, and an extended one eight. `#R` and an optional length is a remote frame.
+
+## Spectrum
+
+The first line of `espectro-N.csv` has the names of the columns. A receiver measures a wide range in several parts, so a sweep over all of it has one line for each part, in the order of their frequencies.
+
+```
+sweep,part,parts,time,low_hz,step_hz,samples,levels_db
+1,1,1,2026-12-26T10:00:00.000000-03:00,433000000,7812.5,16,-20.10 -19.80 -5.00
+```
+
+| Column | Meaning |
+|---|---|
+| `sweep` | Number of the sweep, from 1. In the first one the receiver was still settling: do not use its levels to compare. |
+| `part`, `parts` | Which part it is, from 1, and how many the sweep has |
+| `time` | When the sweep arrived. Each part was measured some time before. |
+| `low_hz` | Frequency of the first level |
+| `step_hz` | Distance between two levels. It can have decimals. |
+| `samples` | How many measurements each level is the average of |
+| `levels_db` | The levels, separated by spaces |
+
+- The frequency of the level `i` of a part, from 0, is `low_hz` + `i` × `step_hz`.
+- **The levels are relative decibels that nothing calibrated. They are not dBm.** Only those of captures with the same receiver, antenna and gain can be compared.
+- With `n` levels in a part, the receiver itself can have produced the ones from `n`/2 − 1 to `n`/2 + 1, with `n`/2 rounded down.
+- A receiver does not listen to every part all the time, so a short signal can be missing.
+- A sweep always has all its parts. After a sudden stop, what follows the last whole one was deleted.
 
 ## Exported session
 

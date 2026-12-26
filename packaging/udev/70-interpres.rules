@@ -148,6 +148,12 @@ SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTRS{idVendor}=="1d50", ATTRS{idP
 # eHome infrared ir
 SUBSYSTEM=="lirc", KERNEL=="lirc*", ATTRS{idVendor}=="0471", ATTRS{idProduct}=="0815", GROUP="interpres", MODE="0660"
 
+# RTL-SDR radio
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTRS{idVendor}=="0bda", ATTRS{idProduct}=="2832", GROUP="interpres", MODE="0660"
+
+# RTL-SDR radio
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTRS{idVendor}=="0bda", ATTRS{idProduct}=="2838", GROUP="interpres", MODE="0660"
+
 # CH341A: give its chip selects, and no other SPI device, to spidev
 ACTION=="add", SUBSYSTEM=="spi", DRIVER=="", \
   ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="5512", \

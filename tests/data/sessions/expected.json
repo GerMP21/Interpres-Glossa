@@ -43,5 +43,21 @@
     "writes": 1,
     "unknown": 0,
     "problem": null
+  },
+  "spectrum": {
+    "format": 2,
+    "state": "closed",
+    "operations": 1,
+    "losses": 0,
+    "writes": 0,
+    "unknown": 0,
+    "problem": null,
+    "spectra": {
+      "espectro-1.csv": {
+        "sweeps": 5,
+        "levels": 80,
+        "strongest_hz": 433875000
+      }
+    }
   }
 }

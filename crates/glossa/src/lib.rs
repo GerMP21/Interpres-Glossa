@@ -33,6 +33,7 @@ pub mod report;
 pub mod scripts;
 pub mod sessions;
 pub mod settings;
+pub mod spectrum;
 pub mod spi;
 pub mod terminal;
 pub mod text;

@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 # With each adapter
 
-**None of them has been used on our bench yet.** This is what the program does with each one, tested with simulated devices.
+**None of them has been used on our bench yet.** This is what the program does with each one, tested with simulated devices. Only the RTL-SDR was also [tried once](what-was-tested.md#the-radio-receiver) with a real one.
 
 | Model | What it gives | Remember |
 |---|---|---|
@@ -22,6 +22,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 | CANnectivity CAN | The same | The same |
 | FX2 logic analyzer | [Signals in time](../protocols/logic-analyzer.md) | Needs `sigrok-cli`. Only 3.3 V or 5 V |
 | eHome infrared | [Codes of remote controls](../protocols/infrared.md) | Off, and provisional: it may only receive |
+| RTL-SDR | [Radio spectrum](../protocols/radio.md), only receiving | Off. Needs `rtl-sdr`, and only one can be connected |
 
 The [page of bridges](../bridges.md) has the USB identifiers and every limit.
 

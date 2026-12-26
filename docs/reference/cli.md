@@ -25,6 +25,7 @@ Commands:
   spi           Transfer bytes with SPI devices
   flash         Identify and copy flash memories, without any way to erase or program them
   logic         Capture signals with a logic analyzer
+  radio         Measure the levels of radio frequencies, without any way to transmit
   gpio          Read and control GPIO lines
   adc           Measure voltages
   ir            Record codes of remote controls and send them
@@ -601,6 +602,81 @@ Options:
 
       --inverted
           The line rests at a low level
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli radio
+
+```text
+Measure the levels of radio frequencies, without any way to transmit
+
+Usage: interpres-cli radio [OPTIONS] <COMMAND>
+
+Commands:
+  show      Show the tuner of a receiver, the frequencies that it reaches and its gains
+  spectrum  Measure the levels of a range to the session, and show what stood out
+  help      Print this message or the help of the given subcommand(s)
+
+Options:
+      --json
+          Write the result as JSON
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli radio show
+
+```text
+Show the tuner of a receiver, the frequencies that it reaches and its gains
+
+Usage: interpres-cli radio show [OPTIONS] <BUS>
+
+Arguments:
+  <BUS>
+          Bus from `bridges`, such as `rtlsdr-00000001/radio`
+
+Options:
+      --json
+          Write the result as JSON
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli radio spectrum
+
+```text
+Measure the levels of a range to the session, and show what stood out
+
+Usage: interpres-cli radio spectrum [OPTIONS] --from <FROM> --to <TO> <BUS>
+
+Arguments:
+  <BUS>
+          Bus from `bridges`, such as `rtlsdr-00000001/radio`
+
+Options:
+      --from <FROM>
+          Start of the range, such as 433M or 433.5M
+
+      --json
+          Write the result as JSON
+
+      --to <TO>
+          End of the range. It can be up to 100 MHz wide
+
+      --step <STEP>
+          Distance between two levels, such as 10k. Without it, 400 parts of the range
+
+      --gain <GAIN>
+          Gain in dB from `radio show`, or `auto`. Without it, the highest one
+
+      --time <TIME>
+          How long, such as 30s or 5m, up to 60m
+
+          [default: 10s]
 
   -h, --help
           Print help

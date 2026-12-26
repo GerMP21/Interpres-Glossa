@@ -193,6 +193,7 @@ pub fn adapters(i2c: &I2cBus, chip: &GpioChip, input: &AdcInput) -> Adapters {
     Adapters {
         infrared: Arc::new(|_| Box::new(InfraredDevice::default())),
         logic: Arc::new(|_| Err(Errno::NODEV.into())),
+        radio: Arc::new(crate::radio::Source::usb),
         traffic: Arc::new(|| Err(Errno::NOENT.into())),
         i2c: Arc::new(move |node| i2c.adapter(node.bridge())),
         gpio: Arc::new(move |_| chip.adapter()),

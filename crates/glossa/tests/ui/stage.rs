@@ -12,7 +12,7 @@ use std::{
 };
 
 use adw::prelude::*;
-use glossa::{daemon::Daemon, window::Window};
+use glossa::{daemon::Daemon, spectrum::chart::SpectrumChart, window::Window};
 use gtk::{gdk, glib, graphene};
 use interpres::{
     flags,
@@ -437,6 +437,17 @@ impl Stand {
     fn show_first_rows(&self) -> bool {
         let mut found = false;
         for widget in self.widgets() {
+            // A page with a chart is longer than the window, and starts at the chart.
+            if let Some(chart) = widget.downcast_ref::<SpectrumChart>()
+                && let Some(page) = chart.ancestor(gtk::ScrolledWindow::static_type())
+                && let Some(place) = chart.compute_point(&page, &graphene::Point::zero())
+            {
+                let page = page.downcast::<gtk::ScrolledWindow>();
+                let position = page.expect("it is one").vadjustment();
+                let before = position.value();
+                position.set_value(before + f64::from(place.y()).round());
+                found |= (position.value() - before).abs() >= 1.0;
+            }
             let list = widget.downcast_ref::<gtk::ListView>();
             let position = list.and_then(gtk::prelude::ScrollableExt::vadjustment);
             if let Some(position) = position.filter(|own| own.value() > 0.0) {

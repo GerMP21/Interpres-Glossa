@@ -56,7 +56,7 @@ pub use remote::{
 };
 pub use stream::{
     LiveStream, Losses, MAX_DATA, MAX_PACKET, NetworkEvent, NetworkRecord, ReceptionErrors,
-    STREAM_VERSION, StreamKind, StreamRecord, decode_packet,
+    STREAM_VERSION, SpectrumPart, SpectrumSweep, StreamKind, StreamRecord, decode_packet,
 };
 pub use types::{
     AdcReading, BleCharacteristic, BleDevice, BleRadio, BleScan, BleService, BleTraffic,
@@ -66,11 +66,12 @@ pub use types::{
     FlashProgress, FlashSettings, GpioDirection, GpioLine, I2cData, I2cMessage, I2cMethod,
     I2cProbeFailure, I2cReadRequest, I2cScan, I2cTransferRequest, IrCode, IrDevice, Limit,
     LimitSource, LogicCapture, LogicCaptureRequest, LogicDevice, LogicProgress, ModbusData,
-    ModbusRequest, NetworkPort, PowerWarning, RS232_MV, RS485_MV, RadioState, RecordFilter,
-    SessionFilter, SessionInfo, SessionNotes, SessionState, SessionSummary, SfdpState,
-    SharingGuest, SharingPlace, SharingState, SpiData, SpiTransferRequest, TimeSource,
-    UartCandidate, UartDetection, UartParity, UartPort, UartSettings, Version, VoltageCheck,
-    WifiNetwork, WifiScan, WifiStatus,
+    ModbusRequest, NetworkPort, PowerWarning, RS232_MV, RS485_MV, RadioReceiver, RadioState,
+    RecordFilter, SessionFilter, SessionInfo, SessionNotes, SessionState, SessionSummary,
+    SfdpState, SharingGuest, SharingPlace, SharingState, SpectrumCapture, SpectrumPeak,
+    SpectrumRequest, SpectrumStarted, SpiData, SpiTransferRequest, TimeSource, UartCandidate,
+    UartDetection, UartParity, UartPort, UartSettings, Version, VoltageCheck, WifiNetwork,
+    WifiScan, WifiStatus,
 };
 
 /// D-Bus name of the daemon.

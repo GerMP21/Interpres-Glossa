@@ -147,7 +147,7 @@ The system MUST say why a receiver cannot be opened and what to do, and MUST NOT
 
 ### Requirement: Spectrum file
 
-The system SHALL save each capture in the session in a text file with a published format, with the time, the frequencies and the levels of every sweep, and SHALL record the tuner, the gain and the version of the program that measured.
+The system SHALL save each capture in the session in a text file with a published format, with the time, the frequencies and the levels of every sweep, and SHALL record the tuner, the gain, and the name and SHA-256 of the program that measured, which does not say its version.
 
 #### Scenario: Read it without Interpres
 

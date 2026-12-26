@@ -24,6 +24,7 @@ use serde_json::Value;
 use crate::{
     package::{self, Contents},
     session::{Line, Metadata, Outcome, Record, Request, Status, UsedBridge, is_request},
+    spectrum::megahertz,
 };
 use interpres_client::{AdcReading, RS232_MV, RS485_MV, SessionState};
 
@@ -184,6 +185,8 @@ struct Collected {
     captures: Rows<(u64, String, Value)>,
     /// The same, of Bluetooth.
     traffic: Rows<(u64, String, Value)>,
+    /// With what was asked for and what was found.
+    spectra: Rows<(u64, Value, Value)>,
     /// Requests that only read, but were transmitted.
     requests: u64,
     configuration: BTreeSet<(String, String, String)>,
@@ -252,6 +255,10 @@ impl Collected {
                     let device = plain(&request.parameters["device"]);
                     let entry = (seq, format!("{file} · {device}"), outcome.details.clone());
                     shown |= self.traffic.push(entry);
+                }
+                if request.operation == "radio.spectrum" && outcome.details["sweeps"] != 0 {
+                    let entry = (seq, request.parameters.clone(), outcome.details.clone());
+                    shown |= self.spectra.push(entry);
                 }
                 if is_request(&request.operation) {
                     self.requests += 1;
@@ -758,7 +765,95 @@ impl Writer<'_> {
                 ),
             ));
         }
+        for (_, asked, found) in &data.spectra.kept {
+            facts.push((
+                self.t("Radio spectrum", "Espectro de radio"),
+                self.spectrum(asked, found),
+            ));
+            facts.push((
+                self.t(
+                    "Frequencies that stood out",
+                    "Frecuencias que sobresalieron",
+                ),
+                self.peaks(found),
+            ));
+        }
+        if data.spectra.total > 0 {
+            facts.push((
+                self.t("Limits of a spectrum", "Límites de un espectro"),
+                self.t(
+                    "Its levels are relative decibels that nothing calibrated. Only those of the \
+                     same receiver, antenna and gain can be compared. The receiver does not \
+                     listen to every frequency all the time, so a short or weak signal can be \
+                     missing.",
+                    "Sus niveles son decibeles relativos que nada calibró. Solo se pueden \
+                     comparar los del mismo receptor, antena y ganancia. El receptor no escucha \
+                     todas las frecuencias todo el tiempo, así que puede faltar una señal corta \
+                     o débil.",
+                )
+                .into(),
+            ));
+        }
         self.facts(html, &facts);
+    }
+
+    /// Range, gain, receiver and whether it is complete.
+    fn spectrum(&self, asked: &Value, found: &Value) -> String {
+        let hertz = |name: &str| megahertz(asked[name].as_u64().unwrap_or_default());
+        let gain = match asked["gain_db"].as_f64() {
+            Some(gain) => format!("{} {gain:.1} dB", self.t("gain", "ganancia")),
+            None => self
+                .t(
+                    "automatic gain, so its levels cannot be compared with others",
+                    "ganancia automática, así que sus niveles no se pueden comparar con otros",
+                )
+                .into(),
+        };
+        let tuner = match found["range_checked"].as_bool() {
+            Some(true) => plain(&found["tuner"]),
+            _ => format!(
+                "{} ({})",
+                plain(&found["tuner"]),
+                self.t(
+                    "it is not known whether it reaches this range",
+                    "no se sabe si alcanza este rango"
+                )
+            ),
+        };
+        let state = match found["complete"].as_bool() {
+            Some(true) => self.t("complete", "completo"),
+            _ => self.t("INCOMPLETE", "INCOMPLETO"),
+        };
+        format!(
+            "{} · {} – {} · {gain} · {tuner} · {state} · {} {} · SHA-256 {}",
+            plain(&asked["file"]),
+            hertz("low_hz"),
+            hertz("high_hz"),
+            plain(&found["sweeps"]),
+            self.t("sweeps", "barridos"),
+            plain(&found["sha256"])
+        )
+    }
+
+    fn peaks(&self, found: &Value) -> String {
+        let peaks = found["peaks"].as_array().map_or(&[][..], Vec::as_slice);
+        if peaks.is_empty() {
+            let none = self.t("No signal was observed", "No se observó ninguna señal");
+            return none.into();
+        }
+        let doubt = self.t(
+            "the receiver itself can have produced it",
+            "la pudo producir el propio receptor",
+        );
+        let text = peaks.iter().map(|peak| {
+            let hz = megahertz(peak["hz"].as_u64().unwrap_or_default());
+            let level = peak["level_db"].as_f64().unwrap_or_default();
+            match peak["doubtful"].as_bool() {
+                Some(false) => format!("{hz} ({level:.1} dB)"),
+                _ => format!("{hz} ({level:.1} dB, {doubt})"),
+            }
+        });
+        text.collect::<Vec<_>>().join(" · ")
     }
 
     /// How much a copy can be trusted, and its hash.

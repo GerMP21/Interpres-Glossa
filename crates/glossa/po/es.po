@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: glossa\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 16:09-0300\n"
+"POT-Creation-Date: 2026-12-26 16:34-0300\n"
 "Language: es\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -1085,7 +1085,9 @@ msgstr "Todavía no hay códigos."
 msgid ""
 "Sending moves real things, such as doors, blinds and heaters. Send only "
 "codes of your own equipment, with nobody next to it."
-msgstr "Enviar mueve cosas reales, como puertas, persianas y estufas. Enviar solo códigos de equipos propios, sin nadie al lado."
+msgstr ""
+"Enviar mueve cosas reales, como puertas, persianas y estufas. Enviar solo "
+"códigos de equipos propios, sin nadie al lado."
 
 #: src/infrared.rs
 #, rust-format
@@ -1121,7 +1123,8 @@ msgstr "Este dispositivo solo envía, así que no puede grabar códigos."
 
 #: src/infrared.rs
 msgid "The driver of this device gives no times, so it is of no use here."
-msgstr "El controlador de este dispositivo no da los tiempos, así que acá no sirve."
+msgstr ""
+"El controlador de este dispositivo no da los tiempos, así que acá no sirve."
 
 #: src/infrared.rs
 msgid "Record a button"
@@ -1131,7 +1134,9 @@ msgstr "Grabar un botón"
 msgid ""
 "A name for the button. Then aim the remote control at the receiver and press "
 "it only for a moment."
-msgstr "Un nombre para el botón. Después, apuntar el control remoto al receptor y apretarlo solo un momento."
+msgstr ""
+"Un nombre para el botón. Después, apuntar el control remoto al receptor y "
+"apretarlo solo un momento."
 
 #: src/infrared.rs
 msgid "A code cannot have this name."
@@ -1150,7 +1155,9 @@ msgstr "Apretar el botón ahora. Se espera hasta {n} s…"
 msgid ""
 "No code was seen. Aim the remote control at the receiver from a few "
 "centimetres and try again."
-msgstr "No se vio ningún código. Apuntar el control remoto al receptor desde unos centímetros y probar otra vez."
+msgstr ""
+"No se vio ningún código. Apuntar el control remoto al receptor desde unos "
+"centímetros y probar otra vez."
 
 #: src/infrared.rs
 #, rust-format
@@ -1180,7 +1187,7 @@ msgstr "¿Borrar este código?"
 msgid "The session where it was recorded still has it."
 msgstr "La sesión en la que se grabó todavía lo tiene."
 
-#: src/log/feed.rs src/modbus.rs
+#: src/log/feed.rs src/modbus.rs src/spectrum/mod.rs
 #, rust-format
 msgid "Reception ended: {reason}"
 msgstr "Terminó la recepción: {reason}"
@@ -1326,7 +1333,7 @@ msgstr "Muestras por segundo"
 msgid "At least four times the clock of the signal, and ten times is better"
 msgstr "Al menos cuatro veces el reloj de la señal, y mejor diez"
 
-#: src/logic.rs
+#: src/logic.rs src/spectrum/mod.rs
 msgid "Time"
 msgstr "Tiempo"
 
@@ -1434,7 +1441,7 @@ msgstr "Elige al menos un canal."
 msgid "Captured: {done} of {all} samples"
 msgstr "Capturadas: {done} de {all} muestras"
 
-#: src/logic.rs src/spi.rs
+#: src/logic.rs src/spectrum/mod.rs src/spi.rs
 #, rust-format
 msgid "{file} of the session {session}. Export it in Sessions."
 msgstr "{file} de la sesión {session}. Se exporta en Sesiones."
@@ -2671,6 +2678,10 @@ msgstr "Puerto serie"
 msgid "Network messages"
 msgstr "Mensajes de red"
 
+#: src/remote/look.rs src/settings.rs src/text.rs
+msgid "Radio spectrum"
+msgstr "Espectro de radio"
+
 #: src/remote/look.rs src/sessions.rs
 msgid "All"
 msgstr "Todos"
@@ -2835,7 +2846,7 @@ msgstr "Secuencia"
 msgid "Run"
 msgstr "Ejecutar"
 
-#: src/scripts.rs
+#: src/scripts.rs src/spectrum/mod.rs
 msgid "Stop"
 msgstr "Detener"
 
@@ -3022,7 +3033,7 @@ msgid "A name, such as the client and the machine, makes it easy to find."
 msgstr ""
 "Un nombre, como el del cliente y la máquina, permite encontrarla fácilmente."
 
-#: src/sessions.rs
+#: src/sessions.rs src/spectrum/mod.rs
 msgid "Start"
 msgstr "Iniciar"
 
@@ -3482,6 +3493,16 @@ msgid "Medium. What it sends can move doors, blinds or machines."
 msgstr "Medio. Lo que envía puede mover puertas, persianas o máquinas."
 
 #: src/settings.rs
+msgid ""
+"Measures how strong the radio is at each frequency. It can never transmit."
+msgstr ""
+"Mide la intensidad de la radio en cada frecuencia. Nunca puede transmitir."
+
+#: src/settings.rs
+msgid "Low. It only receives, and keeps levels and not what others say."
+msgstr "Bajo. Solo recibe, y guarda niveles y no lo que otros dicen."
+
+#: src/settings.rs
 msgid "Listens to a network, and reads registers if you ask for it."
 msgstr "Escucha una red y lee registros si se le pide."
 
@@ -3611,6 +3632,208 @@ msgstr "Para activarlo, escribir en {file}"
 #: src/settings.rs
 msgid "Then restart the service"
 msgstr "Después, reiniciar el servicio"
+
+#: src/spectrum/chart.rs
+#, rust-format
+msgid "{frequency}: now {now} dB, highest {highest} dB"
+msgstr "{frequency}: ahora {now} dB, máximo {highest} dB"
+
+#: src/spectrum/mod.rs
+msgid "FM radio"
+msgstr "Radio FM"
+
+#: src/spectrum/mod.rs
+msgid "Remote controls of 315 MHz"
+msgstr "Controles remotos de 315 MHz"
+
+#: src/spectrum/mod.rs
+msgid "Remote controls and sensors of 433 MHz"
+msgstr "Controles remotos y sensores de 433 MHz"
+
+#: src/spectrum/mod.rs
+msgid "Sensors and LoRa of 915 MHz"
+msgstr "Sensores y LoRa de 915 MHz"
+
+#: src/spectrum/mod.rs
+msgid ""
+"The receiver itself can have produced it. Capture again with a range that "
+"starts a little higher: a real signal stays at its frequency."
+msgstr ""
+"El propio receptor la pudo producir. Capturá de nuevo con un rango que "
+"empiece un poco más arriba: una señal real se queda en su frecuencia."
+
+#: src/spectrum/mod.rs
+msgid "Spectrum"
+msgstr "Espectro"
+
+#: src/spectrum/mod.rs
+msgid ""
+"The thick line is the last sweep, and the thin one the highest level of each "
+"frequency. Below, each line is a sweep with the newest at the top, and "
+"lighter is stronger. Tap to read a frequency, or use the arrows."
+msgstr ""
+"La línea gruesa es el último barrido, y la fina el nivel máximo de cada "
+"frecuencia. Debajo, cada línea es un barrido, con el más nuevo arriba, y más "
+"claro es más fuerte. Tocá para leer una frecuencia, o usá las flechas."
+
+#: src/spectrum/mod.rs
+msgid ""
+"The levels are relative and not calibrated. A mark with ? is where the "
+"receiver itself can have produced the signal. A short or weak signal can be "
+"missed."
+msgstr ""
+"Los niveles son relativos y no están calibrados. Una marca con ? es donde el "
+"propio receptor pudo producir la señal. Una señal corta o débil puede no "
+"verse."
+
+#: src/spectrum/mod.rs
+msgid "Level of each frequency"
+msgstr "Nivel de cada frecuencia"
+
+#: src/spectrum/mod.rs
+msgid "Frequencies that stood out"
+msgstr "Frecuencias que sobresalieron"
+
+#: src/spectrum/mod.rs
+msgid "No signal was observed yet. A short or weak one can be missed."
+msgstr "Todavía no se observó ninguna señal. Una corta o débil puede no verse."
+
+#: src/spectrum/mod.rs
+#, rust-format
+msgid "Sweeps: {n}"
+msgstr "Barridos: {n}"
+
+#: src/spectrum/mod.rs
+#, rust-format
+msgid ""
+"Sweeps that did not reach this computer: {n}. The session of the other one "
+"has them."
+msgstr ""
+"Barridos que no llegaron a esta computadora: {n}. La sesión de la otra los "
+"tiene."
+
+#: src/spectrum/mod.rs
+#, rust-format
+msgid "Sweeps that are not in this chart: {n}. The file has them."
+msgstr "Barridos que no están en este gráfico: {n}. El archivo los tiene."
+
+#: src/spectrum/mod.rs
+#, rust-format
+msgid "{n} minute"
+msgid_plural "{n} minutes"
+msgstr[0] "{n} minuto"
+msgstr[1] "{n} minutos"
+
+#: src/spectrum/mod.rs
+#, rust-format
+msgid "{n} second"
+msgid_plural "{n} seconds"
+msgstr[0] "{n} segundo"
+msgstr[1] "{n} segundos"
+
+#: src/spectrum/mod.rs
+#, rust-format
+msgid "{n} sweep"
+msgid_plural "{n} sweeps"
+msgstr[0] "{n} barrido"
+msgstr[1] "{n} barridos"
+
+#: src/spectrum/mod.rs
+#, rust-format
+msgid "Complete: {sweeps}."
+msgstr "Completo: {sweeps}."
+
+#: src/spectrum/mod.rs
+#, rust-format
+msgid "INCOMPLETE: {sweeps}."
+msgstr "INCOMPLETO: {sweeps}."
+
+#: src/spectrum/mod.rs
+#, rust-format
+msgid "Sweeps that were cut and are not in the file: {n}."
+msgstr "Barridos que se cortaron y no están en el archivo: {n}."
+
+#: src/spectrum/mod.rs
+#, rust-format
+msgid "Sweeps that did not reach the disk: {n}."
+msgstr "Barridos que no llegaron al disco: {n}."
+
+#: src/spectrum/mod.rs
+msgid ""
+"The gain was automatic, so its levels cannot be compared with those of "
+"another capture."
+msgstr ""
+"La ganancia fue automática, así que sus niveles no se pueden comparar con "
+"los de otra captura."
+
+#: src/spectrum/mod.rs
+msgid "It is not known whether this tuner reaches these frequencies."
+msgstr "No se sabe si este sintonizador alcanza estas frecuencias."
+
+#: src/spectrum/mod.rs
+msgid "Receiver"
+msgstr "Receptor"
+
+#: src/spectrum/mod.rs
+msgid ""
+"It only receives. Connect an antenna, and never the output of a transmitter, "
+"which destroys it."
+msgstr ""
+"Solo recibe. Conectá una antena, y nunca la salida de un transmisor, que lo "
+"destruye."
+
+#: src/spectrum/mod.rs
+msgid "Prepare the receiver"
+msgstr "Preparar el receptor"
+
+#: src/spectrum/mod.rs
+msgid "What to look at"
+msgstr "Qué mirar"
+
+#: src/spectrum/mod.rs
+msgid "Another range"
+msgstr "Otro rango"
+
+#: src/spectrum/mod.rs
+msgid "From, in MHz"
+msgstr "Desde, en MHz"
+
+#: src/spectrum/mod.rs
+msgid "To, in MHz"
+msgstr "Hasta, en MHz"
+
+#: src/spectrum/mod.rs
+msgid ""
+"Lower the gain if a strong transmitter is near. Only levels with the same "
+"gain can be compared."
+msgstr ""
+"Bajá la ganancia si hay un transmisor fuerte cerca. Solo se pueden comparar "
+"niveles con la misma ganancia."
+
+#: src/spectrum/mod.rs
+msgid "Gain"
+msgstr "Ganancia"
+
+#: src/spectrum/mod.rs
+#, rust-format
+msgid "This tuner usually reaches {ranges}."
+msgstr "Este sintonizador suele alcanzar {ranges}."
+
+#: src/spectrum/mod.rs
+msgid "It is not known which frequencies this tuner reaches."
+msgstr "No se sabe qué frecuencias alcanza este sintonizador."
+
+#: src/spectrum/mod.rs
+msgid "This tuner does not reach it."
+msgstr "Este sintonizador no lo alcanza."
+
+#: src/spectrum/mod.rs
+msgid "Automatic, which cannot be compared"
+msgstr "Automática, que no se puede comparar"
+
+#: src/spectrum/mod.rs
+msgid "Write where the range starts and ends, in MHz, such as 868 and 870."
+msgstr "Escribí dónde empieza y termina el rango, en MHz, como 868 y 870."
 
 #: src/spi.rs
 msgid "Verified copy"
@@ -4159,6 +4382,10 @@ msgid "Buttons of remote controls"
 msgstr "Botones de controles remotos"
 
 #: src/text.rs
+msgid "Which frequencies are in use here, only receiving"
+msgstr "Qué frecuencias se usan acá, solo recibiendo"
+
+#: src/text.rs
 msgid "Connect an MCP2221 or a CP2112."
 msgstr "Conectar un MCP2221 o un CP2112."
 
@@ -4199,6 +4426,10 @@ msgstr ""
 #: src/text.rs
 msgid "Connect an eHome infrared transceiver."
 msgstr "Conectar un transceptor infrarrojo eHome."
+
+#: src/text.rs
+msgid "Connect an RTL-SDR receiver. It needs the package rtl-sdr."
+msgstr "Conectá un receptor RTL-SDR. Necesita el paquete rtl-sdr."
 
 #: src/text.rs
 #, rust-format

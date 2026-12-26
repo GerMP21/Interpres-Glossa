@@ -23,6 +23,8 @@ The program is provisionally called `interpres-cli`. It never opens hardware its
 | `interpres-cli logic show BUS` | Shows the channels and rates of a [logic analyzer](protocols/logic-analyzer.md) |
 | `interpres-cli logic capture BUS --voltage V --rate N --time T` | Captures signals to the session, in a `.sr` file |
 | `interpres-cli logic decode FILE PROTOCOL` | Decodes I2C, SPI or UART in a `.sr` file. With `--session ID`, in one of a session. |
+| `interpres-cli radio show BUS` | Shows the tuner of a [radio receiver](protocols/radio.md), the frequencies that it reaches and its gains |
+| `interpres-cli radio spectrum BUS --from F --to F` | Measures the levels of a range to the session, and shows what stood out |
 | `interpres-cli interactive [BUS]` | Works line by line with a [short syntax](cli-syntax.md) |
 | `interpres-cli gpio list BUS` | Describes the [GPIO](protocols/gpio.md) lines |
 | `interpres-cli gpio get BUS LINE` | Reads a line |

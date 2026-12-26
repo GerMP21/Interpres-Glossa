@@ -23,6 +23,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 | Listen to a machine | A USB to CAN adapter with **candleLight** or **CANnectivity** firmware | Be isolated, have listen-only mode, and a termination that can be off |
 | Copy a flash memory | A programmer with a **CH341A**, and a clip | Not drive 5 V. Many do: [measure it](../protocols/spi.md#ch341a) |
 | See signals in time | An analyzer of 8 channels with an **FX2** | Receive only 3.3 V or 5 V |
+| See which radio frequencies are in use | A receiver with an **RTL2832U** (RTL-SDR), and an antenna for those frequencies | Never be connected to a transmitter |
 
 [Adapters for the field](../field/adapters.md) has the candidates for machinery, and the test that they still have to pass.
 

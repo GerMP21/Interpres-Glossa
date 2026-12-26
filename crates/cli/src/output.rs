@@ -9,13 +9,15 @@ use std::{
     path::Path,
 };
 
-use crate::{flash, logic};
+use crate::{flash, logic, radio};
 use interpres_client::{
     AdcReading, ApiError, Bridge, BridgeChange, BusState, BusStatus, Capabilities, ChangeKind,
     ErrorCode, FlagState, GpioDirection, GpioLine, I2cData, I2cMethod, I2cScan, IrCode, IrDevice,
     LimitSource, PowerWarning, RS232_MV, RS485_MV, SessionInfo, SessionState, Version,
 };
-use interpres_client::{FlashDump, FlashIdentity, LogicCapture, LogicDevice};
+use interpres_client::{
+    FlashDump, FlashIdentity, LogicCapture, LogicDevice, RadioReceiver, SpectrumCapture,
+};
 use interpres_common::{Answer, ChipValues, SpiAnswer, runner::Outcome};
 use interpres_common::{
     script::{ScriptError, Step},
@@ -123,6 +125,8 @@ pub enum Report {
     FlashDump(FlashDump),
     Logic(LogicDevice),
     LogicCapture(LogicCapture),
+    Radio(RadioReceiver),
+    Spectrum(SpectrumCapture),
     /// Sessions, and what to say if there are none.
     Sessions(Vec<SessionInfo>, &'static str),
     /// The values of a known chip.
@@ -252,6 +256,8 @@ impl Report {
             Self::FlashDump(dump) => success(&dump_json(dump)),
             Self::Logic(device) => success(device),
             Self::LogicCapture(capture) => success(&capture_json(capture)),
+            Self::Radio(receiver) => success(&radio::receiver_json(receiver)),
+            Self::Spectrum(capture) => success(&radio::capture_json(capture)),
             Self::Sessions(result, _) => success(result),
             Self::Chip(chip) => success(&chip_json(chip)),
             Self::Live { json, .. } => success(json),
@@ -351,6 +357,8 @@ impl Report {
             Self::FlashDump(dump) => flash::dump_text(dump),
             Self::Logic(device) => logic::device_text(device),
             Self::LogicCapture(capture) => logic::capture_text(capture),
+            Self::Radio(receiver) => radio::receiver_text(receiver),
+            Self::Spectrum(capture) => radio::capture_text(capture),
             Self::Sessions(sessions, none) if sessions.is_empty() => format!("{none}\n"),
             Self::Sessions(sessions, _) => sessions.iter().map(session_text).collect(),
             Self::Chip(chip) => chip_text(chip),

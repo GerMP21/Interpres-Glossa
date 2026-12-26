@@ -364,3 +364,49 @@ fn an_altered_package_gives_no_report() {
     std::fs::write(&altered, bytes).expect("it is written");
     assert!(generate(&altered, &Options::default()).is_err());
 }
+
+#[test]
+fn a_spectrum_is_shown_with_its_limits() {
+    let samples = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/data/sessions/spectrum"
+    );
+    let session = std::fs::read_dir(samples)
+        .expect("it exists")
+        .flatten()
+        .next();
+    let directory = session.expect("one session").path();
+    let root = tempfile::tempdir().expect("a temporary directory");
+    let package = root.path().join("package.tar.zst");
+    export(&directory, &File::create(&package).expect("created")).expect("exported");
+    for (language, expected) in [
+        (
+            Language::English,
+            [
+                "432.5 MHz – 434.5 MHz · gain 19.7 dB · Fitipower FC0013 · complete · 5 sweeps",
+                "433.875 MHz (10.2 dB) · 433.5 MHz (-5.0 dB, the receiver itself can have",
+                "relative decibels that nothing calibrated",
+                "a short or weak signal can be missing",
+            ],
+        ),
+        (
+            Language::Spanish,
+            [
+                "ganancia 19.7 dB · Fitipower FC0013 · completo · 5 barridos",
+                "433.875 MHz (10.2 dB) · 433.5 MHz (-5.0 dB, la pudo producir el propio receptor)",
+                "decibeles relativos que nada calibró",
+                "puede faltar una señal corta",
+            ],
+        ),
+    ] {
+        let options = Options {
+            language,
+            ..Options::default()
+        };
+        let html = generate(&package, &options).expect("it is made");
+        for text in expected {
+            assert!(html.contains(text), "missing: {text}");
+        }
+        assert!(!html.contains("dBm"));
+    }
+}

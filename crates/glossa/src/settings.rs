@@ -77,6 +77,11 @@ fn flag(name: &str) -> Flag {
             gettext("Records the buttons of remote controls and sends them."),
             gettext("Medium. What it sends can move doors, blinds or machines."),
         ),
+        "radio_spectrum" => (
+            gettext("Radio spectrum"),
+            gettext("Measures how strong the radio is at each frequency. It can never transmit."),
+            gettext("Low. It only receives, and keeps levels and not what others say."),
+        ),
         "modbus_read" => (
             "Modbus RTU".into(),
             gettext("Listens to a network, and reads registers if you ask for it."),

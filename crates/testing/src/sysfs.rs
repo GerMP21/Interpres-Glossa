@@ -196,6 +196,19 @@ impl Sysfs {
         self.node("bus/usb/devices", &format!("{usb}/{port}:1.0"));
     }
 
+    /// Connects a radio receiver, with the driver that has it, if any.
+    pub fn plug_receiver(&self, port: &str, serial: &str, driver: Option<&str>) {
+        let usb = self.plug(port, "0bda", "2832", Some(serial));
+        self.node("bus/usb/devices", &usb);
+        let interface = format!("{usb}/{port}:1.0");
+        self.node("bus/usb/devices", &interface);
+        if let Some(driver) = driver {
+            let target = self.path().join("bus/usb/drivers").join(driver);
+            std::fs::create_dir_all(&target).expect("it is created");
+            symlink(target, self.path().join(interface).join("driver")).expect("it is linked");
+        }
+    }
+
     /// Connects an infrared transceiver.
     pub fn plug_infrared(&self, port: &str, serial: Option<&str>, number: u32) {
         let usb = self.plug(port, "0471", "0815", serial);

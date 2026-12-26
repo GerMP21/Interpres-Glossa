@@ -147,6 +147,7 @@ It works with the chips CP210x, CH340, FTDI and some of MaxLinear. `interpres-cl
 | CAN, J1939 and ISOBUS (off) | An isolated adapter with candleLight or CANnectivity firmware | Simulated; CAN also in a virtual machine |
 | Modbus RTU (off) | An isolated RS-485 adapter with one of the serial chips | Simulated |
 | Signals in time | An FX2 logic analyzer, and `sigrok-cli` | Simulated |
+| Radio spectrum (off) | An RTL-SDR receiver, and the package `rtl-sdr` | Simulated, and tried once with a real receiver |
 | Bluetooth LE | The Bluetooth of the computer | Simulated and virtual machine |
 | WiFi, UDP and TCP | The network of the computer | Simulated |
 
@@ -258,7 +259,7 @@ Three things depend on you: the voltage, the isolation of the adapter and the au
                       sessions on the disk
 ```
 
-Only Interpres opens the adapters, so its safety rules also apply to any other program that uses it. The exception to the drivers is the logic analyzer, which `sigrok-cli` operates. [More about the parts](docs/guide/the-parts.md)
+Only Interpres opens the adapters, so its safety rules also apply to any other program that uses it. There are two exceptions to the drivers: the logic analyzer, which `sigrok-cli` operates, and the radio receiver, which `rtl_power` operates. [More about the parts](docs/guide/the-parts.md)
 
 ## Help
 
@@ -303,7 +304,7 @@ These parts have their own license:
 | `docs/session-format/` | Specification of the session format | CC-BY-4.0 |
 | `tests/data/` | Sample traffic and sessions | CC0-1.0 |
 
-To capture with a logic analyzer, Interpres runs `sigrok-cli`, a separate program under the GPL that you install yourself. It is not part of this project, and everything else works without it.
+To capture with a logic analyzer, Interpres runs `sigrok-cli`, and for the radio spectrum, `rtl_test` and `rtl_power`. They are separate programs under the GPL that you install yourself. They are not part of this project, and everything else works without them.
 
 Each file states its license in an SPDX header or in `REUSE.toml`. Full texts are in `LICENSES/`. [`crates/SOURCES.md`](crates/SOURCES.md) says where the data and formats that we did not invent come from.
 

@@ -11,7 +11,7 @@ A logic analyzer records when each line of a circuit is high or low. It answers 
 
 ## The exception
 
-Interpres uses all its hardware through drivers of the kernel, except this. The kernel has no driver for these analyzers, so [sigrok](https://sigrok.org) uses their USB device directly (`docs/adr/0007` in the repository says why). It runs in another process, `sigrok-cli`, without the network capability of the daemon, and it stops when the capture does.
+Interpres uses its hardware through drivers of the kernel, except this and the [radio receiver](radio.md). The kernel has no driver for these analyzers, so [sigrok](https://sigrok.org) uses their USB device directly (`docs/adr/0007` in the repository says why). It runs in another process, `sigrok-cli`, without the network capability of the daemon, and it stops when the capture does.
 
 - The daemon only has permission for the USB identifiers of the [table of bridges](../bridges.md).
 - To turn it off, write `logic_analyzer = false` in `/etc/interpres/flags.toml` and restart the service.

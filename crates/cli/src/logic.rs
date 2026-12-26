@@ -59,7 +59,7 @@ pub struct Length {
 }
 
 /// Reads digits and a unit from a list.
-fn with_unit(text: &str, units: &[(&str, u64)], help: &str) -> Result<u64, String> {
+pub fn with_unit(text: &str, units: &[(&str, u64)], help: &str) -> Result<u64, String> {
     let end = text.find(|c: char| !c.is_ascii_digit());
     let (digits, unit) = text.split_at(end.unwrap_or(text.len()));
     let size = units.iter().find(|(name, _)| *name == unit);

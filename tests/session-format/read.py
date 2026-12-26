@@ -54,7 +54,32 @@ def read(directory):
         for name in ("operations", "losses", "writes"):
             if metadata.get(name, found[name]) != found[name]:
                 found["problem"] = f"`{name}` is {metadata[name]}"
+    spectra = {path.name: spectrum(path) for path in directory.glob("espectro-*.csv")}
+    if spectra:
+        found["spectra"] = spectra
     return found
+
+
+def spectrum(path):
+    """Counts the levels and finds the highest one, without the first sweep."""
+    sweeps, levels, strongest = set(), 0, None
+    lines = path.read_text().split("\n")
+    if lines[0] != "sweep,part,parts,time,low_hz,step_hz,samples,levels_db":
+        sys.exit(f"{path} is not a spectrum")
+    for line in lines[1:-1]:
+        number, part, parts, _, low, step, _, values = line.split(",")
+        if part == parts:
+            sweeps.add(int(number))
+        for index, value in enumerate(values.split(" ")):
+            levels += 1
+            found = (float(value), round(int(low) + index * float(step)))
+            if int(number) > 1 and (strongest is None or found > strongest):
+                strongest = found
+    return {
+        "sweeps": len(sweeps),
+        "levels": levels,
+        "strongest_hz": strongest and strongest[1],
+    }
 
 
 def check(samples):

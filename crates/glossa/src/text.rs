@@ -182,10 +182,11 @@ pub enum Protocol {
     Spi,
     Logic,
     Infrared,
+    Radio,
 }
 
 impl Protocol {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::I2c,
         Self::Uart,
         Self::Can,
@@ -195,6 +196,7 @@ impl Protocol {
         Self::Spi,
         Self::Logic,
         Self::Infrared,
+        Self::Radio,
     ];
 
     /// The one of a bus, by its name in the API.
@@ -217,6 +219,7 @@ impl Protocol {
             Self::Spi => Some("spi"),
             Self::Logic => Some("logic"),
             Self::Infrared => Some("ir"),
+            Self::Radio => Some("radio"),
         }
     }
 
@@ -228,6 +231,7 @@ impl Protocol {
             Self::Modbus => "modbus_read",
             Self::Logic => "logic_analyzer",
             Self::Infrared => "ir",
+            Self::Radio => "radio_spectrum",
             _ => "usb_bridges",
         }
     }
@@ -244,6 +248,7 @@ impl Protocol {
             Self::Spi => "SPI".into(),
             Self::Logic => gettext("Logic analyzer"),
             Self::Infrared => gettext("Infrared"),
+            Self::Radio => gettext("Radio spectrum"),
         }
     }
 
@@ -259,6 +264,7 @@ impl Protocol {
             Self::Spi => gettext("Flash memories"),
             Self::Logic => gettext("See the signals of a circuit and decode them"),
             Self::Infrared => gettext("Buttons of remote controls"),
+            Self::Radio => gettext("Which frequencies are in use here, only receiving"),
         }
     }
 
@@ -284,6 +290,7 @@ impl Protocol {
                 "Connect a logic analyzer of 8 or 16 channels with an FX2 chip. It needs sigrok-cli.",
             ),
             Self::Infrared => gettext("Connect an eHome infrared transceiver."),
+            Self::Radio => gettext("Connect an RTL-SDR receiver. It needs the package rtl-sdr."),
         }
     }
 
@@ -299,6 +306,7 @@ impl Protocol {
             Self::Spi => "media-flash-symbolic",
             Self::Logic => "view-reveal-symbolic",
             Self::Infrared => "weather-clear-symbolic",
+            Self::Radio => "network-cellular-signal-excellent-symbolic",
         }
     }
 }

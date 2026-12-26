@@ -22,8 +22,8 @@ The first user is Germán, who will use it for paid diagnostic work. Results mus
 
 ## Current state
 
-- Stages 0 (`pc-001` to `pc-016`), 1 (`pc-101` to `pc-111`), 2 (`pc-201` to `pc-217`), 3 (`pc-301` to `pc-309`), 5 (`pc-501` to `pc-507`) and 9 (`pc-900` to `pc-907`) are implemented as far as possible without hardware, and match the PDFs of 2026-12-23. **Next: the bench**, and stage 4 when the phone arrives. Of stage 4, what needs no phone is done: the guide of the first day, the kernel options, the Alpine packages and infrared, which was only tried against the kernel's loopback. Of stage 6, the lists and templates in `docs/field/`. `docs/requirements.md` has the evidence for each P0 and P1 requirement. `openspec/changes/pc-905-pc-release-candidate/status.md` says what is missing for the candidate.
-- **Nothing has been accepted on real hardware.** Tests use fake buses and pseudoterminals. Unticked tasks in `pc-010`, `pc-012`, `pc-016`, `pc-111`, `pc-212`, `pc-216`, `pc-302` to `pc-306`, `pc-308`, `pc-501`, `pc-505`, `pc-506`, `pc-507`, `pc-217`, `pc-900`, `pc-901` and `pc-903` to `pc-906` need the bench or Germán; see `tests/bench/README.md`.
+- Stages 0 (`pc-001` to `pc-016`), 1 (`pc-101` to `pc-111`), 2 (`pc-201` to `pc-217`), 3 (`pc-301` to `pc-309`), 5 (`pc-501` to `pc-507`) and 9 (`pc-900` to `pc-907`) are implemented as far as possible without hardware, and match the PDFs of 2026-12-23. So is `pc-508` (radio spectrum), which was also measured with one real receiver. **Next: the bench**, and stage 4 when the phone arrives. Of stage 4, what needs no phone is done: the guide of the first day, the kernel options, the Alpine packages and infrared, which was only tried against the kernel's loopback. Of stage 6, the lists and templates in `docs/field/`. `docs/requirements.md` has the evidence for each P0 and P1 requirement. `openspec/changes/pc-905-pc-release-candidate/status.md` says what is missing for the candidate.
+- **Nothing has been accepted on real hardware.** Tests use fake buses and pseudoterminals. Unticked tasks in `pc-010`, `pc-012`, `pc-016`, `pc-111`, `pc-212`, `pc-216`, `pc-302` to `pc-306`, `pc-308`, `pc-501`, `pc-505`, `pc-506`, `pc-507`, `pc-508`, `pc-217`, `pc-900`, `pc-901` and `pc-903` to `pc-906` need the bench or Germán; see `tests/bench/README.md`.
 - New flags add a Cargo feature in `crates/interpres/src/flags.rs`. The D-Bus API is in `docs/api.md`.
 - Commands and paths marked *(planned)* do not exist until their change is implemented. Check before relying on them.
 - Use `openspec list` for live progress.
@@ -69,11 +69,11 @@ network ---+    (sole owner)
 
 - **Control:** D-Bus system bus through zbus. **Live data:** Unix socket passed by descriptor. **Remote:** JSON-RPC over WebSocket, read-only.
 - Clients never open a hardware node.
-- Kernel interfaces only: i2c-dev, spidev, gpiochip v2, IIO, SocketCAN, tty, LIRC and BlueZ, and NetworkManager for WiFi. The one declared exception is the logic analyzer, which sigrok drives over USB.
+- Kernel interfaces only: i2c-dev, spidev, gpiochip v2, IIO, SocketCAN, tty, LIRC and BlueZ, and NetworkManager for WiFi. There are two declared exceptions: the logic analyzer, which sigrok drives over USB, and the RTL-SDR radio receiver, which `rtl_power` drives ([ADR 0013](docs/adr/0013-a-radio-receiver-is-the-second-exception-to-kernel-access.md)). It only receives, and nothing may ever power its antenna.
 - One thread per open bus. Every operation has a timeout, and a stuck bus becomes `degraded` without blocking the others.
 - Protocol logic is pure and lives in `interpres-decoders`, so live traffic and recordings use the same code.
 - Session files are the source of truth. Indexes must be rebuildable from them.
-- Flags in `/etc/interpres/flags.toml`. Off by default at release: `can_listen`, `modbus_read`, `ch347`, `net_api`, `ble_capture`, `ir`.
+- Flags in `/etc/interpres/flags.toml`. Off by default at release: `can_listen`, `modbus_read`, `ch347`, `net_api`, `ble_capture`, `ir`, `radio_spectrum`.
 
 ### Layout
 
@@ -115,7 +115,7 @@ Decided by Germán on 2026-12-24 ([ADR 0012](docs/adr/0012-our-code-is-permissiv
 - **Never copy, translate or port code** from sigrok, Wireshark, flashrom, BlueZ, the kernel or any other GPL or LGPL project into `crates/`, `tests/` or `packaging/`.
 - **Write decoders only from specifications.** Never read the code of sigrok or Wireshark for them. `SOURCES.md` in the decoders and in `crates/` says where everything comes from; add to it in the same change.
 - No dependency can be only under the GPL, the LGPL or the AGPL. `just deny` checks it.
-- sigrok only runs as a separate program (`sigrok-cli`), through arguments and pipes. Never link it, include it or run its decoders inside our processes. `just separation` checks it.
+- sigrok (`sigrok-cli`) and rtl-sdr (`rtl_test`, `rtl_power`) only run as separate programs, through arguments and pipes. Never link them, include them or run the decoders of sigrok inside our processes. `just separation` checks it.
 - `interpres-decoders` and `interpres-client` depend on no other crate of the workspace. `just separation` checks it.
 - What the kernel and user space both need is written outside `kernel/`. Never copy from `kernel/` to the rest.
 - Every file starts with an SPDX header, and `reuse lint` must pass.
@@ -293,7 +293,7 @@ The prefix says where the work is done: `pc-` this computer, `op6-` the phone, `
 
 ## Decisions
 
-**Made by Germán (December 22 to 24):** Rust daemon; GTK4 and libadwaita app; MIT OR Apache-2.0 for everything that we wrote (it replaces the mixed license), DCO without CLA; development on this PC first, then OnePlus 6 with Nura; MCP2221, CP2112, CH347 (experimental) and USB-CAN bridges; FT232H later; `.sr` only for the logic analyzer, candump for CAN and JSON Lines for bridges; logic analyzer as the declared exception; machinery is listen-only; active Modbus reading with functions 01 to 04, after listening and explicit confirmation; reports, scripts and session files in the crate `interpres-common`; both libraries on crates.io only when they approve it; BLE traffic capture; all project writing in English.
+**Made by Germán (December 22 to 24):** Rust daemon; GTK4 and libadwaita app; MIT OR Apache-2.0 for everything that we wrote (it replaces the mixed license), DCO without CLA; development on this PC first, then OnePlus 6 with Nura; MCP2221, CP2112, CH347 (experimental) and USB-CAN bridges; FT232H later; `.sr` only for the logic analyzer, candump for CAN and JSON Lines for bridges; logic analyzer as the declared exception, and an RTL-SDR as the second one since December 26; machinery is listen-only; active Modbus reading with functions 01 to 04, after listening and explicit confirmation; reports, scripts and session files in the crate `interpres-common`; both libraries on crates.io only when they approve it; BLE traffic capture; all project writing in English.
 
 **Still open:** CH341A, remote assistance scope, phone hub, field adapter and test machines. The proposals use defaults listed in `docs/roadmap.md`; confirm each before the change that needs it.
 

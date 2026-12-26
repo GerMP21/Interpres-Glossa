@@ -51,6 +51,6 @@ Only Interpres opens the adapters. Glossa, the terminal and any other program as
 
 ## Why it uses the drivers of Linux
 
-The kernel already knows how to talk to these adapters, and is maintained by many people. The only exception is the logic analyzer, for which it has no driver.
+The kernel already knows how to talk to these adapters, and is maintained by many people. There are two exceptions, which other programs use directly: the logic analyzer, for which it has no driver, and the radio receiver, whose driver is only for television.
 
 Whoever wants to write a program can start with the [API](../api.md).

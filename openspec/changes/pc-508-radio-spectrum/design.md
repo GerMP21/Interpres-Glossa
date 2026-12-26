@@ -18,6 +18,17 @@ See `proposal.md` for the reasons. The logic analyzer (`pc-306`) already set the
 | 24 to 1100 MHz, stopped with SIGTERM | No row in 12 s, and still alive 3 s after the signal |
 | While `rtl_433` had the receiver | `usb_claim_interface error -6` |
 
+Measured later, for task 1.1:
+
+| Width | Interval asked | Time of a sweep | Until it ends after SIGTERM |
+|---|---|---|---|
+| 1.74 MHz | 1 s | About 1 s | Less than 0.5 s |
+| 20 to 26 MHz | 1 s | About 0.85 s to 1 s | 0.26 to 0.5 s |
+| 50 MHz | 2 s | About 1.5 s | 1.3 s |
+| 100 MHz | 4 s | About 3.3 s | 2.94 s |
+
+SIGKILL leaves the receiver usable. Disconnecting it during a capture was only simulated.
+
 So its exit code and its output do not prove that a measurement makes sense. Its help calls the levels dBm, but nothing calibrates them.
 
 ## Goals / Non-Goals
@@ -68,11 +79,11 @@ The center of each tuning is computed from the limits of its row. The bin that c
 
 ### Limits
 
-The first limits are 100 MHz of width, 4096 bins for each sweep and one hour. One second for each sweep, or more if the width needs it. They are adjusted with the measurements of task 1.1, because the help of `rtl_power` warns of errors when a sweep takes longer than its interval. A capture without a sweep in three intervals plus 10 seconds is ended.
+100 MHz of width, 4096 bins for each sweep and one hour. The interval is one second up to 28 MHz, 2 seconds for 50 MHz and 4 for 100 MHz, from the measurements above, because the help of `rtl_power` warns of errors when a sweep takes longer than its interval. A capture ends by its time, once it has two sweeps. A capture without a sweep in three intervals plus 10 seconds is ended.
 
 ### Stopping
 
-SIGTERM, 2 seconds, and then SIGKILL. The next capture checks that the receiver answers.
+SIGTERM, 2 seconds, and then SIGKILL, which a sweep of 100 MHz needs. The next capture checks that the receiver answers.
 
 ### Permissions
 
@@ -86,7 +97,7 @@ The package blocks `dvb_usb_rtl28xxu`, but it can stay loaded until the next sta
 
 ### `espectro-N.csv`
 
-One line for each part of a sweep, after a line with the names of the columns: `sweep,time,low_hz,step_hz,samples,levels_db`, where `levels_db` has the levels separated by spaces. A spreadsheet opens it, and a cut last line is recognized. The tuner, the gain, the marks and what is missing are in the operation `radio.spectrum` of `transacciones.jsonl`. The output of `rtl_power` is not kept as it is, because it says dBm and has the first sweep unmarked.
+One line for each part of a sweep, after a line with the names of the columns: `sweep,part,parts,time,low_hz,step_hz,samples,levels_db`, where `levels_db` has the levels separated by spaces. A spreadsheet opens it, and a cut last line is recognized. The tuner, the gain, the marks and what is missing are in the operation `radio.spectrum` of `transacciones.jsonl`. The output of `rtl_power` is not kept as it is, because it says dBm and has the first sweep unmarked.
 
 The format is still version 2, as with `trafico-N.btsnoop`: no version was released, and a reader must already ignore what it does not know.
 
@@ -96,7 +107,7 @@ A new kind of stream, `spectrum`, with one sweep in each record. Losing one for 
 
 ### Glossa
 
-The chart follows `chart.rs`, and the waterfall is a texture with one row for each sweep, with 600 rows at most. The colors go from dark to light so that they work without distinguishing hues. The screen is in **Radios and network**.
+The chart follows `chart.rs`, and the waterfall is a texture with one row for each sweep, with 600 sweeps at most. If they do not fit, a row has the highest levels of several, and so does a column, so that a short or narrow signal does not disappear. The colors go from dark to light so that they work without distinguishing hues. The receiver has a bus, so its screen opens from **Equipment** and **Choose by protocol**, as those of the other bridges, and not from **Radios and network**, which has what belongs to the computer.
 
 ### Tests
 
@@ -104,7 +115,7 @@ A small program answers as `rtl_power` and `rtl_test`, with text written by us i
 
 ## Risks / Trade-offs
 
-- [The output of `rtl_power` is not a stable interface] → Accept only the tested versions, parse strictly and stop on anything else.
+- [The output of `rtl_power` is not a stable interface] → Parse strictly and stop on anything else. The programs do not say their version, so the session has their name and SHA-256.
 - [A short transmission falls between two tunings] → Say it in every result, and recommend the narrowest range.
 - [Overload by a strong transmitter creates false signals] → Explain how to check: lower the gain and see whether they fall together.
 - [The range in the table is typical and not a promise] → Say "typical range" and name its source.
