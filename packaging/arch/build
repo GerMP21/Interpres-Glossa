@@ -66,8 +66,8 @@ docker run --rm --init --user builder \
         # DKMS is for whoever installs it. Here nothing is compiled.
         (cd interpres-ch347-dkms && makepkg --noconfirm --nodeps)
         for file in interpres*/PKGBUILD out/*.pkg.tar.zst; do namcap "$file"; done | tee out/namcap.txt
-        # The rest belongs to whoever runs this, who can have another number.
-        find /build -user "$(id -u)" -exec chmod a+rwX {} +
+        # The rest belongs to whoever runs this, who can have another number. Links lead there.
+        find /build -user "$(id -u)" ! -type l -exec chmod a+rwX {} +
     '
 rm -f "${output:?}"/*
 cp "$work"/out/* "$output"
