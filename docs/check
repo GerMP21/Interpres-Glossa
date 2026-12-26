@@ -2,46 +2,35 @@
 # SPDX-FileCopyrightText: 2026 German Martinez
 # SPDX-License-Identifier: MIT OR Apache-2.0
 """Checks that every link of the documentation leads somewhere, that the manual has every
-page, and that the pages about machinery start with the safety guide."""
+page, that the pages about machinery start with the safety guide, and that the ones of
+`docs/guide` name only bridges, functions, commands and screens that the program has."""
 
-import pathlib
 import re
 import sys
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-DOCS = ROOT / "docs"
+sys.dont_write_bytecode = True
+from pages import DOCS, LINK, ROOT, anchors, without_blocks
+
 # For whoever develops it. The manual leaves them out.
 NOT_IN_MANUAL = {"SUMMARY.md", "release-notes.md", "roadmap.md", "phone-handoff.md",
                  "first-day.md", "requirements.md"}
 MACHINERY = ["protocols/can.md", "protocols/j1939.md", "protocols/modbus.md",
              "examples/can.md", "examples/modbus.md", "field/adapters.md",
-             "field/checklist.md"]
+             "field/checklist.md", "guide/listen-to-can.md", "guide/see-machine-faults.md",
+             "guide/read-modbus.md"]
+PROJECT = "https://github.com/GerMP21/Interpres-Glossa/blob/main/"
 problems = []
-
-
-def body(path):
-    return re.sub(r"```.*?```", "", path.read_text(encoding="utf-8"), flags=re.S)
-
-
-def anchors(path):
-    found = set()
-    for title in re.findall(r"^#+ (.+)$", body(path), flags=re.M):
-        title = re.sub(r"\[([^]]*)\]\([^)]*\)", r"\1", title).lower()
-        anchor = re.sub(r"[^\w\- ]", "", title).strip().replace(" ", "-")
-        count = 1
-        name = anchor
-        while name in found:
-            name = f"{anchor}-{count}"
-            count += 1
-        found.add(name)
-    return found
 
 
 skipped = ("target", "pdfs", ".git", "openspec")
 pages = [path for path in ROOT.rglob("*.md") if not set(skipped) & set(path.relative_to(ROOT).parts)]
 listed = {(DOCS / target).resolve() for target in re.findall(r"\]\(([^)]+)\)", (DOCS / "SUMMARY.md").read_text())}
 for page in pages:
-    for target in re.findall(r"\]\(([^)\s]+)\)", body(page)):
+    for target in LINK.findall(without_blocks(page.read_text(encoding="utf-8"))):
+        if target.startswith(PROJECT):
+            if not (ROOT / target.removeprefix(PROJECT)).exists():
+                problems.append(f"{page.relative_to(ROOT)}: {target} does not exist")
+            continue
         if re.match(r"[a-z]+:", target):
             continue
         name, _, anchor = target.partition("#")
@@ -50,7 +39,7 @@ for page in pages:
             problems.append(f"{page.relative_to(ROOT)}: {target} is not in the manual")
         if not path.exists():
             problems.append(f"{page.relative_to(ROOT)}: {target} does not exist")
-        elif anchor and path.suffix == ".md" and anchor not in anchors(path):
+        elif anchor and path.suffix == ".md" and anchor not in anchors(path.read_text(encoding="utf-8")):
             problems.append(f"{page.relative_to(ROOT)}: {target} has no such title")
 
 for page in pages:
@@ -63,6 +52,45 @@ for name in MACHINERY:
     start = (DOCS / name).read_text(encoding="utf-8").split("\n## ")[0:2]
     if "safety.md" not in "".join(start):
         problems.append(f"docs/{name} does not start with the safety guide")
+
+# The guide says nothing that the program does not have.
+def first_column(name):
+    """What the tables that start with `Model` have in their first column."""
+    text = (DOCS / name).read_text(encoding="utf-8")
+    tables = re.findall(r"^\| Model \|.*\n\|[-|]+\n((?:\|.*\n)+)", text, flags=re.M)
+    return [row.split("|")[1].strip() for table in tables for row in table.splitlines()]
+
+
+bridges = set(first_column("bridges.md"))
+serial = set(re.findall(r"^\| ([^|]+) \| [^|]+ \| uart \|$", (DOCS / "bridges.md").read_text(encoding="utf-8"), flags=re.M))
+for name, known in [("guide/with-each-adapter.md", bridges), ("guide/with-a-usb-cable.md", serial)]:
+    named = set(first_column(name))
+    problems += [f"docs/{name}: {model} is not in docs/bridges.md" for model in sorted(named - known)]
+    problems += [f"docs/{name}: {model} of docs/bridges.md is missing" for model in sorted(known - named)]
+
+flags = dict(re.findall(r"^#(\w+) = (\w+)$", (ROOT / "packaging/config/flags.toml").read_text(encoding="utf-8"), flags=re.M))
+commands = set(re.findall(r"^## (interpres-cli.*)$", (DOCS / "reference/cli.md").read_text(encoding="utf-8"), flags=re.M))
+for page in sorted((DOCS / "guide").glob("*.md")):
+    text = page.read_text(encoding="utf-8")
+    for flag in re.findall(r"`(\w+) = true`", text):
+        if flags.get(flag) != "false":
+            problems.append(f"docs/guide/{page.name}: {flag} is not a function that is off")
+    for line in re.findall(r"interpres-cli((?: [a-z0-9]+)+)", text):
+        words = line.split()
+        # The words that follow the command are its arguments.
+        group = " ".join(["interpres-cli", words[0]])
+        deeper = any(command.startswith(group + " ") for command in commands)
+        if group not in commands or deeper and " ".join([group, *words[1:2]]) not in commands:
+            problems.append(f"docs/guide/{page.name}: there is no command{line}")
+
+# Its pictures are the ones that the tests of Glossa compare.
+pictures = {(page.parent / target).resolve() for page in listed for target in LINK.findall(page.read_text(encoding="utf-8")) if target.endswith(".png")}
+for picture in sorted((DOCS / "images").iterdir()):
+    reference = ROOT / "crates/glossa/tests/screenshots" / picture.name
+    if picture not in pictures:
+        problems.append(f"docs/images/{picture.name}: no page uses it")
+    if not reference.exists() or reference.read_bytes() != picture.read_bytes():
+        problems.append(f"docs/images/{picture.name} is not the screen of now: copy {reference.relative_to(ROOT)}")
 
 # The evidence of a requirement has to exist.
 sources = "".join(path.read_text(encoding="utf-8") for path in (ROOT / "crates").rglob("*.rs"))

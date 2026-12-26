@@ -380,10 +380,10 @@ async fn the_documents_show_the_real_output() {
     adc.set(0, 731, Some(2.0));
     adc.set(1, 731, Some(1.0));
     let line = SerialLine::new();
-    line.greet(b"ST,+00012.5 kg\r\n");
     line.answer(b"version\r", b"U-Boot 2024.01\r\n");
     let mut adapters = adapters(&i2c, &chip, &adc);
-    adapters.uart = Arc::new(move |_| line.adapter());
+    let port = line.clone();
+    adapters.uart = Arc::new(move |_| port.adapter());
     let _service = serve_adapters(&bus, &sysfs, adapters).await;
 
     for (document, count) in [
@@ -391,7 +391,14 @@ async fn the_documents_show_the_real_output() {
         (include_str!("../../../docs/protocols/gpio.md"), 3),
         (include_str!("../../../docs/protocols/adc.md"), 3),
         (include_str!("../../../docs/protocols/uart.md"), 2),
+        (include_str!("../../../docs/guide/find-an-i2c-sensor.md"), 2),
+        (
+            include_str!("../../../docs/guide/read-a-serial-console.md"),
+            2,
+        ),
     ] {
+        // It says it once.
+        line.greet(b"ST,+00012.5 kg\r\n");
         let examples = documented(document);
         assert_eq!(examples.len(), count);
         for (arguments, expected) in examples {
@@ -760,6 +767,32 @@ async fn an_experimental_bridge_warns_before_it_is_used() {
             stderr(&output).contains("this bridge is experimental"),
             buses
         );
+    }
+}
+
+/// The examples that anybody can repeat, without a bridge.
+#[tokio::test]
+async fn the_guide_can_be_followed_without_hardware() {
+    let bus = Bus::start_for_current_user();
+    let _service = serve(&bus, &Sysfs::new()).await;
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../");
+    for (document, count) in [
+        (include_str!("../../../docs/guide/first-ten-minutes.md"), 3),
+        (include_str!("../../../docs/guide/see-machine-faults.md"), 1),
+        (include_str!("../../../docs/guide/look-at-a-signal.md"), 1),
+    ] {
+        let examples = documented(document);
+        assert_eq!(examples.len(), count);
+        for (arguments, expected) in examples {
+            let arguments: Vec<_> = arguments
+                .iter()
+                .map(|argument| argument.replace("tests/data", &format!("{root}tests/data")))
+                .collect();
+            let arguments: Vec<_> = arguments.iter().map(String::as_str).collect();
+            let output = cli(bus.address(), &arguments).await;
+            assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+            assert_eq!(stdout(&output), expected, "{arguments:?}");
+        }
     }
 }
 

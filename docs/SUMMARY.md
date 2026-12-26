@@ -7,7 +7,47 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 [About this manual](README.md)
 
-# First
+# Start here
+
+- [What it is](guide/what-it-is.md)
+- [First ten minutes](guide/first-ten-minutes.md)
+- [What it can do](guide/what-it-can-do.md)
+- [What it cannot do, and why](guide/what-it-cannot-do.md)
+
+# With what
+
+- [With nothing connected](guide/with-nothing-connected.md)
+- [With only a USB cable](guide/with-a-usb-cable.md)
+- [With each adapter](guide/with-each-adapter.md)
+- [What to buy](guide/what-to-buy.md)
+
+# How do I
+
+- [Find an I2C sensor](guide/find-an-i2c-sensor.md)
+- [Read a serial console](guide/read-a-serial-console.md)
+- [Copy a flash memory](guide/copy-a-flash-memory.md)
+- [Listen to CAN](guide/listen-to-can.md)
+- [See the faults of a machine](guide/see-machine-faults.md)
+- [Read Modbus](guide/read-modbus.md)
+- [Look at a signal](guide/look-at-a-signal.md)
+- [Deliver a report](guide/deliver-a-report.md)
+- [Guide somebody remotely](guide/guide-somebody-remotely.md)
+
+# How it works
+
+- [The parts](guide/the-parts.md)
+- [The path of a write](guide/the-path-of-a-write.md)
+- [The safety rules](guide/the-safety-rules.md)
+- [What is recorded](guide/what-is-recorded.md)
+
+# Help
+
+- [Troubleshooting](guide/troubleshooting.md)
+- [Questions](guide/questions.md)
+- [Glossary](guide/glossary.md)
+- [What was tested](guide/what-was-tested.md)
+
+# Install and use
 
 - [Safety with machinery](safety.md)
 - [Installation on a PC](installation-pc.md)
@@ -40,10 +80,10 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 # Working for a client
 
 - [Examples of jobs](examples/README.md)
-  - [CAN](examples/can.md)
-  - [Modbus](examples/modbus.md)
-  - [Sensors](examples/sensors.md)
-  - [Consoles and memories](examples/memories.md)
+  - [Example: CAN](examples/can.md)
+  - [Example: Modbus](examples/modbus.md)
+  - [Example: Sensors](examples/sensors.md)
+  - [Example: Consoles and memories](examples/memories.md)
 - [Adapters for the field](field/adapters.md)
 - [Checklist for a recording](field/checklist.md)
 - [Delivering a job](field/delivery.md)

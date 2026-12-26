@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+"""Makes the pages of the GitHub wiki from the manual.
+
+    docs/make-wiki                      only checks that they can be made
+    docs/make-wiki DIRECTORY [VERSION]  writes them in a copy of the wiki
+
+A wiki has no folders, so each page needs a name of its own: its title in
+`docs/SUMMARY.md`. It replaces only the files that it wrote before."""
+
+import pathlib
+import re
+import sys
+
+sys.dont_write_bytecode = True
+from pages import DOCS, LINK, ROOT, anchors, without_blocks
+
+PROJECT = "https://github.com/GerMP21/Interpres-Glossa"
+WIKI = f"{PROJECT}/wiki"
+PICTURES = "https://raw.githubusercontent.com/wiki/GerMP21/Interpres-Glossa"
+# The files that it wrote, one in each line.
+LIST = ".generated"
+
+problems = []
+
+
+def read_summary():
+    """Names of the pages by their file, and the sidebar."""
+    names, lines = {}, ["**[Home](%s)**" % WIKI]
+    for line in (DOCS / "SUMMARY.md").read_text(encoding="utf-8").splitlines():
+        if line.startswith("# ") and line != "# Summary":
+            lines += ["", f"**{line[2:]}**", ""]
+        entry = re.fullmatch(r"( *)(- )?\[([^]]+)\]\(([^)]+)\)", line)
+        if not entry:
+            continue
+        indent, item, title, target = entry.groups()
+        name = re.sub(r"[^\w]+", "-", title).strip("-") if item else "Home"
+        # GitHub does not tell capital letters apart.
+        if name.lower() in (other.lower() for other in names.values()):
+            problems.append(f"docs/SUMMARY.md: there are two pages called {name}")
+        names[(DOCS / target).resolve()] = name
+        if item:
+            lines.append(f"{indent}- [{title}]({WIKI}/{name})")
+    return names, "\n".join(lines) + "\n"
+
+
+def convert(page, names, pictures):
+    """The text of a page, with links that work in the wiki."""
+
+    def link(match):
+        target = match[1]
+        if re.match(r"[a-z]+:", target):
+            return match[0]
+        place, _, anchor = target.partition("#")
+        path = (page.parent / place).resolve() if place else page
+        anchor = f"#{anchor}" if anchor else ""
+        if path in names:
+            name = names[path]
+            return f"]({WIKI}{'' if name == 'Home' else '/' + name}{anchor})"
+        if not path.exists() or ROOT not in path.parents:
+            problems.append(f"{page.relative_to(ROOT)}: {target} does not exist")
+            return match[0]
+        if path.suffix == ".png":
+            pictures[f"images/{path.name}"] = path.read_bytes()
+            return f"]({PICTURES}/images/{path.name})"
+        kind = "tree" if path.is_dir() else "blob"
+        return f"]({PROJECT}/{kind}/main/{path.relative_to(ROOT)}{anchor})"
+
+    text = page.read_text(encoding="utf-8")
+    if names[page] != "Home":
+        # GitHub already shows the name of the page as its title.
+        text = re.sub(r"^# .+\n+", "", text, count=1, flags=re.M)
+    # What is between backquotes is not a link.
+    parts = re.split(r"(```.*?```|`[^`\n]*`)", text, flags=re.S)
+    return "".join(part if at % 2 else LINK.sub(link, part) for at, part in enumerate(parts))
+
+
+def check_links(files):
+    """Every link to the wiki leads to a page, a title or a picture of it."""
+    pages = {name[:-3]: text.decode() for name, text in files.items() if name.endswith(".md")}
+    for name, text in pages.items():
+        for target in LINK.findall(without_blocks(text)):
+            if target.startswith(PICTURES):
+                found = target.removeprefix(PICTURES + "/") in files
+            elif target.startswith(WIKI):
+                place, _, anchor = target.removeprefix(WIKI).lstrip("/").partition("#")
+                place = place or "Home"
+                found = place in pages and (not anchor or anchor in anchors(pages[place]))
+            else:
+                continue
+            if not found:
+                problems.append(f"{name}.md of the wiki: {target} leads nowhere")
+
+
+def make(version):
+    names, sidebar = read_summary()
+    files = {}
+    for page, name in names.items():
+        files[f"{name}.md"] = convert(page, names, files).encode()
+    tested = names.get((DOCS / "guide/what-was-tested.md").resolve())
+    if not tested:
+        problems.append("docs/SUMMARY.md: the page that says what was tested is missing")
+    files["_Sidebar.md"] = sidebar.encode()
+    files["_Footer.md"] = (
+        f"**Nothing has been accepted on real hardware yet:** [what was tested]({WIKI}/{tested}).\n\n"
+        f"Generated from [`docs`]({PROJECT}/tree/main/docs){version and f', version {version}'}. "
+        f"Corrections go there, not here. License: MIT or Apache-2.0, except the "
+        f"[session format]({WIKI}/{names[DOCS / 'session-format/README.md']}), which is CC-BY-4.0.\n"
+    ).encode()
+    check_links(files)
+    return files
+
+
+def replace(directory, files):
+    """Writes the pages, unless somebody wrote others by hand."""
+    listed = directory / LIST
+    previous = set(listed.read_text(encoding="utf-8").split("\n")) - {""} if listed.exists() else set()
+    present = {
+        str(path.relative_to(directory))
+        for path in directory.rglob("*")
+        if path.is_file() and ".git" not in path.relative_to(directory).parts
+    }
+    others = present - previous - {LIST}
+    if "Home.md" in others:
+        text = (directory / "Home.md").read_text(encoding="utf-8").strip()
+        if re.fullmatch(r"Welcome to the \S+ wiki!", text):
+            others.remove("Home.md")
+    if others:
+        sys.exit("These files were not made by docs/make-wiki, so nothing was changed. Move what "
+                 "they say to docs/, or delete them:\n" + "\n".join(sorted(others)))
+    for name in (previous & present) - set(files):
+        (directory / name).unlink()
+    for name, content in files.items():
+        path = directory / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+    listed.write_text("".join(f"{name}\n" for name in sorted(files)), encoding="utf-8")
+
+
+files = make(sys.argv[2] if len(sys.argv) > 2 else "")
+if problems:
+    sys.exit("\n".join(problems))
+if len(sys.argv) > 1:
+    directory = pathlib.Path(sys.argv[1])
+    if not directory.is_dir():
+        sys.exit(f"{directory} does not exist")
+    replace(directory, files)
+print(f"{sum(name.endswith('.md') for name in files)} pages of the wiki, every link leads somewhere")

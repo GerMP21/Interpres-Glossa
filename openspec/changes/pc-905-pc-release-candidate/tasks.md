@@ -16,3 +16,4 @@
 
 - [ ] 3.1 Create the tag and sign the packages with the key Germán chooses; verify the signature on another system.
 - [ ] 3.2 Present the evidence and the trademark search result to Germán; verify there is explicit approval before publishing anything.
+- [ ] 3.3 Run `just wiki`, and Germán publishes the result from `target/wiki`; verify that the footer of the wiki has the version of the tag.

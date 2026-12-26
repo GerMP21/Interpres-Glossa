@@ -1,0 +1,45 @@
+<!--
+SPDX-FileCopyrightText: 2026 German Martinez
+SPDX-License-Identifier: MIT OR Apache-2.0
+-->
+
+# What to buy
+
+**No model has been accepted on our bench yet**, so this says which kinds the program knows, not which ones we recommend. There are no shops or prices here.
+
+## First, look at what you have
+
+[Nothing](with-nothing-connected.md) is enough for WiFi, Bluetooth, the network and old recordings. [A USB cable](with-a-usb-cable.md) is enough for the console of many boards.
+
+## By what you want to do
+
+| To | Look for | It must |
+|---|---|---|
+| Start, with sensors and small boards | A module with an **MCP2221** (or MCP2221A) | Be of the voltage of your circuits |
+| Use a sensor that only takes 100 kHz | A module with a **CP2112** | The same |
+| Read consoles of routers and boards | A USB to serial adapter with **FTDI**, **CP210x** or **CH340** | Have 3.3 V signals, not only a 3.3 V supply |
+| Read a scale or an old PLC | A USB to **RS-232** adapter with one of those chips | Be RS-232. A TTL one is destroyed |
+| Listen to Modbus | A USB to **RS-485** adapter with one of those chips | Be isolated, and change the direction by itself |
+| Listen to a machine | A USB to CAN adapter with **candleLight** or **CANnectivity** firmware | Be isolated, have listen-only mode, and a termination that can be off |
+| Copy a flash memory | A programmer with a **CH341A**, and a clip | Not drive 5 V. Many do: [measure it](../protocols/spi.md#ch341a) |
+| See signals in time | An analyzer of 8 channels with an **FX2** | Receive only 3.3 V or 5 V |
+
+[Adapters for the field](../field/adapters.md) has the candidates for machinery, and the test that they still have to pass.
+
+## Always
+
+- **A multimeter.** Without one, do not connect anything.
+- **A USB hub with its own supply**, if the circuit takes its power from the computer.
+- **Short wires.** Long ones make I2C and SPI fail.
+
+## What to avoid
+
+| | Why |
+|---|---|
+| An adapter without isolation, for machines or industrial networks | A difference between grounds can destroy the computer and the machine |
+| A CH347 as your only adapter | It is [experimental](../bridges.md#ch347): nobody has used one with Interpres |
+| An infrared receiver because of this manual | The only one in the table [may not send](../protocols/infrared.md) |
+| An FT232H for I2C or SPI | Only its serial port is used |
+| An ELM327 or another OBD-II reader | It works by sending requests, which this tool never does |
+
+How fast or exact each model is with Interpres is `unmeasured`.

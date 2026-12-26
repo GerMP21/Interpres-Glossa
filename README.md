@@ -6,7 +6,7 @@ A protocol tool for technicians on Linux phones and laptops. It works with I2C, 
 - **Glossa**: the GTK4 and libadwaita app.
 - **CLI**: a command-line client of the same daemon.
 
-This project is at an early stage. The daemon and the [CLI](docs/cli.md) work with simulated devices and have not been accepted on real hardware yet. [Glossa](docs/glossa.md) has the same limit. Read the [manual](docs/README.md), the [roadmap](docs/roadmap.md) and the [design decisions](docs/adr/README.md).
+This project is at an early stage. The daemon and the [CLI](docs/cli.md) work with simulated devices and have not been accepted on real hardware yet. [Glossa](docs/glossa.md) has the same limit. Read the [wiki](https://github.com/GerMP21/Interpres-Glossa/wiki) or the [manual](docs/README.md), which are the same, the [roadmap](docs/roadmap.md) and the [design decisions](docs/adr/README.md).
 
 To install it, read [INSTALL.md](INSTALL.md).
 

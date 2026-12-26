@@ -30,7 +30,7 @@ Read in the makers' pages on 2026-12-25.
 | Isolation | Signal and supply. **Voltage not stated** | **None stated. Not for the field** |
 | Direction | Not stated | Automatic |
 | 120 Ω termination | With a jumper, off by default | Built in |
-| Chip | FT232RL, which Interpres knows | CH343G, which Interpres does not know |
+| Chip | FT232RL, which Interpres knows | CH343G, which Interpres lists with the CH340 |
 
 The SH-U11F is the only candidate of the two. Ask the seller for the isolation voltage and whether the direction is automatic. To listen, the direction does not matter. To read, it does.
 

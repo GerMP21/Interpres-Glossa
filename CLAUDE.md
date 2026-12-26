@@ -21,7 +21,7 @@ The first user is Germán, who will use it for paid diagnostic work. Results mus
 
 ## Current state
 
-- Stages 0 (`pc-001` to `pc-016`), 1 (`pc-101` to `pc-111`), 2 (`pc-201` to `pc-217`), 3 (`pc-301` to `pc-309`), 5 (`pc-501` to `pc-507`) and 9 (`pc-900` to `pc-906`) are implemented as far as possible without hardware, and match the PDFs of 2026-12-23. **Next: the bench**, and stage 4 when the phone arrives. Of stage 4, what needs no phone is done: the guide of the first day, the kernel options, the Alpine packages and infrared, which was only tried against the kernel's loopback. Of stage 6, the lists and templates in `docs/field/`. `docs/requirements.md` has the evidence for each P0 and P1 requirement. `openspec/changes/pc-905-pc-release-candidate/status.md` says what is missing for the candidate.
+- Stages 0 (`pc-001` to `pc-016`), 1 (`pc-101` to `pc-111`), 2 (`pc-201` to `pc-217`), 3 (`pc-301` to `pc-309`), 5 (`pc-501` to `pc-507`) and 9 (`pc-900` to `pc-907`) are implemented as far as possible without hardware, and match the PDFs of 2026-12-23. **Next: the bench**, and stage 4 when the phone arrives. Of stage 4, what needs no phone is done: the guide of the first day, the kernel options, the Alpine packages and infrared, which was only tried against the kernel's loopback. Of stage 6, the lists and templates in `docs/field/`. `docs/requirements.md` has the evidence for each P0 and P1 requirement. `openspec/changes/pc-905-pc-release-candidate/status.md` says what is missing for the candidate.
 - **Nothing has been accepted on real hardware.** Tests use fake buses and pseudoterminals. Unticked tasks in `pc-010`, `pc-012`, `pc-016`, `pc-111`, `pc-212`, `pc-216`, `pc-302` to `pc-306`, `pc-308`, `pc-501`, `pc-505`, `pc-506`, `pc-507`, `pc-217`, `pc-900`, `pc-901` and `pc-903` to `pc-906` need the bench or Germán; see `tests/bench/README.md`.
 - New flags add a Cargo feature in `crates/interpres/src/flags.rs`. The D-Bus API is in `docs/api.md`.
 - Commands and paths marked *(planned)* do not exist until their change is implemented. Check before relying on them.
@@ -92,7 +92,7 @@ network ---+    (sole owner)
 | `tests/data` | Samples: sessions and traffic with known results | CC0-1.0 |
 | `tests/session-format` | Reader written only from the published format | MIT OR Apache-2.0 |
 | `tests/docker` | Isolated container tests | MIT OR Apache-2.0 |
-| `docs/`, `book.toml` | The manual, made by mdBook. `docs/reference` is generated from the code: never edit it. | MIT OR Apache-2.0 |
+| `docs/`, `book.toml` | The manual, made by mdBook, and the source of the GitHub wiki, which is never edited by hand. `docs/reference` is generated from the code: never edit it. | MIT OR Apache-2.0 |
 | `tests/bench` | Guided hardware tests and measurements | MIT OR Apache-2.0 |
 | `tests/vm` | Kernel, systemd, udev and BlueZ tests, in a disposable VM | MIT OR Apache-2.0 |
 
@@ -143,6 +143,7 @@ cargo build -p glossa      # graphical app
 just screenshots           # compare every screen of Glossa with its reference picture
 just docker-test           # daemon, CLI and library tests in an isolated container
 just manual                # the manual in target/manual
+just wiki                  # the GitHub wiki in target/wiki, made from docs/; sends nothing
 just reference             # write docs/reference again, after changing a command or the API
 just packages              # Arch packages in target/packages, in a clean container; add --without-glossa to skip GTK
 just alpine-packages       # Alpine packages in target/alpine; --without-glossa skips GTK
@@ -263,25 +264,26 @@ The prefix says where the work is done: `pc-` this computer, `op6-` the phone, `
 65. `pc-904-user-docs`: Manuals, references and machinery safety guide
 66. `pc-905-pc-release-candidate`: Signed `0.1.0-rc.1` candidate for PC
 67. `pc-906-library-publication`: Decoders and client library ready for crates.io
+68. `pc-907-wiki`: Overview pages in `docs/guide`, and the GitHub wiki made from the manual
 
 **Stage 4: The phone (PRD M4)**
 
-68. `op6-401-first-day`: Whether the phone can be the tool: Nura, USB host, BLE, NFC
-69. `op6-402-kernel-options`: Own kernel with the missing options, and a request to Nura only if Germán writes it
-70. `op6-403-ch347-phone-module`: CH347 module for the phone
-71. `op6-404-alpine-packages`: Alpine packages, systemd and OpenRC, internal buses out of reach
-72. `op6-405-glossa-on-phone`: Fluidity, touch and battery, measured
-73. `op6-406-nfc-read`: Optional (P2): read NFC tags
-74. `op6-407-infrared`: Optional (P2): record and send infrared codes
-75. `op6-408-m4-acceptance`: Complete bench and CU-01 to CU-12 on the phone
+69. `op6-401-first-day`: Whether the phone can be the tool: Nura, USB host, BLE, NFC
+70. `op6-402-kernel-options`: Own kernel with the missing options, and a request to Nura only if Germán writes it
+71. `op6-403-ch347-phone-module`: CH347 module for the phone
+72. `op6-404-alpine-packages`: Alpine packages, systemd and OpenRC, internal buses out of reach
+73. `op6-405-glossa-on-phone`: Fluidity, touch and battery, measured
+74. `op6-406-nfc-read`: Optional (P2): read NFC tags
+75. `op6-407-infrared`: Optional (P2): record and send infrared codes
+76. `op6-408-m4-acceptance`: Complete bench and CU-01 to CU-12 on the phone
 
 **Stage 6: Machinery in the field and version 0.1 (PRD M6)**
 
-76. `field-601-isolated-adapter`: Accepted isolated adapters for CAN and RS-485
-77. `field-602-machine-recording`: Real machine traffic, completely accounted for
-78. `field-603-modbus-equipment`: Real Modbus equipment, listened to and read
-79. `field-604-first-client-work`: A paid job with the phone, and a technician guided remotely
-80. `field-605-release-0-1`: M6 accepted and version 0.1
+77. `field-601-isolated-adapter`: Accepted isolated adapters for CAN and RS-485
+78. `field-602-machine-recording`: Real machine traffic, completely accounted for
+79. `field-603-modbus-equipment`: Real Modbus equipment, listened to and read
+80. `field-604-first-client-work`: A paid job with the phone, and a technician guided remotely
+81. `field-605-release-0-1`: M6 accepted and version 0.1
 
 ## Decisions
 

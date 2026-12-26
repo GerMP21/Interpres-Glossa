@@ -127,6 +127,7 @@ All are implemented. `pc-302` to `pc-306` and `pc-308` wait for the bench, and `
 | 65 | [`pc-904-user-docs`](../openspec/changes/pc-904-user-docs/proposal.md) | Manuals, references and machinery safety guide | pc-213, pc-901, pc-903 |
 | 66 | [`pc-905-pc-release-candidate`](../openspec/changes/pc-905-pc-release-candidate/proposal.md) | Signed `0.1.0-rc.1` candidate for PC | pc-001 to pc-904, with pc-302 optional |
 | 67 | [`pc-906-library-publication`](../openspec/changes/pc-906-library-publication/proposal.md) | Decoders and client library ready for crates.io | pc-213, pc-217, pc-307, pc-904, pc-905 |
+| 68 | [`pc-907-wiki`](../openspec/changes/pc-907-wiki/proposal.md) | Overview pages, and the GitHub wiki made from the manual | pc-904 |
 
 Seen on 2026-12-25: the packages, the aarch64 build, the manual and both libraries are ready without hardware. The candidate waits for the bench, the signing key and the trademark search; [its status](../openspec/changes/pc-905-pc-release-candidate/status.md) lists everything.
 
@@ -136,24 +137,24 @@ Seen on 2026-12-25: the packages, the aarch64 build, the manual and both librari
 
 | # | Change | Delivers | Depends on |
 |---|---|---|---|
-| 68 | [`op6-401-first-day`](../openspec/changes/op6-401-first-day/proposal.md) | Whether the phone can be the tool: Nura, USB host, BLE, NFC | the phone; no software |
-| 69 | [`op6-402-kernel-options`](../openspec/changes/op6-402-kernel-options/proposal.md) | Own kernel with the missing options, and a request to Nura only if Germán writes it | op6-401 |
-| 70 | [`op6-403-ch347-phone-module`](../openspec/changes/op6-403-ch347-phone-module/proposal.md) | CH347 module for the phone | pc-303, op6-402 |
-| 71 | [`op6-404-alpine-packages`](../openspec/changes/op6-404-alpine-packages/proposal.md) | Alpine packages, systemd and OpenRC, internal buses out of reach | pc-901, pc-902, op6-402, op6-403 |
-| 72 | [`op6-405-glossa-on-phone`](../openspec/changes/op6-405-glossa-on-phone/proposal.md) | Fluidity, touch and battery, measured | op6-404, pc-215, pc-309, pc-506 |
-| 73 | [`op6-406-nfc-read`](../openspec/changes/op6-406-nfc-read/proposal.md) | Optional (P2): read NFC tags | op6-401, op6-402, pc-506 |
-| 74 | [`op6-407-infrared`](../openspec/changes/op6-407-infrared/proposal.md) | Optional (P2): record and send infrared codes | pc-010, pc-506, op6-402 |
-| 75 | [`op6-408-m4-acceptance`](../openspec/changes/op6-408-m4-acceptance/proposal.md) | Complete bench and CU-01 to CU-12 on the phone | op6-403, op6-404, op6-405, pc-903, pc-905 |
+| 69 | [`op6-401-first-day`](../openspec/changes/op6-401-first-day/proposal.md) | Whether the phone can be the tool: Nura, USB host, BLE, NFC | the phone; no software |
+| 70 | [`op6-402-kernel-options`](../openspec/changes/op6-402-kernel-options/proposal.md) | Own kernel with the missing options, and a request to Nura only if Germán writes it | op6-401 |
+| 71 | [`op6-403-ch347-phone-module`](../openspec/changes/op6-403-ch347-phone-module/proposal.md) | CH347 module for the phone | pc-303, op6-402 |
+| 72 | [`op6-404-alpine-packages`](../openspec/changes/op6-404-alpine-packages/proposal.md) | Alpine packages, systemd and OpenRC, internal buses out of reach | pc-901, pc-902, op6-402, op6-403 |
+| 73 | [`op6-405-glossa-on-phone`](../openspec/changes/op6-405-glossa-on-phone/proposal.md) | Fluidity, touch and battery, measured | op6-404, pc-215, pc-309, pc-506 |
+| 74 | [`op6-406-nfc-read`](../openspec/changes/op6-406-nfc-read/proposal.md) | Optional (P2): read NFC tags | op6-401, op6-402, pc-506 |
+| 75 | [`op6-407-infrared`](../openspec/changes/op6-407-infrared/proposal.md) | Optional (P2): record and send infrared codes | pc-010, pc-506, op6-402 |
+| 76 | [`op6-408-m4-acceptance`](../openspec/changes/op6-408-m4-acceptance/proposal.md) | Complete bench and CU-01 to CU-12 on the phone | op6-403, op6-404, op6-405, pc-903, pc-905 |
 
 ## Stage 6: Machinery in the field and version 0.1 (PRD M6)
 
 | # | Change | Delivers | Depends on |
 |---|---|---|---|
-| 76 | [`field-601-isolated-adapter`](../openspec/changes/field-601-isolated-adapter/proposal.md) | Accepted isolated adapters for CAN and RS-485 | pc-111 |
-| 77 | [`field-602-machine-recording`](../openspec/changes/field-602-machine-recording/proposal.md) | Real machine traffic, completely accounted for | field-601, pc-107, pc-207 |
-| 78 | [`field-603-modbus-equipment`](../openspec/changes/field-603-modbus-equipment/proposal.md) | Real Modbus equipment, listened to and read | field-601, pc-109, pc-208 |
-| 79 | [`field-604-first-client-work`](../openspec/changes/field-604-first-client-work/proposal.md) | A paid job with the phone, and a technician guided remotely | op6-408, field-601, pc-210, pc-505, and field-602 or field-603 |
-| 80 | [`field-605-release-0-1`](../openspec/changes/field-605-release-0-1/proposal.md) | M6 accepted and version 0.1 | field-602, field-603, field-604, pc-904, pc-905 |
+| 77 | [`field-601-isolated-adapter`](../openspec/changes/field-601-isolated-adapter/proposal.md) | Accepted isolated adapters for CAN and RS-485 | pc-111 |
+| 78 | [`field-602-machine-recording`](../openspec/changes/field-602-machine-recording/proposal.md) | Real machine traffic, completely accounted for | field-601, pc-107, pc-207 |
+| 79 | [`field-603-modbus-equipment`](../openspec/changes/field-603-modbus-equipment/proposal.md) | Real Modbus equipment, listened to and read | field-601, pc-109, pc-208 |
+| 80 | [`field-604-first-client-work`](../openspec/changes/field-604-first-client-work/proposal.md) | A paid job with the phone, and a technician guided remotely | op6-408, field-601, pc-210, pc-505, and field-602 or field-603 |
+| 81 | [`field-605-release-0-1`](../openspec/changes/field-605-release-0-1/proposal.md) | M6 accepted and version 0.1 | field-602, field-603, field-604, pc-904, pc-905 |
 
 ## Requirements by milestone
 

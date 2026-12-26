@@ -19,9 +19,11 @@ fmt:
 reuse:
     reuse lint --quiet || { reuse lint; exit 1; }
 
-# Check the links of the documentation. The tests check its commands and references.
+# Check the links of the documentation, and that the wiki can be made from it. The tests
+# check its commands and references.
 docs:
     docs/check
+    docs/make-wiki
 
 # Read the sample sessions with a program written only from the specification.
 session-format:
@@ -124,6 +126,15 @@ manual:
     docker run --rm --user "$(id -u):$(id -g)" --network none --volume "$PWD:/src" interpres-publish mdbook build
     # mdBook copies everything next to the pages. These documents are private.
     rm -rf target/manual/pdfs
+
+# Prepare the GitHub wiki in target/wiki, a copy of it, and show what changes. It sends
+# nothing: look at it, and then commit and push from there.
+wiki:
+    test -d target/wiki || git clone --quiet https://github.com/GerMP21/Interpres-Glossa.wiki.git target/wiki
+    git -C target/wiki remote set-url --push origin "$(git remote get-url --push origin | sed 's/\.git$//').wiki.git"
+    git -C target/wiki pull --quiet --ff-only
+    docs/make-wiki target/wiki "$(git describe --always --dirty)"
+    git -C target/wiki status --short
 
 # Compile for the phone, aarch64 with musl, and run its tests with QEMU.
 phone-test:

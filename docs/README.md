@@ -11,18 +11,32 @@ A protocol tool for technicians. A Linux computer talks to I2C, SPI, UART, GPIO,
 - **Glossa** is the application with windows.
 - **`interpres-cli`** is the same for terminals, SSH and scripts.
 
+> **Nothing has been accepted on real hardware yet.** Everything was tested with simulated devices, and some of it with the kernel's own drivers in a virtual machine. [What was tested](guide/what-was-tested.md) goes one by one.
+
+![A machine with two faults, in Glossa. It is a simulated one](images/sessions-can-faults-1200.png)
+
 ## Where to start
 
-1. [Safety with machinery](safety.md), if you will work on anything with an owner or that moves.
-2. [Installation on a PC](installation-pc.md).
-3. [Bridges](bridges.md): which adapter you need.
-4. [Your first I2C scan](glossa.md#first-steps), or the page of your protocol.
+| You want to | Read |
+|---|---|
+| Know what this is | [What it is](guide/what-it-is.md) |
+| Know whether it is useful for you | [What it can do](guide/what-it-can-do.md), and [what it cannot do, and why](guide/what-it-cannot-do.md) |
+| Use what you already have | [With nothing connected](guide/with-nothing-connected.md), or [with only a USB cable](guide/with-a-usb-cable.md) |
+| Choose an adapter | [With each adapter](guide/with-each-adapter.md), and [what to buy](guide/what-to-buy.md) |
+| Try it | [Installation on a PC](installation-pc.md), and the [first ten minutes](guide/first-ten-minutes.md) |
+| Do something specific | The recipes of **How do I**, such as [find an I2C sensor](guide/find-an-i2c-sensor.md) or [read a serial console](guide/read-a-serial-console.md) |
+| Understand how it works | [The parts](guide/the-parts.md), and [the path of a write](guide/the-path-of-a-write.md) |
+| Solve a problem | [Troubleshooting](guide/troubleshooting.md), and [questions](guide/questions.md) |
+
+**Before you work on anything that moves or that has an owner, read [Safety with machinery](safety.md).**
 
 ## What this version is
 
-- **No bridge has been accepted on our bench yet.** Everything was tested with simulated devices, and some of it with the kernel's own drivers in a virtual machine. Each page says `unmeasured` where nobody measured.
+- Each page says `unmeasured` where nobody measured.
 - A result is what was observed. "No response observed" does not mean that a device is broken.
+- Nothing is published to download yet. You [compile the packages](installation-pc.md).
 - The names Interpres and Glossa are provisional.
+- This manual is also the [wiki of the project](https://github.com/GerMP21/Interpres-Glossa/wiki), which is made from it.
 
 ## License
 
