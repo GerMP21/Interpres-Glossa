@@ -1,14 +1,278 @@
 # Interpres and Glossa
 
-A protocol tool for technicians on Linux phones and laptops. It works with I2C, SPI, UART, GPIO, CAN, Modbus, BLE and network devices through kernel drivers and USB bridges.
+**English** | [Español](README-ES.md)
 
-- **Interpres**: the daemon, sole owner of the hardware.
-- **Glossa**: the GTK4 and libadwaita app.
-- **CLI**: a command-line client of the same daemon.
+Find out what a circuit, a machine or a device is saying, from a Linux laptop. Connect a common USB adapter, read I2C, SPI, serial, CAN or Modbus, and give your client a report of what you saw.
 
-This project is at an early stage. The daemon and the [CLI](docs/cli.md) work with simulated devices and have not been accepted on real hardware yet. [Glossa](docs/glossa.md) has the same limit. Read the [wiki](https://github.com/GerMP21/Interpres-Glossa/wiki) or the [manual](docs/README.md), which are the same, the [roadmap](docs/roadmap.md) and the [design decisions](docs/adr/README.md).
+> **Nothing has been accepted on real hardware yet.** Everything was tested with simulated devices, and part of it in a virtual machine. Read [what was tested](docs/guide/what-was-tested.md) before you rely on it.
 
-To install it, read [INSTALL.md](INSTALL.md).
+![Glossa showing the faults of a simulated machine](crates/glossa/tests/screenshots/sessions-can-faults-1200.png)
+
+<details>
+<summary>More screens, also with simulated devices</summary>
+
+![The first page of Glossa, with the adapters on the left](crates/glossa/tests/screenshots/sessions-home-1200.png)
+
+![Signals of the logic analyzer in Glossa](crates/glossa/tests/screenshots/sessions-logic-decoded-1200.png)
+
+</details>
+
+- [Install](#install)
+- [Try it without hardware, or with only a USB cable](#try-it-without-hardware-or-with-only-a-usb-cable)
+- [What you need for each task](#what-you-need-for-each-task)
+- [How to](#how-to)
+- [Safety](#safety)
+- [What it cannot do](#what-it-cannot-do)
+- [How it works](#how-it-works)
+- [Help](#help)
+- [Development](#development)
+- [Licenses](#licenses)
+
+Everything else is in the [wiki](https://github.com/GerMP21/Interpres-Glossa/wiki), which is made from the [manual](docs/README.md) of this repository.
+
+## What it is
+
+| Program | What it is for |
+|---|---|
+| **Interpres** | The service that uses the hardware. It applies every safety rule. |
+| **Glossa** | The application with windows, in English and Spanish. |
+| **`interpres-cli`** | The same for terminals, SSH and scripts. |
+
+It is for technicians who diagnose boards, sensors, machinery or industrial networks, and have to show later what they saw. You should know how to use a multimeter.
+
+- **It uses common USB adapters** and the drivers that Linux already has.
+- **It records every operation**, and counts what was lost.
+- **It says what it does not know**, instead of guessing.
+- **It works without the Internet**, without accounts and without statistics.
+
+## Install
+
+For Arch Linux, CachyOS and others with pacman. There are no packages to download yet, so you compile them. You need Git, Docker, about 10 GB of disk and an Internet connection.
+
+**1. Compile.** It happens in a clean container:
+
+```bash
+git clone https://github.com/GerMP21/Interpres-Glossa.git
+cd Interpres-Glossa
+packaging/arch/build
+```
+
+**2. Install and start the service:**
+
+```bash
+sudo pacman -U target/packages/interpres-0*.pkg.tar.zst target/packages/interpres-cli-*.pkg.tar.zst target/packages/glossa-*.pkg.tar.zst
+sudo systemctl enable --now interpres
+```
+
+**3. Check it.** If an adapter was already connected, disconnect it and connect it again first.
+
+```bash
+interpres-cli status    # the service runs
+interpres-cli bridges   # the adapters that it found
+glossa                  # the application
+```
+
+**4. Turn on only what you need.** CAN and Modbus are off in a new installation. To use them, put these lines in `/etc/interpres/flags.toml`, and run `sudo systemctl restart interpres`:
+
+```toml
+can_listen = true
+modbus_read = true
+```
+
+[The complete guide](docs/installation-pc.md) has the optional programs, how to update and how to remove it. On a computer without a screen, use `packaging/arch/build --without-glossa`. The OnePlus 6 is [planned](docs/installation-phone.md).
+
+## Try it without hardware, or with only a USB cable
+
+### With nothing connected
+
+The repository has sample recordings. From its root, this shows the faults of a simulated machine:
+
+```console
+$ interpres-cli j1939 monitor --file tests/data/machine.log --changes --pgn 65226
+    0.400000  00     65226   no active faults
+    6.400000  00     65226   1 active fault, amber warning lamp on
+    6.400000  00     65226     SPN 110 FMI 0: Engine coolant temperature, above normal (most severe), once
+    8.500000  00     65226   2 active faults, red stop lamp on, amber warning lamp on
+    8.500000  00     65226     SPN 110 FMI 0: Engine coolant temperature, above normal (most severe), 2 times
+    8.500000  00     65226     SPN 100 FMI 1: Engine oil pressure, below normal (most severe), once
+```
+
+And this decodes a capture of an I2C bus:
+
+```console
+$ interpres-cli logic decode tests/data/captures/i2c.sr i2c --scl SCL --sda SDA
+0.0000350 s  start, 0x76 write, ack, 0xd0, ack, restart, 0x76 read, ack, 0x60, nack, stop
+0.0004975 s  start, 0x42 write, nack NO ANSWER, stop
+Problems:
+  samples 1175 to 1184: nack NO ANSWER
+15 results in 1225 samples at 2 MHz.
+```
+
+You can also use the radios and the network of the computer:
+
+| What | Command |
+|---|---|
+| See which WiFi networks reach this place | `interpres-cli wifi scan` |
+| Find Bluetooth LE sensors | `interpres-cli ble scan` |
+| Receive what a board sends by UDP | `interpres-cli net udp listen 5005` |
+| Connect to a device by TCP | `interpres-cli net tcp connect 192.168.1.40:80` |
+
+[Everything that works with nothing connected](docs/guide/with-nothing-connected.md)
+
+### With only a USB cable
+
+If your board has a USB to serial chip, the cable is enough to use its **serial console**. Many boards with an ESP32 or ESP8266 have one, and so do many copies of Arduino. You can:
+
+- read what the board says while it starts, and find its speed;
+- send commands to it, with your permission;
+- record it and make a report.
+
+It works with the chips CP210x, CH340, FTDI and some of MaxLinear. `interpres-cli bridges` shows the board if its chip is known.
+
+- **A cable alone gives no I2C, SPI, GPIO or CAN.** Those need an adapter.
+- **An original Arduino Uno and a Raspberry Pi Pico do not appear**, because they have another type of USB.
+- **Opening the port can restart the board.**
+
+[Everything that works with a USB cable](docs/guide/with-a-usb-cable.md)
+
+## What you need for each task
+
+| To work with | You need | Tested |
+|---|---|---|
+| Serial consoles, UART and RS-232 | An FTDI, CP210x, CH340, MaxLinear or MCP2221 adapter, of the right voltage | Simulated |
+| I2C sensors and memories | MCP2221 or CP2112 | Simulated and virtual machine |
+| GPIO | MCP2221 or CP2112 | Simulated and virtual machine |
+| Analog inputs | MCP2221 | Simulated |
+| SPI, and copies of flash memories | CH341A. Some drive 5 V: [measure it first](docs/protocols/spi.md#ch341a) | Simulated |
+| CAN, J1939 and ISOBUS (off) | An isolated adapter with candleLight or CANnectivity firmware | Simulated; CAN also in a virtual machine |
+| Modbus RTU (off) | An isolated RS-485 adapter with one of the serial chips | Simulated |
+| Signals in time | An FX2 logic analyzer, and `sigrok-cli` | Simulated |
+| Bluetooth LE | The Bluetooth of the computer | Simulated and virtual machine |
+| WiFi, UDP and TCP | The network of the computer | Simulated |
+
+The CH347 and infrared are experimental, and off. Before you buy, read [what to buy](docs/guide/what-to-buy.md) and [what each adapter gives](docs/guide/with-each-adapter.md).
+
+## How to
+
+The names of the adapters, such as `mcp2221-0001`, are examples. `interpres-cli bridges` has yours. Each guide also explains how to do it with Glossa.
+
+### Find an I2C sensor
+
+Measure first: the adapter and the sensor must use the same voltage. Join GND, SDA and SCL, and then:
+
+```bash
+interpres-cli i2c scan mcp2221-0001/i2c
+interpres-cli i2c profile mcp2221-0001/i2c 0x76 bme280 --voltage 3.3
+```
+
+The second command shows the temperature, pressure and humidity of a BME280. A scan sends a short message to every address, so do not use it on a circuit that you do not know. [Complete guide](docs/guide/find-an-i2c-sensor.md)
+
+### Read a serial console
+
+Join GND to GND, and the TX of the board to the RX of the adapter. With only a USB cable, skip this. Restart the board while the first command looks for the speed:
+
+```bash
+interpres-cli uart detect mcp2221-0001/uart0
+interpres-cli uart monitor mcp2221-0001/uart0 --baud 115200
+```
+
+A line with a negative voltage is RS-232, and destroys a 3.3 V or 5 V adapter. [Complete guide](docs/guide/read-a-serial-console.md)
+
+### See the faults of a machine
+
+> Read [Safety with machinery](docs/safety.md) first. You need the owner's authorization in writing, and an isolated adapter.
+
+It works with machines that speak J1939, such as many tractors, harvesters and trucks. It only listens:
+
+```bash
+interpres-cli can monitor candlelight-0001/can0 --bitrate 250000
+interpres-cli j1939 monitor candlelight-0001/can0 --changes --pgn 65226
+```
+
+Guides: [listen to CAN](docs/guide/listen-to-can.md) and [see the faults](docs/guide/see-machine-faults.md)
+
+### Read Modbus
+
+> Read [Safety with machinery](docs/safety.md) first. Reading sends requests, and on a network that already has a master that can stop a pump or an inverter.
+
+Listen first, which sends nothing. Read only if nobody else asks on that network:
+
+```bash
+interpres-cli modbus sniff ftdi-A50285BI/uart0 --baud 9600
+interpres-cli modbus read ftdi-A50285BI/uart0 holding 100 2 --baud 9600 --device 5 --voltage rs485
+```
+
+[Complete guide](docs/guide/read-modbus.md)
+
+### Make a report for a client
+
+```bash
+interpres-cli session open "Pump 2, client A"
+# Do the work, and then:
+interpres-cli session close
+interpres-cli session list
+interpres-cli session report 20261225-093000 --technician "Your name" --client "Client A" --equipment "Pump 2"
+```
+
+The report opens in any browser. Add `--language es` to have it in Spanish. Read it before you send it, because it can have passwords or private data. [Complete guide](docs/guide/deliver-a-report.md)
+
+### More
+
+- [Copy a flash memory](docs/guide/copy-a-flash-memory.md)
+- [Look at a signal](docs/guide/look-at-a-signal.md)
+- [Guide somebody remotely](docs/guide/guide-somebody-remotely.md)
+
+## Safety
+
+No setting changes these rules:
+
+- **CAN only listens.** The code to send does not exist, and an adapter that does not confirm its listen-only mode is not used.
+- **Modbus never writes.** It reads only after listening and with your password.
+- **Flash memories are only read.** They cannot be erased or programmed.
+- **Every write to a circuit needs a voltage and a permission**, and is recorded before it happens. It is never repeated by itself.
+- **The internal buses of the computer are not touched.**
+- **Remote access is off**, and only lets somebody look.
+
+Three things depend on you: the voltage, the isolation of the adapter and the authorization of the owner. **Nobody has proved with instruments yet that an adapter is silent on CAN**, so do not use it on a machine that matters. [All the rules](docs/guide/the-safety-rules.md)
+
+## What it cannot do
+
+- Send on CAN, clear the faults of a machine or write to its registers.
+- Measure the voltage of a circuit before you connect it.
+- Work with circuits of 1.8 V.
+- Say which part is broken. It shows what was observed, and the conclusion is yours.
+- CAN FD, OBD-II, LIN, Modbus TCP, 1-Wire, JTAG or SWD, for now.
+- Work on Windows, macOS, Android or iPhone.
+
+[The complete list, and why](docs/guide/what-it-cannot-do.md)
+
+## How it works
+
+```text
+ Glossa ----------+     +-----------+     +------------+     +---------+
+                  +---> | Interpres | --> | drivers of | --> | USB     | --> circuit
+ interpres-cli ---+     | (service) |     | Linux      |     | adapter |
+                        +-----------+     +------------+     +---------+
+                              |
+                              v
+                      sessions on the disk
+```
+
+Only Interpres opens the adapters, so its safety rules also apply to any other program that uses it. The exception to the drivers is the logic analyzer, which `sigrok-cli` operates. [More about the parts](docs/guide/the-parts.md)
+
+## Help
+
+| You see | Do this |
+|---|---|
+| Interpres is not running | `sudo systemctl start interpres`. If it stops again, `journalctl -u interpres -n 50` says why. |
+| `No bridges connected` | See whether `lsusb` has the adapter. If it does not, change the cable: many only charge. |
+| `permission_denied` on a write | Nothing could ask for your password. [Install an agent](docs/security.md#who-asks-for-the-password). |
+| `unsupported` | The adapter cannot do it, or [the function is off](docs/installation-pc.md#turn-on-what-is-off). |
+| `no_response` | Check the address, the supply, the cable and the speed. It does not mean that the device is broken. |
+
+There are more in [troubleshooting](docs/guide/troubleshooting.md) and in [questions](docs/guide/questions.md).
+
+To report a problem, [open an issue](https://github.com/GerMP21/Interpres-Glossa/issues) with what you did, what you saw, the model of the adapter and what `interpres-cli status` says. **Do not attach a session** without looking at it, because it can have private data. If you try a real adapter, tell us also if it works.
 
 ## Development
 
@@ -22,7 +286,7 @@ just screenshots        # every screen against its reference picture
 just docker-test        # tests in an isolated container; needs Docker
 ```
 
-`cargo audit` downloads the advisory database. To check offline with the last downloaded copy, run `AUDIT_FLAGS=--no-fetch just check`.
+To check without the Internet, run `AUDIT_FLAGS=--no-fetch just check`. Read also [how to contribute](CONTRIBUTING.md), the [roadmap](docs/roadmap.md) and the [design decisions](docs/adr/README.md).
 
 ## Licenses
 

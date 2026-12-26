@@ -777,6 +777,8 @@ async fn the_guide_can_be_followed_without_hardware() {
     let _service = serve(&bus, &Sysfs::new()).await;
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../");
     for (document, count) in [
+        (include_str!("../../../README.md"), 2),
+        (include_str!("../../../README-ES.md"), 2),
         (include_str!("../../../docs/guide/first-ten-minutes.md"), 3),
         (include_str!("../../../docs/guide/see-machine-faults.md"), 1),
         (include_str!("../../../docs/guide/look-at-a-signal.md"), 1),
