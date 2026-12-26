@@ -173,7 +173,8 @@ openspec validate <change> --type change --strict
 3. Reread later proposals against what was learned. If reality differs, update the artifacts before the code.
 4. Tick a task only after running the verification it names. If it needs hardware that is missing, leave it unticked and say so.
 5. Changes marked `skip_specs: true` have no spec on purpose.
-6. Finish with `just check` and, if integration is affected, `just docker-test`, and `just vm-test` if a kernel call, a unit or a rule changed. Archive only when every task is done.
+6. Always update the wiki. In the same change, update every page of `docs/` that it affects, among them `what-it-can-do.md`, `what-it-cannot-do.md` and `what-was-tested.md` in `docs/guide`, and both READMEs if they mention it. Then run `just wiki` and look at the result. Never edit the wiki by hand. Germán publishes it: give them the commands, and do not send it.
+7. Finish with `just check` and, if integration is affected, `just docker-test`, and `just vm-test` if a kernel call, a unit or a rule changed. Archive only when every task is done.
 
 A fake bus does not prove that a kernel call is correct: `tests/vm` checks those. A simulated test does not replace a bench acceptance (`pc-016`, `pc-111`, `pc-212`, `pc-903`).
 
@@ -285,6 +286,10 @@ The prefix says where the work is done: `pc-` this computer, `op6-` the phone, `
 79. `field-603-modbus-equipment`: Real Modbus equipment, listened to and read
 80. `field-604-first-client-work`: A paid job with the phone, and a technician guided remotely
 81. `field-605-release-0-1`: M6 accepted and version 0.1
+
+**After the MVP**
+
+82. `pc-508-radio-spectrum`: Spectrum with an RTL-SDR, which only receives
 
 ## Decisions
 

@@ -1,6 +1,6 @@
 # Roadmap to version 0.1
 
-The implementation order: 81 atomic OpenSpec changes in eight stages, from this CachyOS PC to a real job in the field with the phone. Each has a full plan in `openspec/changes/<name>/`, or in `openspec/changes/archive/` once it is complete. Check live status with `openspec list`.
+The implementation order: 81 atomic OpenSpec changes in eight stages, from this CachyOS PC to a real job in the field with the phone, and one for after the MVP. Each has a full plan in `openspec/changes/<name>/`, or in `openspec/changes/archive/` once it is complete. Check live status with `openspec list`.
 
 Reviewed on 2026-12-23 against the four PDFs in `docs/pdfs/`. What changed is at the [end](#changes-of-the-2026-12-23-review).
 
@@ -155,6 +155,16 @@ Seen on 2026-12-25: the packages, the aarch64 build, the manual and both librari
 | 79 | [`field-603-modbus-equipment`](../openspec/changes/field-603-modbus-equipment/proposal.md) | Real Modbus equipment, listened to and read | field-601, pc-109, pc-208 |
 | 80 | [`field-604-first-client-work`](../openspec/changes/field-604-first-client-work/proposal.md) | A paid job with the phone, and a technician guided remotely | op6-408, field-601, pc-210, pc-505, and field-602 or field-603 |
 | 81 | [`field-605-release-0-1`](../openspec/changes/field-605-release-0-1/proposal.md) | M6 accepted and version 0.1 | field-602, field-603, field-604, pc-904, pc-905 |
+
+## After the MVP
+
+Nothing before waits for these changes.
+
+| # | Change | Result | Depends on |
+|---|---|---|---|
+| 82 | [`pc-508-radio-spectrum`](../openspec/changes/pc-508-radio-spectrum/proposal.md) | Spectrum with an RTL-SDR, which only receives | pc-005, pc-101, pc-203, pc-210, pc-214, pc-306 |
+
+Asked for by Germán on 2026-12-26. LoRa sensors with a Heltec WiFi LoRa 32 V3 come later, in a change that is not written yet: it needs the boards, and a decision about their firmware.
 
 ## Requirements by milestone
 
