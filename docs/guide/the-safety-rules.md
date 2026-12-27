@@ -10,7 +10,7 @@ They are in the service, so they apply to Glossa, the terminal and any other pro
 | Rule | What it means for you |
 |---|---|
 | **CAN only listens** | The adapter does not even acknowledge the frames that it receives. If it does not confirm that mode, it is not used |
-| **Modbus never writes** | It can read, after listening for 10 seconds and with your password |
+| **Modbus never writes** | It can read with your password. On a serial line, it listens for 10 seconds first. Over the network it cannot listen, so it asks for each device |
 | **Internal buses are not touched** | Only the USB adapters of [the table](../bridges.md) are used |
 | **A write needs a voltage, a permission and a record** | [The path of a write](the-path-of-a-write.md) |
 | **Nothing is written twice by itself** | After a timeout the result is `unknown` |

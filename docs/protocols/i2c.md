@@ -84,6 +84,49 @@ Bytes
 
 [Chip profiles](../chip-profiles.md) lists the known chips and explains how to add one.
 
+### A current with an INA219
+
+```console
+$ interpres-cli i2c profile mcp2221-0001/i2c 0x40 ina219 --set shunt=0.1
+INA219 at 0x40
+  Shunt voltage     10.00 mV   from 0x01, scale 0x00
+  Supply voltage    6.000 V    from 0x02
+  Current          100.00 mA   from 0x01, shunt resistor
+It could not be confirmed that this is the chip, because it has no identifier. Every address of an INA219, from 0x40 to 0x4f, is also used by other chips.
+Chosen by the user: Shunt resistor 0.1 Ω.
+Bytes
+  0x00  39 9f
+  0x01  03 e8
+  0x02  2e e2
+```
+
+- **`shunt` is the resistor that the current goes through,** in ohms. Read it on the module: `R100` is 0.1 Ω. Without it, both voltages are shown and the current is not.
+- An INA219 has no identifier. The notice appears every time, because another chip at that address could give numbers that look possible. Bits that an INA219 cannot have are rejected.
+- It is only read, so it needs no password.
+
+### A voltage with an ADS1115
+
+```console
+$ interpres-cli i2c profile mcp2221-0001/i2c 0x48 ads1115 --set input=0 --voltage 3.3
+ADS1115 at 0x48
+  Voltage        1.5000 V    from 0x00, scale 0x01
+It could not be confirmed that this is the chip, because it has no identifier. Nothing in the registers of an ADS1115 is fixed, and other chips use its addresses, from 0x48 to 0x4b.
+Chosen by the user: Input 0, Range 4.096 V.
+Bytes
+  0x01  c3 83
+  0x00  2e e0
+```
+
+- `input` is `0` to `3` against GND, or a difference: `0-1`, `0-3`, `1-3` or `2-3`.
+- `range` is `6.144`, `4.096`, `2.048`, `1.024`, `0.512` or `0.256` V. A smaller one sees smaller changes.
+- **No input can be over the supply of the chip plus 0.3 V, whatever the range is.** With a supply of 3.3 V, the range of 6.144 V does not make 5 V safe.
+- Each measurement is a write of 3 bytes, so the first one asks for your password. Check the address first: another chip would store them.
+
+### An SHT31 and a DS3231
+
+- The **SHT31** measures when it receives a command, which is a write. Each value comes with its CRC, and if one is wrong no value is shown.
+- The **DS3231** is only read. Its date appears with how far it is from this computer, in local time and in UTC, because the clock does not say which one it keeps. If it says that it stopped, for example without its battery, the date is marked as not reliable. Interpres does not set it.
+
 ## Write
 
 ```console

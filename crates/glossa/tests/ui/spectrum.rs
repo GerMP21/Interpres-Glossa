@@ -43,13 +43,14 @@ fn programs(equipment: &Equipment) -> PathBuf {
 pub fn receiver(equipment: &Equipment, behavior: &str) -> Receiver {
     let programs = programs(equipment);
     fs::create_dir(&programs).expect("it is created");
-    for name in ["rtl_test", "rtl_power"] {
+    for name in ["rtl_test", "rtl_power", "rtl_433"] {
         symlink(RTL_SDR, programs.join(name)).expect("it is linked");
     }
     behave(&programs, behavior);
     Arc::new(move |node| Source {
         test: programs.join("rtl_test"),
         power: programs.join("rtl_power"),
+        sensors: programs.join("rtl_433"),
         ..Source::usb(node)
     })
 }

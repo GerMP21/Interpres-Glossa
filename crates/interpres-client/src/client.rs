@@ -3,6 +3,7 @@
 
 //! Connection to the daemon.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use futures_util::{
@@ -21,10 +22,11 @@ use crate::{
     ErrorCode, ExportedSession, FlashDump, FlashDumpRequest, FlashIdentity, FlashProgress,
     FlashSettings, GpioLine, I2cData, I2cReadRequest, I2cScan, I2cTransferRequest, IrCode,
     IrDevice, LiveStream, LogicCapture, LogicCaptureRequest, LogicDevice, LogicProgress,
-    ModbusData, ModbusRequest, NetworkPort, PowerWarning, RadioReceiver, RecordFilter,
-    SessionFilter, SessionInfo, SessionNotes, SessionSummary, SharingPlace, SharingState,
-    SpectrumCapture, SpectrumRequest, SpectrumStarted, SpiData, SpiTransferRequest, UartDetection,
-    UartPort, UartSettings, Version, VoltageCheck, WifiNetwork, WifiScan, WifiStatus, bus_path,
+    ModbusData, ModbusDevice, ModbusRequest, NetworkPort, PowerWarning, RadioReceiver,
+    RecordFilter, SensorKey, SensorsCapture, SensorsRequest, SensorsStarted, SessionFilter,
+    SessionInfo, SessionNotes, SessionSummary, SharingPlace, SharingState, SpectrumCapture,
+    SpectrumRequest, SpectrumStarted, SpiData, SpiTransferRequest, UartDetection, UartPort,
+    UartSettings, Version, VoltageCheck, WifiNetwork, WifiScan, WifiStatus, bus_path,
 };
 
 /// Longer than any operation, whose limits the daemon enforces.
@@ -78,6 +80,19 @@ trait Bus {
 trait I2c {
     fn scan(&self) -> zbus::Result<I2cScan>;
     fn read(&self, request: I2cReadRequest) -> zbus::Result<I2cData>;
+    fn declare_chip(
+        &self,
+        address: u8,
+        chip: &str,
+        settings: BTreeMap<&str, &str>,
+    ) -> zbus::Result<()>;
+    fn declare_loop(
+        &self,
+        address: u8,
+        input: &str,
+        settings: BTreeMap<&str, &str>,
+        corrects: bool,
+    ) -> zbus::Result<()>;
     fn transfer(&self, request: &I2cTransferRequest) -> zbus::Result<I2cData>;
 }
 
@@ -107,6 +122,9 @@ trait Radio {
     fn describe(&self) -> zbus::Result<RadioReceiver>;
     fn capture(&self, request: SpectrumRequest) -> zbus::Result<(SpectrumStarted, zbus::OwnedFd)>;
     fn get_result(&self) -> zbus::Result<SpectrumCapture>;
+    fn receive(&self, request: SensorsRequest) -> zbus::Result<(SensorsStarted, zbus::OwnedFd)>;
+    fn choose(&self, sensor: SensorKey, saved: bool) -> zbus::Result<()>;
+    fn get_sensors(&self) -> zbus::Result<SensorsCapture>;
     fn stop(&self) -> zbus::Result<()>;
 }
 
@@ -121,6 +139,12 @@ trait Gpio {
 #[proxy(interface = "eco.interpres.Adc", default_service = "eco.interpres")]
 trait Adc {
     fn read(&self, channel: u32, reference_mv: u32) -> zbus::Result<AdcReading>;
+    fn declare_loop(
+        &self,
+        channel: u32,
+        settings: BTreeMap<&str, &str>,
+        corrects: bool,
+    ) -> zbus::Result<()>;
 }
 
 #[proxy(
@@ -215,6 +239,17 @@ trait Network {
     fn listen_tcp(&self, address: &str, port: u16) -> zbus::Result<(NetworkPort, zbus::OwnedFd)>;
     fn connect_tcp(&self, address: &str) -> zbus::Result<(NetworkPort, zbus::OwnedFd)>;
     fn send(&self, bus: &str, to: &str, data: &[u8]) -> zbus::Result<u64>;
+    fn close(&self, bus: &str) -> zbus::Result<()>;
+}
+
+#[proxy(
+    interface = "eco.interpres.ModbusTcp",
+    default_service = "eco.interpres",
+    default_path = "/eco/interpres/Network"
+)]
+trait ModbusTcp {
+    fn connect(&self, address: &str, unit: u8) -> zbus::Result<ModbusDevice>;
+    fn read(&self, bus: &str, request: &ModbusRequest) -> zbus::Result<ModbusData>;
     fn close(&self, bus: &str) -> zbus::Result<()>;
 }
 
@@ -646,6 +681,61 @@ impl Client {
         limited(TIMEOUT, self.network().await?.close(bus)).await
     }
 
+    async fn modbus_tcp(&self) -> Result<ModbusTcpProxy<'static>, ApiError> {
+        let connection = self.daemon.inner().connection();
+        let builder = ModbusTcpProxy::builder(connection);
+        Ok(builder
+            .cache_properties(CacheProperties::No)
+            .build()
+            .await?)
+    }
+
+    /// Connects to one Modbus device of the network, after the user confirms it. The
+    /// port is 502 unless the address has another one. A unit of 255 means that the
+    /// device is directly on the network. Nothing is listened to first, because it is
+    /// not possible. It ends with [`Client::modbus_tcp_close`] or with this client.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the user declines, if another client has the device or if it does not
+    /// accept the connection.
+    pub async fn modbus_tcp_connect(
+        &self,
+        address: &str,
+        unit: u8,
+    ) -> Result<ModbusDevice, ApiError> {
+        limited(
+            CONFIRMATION_TIMEOUT,
+            self.modbus_tcp().await?.connect(address, unit),
+        )
+        .await
+    }
+
+    /// Reads coils or registers from a device of [`Client::modbus_tcp_connect`]. The
+    /// request is sent once.
+    ///
+    /// # Errors
+    ///
+    /// Fails without a valid answer. The connection is still open only if the device
+    /// refused (`bus_failure`) or if nothing was sent (`unsupported`).
+    pub async fn modbus_tcp_read(
+        &self,
+        bus: &str,
+        request: &ModbusRequest,
+    ) -> Result<ModbusData, ApiError> {
+        let limit = TIMEOUT + Duration::from_millis(request.wait_ms.into()) * 2;
+        limited(limit, self.modbus_tcp().await?.read(bus, request)).await
+    }
+
+    /// Closes a device of the network.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it is not of this client.
+    pub async fn modbus_tcp_close(&self, bus: &str) -> Result<(), ApiError> {
+        limited(TIMEOUT, self.modbus_tcp().await?.close(bus)).await
+    }
+
     /// Asks for the connected bridges.
     ///
     /// # Errors
@@ -762,6 +852,50 @@ impl Client {
     pub async fn i2c_read(&self, bus: &str, request: I2cReadRequest) -> Result<I2cData, ApiError> {
         self.on(bus, TIMEOUT, |device: I2cProxy<'static>| async move {
             device.read(request).await
+        })
+        .await
+    }
+
+    /// Records which chip the user says that is at an address, with its settings, so that
+    /// a report can explain the bytes that follow. Nothing is sent.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a name is not valid or it cannot be recorded.
+    pub async fn declare_chip(
+        &self,
+        bus: &str,
+        address: u8,
+        chip: &str,
+        settings: &[(&str, &str)],
+    ) -> Result<(), ApiError> {
+        let settings = settings.iter().copied().collect();
+        self.on(bus, TIMEOUT, |device: I2cProxy<'static>| async move {
+            device.declare_chip(address, chip, settings).await
+        })
+        .await
+    }
+
+    /// Records what the user knows about a loop of 4 to 20 mA that an input of the chip at
+    /// `address` measures. If it corrects, it is also for the readings that were already
+    /// recorded. Nothing is sent.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a setting is not valid or it cannot be recorded.
+    pub async fn i2c_declare_loop(
+        &self,
+        bus: &str,
+        address: u8,
+        input: &str,
+        settings: &[(&str, &str)],
+        corrects: bool,
+    ) -> Result<(), ApiError> {
+        let settings = settings.iter().copied().collect();
+        self.on(bus, TIMEOUT, |device: I2cProxy<'static>| async move {
+            device
+                .declare_loop(address, input, settings, corrects)
+                .await
         })
         .await
     }
@@ -981,7 +1115,59 @@ impl Client {
         .await
     }
 
-    /// Ends the spectrum of a bus of this client. What was measured stays in the session.
+    /// Starts to receive radio sensors. The stream gives a [`crate::RadioMessage`] for
+    /// each message, and only those of the chosen sensors are saved.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the receiver does not reach the frequency or cannot be used.
+    pub async fn radio_receive(
+        &self,
+        bus: &str,
+        request: SensorsRequest,
+    ) -> Result<(SensorsStarted, LiveStream), ApiError> {
+        let (started, socket) = self
+            .on(
+                bus,
+                CONFIRMATION_TIMEOUT,
+                |device: RadioProxy<'static>| async move { device.receive(request).await },
+            )
+            .await?;
+        Ok((started, LiveStream::open(socket.into()).await?))
+    }
+
+    /// Starts or stops saving a sensor in the reception that is in progress. What it
+    /// sent before is not saved.
+    ///
+    /// # Errors
+    ///
+    /// Fails if this client is not receiving sensors on the bus.
+    pub async fn radio_choose(
+        &self,
+        bus: &str,
+        sensor: SensorKey,
+        saved: bool,
+    ) -> Result<(), ApiError> {
+        self.on(bus, TIMEOUT, |device: RadioProxy<'static>| async move {
+            device.choose(sensor, saved).await
+        })
+        .await
+    }
+
+    /// How the last reception of sensors of a bus of this client ended.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there is none or it has not ended.
+    pub async fn radio_sensors(&self, bus: &str) -> Result<SensorsCapture, ApiError> {
+        self.on(bus, TIMEOUT, |device: RadioProxy<'static>| async move {
+            device.get_sensors().await
+        })
+        .await
+    }
+
+    /// Ends the capture of a radio receiver of this client. What was saved stays in the
+    /// session.
     ///
     /// # Errors
     ///
@@ -1060,6 +1246,26 @@ impl Client {
         let reference = reference_mv.unwrap_or_default();
         self.on(bus, TIMEOUT, |device: AdcProxy<'static>| async move {
             device.read(channel, reference).await
+        })
+        .await
+    }
+
+    /// Records what the user knows about a loop of 4 to 20 mA that a channel measures. If
+    /// it corrects, it is also for the readings that were already recorded.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a setting is not valid or it cannot be recorded.
+    pub async fn adc_declare_loop(
+        &self,
+        bus: &str,
+        channel: u32,
+        settings: &[(&str, &str)],
+        corrects: bool,
+    ) -> Result<(), ApiError> {
+        let settings = settings.iter().copied().collect();
+        self.on(bus, TIMEOUT, |device: AdcProxy<'static>| async move {
+            device.declare_loop(channel, settings, corrects).await
         })
         .await
     }

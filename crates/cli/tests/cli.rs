@@ -388,7 +388,7 @@ async fn the_documents_show_the_real_output() {
     let _service = serve_adapters(&bus, &sysfs, adapters).await;
 
     for (document, count) in [
-        (include_str!("../../../docs/protocols/i2c.md"), 5),
+        (include_str!("../../../docs/protocols/i2c.md"), 7),
         (include_str!("../../../docs/protocols/gpio.md"), 3),
         (include_str!("../../../docs/protocols/adc.md"), 3),
         (include_str!("../../../docs/protocols/uart.md"), 2),
@@ -403,6 +403,13 @@ async fn the_documents_show_the_real_output() {
         let examples = documented(document);
         assert_eq!(examples.len(), count);
         for (arguments, expected) in examples {
+            // They need other chips: `chips_without_an_identifier…` compares them.
+            if ["ina219", "ads1115"]
+                .iter()
+                .any(|own| arguments.contains(own))
+            {
+                continue;
+            }
             let output = cli(bus.address(), &arguments).await;
             let error = stderr(&output);
             assert_eq!(stdout(&output), expected, "{arguments:?} {error}");
@@ -911,33 +918,142 @@ async fn signals_are_captured_as_in_the_guide() {
     );
 }
 
+/// The simulated receiver, with its programs in a directory.
+fn receiver(programs: &std::path::Path) -> Adapters {
+    for name in ["rtl_test", "rtl_power", "rtl_433"] {
+        std::os::unix::fs::symlink(RTL_SDR, programs.join(name)).expect("it is linked");
+    }
+    let directory = programs.to_owned();
+    Adapters {
+        radio: Arc::new(move |node| interpres::radio::Source {
+            test: directory.join("rtl_test"),
+            power: directory.join("rtl_power"),
+            sensors: directory.join("rtl_433"),
+            ..interpres::radio::Source::usb(node)
+        }),
+        ..Adapters::kernel()
+    }
+}
+
+#[tokio::test]
+async fn sensors_are_shown_as_in_the_guide_and_only_the_named_ones_saved() {
+    let bus = Bus::start_for_current_user();
+    let programs = bus.directory().join("programs");
+    std::fs::create_dir(&programs).expect("it is created");
+    let adapters = receiver(&programs);
+    let behave = |how: &str| std::fs::write(programs.join("behavior"), how).expect("written");
+    behave("presses");
+    let sysfs = Sysfs::new();
+    sysfs.plug_receiver("1-3", "00000001", None);
+    let (_service, _polkit) = serve_flags(&bus, &sysfs, adapters, "radio_sensors = true").await;
+    let guide = include_str!("../../../docs/protocols/radio.md");
+    let example = guide.split("$ interpres-cli radio sensors ").nth(1);
+    let example = example
+        .expect("it has one")
+        .split_once("```")
+        .expect("it ends");
+    let (command, expected) = example.0.split_once('\n').expect("it has an answer");
+    let command = format!("radio sensors {}", command.replace("10s", "1s"));
+    let command: Vec<_> = command.split(' ').collect();
+    let output = cli(bus.address(), &command).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let shown = stdout(&output);
+    for line in expected.lines().filter(|line| *line != "...") {
+        // Without its time.
+        assert!(shown.contains(&line[8..]), "{line}\n{shown}");
+    }
+    for text in [
+        "\n3 messages saved from 433.92 MHz.",
+        "3 more of sensors that you did not choose.",
+        "6 more of something that is not a sensor.",
+        "temperature      last 20.5 °C, from 20.5 °C to 22.5 °C",
+        "3 without a check",
+        "sensores-radio-1.jsonl",
+    ] {
+        assert!(shown.contains(text), "{text}: {shown}");
+    }
+    assert!(!shown.contains("c0dec0de") && !shown.contains("987654"));
+
+    let bus_name = "rtlsdr-00000001/radio";
+    let json = ["radio", "sensors", bus_name, "--time", "1s", "--json"];
+    let output = cli(bus.address(), &json).await;
+    let shown = stdout(&output);
+    let lines: Vec<Value> = shown
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("each line is JSON"))
+        .collect();
+    assert_eq!(lines.len(), 13);
+    let first = &lines[0]["result"]["sensor"];
+    assert_eq!(first["name"], "Nexus-TH/92:1");
+    assert_eq!(
+        (&first["saved"], &first["check"]),
+        (&Value::Bool(false), &Value::Null)
+    );
+    assert_eq!(lines[1]["result"]["sensor"]["battery"], Value::Null);
+    let end = &lines[12]["result"];
+    assert_eq!(
+        (&end["file"], &end["saved"]),
+        (&Value::Null, &Value::from(0))
+    );
+    assert!(stderr(&output).contains("nothing is saved"));
+
+    behave("silent");
+    let quiet = [
+        "radio",
+        "sensors",
+        bus_name,
+        "--time",
+        "1s",
+        "--save",
+        "Nexus-TH/92:1",
+    ];
+    let output = cli(bus.address(), &quiet).await;
+    assert_eq!(output.status.code(), Some(0));
+    let shown = stdout(&output);
+    assert!(
+        shown.contains("this does not mean that they are off"),
+        "{shown}"
+    );
+
+    // Ctrl+C stops it, and what it saved stays.
+    behave("good");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_interpres-cli"));
+    command.env("DBUS_SYSTEM_BUS_ADDRESS", bus.address());
+    command
+        .args(&quiet[..3])
+        .args(&quiet[5..])
+        .stdout(Stdio::piped());
+    let child = command.spawn().expect("it starts");
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    let mut interrupt = Command::new("kill");
+    let interrupt = interrupt.args(["-INT", &child.id().to_string()]).status();
+    assert!(interrupt.expect("it runs").success());
+    let output = tokio::task::spawn_blocking(move || child.wait_with_output()).await;
+    let output = output.expect("it does not panic").expect("it ends");
+    assert_eq!(output.status.code(), Some(5));
+    let shown = String::from_utf8(output.stdout).expect("it is text");
+    assert!(
+        shown.contains("INCOMPLETE") && shown.contains("It was stopped"),
+        "{shown}"
+    );
+}
+
 /// The ones of `docs/protocols/radio.md`.
 #[tokio::test]
 async fn a_spectrum_is_measured_as_in_the_guide() {
     let bus = Bus::start_for_current_user();
     let programs = bus.directory().join("programs");
     std::fs::create_dir(&programs).expect("it is created");
-    for name in ["rtl_test", "rtl_power"] {
-        std::os::unix::fs::symlink(RTL_SDR, programs.join(name)).expect("it is linked");
-    }
+    let adapters = receiver(&programs);
     let behave = |how: &str| std::fs::write(programs.join("behavior"), how).expect("written");
     behave("good");
     let sysfs = Sysfs::new();
     sysfs.plug_receiver("1-3", "00000001", None);
-    let directory = programs.clone();
-    let adapters = Adapters {
-        radio: Arc::new(move |node| interpres::radio::Source {
-            test: directory.join("rtl_test"),
-            power: directory.join("rtl_power"),
-            ..interpres::radio::Source::usb(node)
-        }),
-        ..Adapters::kernel()
-    };
     let flags = "radio_spectrum = true";
     let (_service, _polkit) = serve_flags(&bus, &sysfs, adapters, flags).await;
     let guide = include_str!("../../../docs/protocols/radio.md").replace("\n   ", "\n");
     let examples: Vec<_> = guide.split("$ interpres-cli ").skip(1).collect();
-    assert_eq!(examples.len(), 2);
+    assert_eq!(examples.len(), 3);
     let example = |index: usize| {
         let (command, rest) = examples[index].split_once('\n').expect("it has an answer");
         let (expected, _) = rest.split_once("```").expect("the example ends");
@@ -1127,6 +1243,323 @@ async fn a_chip_is_identified_before_showing_values() {
     assert_eq!((output.status.code(), stdout(&output)), (Some(5), ""));
     let error = stderr(&output);
     assert!(error.contains("calibration at register 0x88"), "{error}");
+}
+
+/// The bytes of the guide for each chip without an identifier.
+fn add_chips(i2c: &I2cBus) {
+    i2c.add_words(0x40, &[(0, 0x399f), (1, 1000), (2, 1500 << 3 | 2)], false);
+    i2c.add_words(0x48, &[(0, 0x2ee0), (1, 0x8583)], true);
+    // An answer without a register comes from the first one.
+    i2c.add(0x44, &[(0, &[0x66, 0x66, 0x93, 0x80, 0x00, 0xa2])]);
+    let clock = [
+        0x05, 0x10, 0x22, 7, 0x26, 0x12, 0x26, 0, 0, 0, 0, 0, 0, 0, 0x1c, 0, 0, 0x19, 0x40,
+    ];
+    i2c.add(0x68, &[(0, &clock)]);
+}
+
+#[tokio::test]
+async fn chips_without_an_identifier_say_that_they_are_not_confirmed() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_mcp2221("1-2", Some("0001"), 8);
+    let i2c = I2cBus::new();
+    add_chips(&i2c);
+    let (_service, polkit) = serve_with(&bus, &sysfs, &i2c).await;
+    let run = async |arguments: &str| {
+        let words = ["i2c", "profile", "mcp2221-0001/i2c"].into_iter();
+        let words: Vec<_> = words.chain(arguments.split_whitespace()).collect();
+        cli(bus.address(), &words).await
+    };
+
+    // The examples of the guide.
+    let guide = include_str!("../../../docs/protocols/i2c.md");
+    for chip in ["ina219", "ads1115"] {
+        let example = guide.split("$ interpres-cli i2c profile mcp2221-0001/i2c ");
+        let mut example = example.filter_map(|own| own.split_once('\n'));
+        let (arguments, rest) = example
+            .find(|(arguments, _)| arguments.contains(chip))
+            .expect("the guide has it");
+        let (shown, _) = rest.split_once("```").expect("it ends");
+        let output = run(arguments).await;
+        assert_eq!(stdout(&output), shown, "{}", stderr(&output));
+    }
+
+    // These two are only read.
+    let writes = |log: Vec<String>| log.iter().filter(|own| own.starts_with("write")).count();
+    let before = (writes(i2c.log()), polkit.confirmations().len());
+    let output = run("0x40 ina219 --json").await;
+    let result = &parse(&output)["result"];
+    assert_eq!(result["confirmed"], false);
+    assert_eq!(result["settings"], json!({}));
+    assert_eq!(result["quantities"][2]["value"], Value::Null);
+    let note = result["quantities"][2]["note"].as_str().expect("a text");
+    assert!(note.contains("needs the shunt resistor"), "{note}");
+    let output = run("0x68 ds3231").await;
+    let clock = stdout(&output);
+    for text in [
+        "2026-12-26 22:10:05",
+        "25.25 °C",
+        "local time of this computer",
+        "UTC",
+    ] {
+        assert!(clock.contains(text), "{text} {clock}");
+    }
+    assert_eq!((writes(i2c.log()), polkit.confirmations().len()), before);
+
+    // Its command is a write, however harmless.
+    let output = run("0x44 sht31").await;
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    let notes = stderr(&output);
+    assert!(notes.contains("[0x44 0x24 0x00] measures once"), "{notes}");
+    assert_eq!(writes(i2c.log()), before.0);
+    let output = run("0x44 sht31 --voltage 3.3").await;
+    let text = stdout(&output);
+    assert!(
+        text.contains("25.00 °C") && text.contains("50.00 %RH"),
+        "{text}"
+    );
+    i2c.add(0x44, &[(0, &[0x66, 0x67, 0x93, 0x80, 0x00, 0xa2])]);
+    let output = run("0x44 sht31 --voltage 3.3").await;
+    assert_eq!((output.status.code(), stdout(&output)), (Some(5), ""));
+    assert!(stderr(&output).contains("CRC of its temperature"));
+
+    // Another chip, a measurement that never ends and settings that do not exist.
+    i2c.add_words(0x40, &[(0, 0xffff), (1, 0xffff), (2, 0xffff)], false);
+    let output = run("0x40 ina219 --set shunt=0.1").await;
+    assert_eq!((output.status.code(), stdout(&output)), (Some(5), ""));
+    assert!(stderr(&output).contains("does not look like an INA219"));
+    i2c.add_words(0x48, &[(0, 0), (1, 0x0583)], false);
+    let sent = writes(i2c.log());
+    let output = run("0x48 ads1115 --voltage 3.3").await;
+    assert_eq!((output.status.code(), stdout(&output)), (Some(5), ""));
+    assert!(
+        stderr(&output).contains("did not finish"),
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(writes(i2c.log()), sent + 1, "it is not repeated");
+    for wrong in ["shunt=0", "shunt=a", "gain=1"] {
+        let output = run(&format!("0x40 ina219 --set {wrong}")).await;
+        assert_eq!(output.status.code(), Some(2), "{wrong}");
+    }
+}
+
+#[tokio::test]
+async fn a_loop_is_measured_as_in_the_guide() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_mcp2221("1-2", Some("0001"), 8);
+    let (i2c, input) = (I2cBus::new(), AdcInput::default());
+    add_chips(&i2c);
+    input.set(0, 600, Some(2.0));
+    let adapters = interpres::sim::adapters(&i2c, &GpioChip::new(4), &input);
+    let _service = serve_adapters(&bus, &sysfs, adapters).await;
+    let run = async |arguments: &[&str]| {
+        let words = [&["loop"], arguments].concat();
+        cli(bus.address(), &words).await
+    };
+    let adc = "mcp2221-0001/adc";
+
+    let guide = include_str!("../../../docs/protocols/current-loop.md");
+    let start = "$ interpres-cli loop read mcp2221-0001/adc 0 --resistor 100 --tolerance 1 \
+                 --range \"0..10 bar\"\n";
+    let (_, shown) = guide.split_once(start).expect("the guide has it");
+    let (shown, _) = shown.split_once("```").expect("it ends");
+    let usual = ["read", adc, "0", "--resistor", "100", "--tolerance", "1"];
+    let output = run(&[&usual[..], &["--range", "0..10 bar"]].concat()).await;
+    assert_eq!(stdout(&output), shown, "{}", stderr(&output));
+    // What it can damage goes first.
+    assert!(stderr(&output).starts_with("Opening a loop in service"));
+
+    let output = run(&["read", adc, "0", "--resistor", "250", "--json"]).await;
+    let result = &parse(&output)["result"];
+    assert_eq!(result["state"], "normal");
+    assert_eq!(result["value"], Value::Null);
+    assert_eq!(result["current_uncertainty_ma"], Value::Null);
+    let warning = stderr(&output);
+    assert!(warning.contains("21 mA give 5.25 V"), "{warning}");
+
+    input.set(0, 1023, Some(2.0));
+    let output = run(&usual).await;
+    let text = stdout(&output);
+    assert!(
+        text.contains("Over the scale") && !text.contains("mA"),
+        "{text}"
+    );
+    input.set(0, 1, Some(2.0));
+    let output = run(&usual).await;
+    assert!(stdout(&output).contains("Possibly open"));
+    input.set(0, 600, Some(1.0));
+    let output = run(&usual).await;
+    assert!(
+        stdout(&output).contains("Unknown"),
+        "its reference is not known"
+    );
+    let output = run(&[&usual[..], &["--reference", "3.3"]].concat()).await;
+    assert!(stdout(&output).contains("19.34"), "{}", stdout(&output));
+
+    // An ADS1115 needs a write, which is confirmed.
+    let ads1115 = ["read", "mcp2221-0001/i2c", "0x48:0", "--resistor", "100"];
+    let output = run(&ads1115).await;
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    let output = run(&[&ads1115[..], &["--voltage", "3.3"]].concat()).await;
+    assert!(stdout(&output).contains("15.00 mA"), "{}", stderr(&output));
+
+    let file = bus.directory().join("loops.toml");
+    std::fs::write(
+        &file,
+        include_str!("../../../docs/protocols/current-loop-example.toml"),
+    )
+    .expect("written");
+    let path = file.to_str().expect("it is text");
+    input.set(0, 600, Some(2.0));
+    let output = run(&["read", adc, "Tank pressure", "--sensors", path]).await;
+    assert!(
+        stdout(&output).starts_with("Tank pressure: Normal"),
+        "{}",
+        stderr(&output)
+    );
+    let output = run(&["correct", adc, "0", "--resistor", "96"]).await;
+    assert_eq!((output.status.code(), stdout(&output)), (Some(0), ""));
+
+    for (wrong, problem) in [
+        (&["read", adc, "0"][..], "--resistor"),
+        (&["read", adc, "0", "--resistor", "0"], "must be from"),
+        (
+            &["read", adc, "0x48:1", "--resistor", "100"],
+            "ends in /i2c",
+        ),
+        (&["read", adc, "9", "--sensors", path], "its sensors are"),
+        (&["read", adc, "--sensors", path], "ends in /i2c"),
+        (
+            &["read", adc, "0", "--resistor", "100", "--every", "0.5"],
+            "shortest",
+        ),
+        (
+            &["read", adc, "0", "--resistor", "100", "--range", "5..5"],
+            "same value",
+        ),
+    ] {
+        let output = run(wrong).await;
+        assert_eq!(output.status.code(), Some(2), "{wrong:?}");
+        assert!(
+            stderr(&output).contains(problem),
+            "{wrong:?} {}",
+            stderr(&output)
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_repeated_loop_has_gaps_and_goes_on() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_mcp2221("1-2", Some("0001"), 8);
+    let i2c = I2cBus::new();
+    add_chips(&i2c);
+    let _service = serve_with(&bus, &sysfs, &i2c).await;
+    let arguments = [
+        "loop",
+        "read",
+        "mcp2221-0001/i2c",
+        "0x48:0",
+        "--resistor",
+        "100",
+        "--voltage",
+        "3.3",
+        "--every",
+        "1",
+    ];
+    let mut child = Command::new(env!("CARGO_BIN_EXE_interpres-cli"))
+        .args(arguments)
+        .env("DBUS_SYSTEM_BUS_ADDRESS", bus.address())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("it starts");
+    let shown = child.stdout.take().expect("it is piped");
+    let (sender, mut lines) = mpsc::channel(100);
+    std::thread::spawn(move || {
+        for line in BufReader::new(shown).lines().map_while(Result::ok) {
+            if sender.blocking_send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let mut until = async |text: &str| {
+        while !lines.recv().await.expect("it goes on").contains(text) {}
+    };
+    until("Normal · 15.00 mA").await;
+    i2c.fail_with(Some(rustix::io::Errno::NXIO));
+    until("no reading").await;
+    i2c.fail_with(None);
+    until("15.00 mA").await;
+    let mut interrupt = Command::new("kill");
+    let interrupt = interrupt.args(["-INT", &child.id().to_string()]).status();
+    assert!(interrupt.expect("it runs").success());
+    let output = tokio::task::spawn_blocking(|| child.wait_with_output()).await;
+    let output = output.expect("no panic").expect("it ends");
+    assert_eq!(output.status.code(), Some(0));
+    let end = stderr(&output);
+    assert!(
+        !end.contains(" 0 failed") && end.contains(" failed, lowest 15.00 mA"),
+        "{end}"
+    );
+}
+
+#[tokio::test]
+async fn a_script_reads_a_chip_with_its_settings() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_mcp2221("1-2", Some("0001"), 8);
+    let i2c = I2cBus::new();
+    add_chips(&i2c);
+    let _service = serve_with(&bus, &sysfs, &i2c).await;
+    let path = bus.directory().join("chips.txt");
+    let run = async |text: &str, action: &str| {
+        std::fs::write(&path, text).expect("it is written");
+        let path = path.to_str().expect("it is text");
+        let yes: &[&str] = if action == "run" { &["--yes"] } else { &[] };
+        cli(bus.address(), &[&["script", action, path], yes].concat()).await
+    };
+    let good = "bus i2c\nchip 0x40 ina219 shunt=0.1\nvoltage 3.3\nchip 0x48 ads1115 input=2\n";
+    let output = run(good, "check").await;
+    assert!(
+        stdout(&output).contains("It writes once"),
+        "{}",
+        stdout(&output)
+    );
+    let output = run(good, "run").await;
+    let text = stdout(&output);
+    for expected in [
+        "100.00 mA",
+        "Shunt resistor 0.1 Ω",
+        "ADS1115 at 0x48",
+        "Input 2",
+    ] {
+        assert!(
+            text.contains(expected),
+            "{expected} {text}{}",
+            stderr(&output)
+        );
+    }
+    for (line, problem) in [
+        ("chip 0x48 ads1115", "voltage"),
+        ("chip 0x40 ina218", "the known chips are"),
+        ("chip 0x40 ina219 shunt", "is not a setting"),
+        ("chip 0x40 ina219 gain=1", "no setting gain"),
+        ("chip 0x40 ina219 shunt=1 shunt=2", "twice"),
+        ("chip 0x90 ina219", "7-bit"),
+        ("chip 0x40", "is missing"),
+    ] {
+        let output = run(&format!("bus i2c\n{line}\n"), "check").await;
+        let all = format!("{}{}", stdout(&output), stderr(&output));
+        assert!(
+            !output.status.success() && all.contains(problem),
+            "{line} {all}"
+        );
+    }
 }
 
 /// `script` gives the program a terminal, so the line editor is the real one.
@@ -2172,6 +2605,139 @@ async fn the_traffic_of_the_bench_has_its_known_results() {
         .map(|line| line[12..].split_whitespace().collect::<Vec<_>>().join(" ") + "\n")
         .collect();
     assert_eq!(shown, read("network-modbus.txt"));
+}
+
+/// A PLC of the network that answers the registers of the example. The register 9
+/// does not exist. Returns its address and how many requests arrived.
+fn network_device() -> (String, Arc<std::sync::atomic::AtomicUsize>) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("it opens");
+    let address = listener.local_addr().expect("it has one").to_string();
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = Arc::clone(&asked);
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.expect("it connects");
+            let mut request = [0; 12];
+            while stream.read_exact(&mut request).is_ok() {
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let [high, low, _, _, _, _, unit, function, _, start, _, length] = request;
+                let content = match (function, start, length) {
+                    (_, 9, _) => vec![function | 0x80, 2],
+                    (1, ..) => vec![1, 1, 1],
+                    (4, ..) => vec![4, 2, 0xff, 0x9c],
+                    (_, _, 1) => vec![3, 2, 0x08, 0xfc],
+                    (_, 100, _) => vec![3, 4, 0x08, 0xfc, 0xff, 0x9c],
+                    _ => vec![3, 4, 0, 1, 0, 2],
+                };
+                let length = u8::try_from(content.len() + 1).expect("it is short");
+                let answer = [&[high, low, 0, 0, 0, length, unit][..], &content].concat();
+                stream.write_all(&answer).expect("it is sent");
+            }
+        }
+    });
+    (address, asked)
+}
+
+#[tokio::test]
+async fn a_network_device_is_read_as_in_the_guide() {
+    let bus = Bus::start_for_current_user();
+    let adapters = I2cBus::new().adapters();
+    let _service = serve_flags(&bus, &Sysfs::new(), adapters, "modbus_read = true").await;
+    let (address, asked) = network_device();
+    let asked = || asked.load(std::sync::atomic::Ordering::SeqCst);
+
+    let guide = include_str!("../../../docs/protocols/modbus.md");
+    let (_, example) = guide
+        .split_once("$ interpres-cli modbus tcp read 192.168.1.50 ")
+        .expect("the guide has it");
+    let (arguments, example) = example.split_once('\n').expect("it has an output");
+    let (shown, _) = example.split_once("```").expect("it ends");
+    let read = ["modbus", "tcp", "read", &address];
+    let arguments: Vec<_> = arguments.split_whitespace().collect();
+    let output = cli(bus.address(), &[&read[..], &arguments].concat()).await;
+    let notes = stderr(&output);
+    assert_eq!(stdout(&output), shown, "{notes}");
+    assert!(notes.contains("sends requests") && !notes.contains("gateway"));
+
+    let map = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/protocols/modbus-example.toml"
+    );
+    let output = cli(bus.address(), &[&read[..], &["--map", map]].concat()).await;
+    let text = stdout(&output);
+    for value in ["230.0 V", "131.073 kWh", "-10.0 °C"] {
+        assert!(text.contains(value), "{text}{}", stderr(&output));
+    }
+
+    // The command that Glossa shows, behind a gateway.
+    let request = modbus::ReadRequest::new(1, modbus::ReadFunction::HoldingRegisters, 100, 2);
+    let request = request.expect("it is valid");
+    let command = interpres_common::command::modbus_tcp_read(&address, 7, &request);
+    let direct = command.split_whitespace().skip(1).chain(["--json"]);
+    let output = cli(bus.address(), &direct.collect::<Vec<_>>()).await;
+    assert!(stderr(&output).contains("gateway"));
+    let result = &parse(&output)["result"];
+    assert_eq!(result["registers"], json!([2300, 65436]));
+    assert_eq!(
+        (&result["device"], &result["address"]),
+        (&json!(7), &json!(address))
+    );
+
+    let output = cli(bus.address(), &[&read[..], &["holding", "9"]].concat()).await;
+    assert_eq!(output.status.code(), Some(5));
+    let notes = stderr(&output);
+    assert!(notes.contains("exception 2"), "{notes}");
+
+    // None of these reaches the device.
+    let before = asked();
+    for wrong in [
+        &["holding", "100", "--every", "0.2"][..],
+        &["holding", "100", "--unit", "250"],
+        &["write", "9"],
+        &["holding", "100", "126"],
+    ] {
+        let output = cli(bus.address(), &[&read[..], wrong].concat()).await;
+        assert!(!output.status.success(), "{wrong:?}");
+    }
+    let output = cli(
+        bus.address(),
+        &[&read[..], &["input", "0", "--every", "0.2"]].concat(),
+    )
+    .await;
+    assert!(stderr(&output).contains("1 second"), "{}", stderr(&output));
+    assert_eq!(asked(), before);
+}
+
+#[tokio::test]
+async fn a_repeated_reading_ends_with_ctrl_c_and_frees_the_device() {
+    let bus = Bus::start_for_current_user();
+    let adapters = I2cBus::new().adapters();
+    let _service = serve_flags(&bus, &Sysfs::new(), adapters, "modbus_read = true").await;
+    let (address, asked) = network_device();
+    let read = ["modbus", "tcp", "read", &address, "input", "0"];
+    let child = Command::new(env!("CARGO_BIN_EXE_interpres-cli"))
+        .args(read)
+        .args(["--every", "1"])
+        .env("DBUS_SYSTEM_BUS_ADDRESS", bus.address())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("it starts");
+    let asked = || asked.load(std::sync::atomic::Ordering::SeqCst);
+    while asked() < 3 {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let mut interrupt = Command::new("kill");
+    let interrupt = interrupt.args(["-INT", &child.id().to_string()]).status();
+    assert!(interrupt.expect("it runs").success());
+    let output = tokio::task::spawn_blocking(|| child.wait_with_output()).await;
+    let output = output.expect("no panic").expect("it ends");
+    assert!(output.status.success(), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(text.matches("0 = 65436").count() >= 2, "{text}");
+    // Another one can read it at once.
+    let output = cli(bus.address(), &read).await;
+    assert_eq!(stdout(&output), "0 = 65436\n", "{}", stderr(&output));
 }
 
 #[tokio::test]

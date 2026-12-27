@@ -48,4 +48,16 @@ SPDX-License-Identifier: MIT OR Apache-2.0
     </defaults>
     <annotate key="org.freedesktop.policykit.owner">unix-user:interpres</annotate>
   </action>
+  <action id="eco.interpres.modbus-tcp-read">
+    <description>Read a Modbus device over the network</description>
+    <description xml:lang="es">Leer un dispositivo Modbus por la red</description>
+    <message>$(client) wants to send requests to read to unit $(unit) of $(bus). Interpres cannot know who else uses this device. If the unit is not 255, a gateway can pass them to a serial network with another master</message>
+    <message xml:lang="es">$(client) quiere enviar pedidos de lectura a la unidad $(unit) de $(bus). Interpres no puede saber quién más usa este dispositivo. Si la unidad no es 255, una pasarela puede llevarlos a una red serie con otro maestro</message>
+    <defaults>
+      <allow_any>auth_self</allow_any>
+      <allow_inactive>auth_self</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:interpres</annotate>
+  </action>
 </policyconfig>

@@ -19,7 +19,11 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 **Does it work with my car?** It can listen to a CAN bus. It cannot do OBD-II requests, and many cars show little or nothing at their connector without them.
 
-**Can it receive my 433 MHz sensors or LoRa?** Not what they say. With an RTL-SDR it [shows that something transmits](look-at-the-radio-spectrum.md), and at which frequency.
+**Can it read a PLC over the network?** Yes, with [Modbus TCP](read-modbus.md#read-a-device-of-the-network). It cannot write to it, and it asks for your password for each device.
+
+**Can it receive my 433 MHz sensors?** Many of them, with an RTL-SDR: [read radio sensors](read-radio-sensors.md). It also hears those of your neighbors, and never keeps them unless you choose them.
+
+**And LoRa?** Not what it says. The RTL-SDR [shows that something transmits](look-at-the-radio-spectrum.md), and at which frequency.
 
 **Can I connect my handheld radio to it?** Never by cable: a transmitter destroys the receiver. Through the air, from some meters away, the spectrum shows it.
 

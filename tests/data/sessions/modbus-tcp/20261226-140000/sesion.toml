@@ -1,0 +1,29 @@
+format = 2
+id = "20261226-140000"
+name = "Energy meter of client C"
+automatic = false
+state = "closed"
+started = "2026-12-26T14:00:00.000000+00:00"
+ended = "2026-12-26T14:01:00.000000+00:00"
+time_zone = "Etc/UTC"
+program_version = "0.1.0"
+api_version = "1.0"
+client = "interpres-cli (PID 4021)"
+operations = 4
+losses = 0
+writes = 0
+requests = 3
+discarded_bytes = 0
+
+[computer]
+model = "Example Laptop 1"
+kernel = "6.18.68-1-lts"
+architecture = "x86_64"
+
+[flags]
+modbus_read = "on"
+usb_bridges = "on"
+
+[[buses]]
+id = "network/modbus/192.0.2.50:502"
+bridge = "network"

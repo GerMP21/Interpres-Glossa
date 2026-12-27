@@ -16,10 +16,12 @@ mod kernel;
 mod log;
 mod logic;
 mod modbus;
+mod modbus_tcp;
 mod network;
 mod radio;
 mod remote;
 mod scripts;
+mod sensors;
 mod sessions;
 mod settings;
 mod shell;
@@ -62,12 +64,14 @@ fn cases() -> Vec<Case> {
         uart::CASES,
         can::CASES,
         modbus::CASES,
+        modbus_tcp::CASES,
         scripts::CASES,
         sessions::CASES,
         settings::CASES,
         i2c::CASES,
         spi::CASES,
         logic::CASES,
+        sensors::CASES,
         spectrum::CASES,
         radio::CASES,
         network::CASES,

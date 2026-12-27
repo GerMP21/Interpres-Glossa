@@ -13,6 +13,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 |---|---|---|
 | `eco.interpres.read`: take a bus to scan or read, use [Bluetooth](protocols/ble.md), look for [WiFi networks](protocols/wifi.md), open [network ports](protocols/network.md), control sessions, and [share this computer](remote-access.md) | Allowed | Asks for the user's password, and remembers it for a few minutes |
 | `eco.interpres.modbus-read`: send [Modbus requests that read](protocols/modbus.md#read) | Asks for the user's password, every time a port is prepared | The same |
+| `eco.interpres.modbus-tcp-read`: read [a Modbus device over the network](protocols/modbus.md#read-over-the-network) | Asks for the user's password, for each address, port and unit, every time it connects | The same |
 | `eco.interpres.write`: change a circuit, or send network messages | Asks for the user's password | Asks for the user's password |
 
 **A write is confirmed once for each program and [session](sessions.md).** Closing the program or the session ends the permission. Every `interpres-cli` command is a new program, so each one asks.

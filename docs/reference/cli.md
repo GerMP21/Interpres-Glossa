@@ -25,7 +25,7 @@ Commands:
   spi           Transfer bytes with SPI devices
   flash         Identify and copy flash memories, without any way to erase or program them
   logic         Capture signals with a logic analyzer
-  radio         Measure the levels of radio frequencies, without any way to transmit
+  radio         Measure radio frequencies and read radio sensors, without any way to transmit
   gpio          Read and control GPIO lines
   adc           Measure voltages
   ir            Record codes of remote controls and send them
@@ -37,7 +37,8 @@ Commands:
   can           Listen to CAN buses, without any way to send
   j1939         Read the parameters and faults of machinery, without any way to send
   isobus        See who is heard on an ISOBUS network, without any way to send
-  modbus        Listen to Modbus RTU networks, or read from their devices
+  modbus        Listen to Modbus RTU networks, or read from devices of a line or of the network
+  loop          Measure sensors of 4 to 20 mA, over a resistor that you connected
   interactive   Work with a bus line by line, with a short syntax such as `[0x50 0x00 r:8]`
   session       Open, close and list the sessions that record every operation
   script        Repeat the operations of a file
@@ -217,8 +218,11 @@ Options:
       --json
           Write the result as JSON
 
+      --set <NAME=VALUE>
+          What the chip cannot say, such as `shunt=0.1`. It can be repeated
+
       --voltage <VOLTAGE>
-          Voltage of the circuit, 3.3 or 5, if the chip is asleep and needs a write
+          Voltage of the circuit, 3.3 or 5, if the chip needs a write to measure
 
   -h, --help
           Print help
@@ -610,13 +614,14 @@ Options:
 ## interpres-cli radio
 
 ```text
-Measure the levels of radio frequencies, without any way to transmit
+Measure radio frequencies and read radio sensors, without any way to transmit
 
 Usage: interpres-cli radio [OPTIONS] <COMMAND>
 
 Commands:
   show      Show the tuner of a receiver, the frequencies that it reaches and its gains
   spectrum  Measure the levels of a range to the session, and show what stood out
+  sensors   Read thermometers, weather stations, tires and other sensors of 433 or 915 MHz. Only the ones that you name with `--save` go to the session
   help      Print this message or the help of the given subcommand(s)
 
 Options:
@@ -677,6 +682,43 @@ Options:
           How long, such as 30s or 5m, up to 60m
 
           [default: 10s]
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli radio sensors
+
+```text
+Read thermometers, weather stations, tires and other sensors of 433 or 915 MHz. Only the ones that you name with `--save` go to the session
+
+Usage: interpres-cli radio sensors [OPTIONS] <BUS>
+
+Arguments:
+  <BUS>
+          Bus from `bridges`, such as `rtlsdr-00000001/radio`
+
+Options:
+      --frequency <FREQUENCY>
+          Frequency in the center, such as 433.92M, 868.3M or 915M
+
+          [default: 433.92M]
+
+      --json
+          Write the result as JSON
+
+      --save <SAVE>
+          Sensor to save, as it is shown: `MODEL`, `MODEL/ID` or `MODEL/ID:CHANNEL`. It can be repeated
+
+      --gain <GAIN>
+          Gain in dB from `radio show`, or `auto`
+
+          [default: auto]
+
+      --time <TIME>
+          How long, such as 5m or 2h, up to 24h
+
+          [default: 5m]
 
   -h, --help
           Print help
@@ -1924,13 +1966,14 @@ Options:
 ## interpres-cli modbus
 
 ```text
-Listen to Modbus RTU networks, or read from their devices
+Listen to Modbus RTU networks, or read from devices of a line or of the network
 
 Usage: interpres-cli modbus [OPTIONS] <COMMAND>
 
 Commands:
   sniff  Listen to the devices of an RTU network, without sending anything
   read   Read coils or registers from a device. This sends requests on the network
+  tcp    Use devices of the network, without an adapter
   help   Print this message or the help of the given subcommand(s)
 
 Options:
@@ -2033,6 +2076,170 @@ Options:
           Seconds that the device has to answer
 
           [default: 1]
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli modbus tcp
+
+```text
+Use devices of the network, without an adapter
+
+Usage: interpres-cli modbus tcp [OPTIONS] <COMMAND>
+
+Commands:
+  read  Read coils or registers from a device. This sends requests to it
+  help  Print this message or the help of the given subcommand(s)
+
+Options:
+      --json
+          Write the result as JSON
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli modbus tcp read
+
+```text
+Read coils or registers from a device. This sends requests to it
+
+Usage: interpres-cli modbus tcp read [OPTIONS] <ADDRESS> [TABLE] [START] [COUNT]
+
+Arguments:
+  <ADDRESS>
+          Address or name of the device, such as `192.168.1.50`. The port is 502, unless it is written as in `192.168.1.50:1502`
+
+  [TABLE]
+          What to read
+
+          [possible values: coils, discrete, holding, input]
+
+  [START]
+          First address, with the number that travels on the network, from 0
+
+  [COUNT]
+          How many
+
+          [default: 1]
+
+Options:
+      --json
+          Write the result as JSON
+
+      --map <FILE>
+          Read the values of a file, with their names and units
+
+  -u, --unit <UNIT>
+          255 if the device is directly on the network, or the one behind a gateway
+
+          [default: 255]
+
+  -e, --every <SECONDS>
+          Repeat every so many seconds, at least 1, until Ctrl+C or a failure
+
+      --wait <SECONDS>
+          Seconds that the device has to answer
+
+          [default: 1]
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli loop
+
+```text
+Measure sensors of 4 to 20 mA, over a resistor that you connected
+
+Usage: interpres-cli loop [OPTIONS] <COMMAND>
+
+Commands:
+  read     Measure the current of a loop, over a resistor that you connected
+  correct  Correct what was declared, for the readings that the open session already has. It measures nothing
+  help     Print this message or the help of the given subcommand(s)
+
+Options:
+      --json
+          Write the result as JSON
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli loop read
+
+```text
+Measure the current of a loop, over a resistor that you connected
+
+Usage: interpres-cli loop read [OPTIONS] <BUS> [INPUT]
+
+Arguments:
+  <BUS>
+          Bus from `bridges`, such as `mcp2221-0001/adc`
+
+  [INPUT]
+          Channel, such as `0`, or input of an ADS1115, such as `0x48:1`. With `--sensors`, name of one of them, or nothing for all
+
+Options:
+      --json
+          Write the result as JSON
+
+  -r, --resistor <OHMS>
+          Resistor that the current goes through, in ohms. It is never assumed
+
+  -t, --tolerance <PERCENT>
+          Tolerance of the resistor in percent. Without it, the uncertainty is not known
+
+      --range <RANGE>
+          Values of the sensor with 4 and 20 mA and its unit, such as `"0..10 bar"`
+
+  -s, --sensors <FILE>
+          File with the sensors, their resistors and their inputs
+
+  -e, --every <SECONDS>
+          Repeat every so many seconds, at least 1, until Ctrl+C
+
+      --reference <VOLTS>
+          Reference in volts that you measured, if the bridge does not report it
+
+      --voltage <VOLTS>
+          Voltage of the circuit of an ADS1115, which needs a write to measure
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli loop correct
+
+```text
+Correct what was declared, for the readings that the open session already has. It measures nothing
+
+Usage: interpres-cli loop correct [OPTIONS] <BUS> [INPUT]
+
+Arguments:
+  <BUS>
+          Bus from `bridges`, such as `mcp2221-0001/adc`
+
+  [INPUT]
+          Channel, such as `0`, or input of an ADS1115, such as `0x48:1`. With `--sensors`, name of one of them, or nothing for all
+
+Options:
+      --json
+          Write the result as JSON
+
+  -r, --resistor <OHMS>
+          Resistor that the current goes through, in ohms. It is never assumed
+
+  -t, --tolerance <PERCENT>
+          Tolerance of the resistor in percent. Without it, the uncertainty is not known
+
+      --range <RANGE>
+          Values of the sensor with 4 and 20 mA and its unit, such as `"0..10 bar"`
+
+  -s, --sensors <FILE>
+          File with the sensors, their resistors and their inputs
 
   -h, --help
           Print help

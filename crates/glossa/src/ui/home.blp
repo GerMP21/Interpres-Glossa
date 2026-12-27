@@ -127,6 +127,22 @@ template $GlossaHome: Adw.Bin {
           }
         }
 
+        Adw.ActionRow modbus_tcp {
+          title: _("Modbus TCP");
+          subtitle: _("Read a device of the network");
+          activatable: true;
+
+          [prefix]
+          Gtk.Image {
+            icon-name: "network-server-symbolic";
+          }
+
+          [suffix]
+          Gtk.Image {
+            icon-name: "go-next-symbolic";
+          }
+        }
+
         Adw.ActionRow remote {
           title: _("Remote access");
           subtitle: _("Show this computer, or look at another");

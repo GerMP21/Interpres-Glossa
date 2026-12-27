@@ -53,7 +53,7 @@ Glossa also saves and runs them, in **Scripts**.
 | `allow-fail LINE` | Continues if the device fails |
 | `# text` | A comment, also after a line |
 
-The other lines are `[...]`, `memory [...]`, `checked [...]`, `scan`, `list`, `get`, `set`, `release`, `read` and `voltage`, as in the [interactive mode](cli-syntax.md). There are no variables or loops. For more than this, use the CLI with `--json` from a programming language.
+The other lines are `[...]`, `memory [...]`, `checked [...]`, `chip`, `scan`, `list`, `get`, `set`, `release`, `read` and `voltage`, as in the [interactive mode](cli-syntax.md). There are no variables or loops. For more than this, use the CLI with `--json` from a programming language.
 
 If there are several buses of a protocol, choose one with `--bus mcp2221-0001/i2c`. Do not write paths such as `/dev/i2c-7`: their numbers change.
 

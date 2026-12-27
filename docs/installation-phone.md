@@ -54,7 +54,7 @@ The phone gives no 5 V. Use a USB-C hub **with its own supply** and connect the 
 | Package | For |
 |---|---|
 | `interpres-logic-analyzer` | The [logic analyzer](protocols/logic-analyzer.md). It installs sigrok, which is only in the testing repository of Alpine |
-| `interpres-radio` | The [radio spectrum](protocols/radio.md). It installs `rtl-sdr` |
+| `interpres-radio` | The [radio receiver](protocols/radio.md). It installs `rtl-sdr` and `rtl_433` |
 | `bluez` | [Bluetooth](protocols/ble.md) |
 | `networkmanager` | [WiFi](protocols/wifi.md) networks |
 

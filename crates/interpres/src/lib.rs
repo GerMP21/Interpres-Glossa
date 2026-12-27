@@ -32,6 +32,8 @@ pub mod logic;
 mod losses;
 #[cfg(feature = "modbus")]
 pub mod modbus;
+#[cfg(feature = "modbus")]
+pub mod modbus_tcp;
 pub mod network;
 pub mod operations;
 pub mod power;

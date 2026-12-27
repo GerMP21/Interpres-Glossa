@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: glossa\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 16:34-0300\n"
+"POT-Creation-Date: 2026-12-27 01:28-0300\n"
 "Language: es\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -282,7 +282,7 @@ msgstr "El dispositivo se desconectó"
 msgid "The device does not offer any service."
 msgstr "El dispositivo no ofrece ningún servicio."
 
-#: src/ble.rs src/i2c.rs src/modbus.rs
+#: src/ble.rs src/i2c.rs src/modbus.rs src/modbus_tcp.rs
 msgid "Read"
 msgstr "Leer"
 
@@ -659,6 +659,60 @@ msgstr "Se perdieron tramas en ese momento, así que pudo haberla."
 msgid "{source} asked {destination} for PGN {pgn}"
 msgstr "{source} pidió a {destination} el PGN {pgn}"
 
+#: src/chips.rs
+msgid "Read values"
+msgstr "Leer valores"
+
+#: src/chips.rs
+msgid "It has settings"
+msgstr "Tiene ajustes"
+
+#: src/chips.rs
+#, rust-format
+msgid "{name} must be a number from {lowest} to {highest} {unit}."
+msgstr "{name} tiene que ser un número de {lowest} a {highest} {unit}."
+
+#: src/chips.rs
+msgid "Known chips"
+msgstr "Chips conocidos"
+
+#: src/chips.rs
+msgid "Read the values of the chip at the address below, with units."
+msgstr "Leer los valores del chip en la dirección de abajo, con unidades."
+
+#: src/chips.rs
+msgid "The chip is not confirmed"
+msgstr "El chip no está confirmado"
+
+#: src/chips.rs
+msgid "Not measured"
+msgstr "Sin medir"
+
+#: src/chips.rs
+msgid "Write to the chip?"
+msgstr "¿Escribir en el chip?"
+
+#: src/chips.rs
+msgid "Write and measure"
+msgstr "Escribir y medir"
+
+#: src/chips.rs
+msgid "The chip is asleep"
+msgstr "El chip está dormido"
+
+#: src/chips.rs
+msgid ""
+"It needs one write to measure once. Its other settings become the usual ones "
+"of the chip."
+msgstr ""
+"Necesita una escritura para medir una vez. Sus demás ajustes pasan a ser los "
+"habituales del chip."
+
+#: src/chips.rs
+#, rust-format
+msgid "Writing {bytes} to {address} {what}."
+msgstr "Escribir {bytes} en {address} {what}."
+
 #: src/compose.rs
 msgid "Text to send"
 msgstr "Texto a enviar"
@@ -729,6 +783,125 @@ msgstr "Borrar"
 #: src/console.rs
 msgid "Next field"
 msgstr "Campo siguiente"
+
+#: src/current_loop.rs
+msgid "Loop of 4 to 20 mA"
+msgstr "Lazo de 4 a 20 mA"
+
+#: src/current_loop.rs
+msgid "Sensors of pressure, level or flow, over a resistor that you connected."
+msgstr "Sensores de presión, nivel o caudal, sobre una resistencia que conectaste."
+
+#: src/current_loop.rs
+msgid "Measure a loop…"
+msgstr "Medir un lazo…"
+
+#: src/current_loop.rs
+msgid "It is connected like this"
+msgstr "Está conectado así"
+
+#: src/current_loop.rs
+msgid "Address of the ADS1115, hexadecimal"
+msgstr "Dirección del ADS1115, hexadecimal"
+
+#: src/current_loop.rs
+msgid "Channel of the loop"
+msgstr "Canal del lazo"
+
+#: src/current_loop.rs
+msgid "Input of the loop"
+msgstr "Entrada del lazo"
+
+#: src/current_loop.rs
+msgid "Resistor, in ohms"
+msgstr "Resistencia, en ohms"
+
+#: src/current_loop.rs
+msgid "Tolerance of the resistor in %, optional"
+msgstr "Tolerancia de la resistencia en %, opcional"
+
+#: src/current_loop.rs
+msgid "Name of the sensor, optional"
+msgstr "Nombre del sensor, opcional"
+
+#: src/current_loop.rs
+msgid "Its value with 4 mA, optional"
+msgstr "Su valor con 4 mA, opcional"
+
+#: src/current_loop.rs
+msgid "Its value with 20 mA, optional"
+msgstr "Su valor con 20 mA, opcional"
+
+#: src/current_loop.rs
+msgid "Its unit, optional"
+msgstr "Su unidad, opcional"
+
+#: src/current_loop.rs
+msgid "Measure the loop"
+msgstr "Medir el lazo"
+
+#: src/current_loop.rs
+msgid "Correct the readings before it too"
+msgstr "Corregir también las lecturas anteriores"
+
+#: src/current_loop.rs
+msgid "The report calculates them again with these settings, and says it."
+msgstr "El informe las calcula de nuevo con estos ajustes, y lo dice."
+
+#: src/current_loop.rs
+msgid "Repeat every second"
+msgstr "Repetir cada segundo"
+
+#: src/current_loop.rs
+msgid "Before you connect it"
+msgstr "Antes de conectarlo"
+
+#: src/current_loop.rs
+msgid "Sensor"
+msgstr "Sensor"
+
+#: src/current_loop.rs
+msgid ""
+"From its label. Without them, only the current and the percentage are shown."
+msgstr "De su etiqueta. Sin ellos, solo se muestran la corriente y el porcentaje."
+
+#: src/current_loop.rs
+msgid "The address of the ADS1115 is not valid."
+msgstr "La dirección del ADS1115 no es válida."
+
+#: src/current_loop.rs
+#, rust-format
+msgid "“{text}” is not a number."
+msgstr "«{text}» no es un número."
+
+#: src/current_loop.rs
+msgid "Write the value of the resistor. It is never assumed."
+msgstr "Escribí el valor de la resistencia. Nunca se supone."
+
+#: src/current_loop.rs
+msgid "The resistor goes from 1 to 1000 Ω, and its tolerance from 0 to 20 %."
+msgstr "La resistencia va de 1 a 1000 Ω, y su tolerancia de 0 a 20 %."
+
+#: src/current_loop.rs
+msgid "The values with 4 and 20 mA must be different."
+msgstr "Los valores con 4 y 20 mA tienen que ser distintos."
+
+#: src/current_loop.rs
+msgid "Write both values of the sensor, or none."
+msgstr "Escribí los dos valores del sensor, o ninguno."
+
+#: src/current_loop.rs
+msgid "No reading"
+msgstr "Sin lectura"
+
+#: src/current_loop.rs
+#, rust-format
+msgid "Readings: {n} · failed, without a value: {failed}"
+msgstr "Lecturas: {n} · fallidas, sin valor: {failed}"
+
+#: src/current_loop.rs
+msgid "The current is not known"
+msgstr "No se conoce la corriente"
 
 #: src/devices.rs
 msgid "Details and limits"
@@ -923,22 +1096,10 @@ msgid "Only the present ones"
 msgstr "Solo las presentes"
 
 #: src/i2c.rs
-msgid "Known chips"
-msgstr "Chips conocidos"
-
-#: src/i2c.rs
-msgid "Read the values of the chip at the address below, with units."
-msgstr "Leer los valores del chip en la dirección de abajo, con unidades."
-
-#: src/i2c.rs
-msgid "Read values"
-msgstr "Leer valores"
-
-#: src/i2c.rs
 msgid "Save as a script…"
 msgstr "Guardar como secuencia…"
 
-#: src/i2c.rs src/modbus.rs
+#: src/i2c.rs src/registers.rs
 msgid "Registers"
 msgstr "Registros"
 
@@ -1036,42 +1197,6 @@ msgstr "● presente, – sin respuesta, ! error, ? sin explorar, K kernel"
 #: src/i2c.rs
 msgid "Choose the address of the chip first, in the map or below."
 msgstr "Elegir primero la dirección del chip, en el mapa o abajo."
-
-#: src/i2c.rs
-msgid "Not measured"
-msgstr "Sin medir"
-
-#: src/i2c.rs
-msgid "Outside what the chip can measure"
-msgstr "Fuera de lo que el chip puede medir"
-
-#: src/i2c.rs
-msgid "The chip is asleep"
-msgstr "El chip está dormido"
-
-#: src/i2c.rs
-msgid ""
-"It needs one write to measure once. Its other settings become the usual ones "
-"of the chip."
-msgstr ""
-"Necesita una escritura para medir una vez. Sus demás ajustes pasan a ser los "
-"habituales del chip."
-
-#: src/i2c.rs
-msgid "Write and measure"
-msgstr "Escribir y medir"
-
-#: src/i2c.rs
-msgid "Temperature"
-msgstr "Temperatura"
-
-#: src/i2c.rs
-msgid "Pressure"
-msgstr "Presión"
-
-#: src/i2c.rs
-msgid "Humidity"
-msgstr "Humedad"
 
 #: src/infrared.rs
 msgid "Record a button…"
@@ -1187,7 +1312,7 @@ msgstr "¿Borrar este código?"
 msgid "The session where it was recorded still has it."
 msgstr "La sesión en la que se grabó todavía lo tiene."
 
-#: src/log/feed.rs src/modbus.rs src/spectrum/mod.rs
+#: src/log/feed.rs src/modbus.rs src/sensors.rs src/spectrum/mod.rs
 #, rust-format
 msgid "Reception ended: {reason}"
 msgstr "Terminó la recepción: {reason}"
@@ -1333,7 +1458,7 @@ msgstr "Muestras por segundo"
 msgid "At least four times the clock of the signal, and ten times is better"
 msgstr "Al menos cuatro veces el reloj de la señal, y mejor diez"
 
-#: src/logic.rs src/spectrum/mod.rs
+#: src/logic.rs src/sensors.rs src/spectrum/mod.rs
 msgid "Time"
 msgstr "Tiempo"
 
@@ -1441,7 +1566,7 @@ msgstr "Elige al menos un canal."
 msgid "Captured: {done} of {all} samples"
 msgstr "Capturadas: {done} de {all} muestras"
 
-#: src/logic.rs src/spectrum/mod.rs src/spi.rs
+#: src/logic.rs src/sensors.rs src/spectrum/mod.rs src/spi.rs
 #, rust-format
 msgid "{file} of the session {session}. Export it in Sessions."
 msgstr "{file} de la sesión {session}. Se exporta en Sesiones."
@@ -1545,35 +1670,19 @@ msgstr ""
 msgid "Address of the device"
 msgstr "Dirección del equipo"
 
-#: src/modbus.rs
-msgid "A map gives them a name and a unit"
-msgstr "Un mapa les da nombre y unidad"
-
-#: src/modbus.rs
-msgid "Table"
-msgstr "Tabla"
-
-#: src/modbus.rs
-msgid "First address, from 0"
-msgstr "Primera dirección, desde 0"
-
-#: src/modbus.rs
-msgid "How many"
-msgstr "Cantidad"
-
-#: src/modbus.rs
+#: src/modbus.rs src/modbus_tcp.rs
 msgid "Read: transmits…"
 msgstr "Leer: transmite…"
 
-#: src/modbus.rs
+#: src/modbus.rs src/modbus_tcp.rs
 msgid "Repeat"
 msgstr "Repetir"
 
-#: src/modbus.rs
+#: src/modbus.rs src/modbus_tcp.rs
 msgid "It stops after an error or when you leave"
 msgstr "Se detiene tras un error o al salir"
 
-#: src/modbus.rs
+#: src/modbus.rs src/modbus_tcp.rs
 msgid "Every, in seconds"
 msgstr "Cada cuántos segundos"
 
@@ -1581,25 +1690,9 @@ msgstr "Cada cuántos segundos"
 msgid "Go back to only listening"
 msgstr "Volver a solo escuchar"
 
-#: src/modbus.rs
+#: src/modbus.rs src/modbus_tcp.rs
 msgid "Values"
 msgstr "Valores"
-
-#: src/modbus.rs
-msgid "Coils"
-msgstr "Bobinas"
-
-#: src/modbus.rs
-msgid "Discrete inputs"
-msgstr "Entradas discretas"
-
-#: src/modbus.rs
-msgid "Holding registers"
-msgstr "Registros de retención"
-
-#: src/modbus.rs
-msgid "Input registers"
-msgstr "Registros de entrada"
 
 #: src/modbus.rs
 msgid ""
@@ -1617,7 +1710,7 @@ msgstr "Cerrar el puerto"
 msgid "Heard"
 msgstr "Escuchado"
 
-#: src/modbus.rs
+#: src/modbus.rs src/modbus_tcp.rs
 msgid "Reading transmits"
 msgstr "Leer transmite"
 
@@ -1631,11 +1724,7 @@ msgstr ""
 "detener el equipo. Algunos equipos además cambian al leerlos: consultar el "
 "manual."
 
-#: src/modbus.rs
-msgid "Add a map…"
-msgstr "Agregar un mapa…"
-
-#: src/modbus.rs
+#: src/modbus.rs src/modbus_tcp.rs
 msgid ""
 "A map is a text file with the registers of a device, from its manual. The "
 "documentation of Modbus has an example."
@@ -1663,14 +1752,6 @@ msgstr "Leyendo: transmite"
 #: src/modbus.rs
 msgid "Close the port to change these settings."
 msgstr "Cerrar el puerto para cambiar estos ajustes."
-
-#: src/modbus.rs
-msgid "Without a map"
-msgstr "Sin mapa"
-
-#: src/modbus.rs
-msgid "The address is a number from 0 to 65535."
-msgstr "La dirección es un número de 0 a 65535."
 
 #: src/modbus.rs
 #, rust-format
@@ -1701,47 +1782,9 @@ msgstr ""
 "Otro equipo pregunta en esta red, así que Glossa no envía nada y volvió a "
 "escuchar. {error}"
 
-#: src/modbus.rs
+#: src/modbus.rs src/modbus_tcp.rs
 msgid "Nothing was read yet."
 msgstr "Todavía no se leyó nada."
-
-#: src/modbus.rs
-msgid "Maps (TOML)"
-msgstr "Mapas (TOML)"
-
-#: src/modbus.rs
-msgid "Choose a map"
-msgstr "Elegir un mapa"
-
-#: src/modbus.rs
-msgid "The file cannot be read."
-msgstr "No se puede leer el archivo."
-
-#: src/modbus.rs
-msgid "There is already a map with this name."
-msgstr "Ya hay un mapa con este nombre."
-
-#: src/modbus.rs
-#, rust-format
-msgid "{table}: from {first} to {last}. In manuals, from {from} to {to}."
-msgstr "{table}: de {first} a {last}. En los manuales, de {from} a {to}."
-
-#: src/modbus.rs
-msgid "on (1)"
-msgstr "activado (1)"
-
-#: src/modbus.rs
-msgid "off (0)"
-msgstr "desactivado (0)"
-
-#: src/modbus.rs
-#, rust-format
-msgid "{table} {numbers} · raw {raw} · read at {time}"
-msgstr "{table} {numbers} · original {raw} · leído a las {time}"
-
-#: src/modbus.rs
-msgid "the device did not send a number"
-msgstr "el equipo no envió un número"
 
 #: src/modbus.rs
 #, rust-format
@@ -1783,6 +1826,82 @@ msgstr "sin respuesta observada · {question}"
 #: src/modbus.rs
 msgid "Something wrong was heard, which could be the response"
 msgstr "Se oyó algo incorrecto, que podría ser la respuesta"
+
+#: src/modbus_tcp.rs
+msgid "Unit"
+msgstr "Unidad"
+
+#: src/modbus_tcp.rs
+msgid ""
+"255 if the device is directly on the network, or the one behind a gateway"
+msgstr ""
+"255 si el dispositivo está directo en la red, o la del que está detrás de "
+"una pasarela"
+
+#: src/modbus_tcp.rs
+msgid "Disconnect"
+msgstr "Desconectar"
+
+#: src/modbus_tcp.rs
+msgid "Address, such as 192.168.1.50"
+msgstr "Dirección, por ejemplo 192.168.1.50"
+
+#: src/modbus_tcp.rs
+msgid ""
+"It sends requests to the device. Glossa cannot know who else uses it: check "
+"that it accepts one more connection. Some devices also change when they are "
+"read: check the manual."
+msgstr ""
+"Envía peticiones al dispositivo. Glossa no puede saber quién más lo usa: "
+"comprobá que acepte una conexión más. Algunos equipos además cambian al "
+"leerlos: consultá el manual."
+
+#: src/modbus_tcp.rs
+msgid "Not connected: sends nothing"
+msgstr "Sin conexión: no envía nada"
+
+#: src/modbus_tcp.rs
+#, rust-format
+msgid "Reading {address}, unit {unit}, every {n} s: transmits"
+msgstr "Leyendo {address}, unidad {unit}, cada {n} s: transmite"
+
+#: src/modbus_tcp.rs
+#, rust-format
+msgid "Connected to {address}, unit {unit}: transmits when you read"
+msgstr "Conectado a {address}, unidad {unit}: transmite cuando leés"
+
+#: src/modbus_tcp.rs
+#, rust-format
+msgid ""
+"{address}, unit {unit}\n"
+"{registers}\n"
+"\n"
+"This sends requests to the device. Glossa cannot know who else uses it, and "
+"a device that accepts few connections can leave out its usual system. Then "
+"the system asks for its own confirmation."
+msgstr ""
+"{address}, unidad {unit}\n"
+"{registers}\n"
+"\n"
+"Esto envía peticiones al dispositivo. Glossa no puede saber quién más lo "
+"usa, y uno que acepta pocas conexiones puede dejar afuera a su sistema "
+"habitual. Después el sistema pide su propia confirmación."
+
+#: src/modbus_tcp.rs
+msgid ""
+"With this unit, a gateway can pass the requests to a serial network that has "
+"another master."
+msgstr ""
+"Con esta unidad, una pasarela puede llevar las peticiones a una red serie "
+"que tiene otro maestro."
+
+#: src/modbus_tcp.rs
+msgid "Send requests to this device?"
+msgstr "¿Enviar peticiones a este dispositivo?"
+
+#: src/modbus_tcp.rs
+msgid "Connect and read"
+msgstr "Conectar y leer"
 
 #: src/names.rs
 msgid "Driver's demand engine torque"
@@ -2452,7 +2571,89 @@ msgstr "Inicia BlueZ, el servicio llamado bluetooth."
 msgid "Start NetworkManager, which gives the WiFi networks."
 msgstr "Inicia NetworkManager, que da las redes WiFi."
 
-#: src/remote.rs
+#: src/registers.rs
+msgid "A map gives them a name and a unit"
+msgstr "Un mapa les da nombre y unidad"
+
+#: src/registers.rs
+msgid "Table"
+msgstr "Tabla"
+
+#: src/registers.rs
+msgid "First address, from 0"
+msgstr "Primera dirección, desde 0"
+
+#: src/registers.rs
+msgid "How many"
+msgstr "Cantidad"
+
+#: src/registers.rs
+msgid "Add a map…"
+msgstr "Agregar un mapa…"
+
+#: src/registers.rs
+msgid "Without a map"
+msgstr "Sin mapa"
+
+#: src/registers.rs
+msgid "The address is a number from 0 to 65535."
+msgstr "La dirección es un número de 0 a 65535."
+
+#: src/registers.rs
+msgid "Coils"
+msgstr "Bobinas"
+
+#: src/registers.rs
+msgid "Discrete inputs"
+msgstr "Entradas discretas"
+
+#: src/registers.rs
+msgid "Holding registers"
+msgstr "Registros de retención"
+
+#: src/registers.rs
+msgid "Input registers"
+msgstr "Registros de entrada"
+
+#: src/registers.rs
+msgid "Maps (TOML)"
+msgstr "Mapas (TOML)"
+
+#: src/registers.rs
+msgid "Choose a map"
+msgstr "Elegir un mapa"
+
+#: src/registers.rs
+msgid "The file cannot be read."
+msgstr "No se puede leer el archivo."
+
+#: src/registers.rs
+msgid "There is already a map with this name."
+msgstr "Ya hay un mapa con este nombre."
+
+#: src/registers.rs
+#, rust-format
+msgid "{table}: from {first} to {last}. In manuals, from {from} to {to}."
+msgstr "{table}: de {first} a {last}. En los manuales, de {from} a {to}."
+
+#: src/registers.rs
+msgid "on (1)"
+msgstr "activado (1)"
+
+#: src/registers.rs
+msgid "off (0)"
+msgstr "desactivado (0)"
+
+#: src/registers.rs
+#, rust-format
+msgid "{table} {numbers} · raw {raw} · read at {time}"
+msgstr "{table} {numbers} · original {raw} · leído a las {time}"
+
+#: src/registers.rs
+msgid "the device did not send a number"
+msgstr "el equipo no envió un número"
+
+#: src/remote.rs src/sensors.rs
 #, rust-format
 msgid "{n} hour"
 msgid_plural "{n} hours"
@@ -2682,6 +2883,10 @@ msgstr "Mensajes de red"
 msgid "Radio spectrum"
 msgstr "Espectro de radio"
 
+#: src/remote/look.rs src/settings.rs src/text.rs
+msgid "Radio sensors"
+msgstr "Sensores de radio"
+
 #: src/remote/look.rs src/sessions.rs
 msgid "All"
 msgstr "Todos"
@@ -2846,7 +3051,7 @@ msgstr "Secuencia"
 msgid "Run"
 msgstr "Ejecutar"
 
-#: src/scripts.rs src/spectrum/mod.rs
+#: src/scripts.rs src/sensors.rs src/spectrum/mod.rs
 msgid "Stop"
 msgstr "Detener"
 
@@ -2984,6 +3189,287 @@ msgstr "Declarado"
 msgid "Every output is an input again"
 msgstr "Todas las salidas vuelven a ser entradas"
 
+#: src/sensors.rs
+msgid "temperature"
+msgstr "temperatura"
+
+#: src/sensors.rs
+msgid "set temperature"
+msgstr "temperatura fijada"
+
+#: src/sensors.rs
+msgid "humidity"
+msgstr "humedad"
+
+#: src/sensors.rs
+msgid "soil moisture"
+msgstr "humedad del suelo"
+
+#: src/sensors.rs
+msgid "pressure"
+msgstr "presión"
+
+#: src/sensors.rs
+msgid "wind"
+msgstr "viento"
+
+#: src/sensors.rs
+msgid "wind gust"
+msgstr "ráfaga"
+
+#: src/sensors.rs
+msgid "wind direction"
+msgstr "dirección del viento"
+
+#: src/sensors.rs
+msgid "rain"
+msgstr "lluvia"
+
+#: src/sensors.rs
+msgid "rain rate"
+msgstr "intensidad de lluvia"
+
+#: src/sensors.rs
+msgid "light"
+msgstr "luz"
+
+#: src/sensors.rs
+msgid "depth"
+msgstr "profundidad"
+
+#: src/sensors.rs
+msgid "volume"
+msgstr "volumen"
+
+#: src/sensors.rs
+msgid "power"
+msgstr "potencia"
+
+#: src/sensors.rs
+msgid "energy"
+msgstr "energía"
+
+#: src/sensors.rs
+msgid "current"
+msgstr "corriente"
+
+#: src/sensors.rs
+msgid "voltage"
+msgstr "tensión"
+
+#: src/sensors.rs
+msgid "Less than a minute ago"
+msgstr "Hace menos de un minuto"
+
+#: src/sensors.rs
+#, rust-format
+msgid "{n} minute ago"
+msgid_plural "{n} minutes ago"
+msgstr[0] "Hace {n} minuto"
+msgstr[1] "Hace {n} minutos"
+
+#: src/sensors.rs
+#, rust-format
+msgid "{n} hour ago"
+msgid_plural "{n} hours ago"
+msgstr[0] "Hace {n} hora"
+msgstr[1] "Hace {n} horas"
+
+#: src/sensors.rs
+msgid "Battery: not reported"
+msgstr "Batería: no informada"
+
+#: src/sensors.rs
+msgid "Battery: good"
+msgstr "Batería: buena"
+
+#: src/sensors.rs
+msgid "Battery: low"
+msgstr "Batería: baja"
+
+#: src/sensors.rs
+#, rust-format
+msgid "Battery: {n} %"
+msgstr "Batería: {n} %"
+
+#: src/sensors.rs
+#, rust-format
+msgid "Its content was checked: {check}"
+msgstr "Se comprobó su contenido: {check}"
+
+#: src/sensors.rs
+msgid "Unverified: nothing proves that its values arrived well"
+msgstr "Sin verificar: nada prueba que sus valores hayan llegado bien"
+
+#: src/sensors.rs
+msgid "Chosen to be saved"
+msgstr "Elegido para guardar"
+
+#: src/sensors.rs
+msgid "Not chosen, so it is not saved"
+msgstr "No elegido, así que no se guarda"
+
+#: src/sensors.rs
+#, rust-format
+msgid "Save {sensor}"
+msgstr "Guardar {sensor}"
+
+#: src/sensors.rs
+msgid ""
+"Some can be of your neighbors. Only the ones that you choose go to the "
+"session. The identifier does not prove which sensor it is: another one can "
+"have the same, and it can change with the battery."
+msgstr ""
+"Algunos pueden ser de tus vecinos. A la sesión solo van los que elijas. El "
+"identificador no prueba qué sensor es: otro puede tener el mismo, y puede "
+"cambiar con la batería."
+
+#: src/sensors.rs
+msgid "Only the ones that the other computer saves are shown."
+msgstr "Solo se muestran los que guarda la otra computadora."
+
+#: src/sensors.rs
+msgid "Sensors that were heard"
+msgstr "Sensores que se escucharon"
+
+#: src/sensors.rs
+msgid ""
+"No sensor was heard yet. Many transmit only every few minutes, so this does "
+"not mean that they are off."
+msgstr ""
+"Todavía no se escuchó ningún sensor. Muchos transmiten solo cada algunos "
+"minutos, así que esto no significa que estén apagados."
+
+#: src/sensors.rs
+#, rust-format
+msgid ""
+"Heard, but not a sensor, such as a remote control: {n}. The last one at "
+"{time}, with a relative level of {level}."
+msgstr ""
+"Se escuchó, pero no es un sensor, como un control remoto: {n}. El último a "
+"las {time}, con un nivel relativo de {level}."
+
+#: src/sensors.rs
+#, rust-format
+msgid ""
+"There are too many, so the ones heard the longest ago left the list: {n}."
+msgstr ""
+"Hay demasiados, así que salieron de la lista los que se escucharon hace más "
+"tiempo: {n}."
+
+#: src/sensors.rs
+msgid "Save"
+msgstr "Guardar"
+
+#: src/sensors.rs
+#, rust-format
+msgid "Messages that are not in this list: {n}."
+msgstr "Mensajes que no están en esta lista: {n}."
+
+#: src/sensors.rs src/spectrum/mod.rs
+#, rust-format
+msgid "{n} minute"
+msgid_plural "{n} minutes"
+msgstr[0] "{n} minuto"
+msgstr[1] "{n} minutos"
+
+#: src/sensors.rs
+#, rust-format
+msgid "{n} message saved"
+msgid_plural "{n} messages saved"
+msgstr[0] "{n} mensaje guardado"
+msgstr[1] "{n} mensajes guardados"
+
+#: src/sensors.rs
+#, rust-format
+msgid "Complete: {saved}."
+msgstr "Completo: {saved}."
+
+#: src/sensors.rs
+#, rust-format
+msgid "INCOMPLETE: {saved}."
+msgstr "INCOMPLETO: {saved}."
+
+#: src/sensors.rs
+#, rust-format
+msgid ""
+"Nothing was heard at {frequency}. Many sensors transmit only every few "
+"minutes, so this does not mean that they are off."
+msgstr ""
+"No se escuchó nada en {frequency}. Muchos sensores transmiten solo cada "
+"algunos minutos, así que esto no significa que estén apagados."
+
+#: src/sensors.rs
+#, rust-format
+msgid "Messages of sensors that you did not choose: {n}."
+msgstr "Mensajes de sensores que no elegiste: {n}."
+
+#: src/sensors.rs
+#, rust-format
+msgid "Messages that were not understood and were discarded: {n}."
+msgstr "Mensajes que no se entendieron y se descartaron: {n}."
+
+#: src/sensors.rs
+#, rust-format
+msgid "Messages that did not reach the disk: {n}."
+msgstr "Mensajes que no llegaron al disco: {n}."
+
+#: src/sensors.rs
+msgid "It is not known whether this tuner reaches this frequency."
+msgstr "No se sabe si este sintonizador alcanza esta frecuencia."
+
+#: src/sensors.rs src/spectrum/mod.rs
+msgid "Receiver"
+msgstr "Receptor"
+
+#: src/sensors.rs src/spectrum/mod.rs
+msgid ""
+"It only receives. Connect an antenna, and never the output of a transmitter, "
+"which destroys it."
+msgstr ""
+"Solo recibe. Conectá una antena, y nunca la salida de un transmisor, que lo "
+"destruye."
+
+#: src/sensors.rs src/spectrum/mod.rs
+msgid "Prepare the receiver"
+msgstr "Preparar el receptor"
+
+#: src/sensors.rs
+msgid "Frequency of the sensors"
+msgstr "Frecuencia de los sensores"
+
+#: src/sensors.rs
+msgid "It is usually on the label of the sensor."
+msgstr "Suele estar en la etiqueta del sensor."
+
+#: src/sensors.rs
+msgid "Another frequency"
+msgstr "Otra frecuencia"
+
+#: src/sensors.rs
+msgid "Frequency, in MHz"
+msgstr "Frecuencia, en MHz"
+
+#: src/sensors.rs src/spectrum/mod.rs
+msgid "Gain"
+msgstr "Ganancia"
+
+#: src/sensors.rs src/sessions.rs src/spectrum/mod.rs
+msgid "Start"
+msgstr "Iniciar"
+
+#: src/sensors.rs src/spectrum/mod.rs
+msgid "It is not known which frequencies this tuner reaches."
+msgstr "No se sabe qué frecuencias alcanza este sintonizador."
+
+#: src/sensors.rs src/settings.rs
+msgid "Automatic"
+msgstr "Automática"
+
+#: src/sensors.rs
+msgid "Write the frequency of the sensor in MHz, such as 868.3."
+msgstr "Escribí la frecuencia del sensor en MHz, como 868.3."
+
 #: src/sessions.rs
 msgid "Start a session…"
 msgstr "Iniciar una sesión…"
@@ -3032,10 +3518,6 @@ msgstr "Iniciar una sesión"
 msgid "A name, such as the client and the machine, makes it easy to find."
 msgstr ""
 "Un nombre, como el del cliente y la máquina, permite encontrarla fácilmente."
-
-#: src/sessions.rs src/spectrum/mod.rs
-msgid "Start"
-msgstr "Iniciar"
 
 #: src/sessions.rs
 msgid "Write the days as 2026-12-23."
@@ -3503,16 +3985,30 @@ msgid "Low. It only receives, and keeps levels and not what others say."
 msgstr "Bajo. Solo recibe, y guarda niveles y no lo que otros dicen."
 
 #: src/settings.rs
-msgid "Listens to a network, and reads registers if you ask for it."
-msgstr "Escucha una red y lee registros si se le pide."
+msgid "Reads wireless thermometers and other sensors. It can never transmit."
+msgstr "Lee termómetros inalámbricos y otros sensores. Nunca puede transmitir."
 
 #: src/settings.rs
 msgid ""
-"Medium. Reading sends requests, which can disturb a network that already has "
+"Low. It also hears the sensors of others, and saves only the ones that you "
+"choose."
+msgstr ""
+"Bajo. También escucha los sensores de otros, y guarda solo los que elijas."
+
+#: src/settings.rs
+msgid ""
+"Listens to a serial line, and reads registers if you ask for it, also over "
+"the network."
+msgstr ""
+"Escucha una línea serie, y lee registros si lo pedís, también por la red."
+
+#: src/settings.rs
+msgid ""
+"Medium. Reading sends requests, which can disturb equipment that already has "
 "a master."
 msgstr ""
-"Medio. Leer envía peticiones, que pueden perturbar una red que ya tiene un "
-"maestro."
+"Medio. Leer envía peticiones, que pueden molestar a un equipo que ya tiene "
+"un maestro."
 
 #: src/settings.rs
 msgid "This version of Glossa does not know it."
@@ -3578,10 +4074,6 @@ msgstr "No se guardó la preferencia: {error}"
 #: src/settings.rs
 msgid "Usual voltage"
 msgstr "Tensión habitual"
-
-#: src/settings.rs
-msgid "Automatic"
-msgstr "Automática"
 
 #: src/settings.rs
 msgid "Without graphics acceleration"
@@ -3719,13 +4211,6 @@ msgstr "Barridos que no están en este gráfico: {n}. El archivo los tiene."
 
 #: src/spectrum/mod.rs
 #, rust-format
-msgid "{n} minute"
-msgid_plural "{n} minutes"
-msgstr[0] "{n} minuto"
-msgstr[1] "{n} minutos"
-
-#: src/spectrum/mod.rs
-#, rust-format
 msgid "{n} second"
 msgid_plural "{n} seconds"
 msgstr[0] "{n} segundo"
@@ -3771,22 +4256,6 @@ msgid "It is not known whether this tuner reaches these frequencies."
 msgstr "No se sabe si este sintonizador alcanza estas frecuencias."
 
 #: src/spectrum/mod.rs
-msgid "Receiver"
-msgstr "Receptor"
-
-#: src/spectrum/mod.rs
-msgid ""
-"It only receives. Connect an antenna, and never the output of a transmitter, "
-"which destroys it."
-msgstr ""
-"Solo recibe. Conectá una antena, y nunca la salida de un transmisor, que lo "
-"destruye."
-
-#: src/spectrum/mod.rs
-msgid "Prepare the receiver"
-msgstr "Preparar el receptor"
-
-#: src/spectrum/mod.rs
 msgid "What to look at"
 msgstr "Qué mirar"
 
@@ -3811,17 +4280,9 @@ msgstr ""
 "niveles con la misma ganancia."
 
 #: src/spectrum/mod.rs
-msgid "Gain"
-msgstr "Ganancia"
-
-#: src/spectrum/mod.rs
 #, rust-format
 msgid "This tuner usually reaches {ranges}."
 msgstr "Este sintonizador suele alcanzar {ranges}."
-
-#: src/spectrum/mod.rs
-msgid "It is not known which frequencies this tuner reaches."
-msgstr "No se sabe qué frecuencias alcanza este sintonizador."
 
 #: src/spectrum/mod.rs
 msgid "This tuner does not reach it."
@@ -4386,6 +4847,10 @@ msgid "Which frequencies are in use here, only receiving"
 msgstr "Qué frecuencias se usan acá, solo recibiendo"
 
 #: src/text.rs
+msgid "Wireless thermometers, weather stations and tires"
+msgstr "Termómetros inalámbricos, estaciones meteorológicas y neumáticos"
+
+#: src/text.rs
 msgid "Connect an MCP2221 or a CP2112."
 msgstr "Conectar un MCP2221 o un CP2112."
 
@@ -4430,6 +4895,10 @@ msgstr "Conectar un transceptor infrarrojo eHome."
 #: src/text.rs
 msgid "Connect an RTL-SDR receiver. It needs the package rtl-sdr."
 msgstr "Conectá un receptor RTL-SDR. Necesita el paquete rtl-sdr."
+
+#: src/text.rs
+msgid "Connect an RTL-SDR receiver. It needs the packages rtl-sdr and rtl_433."
+msgstr "Conectá un receptor RTL-SDR. Necesita los paquetes rtl-sdr y rtl_433."
 
 #: src/text.rs
 #, rust-format
@@ -4763,6 +5232,14 @@ msgid "Messages of boards and machines"
 msgstr "Mensajes de placas y máquinas"
 
 #: src/ui/home.blp
+msgid "Modbus TCP"
+msgstr "Modbus TCP"
+
+#: src/ui/home.blp
+msgid "Read a device of the network"
+msgstr "Leer un dispositivo de la red"
+
+#: src/ui/home.blp
 msgid "Show this computer, or look at another"
 msgstr "Mostrar esta computadora, o ver otra"
 
@@ -4813,6 +5290,18 @@ msgstr "Elegir un bus de los equipos, o buscar uno por protocolo."
 #: src/ui/window.blp
 msgid "About Glossa"
 msgstr "Acerca de Glossa"
+
+#~ msgid "Outside what the chip can measure"
+#~ msgstr "Fuera de lo que el chip puede medir"
+
+#~ msgid "Temperature"
+#~ msgstr "Temperatura"
+
+#~ msgid "Pressure"
+#~ msgstr "Presión"
+
+#~ msgid "Humidity"
+#~ msgstr "Humedad"
 
 #~ msgid "License of Glossa, Interpres and the CLI"
 #~ msgstr "Licencia de Glossa, Interpres y la CLI"

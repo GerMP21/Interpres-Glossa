@@ -59,14 +59,7 @@ impl Modbus {
     }
 
     fn check(&self, bus: &str) -> Result<(), ApiError> {
-        if self.enabled {
-            return Ok(());
-        }
-        let mut error = failures::unsupported(bus, "Modbus is disabled");
-        error.action = "Set `modbus_read = true` in `/etc/interpres/flags.toml` and restart the \
-                        service."
-            .into();
-        Err(error)
+        check(self.enabled, bus)
     }
 
     fn reading(&self) -> MutexGuard<'_, Option<Arc<Reading>>> {
@@ -89,6 +82,17 @@ impl Modbus {
             uart::capture(&self.context, bus, header, operation, settings, open, feed).await?;
         Ok((port, watch))
     }
+}
+
+/// Refuses everything while the flag is off.
+pub fn check(enabled: bool, bus: &str) -> Result<(), ApiError> {
+    if enabled {
+        return Ok(());
+    }
+    let mut error = failures::unsupported(bus, "Modbus is disabled");
+    error.action =
+        "Set `modbus_read = true` in `/etc/interpres/flags.toml` and restart the service.".into();
+    Err(error)
 }
 
 #[interface(name = "eco.interpres.Modbus")]

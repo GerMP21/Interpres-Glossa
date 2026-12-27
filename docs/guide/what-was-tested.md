@@ -20,16 +20,20 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 | Part | Simulated | Virtual machine | Bench |
 |---|---|---|---|
 | I2C: scan, read, write, BME280 | Yes | Yes | No |
+| INA219, ADS1115, SHT31 and DS3231 | Yes, with the examples of their datasheets | No | No |
 | GPIO | Yes | Yes | No |
 | Analog inputs | Yes | No | No |
+| Sensors of 4 to 20 mA | Yes, with simulated inputs | No | No |
 | Serial ports, and finding the speed | Yes | No | No |
 | CAN | Yes | Yes | No |
 | J1939 and ISOBUS | Yes, with recordings that we made | No | No |
 | Modbus, listening and reading | Yes | No | No |
+| Modbus over the network | Yes, with a simulated device | No | No |
 | SPI, and copies of memories | Yes | No | No |
 | CH347 and its kernel module | Yes | It compiles, loads and installs, without a CH347 | No |
 | Logic analyzer | Yes, with the simulated one of sigrok | No | No |
 | Radio spectrum | Yes | No | No. It was tried once with a generic receiver, see below |
+| Radio sensors | Yes | No | No. A real receiver heard none in our place, see below |
 | Bluetooth LE | Yes | Yes | No |
 | WiFi, UDP and TCP | Yes. UDP and TCP also between two containers | No | No |
 | Infrared | Yes | Yes | No |
@@ -41,6 +45,8 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 ## The radio receiver
 
 On 2026-12-26 a generic RTL-SDR with the tuner FC0013 measured 433 to 435 MHz and 902 to 928 MHz through Interpres, for 5 seconds each. It says that the program understands that receiver. It does not say that the levels are right, and nobody has compared them with an instrument.
+
+The same day it listened for radio sensors, 80 seconds at 433.92 MHz and at 915 MHz with several settings, and heard none. So **no real sensor has been read yet**. The reading was tested with a simulated receiver, and with the real `rtl_433` when it is installed.
 
 ## What that means for you
 

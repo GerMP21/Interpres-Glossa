@@ -3,11 +3,11 @@
 
 //! Runs one line of the short syntax, for every client in the same way.
 
-use crate::{commands::Command, syntax::I2cTransfer};
+use crate::{ChipValues, commands::Command, read_chip, syntax::I2cTransfer};
 
 use interpres_client::{
-    AdcReading, ApiError, Client, GpioLine, I2cData, I2cMessage, I2cReadRequest, I2cScan,
-    I2cTransferRequest, SpiData, SpiTransferRequest, VoltageCheck,
+    AdcReading, ApiError, Client, ErrorCode, GpioLine, I2cData, I2cMessage, I2cReadRequest,
+    I2cScan, I2cTransferRequest, SpiData, SpiTransferRequest, VoltageCheck,
 };
 
 /// What a line gives.
@@ -20,6 +20,7 @@ pub enum Answer {
     },
     Spi(SpiAnswer),
     Scan(I2cScan),
+    Chip(Box<ChipValues>),
     Lines(Vec<GpioLine>),
     Level {
         line: u32,
@@ -90,6 +91,15 @@ pub async fn run_command(
             })
         }
         Command::Scan => Answer::Scan(client.i2c_scan(bus).await?),
+        Command::Chip(chip) => {
+            let (profile, settings) = chip.profile().map_err(|message| {
+                ApiError::new(ErrorCode::Unsupported, message, "Nothing was read.")
+            })?;
+            // Whoever runs it announced the writes before.
+            let allowed = |_| std::future::ready(Ok(()));
+            let values = read_chip(client, bus, chip.address, profile, settings, allowed);
+            Answer::Chip(Box::new(values.await?))
+        }
         Command::List => Answer::Lines(client.gpio_lines(bus).await?),
         Command::Get(line) => Answer::Level {
             line: *line,

@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Sensors of 4 to 20 mA. This is an example: write the ones of your plant, from
+# their labels, and the resistor that you connected.
+
+[[sensor]]
+name = "Tank pressure"
+at_4_ma = 0
+at_20_ma = 10
+unit = "bar"
+resistor_ohm = 100
+tolerance_percent = 1
+# Channel 0 of a bus such as mcp2221-0001/adc.
+input = "0"
+
+[[sensor]]
+name = "Silo level"
+# This one gives 20 mA when the silo is empty.
+at_4_ma = 100
+at_20_ma = 0
+unit = "%"
+resistor_ohm = 100
+# Input 1 of an ADS1115 at address 0x48, on a bus such as mcp2221-0001/i2c.
+input = "0x48:1"

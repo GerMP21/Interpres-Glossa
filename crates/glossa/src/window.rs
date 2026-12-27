@@ -17,7 +17,7 @@ use crate::{
     bus_page::BusPage,
     daemon::{Daemon, State},
     devices::{Destination, Home, Open},
-    network,
+    modbus_tcp, network,
     protocols::Protocols,
     remote, scripts, sessions, settings,
     text::{self, fill, gettext},
@@ -193,6 +193,7 @@ impl Window {
             Destination::Ble => ble::page(daemon),
             Destination::Wifi => wifi::page(daemon),
             Destination::Network => network::page(daemon),
+            Destination::ModbusTcp => modbus_tcp::page(daemon),
             Destination::Remote => remote::page(daemon),
             Destination::Bus { id, protocol } => {
                 let page = BusPage::new(daemon, id, *protocol);

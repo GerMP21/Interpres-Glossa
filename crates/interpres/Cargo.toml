@@ -10,7 +10,7 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-default = ["ble", "ble-capture", "can-listen", "ch347", "infrared", "logic-analyzer", "modbus", "net-api", "radio-spectrum"]
+default = ["ble", "ble-capture", "can-listen", "ch347", "infrared", "logic-analyzer", "modbus", "net-api", "radio-sensors", "radio-spectrum"]
 # Bluetooth Low Energy, through the BlueZ service of the system.
 ble = []
 # Recording the traffic of one BLE device, with a separate program.
@@ -30,8 +30,10 @@ logic-analyzer = []
 modbus = []
 # Levels of radio frequencies with `rtl_power`. There is no feature to transmit.
 radio-spectrum = []
+# What radio sensors measure, with `rtl_433`. It uses the same receiver.
+radio-sensors = ["radio-spectrum"]
 # Simulated devices for tests. Release builds reject it.
-sim = ["ble", "ble-capture", "can-listen", "ch347", "infrared", "logic-analyzer", "modbus", "net-api", "radio-spectrum"]
+sim = ["ble", "ble-capture", "can-listen", "ch347", "infrared", "logic-analyzer", "modbus", "net-api", "radio-sensors", "radio-spectrum"]
 
 [dependencies]
 futures-util.workspace = true

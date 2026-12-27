@@ -11,6 +11,9 @@
 //! `rtl_power` gives levels and ends well even when the tuner does not reach a
 //! frequency or the receiver was disconnected, so both are checked here.
 
+#[cfg(feature = "radio-sensors")]
+pub mod sensors;
+
 use std::{
     fs,
     io::{self, Read as _, Seek as _, Write as _},
@@ -41,6 +44,7 @@ use crate::{
 /// Where the packages of the distributions install them.
 const TEST: &str = "/usr/bin/rtl_test";
 const POWER: &str = "/usr/bin/rtl_power";
+const SENSORS: &str = "/usr/bin/rtl_433";
 /// Time to say what the receiver has. It takes less than a second.
 const ANSWER: Duration = Duration::from_secs(10);
 /// Time to prepare the receiver, besides three sweeps.
@@ -77,6 +81,7 @@ const TUNERS: [(&str, &[(u64, u64)]); 6] = [
 pub struct Source {
     pub test: PathBuf,
     pub power: PathBuf,
+    pub sensors: PathBuf,
     /// Its directory in sysfs.
     pub usb: PathBuf,
 }
@@ -87,6 +92,7 @@ impl Source {
         Self {
             test: TEST.into(),
             power: POWER.into(),
+            sensors: SENSORS.into(),
             usb: node.usb().into(),
         }
     }
@@ -117,7 +123,11 @@ fn disconnected() -> ApiError {
 fn not_started(program: &Path, error: &io::Error) -> ApiError {
     let mut result = if error.kind() == io::ErrorKind::NotFound {
         let message = format!("{} is not installed", program.display());
-        let action = "Install the package `rtl-sdr`.";
+        let action = if program.ends_with("rtl_433") {
+            "Install the package `rtl_433`."
+        } else {
+            "Install the package `rtl-sdr`."
+        };
         ApiError::new(ErrorCode::Unsupported, message, action)
     } else {
         let message = format!("{} did not start: {error}", program.display());
@@ -186,12 +196,13 @@ fn gather(pipe: &mut ChildStderr, text: &mut String) -> io::Result<bool> {
     }
 }
 
-/// Asks a receiver what it has. Blocks for some seconds at most.
+/// Asks a receiver what it has, to use it with a program. Blocks for some seconds at
+/// most.
 ///
 /// # Errors
 ///
 /// Fails if something else has the receiver, a program is missing or it does not answer.
-pub fn describe(source: &Source) -> Result<RadioReceiver, ApiError> {
+pub fn describe(source: &Source, program: &Path) -> Result<RadioReceiver, ApiError> {
     if !source.is_connected() {
         return Err(disconnected());
     }
@@ -205,7 +216,7 @@ pub fn describe(source: &Source) -> Result<RadioReceiver, ApiError> {
             ),
         ));
     }
-    let program = fs::read(&source.power).map_err(|error| not_started(&source.power, &error))?;
+    let content = fs::read(program).map_err(|error| not_started(program, &error))?;
     let failure = |error: io::Error| not_started(&source.test, &error);
     let mut command = program::command(&source.test);
     command.args(["-d", "0", "-t"]);
@@ -231,10 +242,10 @@ pub fn describe(source: &Source) -> Result<RadioReceiver, ApiError> {
         }
     };
     process.end();
-    let name = source.power.file_name().unwrap_or_default();
+    let name = program.file_name().unwrap_or_default();
     Ok(RadioReceiver {
         program: name.to_string_lossy().into_owned(),
-        program_sha256: hex(&Sha256::digest(&program)),
+        program_sha256: hex(&Sha256::digest(&content)),
         ..receiver
     })
 }
@@ -549,6 +560,23 @@ impl Drop for Sweeping {
     }
 }
 
+/// Leaves only what was written whole, and returns the hash of the file.
+fn seal(file: &mut fs::File, length: u64) -> io::Result<String> {
+    file.set_len(length)?;
+    file.sync_all()?;
+    file.rewind()?;
+    let mut content = Vec::new();
+    let mut hash = Sha256::new();
+    loop {
+        content.clear();
+        let piece = (&mut *file).take(64 * 1024).read_to_end(&mut content)?;
+        if piece == 0 {
+            return Ok(hex(&hash.finalize()));
+        }
+        hash.update(&content);
+    }
+}
+
 /// Writes the file of a spectrum, and records it whatever happens.
 pub struct Recording {
     file: fs::File,
@@ -609,23 +637,6 @@ impl Recording {
         Ok(())
     }
 
-    /// Leaves only whole sweeps, and returns the hash of the file.
-    fn finish_file(&mut self) -> io::Result<String> {
-        self.file.set_len(self.length)?;
-        self.file.sync_all()?;
-        self.file.rewind()?;
-        let mut content = Vec::new();
-        let mut hash = Sha256::new();
-        loop {
-            content.clear();
-            let piece = (&mut self.file).take(64 * 1024).read_to_end(&mut content)?;
-            if piece == 0 {
-                return Ok(hex(&hash.finalize()));
-            }
-            hash.update(&content);
-        }
-    }
-
     fn finish(&mut self, reason: &str) -> io::Result<()> {
         let Some(signal) = self.signal.take() else {
             return Ok(());
@@ -638,7 +649,7 @@ impl Recording {
             ending.problem.take()
         };
         let empty = self.result.sweeps == 0;
-        match self.finish_file() {
+        match seal(&mut self.file, self.length) {
             Ok(hash) if !empty => self.result.sha256 = hash,
             Ok(_) => {}
             Err(error) => problem = Some(signal.not_stored(&error)),

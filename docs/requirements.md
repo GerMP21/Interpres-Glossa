@@ -38,7 +38,7 @@ Every P0 and P1 requirement of the PRD of 2026-12-23, with what proves it today 
 | RF-30 Exact errors (P0) | Tested | `known_kernel_errors_have_their_own_code`, `a_time_limit_never_promises_an_outcome` | |
 | RF-31 Everything is recorded (P0) | Tested | `the_intent_is_on_the_disk_before_the_write_happens`, `every_attempt_is_logged_once_with_its_result` | |
 | RF-32 No values from incomplete data (P0) | Tested | `a_corrupted_response_has_no_registers`, `a_capture_that_starts_midway_shows_nothing_false`, `missing_or_empty_data_gives_no_values` | |
-| RF-33 Chip profiles (P1) | Bench | `the_datasheet_example_gives_its_results` | A real BME280 |
+| RF-33 Chip profiles (P1) | Bench | `the_datasheet_example_gives_its_results`, `chips_without_an_identifier_say_that_they_are_not_confirmed` | A real chip of each kind |
 | RF-34 Scripts (P1) | Tested | `the_scripts_of_the_guide_work`, `a_script_is_checked_first_and_stops_at_a_failure` | |
 
 ## API, permissions and safety

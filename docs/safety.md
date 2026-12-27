@@ -27,13 +27,18 @@ No adapter has been accepted by this project yet, so there is no list of recomme
 
 Interpres tells you what it observed. It does not certify that a machine is safe, and it does not replace the manufacturer's procedures.
 
+## Loops of 4 to 20 mA
+
+**Opening a loop in service makes its PLC see 0 mA**, and that can open a valve or stop a process. The inputs of the bridges also share GND with the computer, so 24 V in the wrong place destroy both. [Read how to connect it](protocols/current-loop.md#before-you-connect-it) before you touch a cable. For equipment in service, use an isolated module.
+
 ## What Interpres does by itself
 
 | Bus | What it can do | Barriers |
 |---|---|---|
 | CAN, J1939, ISOBUS | **Only listen.** It cannot send a frame. | The code to send is not in the program. The controller must also confirm listen-only mode, in which it does not even acknowledge frames. Interpres refuses an adapter that does not. |
 | Modbus, listening | **Only listen.** | The port is opened without permission to write. |
-| Modbus, reading | **Sends requests** to read. It cannot write. | Only functions 01 to 04 exist. It listens first, refuses if somebody else speaks, and asks for a confirmation. |
+| Modbus, reading on a serial line | **Sends requests** to read. It cannot write. | Only functions 01 to 04 exist. It listens first, refuses if somebody else speaks, and asks for a confirmation. |
+| Modbus, reading over the network | **Sends requests** to read. It cannot write. | Only functions 01 to 04 exist. It cannot listen first, so it asks for a confirmation for each device, and limits how often it asks. |
 | I2C, SPI, UART, GPIO | Can write. | Each write needs a declared voltage and a confirmation. **Do not use them on a machine in service.** |
 
 - Both CAN and Modbus are off in a new installation.
@@ -50,6 +55,12 @@ Interpres tells you what it observed. It does not certify that a machine is safe
 - the usual master is disconnected or stopped, and the person in charge knows it,
 - nothing that moves depends on the network meanwhile,
 - the manual of the device says what the registers are.
+
+**Over the network there is nothing to listen to.** The messages do not collide, but [Interpres cannot know who else uses the device](protocols/modbus.md#read-over-the-network). Read only if the person in charge says that:
+
+- the device accepts one more connection, so that ours does not take the place of the control system,
+- it can answer a few more requests without delaying the others,
+- if a gateway is in the middle, the serial line behind it can wait its turn.
 
 ## Authorization
 

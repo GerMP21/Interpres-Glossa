@@ -5,7 +5,10 @@
 //!
 //! `REPORTS=directory` keeps them, to see how they look.
 
-use std::{fs::File, path::PathBuf};
+use std::{
+    fs::File,
+    path::{Path, PathBuf},
+};
 
 use interpres::sessions::{Recorder, export::export};
 use interpres_client::RS485_MV;
@@ -365,6 +368,80 @@ fn an_altered_package_gives_no_report() {
     assert!(generate(&altered, &Options::default()).is_err());
 }
 
+/// A session of `tests/data`, exported.
+fn sample(name: &str) -> (TempDir, PathBuf) {
+    let samples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/sessions");
+    let session = std::fs::read_dir(samples.join(name))
+        .expect("it exists")
+        .flatten()
+        .next();
+    let directory = session.expect("one session").path();
+    let root = tempfile::tempdir().expect("a temporary directory");
+    let package = root.path().join("package.tar.zst");
+    export(&directory, &File::create(&package).expect("created")).expect("exported");
+    (root, package)
+}
+
+#[test]
+fn registers_of_the_network_are_shown_as_those_of_a_line() {
+    let (_root, package) = sample("modbus-tcp");
+    let html = generate(&package, &Options::default()).expect("it is made");
+    for text in [
+        "Modbus 255 · holding register 100",
+        "2300",
+        "65436",
+        "holding register 200",
+        "4660",
+        "exception 2",
+        "network/modbus/192.0.2.50:502",
+    ] {
+        assert!(html.contains(text), "missing: {text}");
+    }
+    // The one that was refused has no value.
+    assert!(!html.contains("holding register 900"));
+}
+
+#[test]
+fn radio_sensors_are_shown_with_their_limits() {
+    let (_root, package) = sample("sensors");
+    for (language, expected) in [
+        (
+            Language::English,
+            [
+                "433.92 MHz · 300 s · Fitipower FC0013 · complete · messages saved: 4 · of sensors \
+                 that nobody chose: 7 · not of a sensor: 2",
+                "Nexus-TH/92:1 · messages: 3 · temperature: first 21.2 °C, last 20.9 °C, lowest \
+                 20.9 °C, highest 21.6 °C",
+                "UNVERIFIED, since its messages have no check: 3",
+                "A sensor that was not heard can be working",
+            ],
+        ),
+        (
+            Language::Spanish,
+            [
+                "completo · mensajes guardados: 4 · de sensores que nadie eligió: 7",
+                "temperatura: primero 21.2 °C, último 20.9 °C, mínimo 20.9 °C, máximo 21.6 °C",
+                "SIN VERIFICAR, porque sus mensajes no tienen comprobación: 3",
+                "Un sensor que no se escuchó puede estar funcionando",
+            ],
+        ),
+    ] {
+        let options = Options {
+            language,
+            ..Options::default()
+        };
+        let html = generate(&package, &options).expect("it is made");
+        for text in expected {
+            assert!(html.contains(text), "missing: {text}");
+        }
+        // The one with a check is not marked.
+        assert_eq!(
+            html.matches("UNVERIFIED").count() + html.matches("SIN VERIFICAR").count(),
+            1
+        );
+    }
+}
+
 #[test]
 fn a_spectrum_is_shown_with_its_limits() {
     let samples = concat!(
@@ -409,4 +486,111 @@ fn a_spectrum_is_shown_with_its_limits() {
         }
         assert!(!html.contains("dBm"));
     }
+}
+
+#[test]
+fn bytes_that_are_not_of_the_chosen_chip_are_said() {
+    let (root, mut recorder) = setup("Another chip");
+    let mut chosen = request("i2c.chip", Some(0x68), "");
+    chosen.parameters = json!({ "chip": "ds3231", "settings": {} });
+    recorder.operation(chosen, ok("")).expect("it is recorded");
+    let read = request("i2c.read", Some(0x68), "00");
+    let bytes = "ff".repeat(19);
+    recorder
+        .operation(read, ok(&bytes))
+        .expect("it is recorded");
+    let package = finish(&root, &mut recorder);
+    let html = generate(&package, &Options::default()).expect("it is made");
+    assert!(html.contains("no value: the bytes are damaged, or are not of this chip"));
+    assert!(html.contains("#2") && !html.contains("Date and time"));
+}
+
+/// The chips have no identifier, so the report knows them only if somebody said it.
+#[test]
+fn chosen_chips_are_shown_with_what_is_not_certain() {
+    let (_root, package) = sample("chips");
+    let html = |language| {
+        let options = Options {
+            language,
+            ..Options::default()
+        };
+        generate(&package, &options).expect("it is made")
+    };
+    let english = html(Language::English);
+    keep("chips", &english);
+    for text in [
+        "INA219 · Current",
+        "100.00 mA",
+        "Shunt resistor 0.1 Ω",
+        "because it has no identifier",
+        "ADS1115 · Voltage",
+        "4.0959 V",
+        "use a wider range",
+        "SHT31 · Humidity",
+        "DS3231 · Date and time",
+        "2026-12-26 22:10:05",
+        "The clock stopped at some moment",
+    ] {
+        assert!(english.contains(text), "{text}");
+    }
+    // They were read twice, and the first time nobody had said which chip it is.
+    assert_eq!(english.matches("INA219 · Current").count(), 1);
+    let spanish = html(Language::Spanish);
+    keep("chips-es", &spanish);
+    for text in [
+        "INA219 · Corriente",
+        "Resistencia shunt 0.1 Ω",
+        "no tiene identificador",
+        "usá un rango mayor",
+        "El reloj se detuvo en algún momento",
+    ] {
+        assert!(spanish.contains(text), "{text}");
+    }
+    assert!(!spanish.contains("because it has"));
+}
+
+#[test]
+fn loops_are_calculated_again_and_corrections_are_visible() {
+    let (_root, package) = sample("loops");
+    let html = |language| {
+        let options = Options {
+            language,
+            ..Options::default()
+        };
+        generate(&package, &options).expect("it is made")
+    };
+    let english = html(Language::English);
+    keep("loops", &english);
+    for text in [
+        "<h3>Tank pressure</h3>",
+        "4 mA = 0 bar, 20 mA = 10 bar",
+        // 1.2 V over the corrected 96 Ω are 12.5 mA.
+        "12.50 ± 0.15 mA · 5.31 ± 0.10 bar",
+        "The technician corrected what was declared",
+        "100 Ω ± 1 % (#1) → 96 Ω ± 1 % (#6)",
+        "failed, without a value: 1",
+        "Possible fault signal",
+        "The sensor may be signalling a fault",
+        "<h3>Loop of 4 to 20 mA</h3>",
+        "mcp2221-0001/i2c 0x48:1",
+        "8.00 mA · 25.0 %",
+        "The uncertainty is not known",
+        "was not compared with an instrument",
+        // The voltages are the same as always.
+        "ADC 0",
+        "1.200 V",
+    ] {
+        assert!(english.contains(text), "missing: {text}");
+    }
+    let spanish = html(Language::Spanish);
+    keep("loops-es", &spanish);
+    for text in [
+        "<h3>Lazo de 4 a 20 mA</h3>",
+        "El técnico corrigió lo que se había declarado",
+        "Posible señal de falla",
+        "No se conoce la incertidumbre",
+    ] {
+        assert!(spanish.contains(text), "missing: {text}");
+    }
+    assert!(!spanish.contains("Possible fault"));
 }

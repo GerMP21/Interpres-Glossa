@@ -20,7 +20,7 @@ struct Definition {
 
 /// Every flag of the MVP. The change that implements a feature adds its Cargo
 /// feature and replaces `compiled` with `cfg!(feature = "...")`.
-const DEFINITIONS: [Definition; 10] = [
+const DEFINITIONS: [Definition; 11] = [
     Definition {
         name: "usb_bridges",
         default: true,
@@ -70,6 +70,11 @@ const DEFINITIONS: [Definition; 10] = [
         name: "radio_spectrum",
         default: false,
         compiled: cfg!(feature = "radio-spectrum"),
+    },
+    Definition {
+        name: "radio_sensors",
+        default: false,
+        compiled: cfg!(feature = "radio-sensors"),
     },
 ];
 
@@ -176,7 +181,8 @@ mod tests {
                 "can_listen",
                 "modbus_read",
                 "ir",
-                "radio_spectrum"
+                "radio_spectrum",
+                "radio_sensors"
             ]
         );
     }

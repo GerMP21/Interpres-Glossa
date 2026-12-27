@@ -3,27 +3,31 @@ SPDX-FileCopyrightText: 2026 German Martinez
 SPDX-License-Identifier: MIT OR Apache-2.0
 -->
 
-# Radio spectrum
+# Radio
 
-An RTL-SDR receiver measures how strong the radio is at each frequency of a range. It answers questions such as whether a remote control transmits, at which frequency, or whether something interferes with a sensor.
+An RTL-SDR receiver does two things here:
 
-**It only receives.** Nothing here can transmit, and it does not decode what others send: only levels are kept.
+- **Spectrum:** it measures how strong the radio is at each frequency of a range. It answers questions such as whether a remote control transmits, at which frequency, or whether something interferes with a sensor. Only levels are kept.
+- **[Sensors](#sensors):** it reads what thermometers, weather stations, tires and other known sensors of 433 or 915 MHz send. Only the ones that you choose are kept.
+
+**It only receives.** Nothing here can transmit.
 
 It was tried with one receiver, a generic one with the tuner FC0013. The examples use the simulated receiver of the tests.
 
 ## The exception
 
-The kernel has a driver for these receivers, but only for television. The programs `rtl_test` and `rtl_power` of the package `rtl-sdr` use the USB device directly (`docs/adr/0013` in the repository says why). They run in another process, without the network capability of the daemon, and stop when the capture does.
+The kernel has a driver for these receivers, but only for television. The programs `rtl_test` and `rtl_power` of the package `rtl-sdr`, and `rtl_433` of the package with that name, use the USB device directly (`docs/adr/0013` and `docs/adr/0014` in the repository say why). They run in another process, without the network capability of the daemon, and stop when the capture does.
 
 ## What you need
 
 1. A receiver with the USB identifier `0bda:2832` or `0bda:2838`, which almost every RTL-SDR has. Only one can be connected.
-2. The package `rtl-sdr`, with the package manager of your distribution.
+2. The package `rtl-sdr`, with the package manager of your distribution. For the sensors, also `rtl_433`.
 3. An antenna for the frequencies that you look for. Its length matters more than the receiver.
-4. The flag, in `/etc/interpres/flags.toml`. Restart the service after that.
+4. The flag of what you want to use, in `/etc/interpres/flags.toml`. Restart the service after that.
 
    ```toml
    radio_spectrum = true
+   radio_sensors = true
    ```
 
 **Never connect the receiver to the output of a transmitter**, such as a handheld radio. That destroys the receiver.
@@ -83,6 +87,34 @@ The levels are in `espectro-1.csv`, in the [session](../sessions.md). A spreadsh
 - **`(?)` marks what the receiver itself can have produced.** It gives a constant peak at the center of each piece that it measures. Measure again with a range that starts a little higher: the false one moves, and a real signal stays at its frequency.
 - A strong transmitter nearby makes the receiver invent others. Lower the gain: the false ones disappear or fall much more than the real one.
 - A tuner gives levels even where it does not reach, and they mean nothing. So Interpres rejects a range out of the usual one of the tuner. If it does not know the tuner, it says so and measures.
+
+## Sensors
+
+```console
+$ interpres-cli radio sensors rtlsdr-00000001/radio --time 10s --save Nexus-TH/92:1
+10:00:03  Nexus-TH/92:1             temperature 21.5 °C, humidity 40 %, battery good  (unverified)  [saved]
+10:00:03  Acme-Tire/5ec7e7          temperature 25 °C, pressure 230 kPa, battery not reported
+10:00:03  something that is not a sensor, such as a remote control
+...
+```
+
+Run it first without `--save` to see how each sensor is called: its model, its identifier and, after the colon, its channel. Then repeat it with `--save` for each one of yours. Ctrl+C stops it, and what was saved stays in `sensores-radio-1.jsonl`, in the session. Its [format](../session-format/README.md#radio-sensors) is published.
+
+| Option | Without it |
+|---|---|
+| `--frequency 915M`: the center of what is heard | 433.92 MHz |
+| `--save MODEL/ID:CHANNEL`: a sensor to keep. It can be repeated, up to 64 times. | Nothing is kept |
+| `--gain 19.7`: one of the gains of `radio show` | The receiver chooses it |
+| `--time 2h`: up to 24 hours | 5 minutes |
+
+**The sensors of your neighbors are also heard.** They are shown and never kept: the session only says how many messages were not saved. Another computer that [looks](../remote-access.md) sees only the chosen ones. Nothing shows the code of a remote control, a key or an alarm.
+
+What a message proves:
+
+- **`(unverified)` means that the message has no check**, so noise can have changed its values. Compare it with the next one and with the display of the sensor.
+- The identifier does not prove which sensor it is. Another one can have the same, and in many models it changes when its battery is replaced.
+- The values and their scale come from `rtl_433`. Nobody compared them with an instrument.
+- **A sensor that is not heard can be working.** Many transmit only every few minutes, so wait at least ten. If you know its frequency, look at the spectrum there.
 
 ## The voltage of the antenna
 

@@ -7,6 +7,7 @@ mod adc;
 mod agent;
 mod ble;
 mod can;
+mod current_loop;
 mod decode;
 mod flash;
 mod gpio;
@@ -16,6 +17,7 @@ mod isobus;
 mod j1939;
 mod logic;
 mod modbus;
+mod modbus_tcp;
 mod network;
 mod notice;
 mod output;
@@ -24,6 +26,7 @@ mod profile;
 mod radio;
 mod remote;
 mod script;
+mod sensors;
 mod shell;
 mod show;
 mod spi;
@@ -75,7 +78,7 @@ enum Command {
     /// Capture signals with a logic analyzer.
     #[command(subcommand)]
     Logic(logic::Logic),
-    /// Measure the levels of radio frequencies, without any way to transmit.
+    /// Measure radio frequencies and read radio sensors, without any way to transmit.
     #[command(subcommand)]
     Radio(radio::Radio),
     /// Read and control GPIO lines.
@@ -111,9 +114,12 @@ enum Command {
     /// See who is heard on an ISOBUS network, without any way to send.
     #[command(subcommand)]
     Isobus(isobus::Isobus),
-    /// Listen to Modbus RTU networks, or read from their devices.
+    /// Listen to Modbus RTU networks, or read from devices of a line or of the network.
     #[command(subcommand)]
     Modbus(modbus::Modbus),
+    /// Measure sensors of 4 to 20 mA, over a resistor that you connected.
+    #[command(subcommand)]
+    Loop(current_loop::CurrentLoop),
     /// Work with a bus line by line, with a short syntax such as `[0x50 0x00 r:8]`.
     Interactive {
         /// Bus from `bridges`. It can also be chosen later.
@@ -227,6 +233,7 @@ async fn execute(command: &Command, json: bool) -> Result<Report, ApiError> {
         Command::Net(command) => return network::execute(&client, command, json).await,
         Command::Remote(command) => return remote::execute(&client, command, json).await,
         Command::Can(command) => return can::execute(&client, command, json).await,
+        Command::Loop(command) => return current_loop::execute(&client, command, json).await,
         Command::J1939(command) => {
             return j1939::execute(Some(&client), command, json).await;
         }

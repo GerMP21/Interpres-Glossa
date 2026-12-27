@@ -2,10 +2,11 @@
 # SPDX-FileCopyrightText: 2026 German Martinez
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-# Answers like `rtl_test` and `rtl_power`, by the name that it is called with. The file
+# Answers like `rtl_test`, `rtl_power` and `rtl_433`, by the name that it is called with. The file
 # `behavior` next to it chooses how it fails, and `arguments` keeps what it was asked.
 # It gives 20 sweeps each second, with a signal at 433.92 MHz from the third one and a
-# false one at the center of each tuning.
+# false one at the center of each tuning. As `rtl_433`, it gives a thermometer, a tire,
+# a remote control and an alarm in turns, with values that are made up.
 
 directory=${0%/*}
 name=${0##*/}
@@ -40,6 +41,42 @@ if [ "$name" = rtl_test ]; then
     fi
     echo 'No E4000 tuner found, aborting.' >&2
     exit 0
+fi
+
+if [ "$name" = rtl_433 ]; then
+    if [ "$1 $2" != '-c /dev/null' ]; then
+        echo 'It would read the configuration of this computer' >&2
+        exit 1
+    fi
+    echo 'SDR: Using device 0: Simulated, SN: 1234567, "Simulated"'
+    if [ "$behavior" = stubborn ]; then
+        trap '' TERM
+    fi
+    if [ "$behavior" = silent ]; then
+        exec sleep 60
+    fi
+    turn=0
+    while :; do
+        turn=$((turn + 1))
+        tail='"mod" : "ASK", "freq" : 433.910, "rssi" : -3.500, "snr" : 20.000, "noise" : -23.500}'
+        printf '{"time" : "t", "protocol" : 19, "model" : "Nexus-TH", "id" : 92, "channel" : 1, "battery_ok" : 1, "temperature_C" : %d.500, "humidity" : 40, %s\n' $((20 + turn % 3)) "$tail"
+        printf '{"time" : "t", "type" : "TPMS", "model" : "Acme-Tire", "id" : "5ec7e7", "pressure_kPa" : 230.000, "temperature_C" : 25.000, "mic" : "CRC", %s\n' "$tail"
+        printf '{"time" : "t", "model" : "Acme-Remote", "id" : 987654, "button" : 3, "code" : "c0dec0de", %s\n' "$tail"
+        printf '{"time" : "t", "model" : "Acme-Door", "id" : 987655, "contact_open" : 1, "temperature_C" : 20.000, %s\n' "$tail"
+        if [ "$behavior" = invalid ] && [ $turn = 2 ]; then
+            printf '{"time" : "t", "model" : "Nexus-TH", "id" : 92, "chan\n'
+            printf '{"time" : "t", "model" : "Nexus-TH", "id" : 92, "channel" : 1, "temperature_C" : "hot"}\n'
+        fi
+        if [ "$behavior" = ends ] && [ $turn = 3 ]; then
+            echo 'async read stalled' >&2
+            exit 3
+        fi
+        # It stays as it is, to see it in a picture.
+        if [ "$behavior" = presses ] && [ $turn = 3 ]; then
+            exec sleep 60
+        fi
+        sleep 0.05
+    done
 fi
 
 while [ $# -gt 0 ]; do

@@ -16,6 +16,7 @@ struct Readme;
 
 pub mod ble;
 pub mod can;
+pub mod current_loop;
 pub mod flash;
 pub mod isobus;
 pub mod j1939;

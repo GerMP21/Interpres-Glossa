@@ -26,7 +26,7 @@ use interpres_common::{
 use tokio::sync::mpsc;
 
 use crate::{
-    adc,
+    adc, chips,
     daemon::Daemon,
     error_view::ErrorView,
     log::hex,
@@ -622,6 +622,7 @@ fn describe_answer(answer: &Answer) -> String {
             }
             text
         }
+        Answer::Chip(chip) => chips::summary(chip),
         Answer::Lines(lines) => ngettext("{n} line described", "{n} lines described", lines.len()),
         Answer::Level { high: level, .. } => high(*level),
         Answer::Adc(reading) => {

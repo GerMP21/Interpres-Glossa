@@ -6,12 +6,18 @@
 
 use std::fmt::Write as _;
 
-use interpres_decoders::modbus::{ReadFunction, ReadRequest};
+use interpres_decoders::{
+    current_loop::Loop,
+    modbus::{DIRECT_UNIT, ReadFunction, ReadRequest},
+    profiles::{Profile, Settings},
+};
 
 use interpres_client::{
     I2cMessage, I2cReadRequest, I2cTransferRequest, RS232_MV, RS485_MV, SpiTransferRequest,
     UartSettings,
 };
+
+use crate::LoopInput;
 
 const PROGRAM: &str = "interpres-cli";
 
@@ -51,6 +57,61 @@ pub fn i2c_read(bus: &str, request: &I2cReadRequest) -> String {
         let _ = write!(command, " -n {}", request.length);
     }
     command
+}
+
+/// The values of a known chip, with the voltage of the circuit if it needs a write.
+#[must_use]
+pub fn i2c_profile(
+    bus: &str,
+    address: u8,
+    profile: &Profile,
+    settings: &Settings,
+    voltage_mv: Option<u32>,
+) -> String {
+    let mut command = format!(
+        "{PROGRAM} i2c profile {} 0x{address:02x} {}",
+        quote(bus),
+        profile.name
+    );
+    for (setting, value) in settings.iter() {
+        let _ = write!(command, " --set {}={value}", setting.name);
+    }
+    if let Some(millivolts) = voltage_mv {
+        let _ = write!(command, " --voltage {}", voltage(millivolts));
+    }
+    command
+}
+
+/// Measures a loop of 4 to 20 mA once, with the voltage of the circuit if it needs a
+/// write.
+#[must_use]
+pub fn loop_read(bus: &str, input: LoopInput, settings: &Loop, voltage_mv: Option<u32>) -> String {
+    let mut command = format!(
+        "{PROGRAM} loop read {} {input} --resistor {}",
+        quote(bus),
+        settings.resistor_ohm
+    );
+    if let Some(tolerance) = settings.tolerance_percent {
+        let _ = write!(command, " --tolerance {tolerance}");
+    }
+    if let Some(span) = &settings.span {
+        let range = format!("{}..{} {}", span.at_4_ma, span.at_20_ma, span.unit);
+        let _ = write!(command, " --range {}", quote(range.trim_end()));
+    }
+    if let Some(millivolts) = voltage_mv.filter(|_| input.scale_volts().is_some()) {
+        let _ = write!(command, " --voltage {}", voltage(millivolts));
+    }
+    command
+}
+
+/// The line of a script for the values of a known chip.
+#[must_use]
+pub fn i2c_chip_line(address: u8, profile: &Profile, settings: &Settings) -> String {
+    let mut line = format!("chip 0x{address:02x} {}", profile.name);
+    for (setting, value) in settings.iter() {
+        let _ = write!(line, " {}={value}", setting.name);
+    }
+    line
 }
 
 /// An I2C write of one message, with the voltage of the circuit if it is known.
@@ -108,6 +169,32 @@ pub fn spi_transfer(
     command
 }
 
+/// What a Modbus request reads, as the commands write it.
+fn registers(request: &ReadRequest) -> String {
+    let table = match request.function() {
+        ReadFunction::Coils => "coils",
+        ReadFunction::DiscreteInputs => "discrete",
+        ReadFunction::HoldingRegisters => "holding",
+        ReadFunction::InputRegisters => "input",
+    };
+    let mut text = format!("{table} {}", request.start());
+    if request.count() != 1 {
+        let _ = write!(text, " {}", request.count());
+    }
+    text
+}
+
+/// A Modbus read over the network. The device of the request is not used.
+#[must_use]
+pub fn modbus_tcp_read(address: &str, unit: u8, request: &ReadRequest) -> String {
+    let (address, registers) = (quote(address), registers(request));
+    let mut command = format!("{PROGRAM} modbus tcp read {address} {registers}");
+    if unit != DIRECT_UNIT {
+        let _ = write!(command, " --unit {unit}");
+    }
+    command
+}
+
 /// A Modbus read.
 #[must_use]
 pub fn modbus_read(
@@ -116,20 +203,11 @@ pub fn modbus_read(
     request: &ReadRequest,
     voltage_mv: Option<u32>,
 ) -> String {
-    let table = match request.function() {
-        ReadFunction::Coils => "coils",
-        ReadFunction::DiscreteInputs => "discrete",
-        ReadFunction::HoldingRegisters => "holding",
-        ReadFunction::InputRegisters => "input",
-    };
     let mut command = format!(
-        "{PROGRAM} modbus read {} {table} {}",
+        "{PROGRAM} modbus read {} {}",
         quote(bus),
-        request.start()
+        registers(request)
     );
-    if request.count() != 1 {
-        let _ = write!(command, " {}", request.count());
-    }
     let _ = write!(
         command,
         " --device {} --baud {}",
@@ -246,5 +324,13 @@ mod tests {
             memory_confirmed: true,
         };
         assert_eq!(i2c_transfer_line(&request), "memory [0x50 0x00 0x10 r:2]");
+        for profile in interpres_decoders::profiles::PROFILES {
+            let settings = profile.settings(&[]).expect("the usual ones");
+            let line = i2c_chip_line(0x44, profile, &settings);
+            let Ok(Command::Chip(chip)) = parse(&line, Some("i2c")) else {
+                panic!("{line} is a chip");
+            };
+            assert_eq!((chip.address, chip.name), (0x44, profile.name));
+        }
     }
 }

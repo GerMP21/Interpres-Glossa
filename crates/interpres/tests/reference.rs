@@ -91,6 +91,7 @@ async fn the_reference_is_what_the_daemon_has() {
     sysfs.plug_can("1-3", Some("0001"), 0);
     sysfs.plug_spi("1-4", Some("0001"), 0, 1);
     sysfs.plug_analyzer("1-5", true);
+    sysfs.plug_receiver("1-6", "00000001", None);
     let _notify = common::serve(&bus, &sysfs, "", CanBus::new().adapters()).await;
     let client = common::client(&bus).await;
     let connection = bus.connect().await;
@@ -119,7 +120,7 @@ async fn the_reference_is_what_the_daemon_has() {
         }
     }
     // One for each `#[interface]` of the service.
-    assert_eq!(found.len(), 17, "{:?}", found.keys());
+    assert_eq!(found.len(), 19, "{:?}", found.keys());
 
     let mut text = String::from(START);
     for (name, (shown, table)) in found {

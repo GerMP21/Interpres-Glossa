@@ -12,7 +12,7 @@ use std::{
 };
 
 use adw::prelude::*;
-use glossa::text::gettext;
+use glossa::text::{gettext, language};
 use gtk::gdk;
 use interpres::{
     hardware::Adapters,
@@ -20,8 +20,11 @@ use interpres::{
     sessions::{Environment, Recorder},
     sim::{AdcInput, CanBus, GpioChip, I2cBus, SerialLine, SpiBus, adapters},
 };
-use interpres_common::session::{Computer, Outcome, Request, Status};
-use interpres_decoders::modbus::crc;
+use interpres_common::{
+    chip_words, loop_state,
+    session::{Computer, Outcome, Request, Status},
+};
+use interpres_decoders::{current_loop::State, modbus::crc};
 use interpres_testing::SIGROK;
 
 use crate::{
@@ -32,6 +35,10 @@ use crate::{
 pub const CASES: &[Case] = &[
     ("tour_pictures_en", ENGLISH, || pictures(bridges)),
     ("tour_pictures_es", SPANISH, || pictures(bridges)),
+    ("tour_pictures_i2c_en", ENGLISH, || pictures(i2c)),
+    ("tour_pictures_i2c_es", SPANISH, || pictures(i2c)),
+    ("tour_pictures_loop_en", ENGLISH, || pictures(current_loop)),
+    ("tour_pictures_loop_es", SPANISH, || pictures(current_loop)),
     ("tour_pictures_network_en", ENGLISH, || pictures(network)),
     ("tour_pictures_network_es", SPANISH, || pictures(network)),
     ("tour_pictures_radio_en", ENGLISH, || pictures(radio)),
@@ -49,6 +56,8 @@ const RECORDING: &str = include_str!("../../../../tests/data/machine.log");
 
 struct Bench {
     equipment: Equipment,
+    i2c: I2cBus,
+    input: AdcInput,
     can: CanBus,
     line: SerialLine,
 }
@@ -128,11 +137,13 @@ fn bench() -> Bench {
     };
     equipment.start(
         "can_listen = true\nmodbus_read = true\nnet_api = true\nir = true\n\
-         radio_spectrum = true",
+         radio_spectrum = true\nradio_sensors = true",
         adapters,
     );
     Bench {
         equipment,
+        i2c,
+        input,
         can,
         line,
     }
@@ -141,11 +152,73 @@ fn bench() -> Bench {
 /// Visits every screen, in the language of the process.
 fn tour(bench: &Bench, user: &User, look: Look<'_>) {
     bridges(bench, user, look);
+    i2c(bench, user, look);
+    current_loop(bench, user, look);
     network(bench, user, look);
     radio(bench, user, look);
 }
 
 type Look<'a> = &'a dyn Fn(&str);
+
+/// How to connect a loop, and its states.
+fn current_loop(bench: &Bench, user: &User, look: Look<'_>) {
+    let press = |text: &str| user.press(&gettext(text));
+    let set = |title: &str, text: &str| user.entry(&gettext(title)).set_text(text);
+    press("Analog inputs");
+    user.expect("731");
+    press("Measure a loop…");
+    look("loop-before");
+    press("It is connected like this");
+    set("Resistor, in ohms", "100");
+    set("Tolerance of the resistor in %, optional", "1");
+    set("Its value with 4 mA, optional", "0");
+    set("Its value with 20 mA, optional", "10");
+    set("Its unit, optional", "bar");
+    for (raw, state, name) in [
+        (600, State::Normal, "loop-normal"),
+        (175, State::Fault, "loop-fault"),
+        (1, State::Open, "loop-open"),
+        (1023, State::Saturated, "loop-saturated"),
+    ] {
+        bench.input.set(0, raw, Some(2.0));
+        press("Measure the loop");
+        user.expect(loop_state(state, None, language()).0);
+        user.until("it can measure again", |user| {
+            user.button(&gettext("Measure the loop")).is_sensitive()
+        });
+        look(name);
+    }
+    user.back();
+}
+
+/// The map, a known chip and a write.
+fn i2c(bench: &Bench, user: &User, look: Look<'_>) {
+    let press = |text: &str| user.press(&gettext(text));
+    let expect = |text: &str| user.expect(&gettext(text));
+    user.press("I2C");
+    press("Scan the bus");
+    user.expect("76\n●");
+    look("i2c");
+    user.press("76\n●");
+    press("Read from the device");
+    expect("History");
+    // It has the time, so its picture would always be different.
+    user.expect_usable();
+    press("Write");
+    look("i2c-write");
+
+    press("Read");
+    crate::i2c::add_words(&bench.i2c);
+    let address = user.entry(&gettext("Address, hexadecimal"));
+    address.set_text("40");
+    user.press("INA219");
+    let shunt = chip_words("Shunt resistor", language());
+    user.entry(&format!("{shunt}, Ω")).set_text("0.1");
+    user.press_nth(&gettext("Read values"), 1);
+    user.expect("100.00 mA");
+    look("i2c-chip");
+    user.back();
+}
 
 /// What a bridge does, the sessions and the settings.
 fn bridges(bench: &Bench, user: &User, look: Look<'_>) {
@@ -160,19 +233,6 @@ fn bridges(bench: &Bench, user: &User, look: Look<'_>) {
     look("home");
     press("Choose by protocol");
     look("protocols");
-    user.back();
-
-    user.press("I2C");
-    press("Scan the bus");
-    user.expect("76\n●");
-    look("i2c");
-    user.press("76\n●");
-    press("Read from the device");
-    expect("History");
-    // It has the time, so its picture would always be different.
-    user.expect_usable();
-    press("Write");
-    look("i2c-write");
     user.back();
 
     user.press("GPIO");
@@ -321,6 +381,21 @@ fn radio(_: &Bench, user: &User, look: Look<'_>) {
     user.press("433.917969 MHz · 10.2 dB");
     look("spectrum-measured");
     user.back();
+    press("Radio sensors");
+    press("Prepare the receiver");
+    user.expect("433.92 MHz");
+    look("sensors");
+    press("Start");
+    // Its last value, so that every picture has the same ones.
+    user.expect("20.5 °C");
+    user.press("Nexus-TH/92:1");
+    user.expect(&gettext("Chosen to be saved"));
+    look("sensors-heard");
+    press("Stop");
+    // How many arrived until now depends on the moment.
+    let others = gettext("Messages of sensors that you did not choose: {n}.");
+    user.expect(others.split("{n}").next().expect("it has a start"));
+    user.back();
 }
 
 /// What the computer does without a bridge.
@@ -351,6 +426,13 @@ fn network(bench: &Bench, user: &User, look: Look<'_>) {
 
     user.press("UDP, TCP");
     look("network");
+    user.back();
+
+    user.press("Modbus TCP");
+    user.entry(&gettext("Address, such as 192.168.1.50"))
+        .set_text("192.168.1.50");
+    user.expect("interpres-cli modbus tcp read 192.168.1.50");
+    look("modbus-tcp");
     user.back();
 
     press("Remote access");

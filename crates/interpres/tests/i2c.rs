@@ -121,3 +121,83 @@ async fn silence_and_a_failing_bus_are_different_errors() {
     };
     assert!(recorded(&bus).iter().all(failed));
 }
+
+#[tokio::test]
+async fn a_chosen_chip_is_recorded_and_nothing_is_sent() {
+    let (bus, sysfs, i2c) = devices();
+    let _service = serve(&bus, &sysfs, "", i2c.adapters()).await;
+    let client = client(&bus).await;
+    client.acquire(MCP2221).await.expect("it is free");
+    let shunt = [("shunt", "0.1")];
+    let done = client.declare_chip(MCP2221, 0x40, "ina219", &shunt);
+    done.await.expect("it is recorded");
+    let long = "a".repeat(33);
+    let many: Vec<_> = (0..9).map(|n| n.to_string()).collect();
+    let many: Vec<_> = many.iter().map(|own| (own.as_str(), "1")).collect();
+    for (address, chip, settings) in [
+        (0x80, "ina219", &shunt[..]),
+        (0x40, "", &shunt),
+        (0x40, "INA 219", &shunt),
+        (0x40, &long, &shunt),
+        (0x40, "ina219", &[("shunt", "")]),
+        (0x40, "ina219", &[("shunt", "a\nb")]),
+        (0x40, "ina219", &[("shunt", &long)]),
+        (0x40, "ina219", &many),
+    ] {
+        let done = client.declare_chip(MCP2221, address, chip, settings);
+        let error = done.await.expect_err("it is not valid");
+        assert_eq!(error.code, ErrorCode::Unsupported);
+    }
+    assert!(i2c.log().is_empty(), "nothing reaches the bus");
+    let lines = recorded(&bus);
+    let [
+        Line {
+            record: Record::Operation { request, .. },
+            ..
+        },
+    ] = &lines[..]
+    else {
+        panic!("there is one");
+    };
+    assert_eq!(request.operation, "i2c.chip");
+    assert_eq!(request.address, Some(0x40));
+    assert_eq!(
+        request.parameters,
+        serde_json::json!({ "chip": "ina219", "settings": { "shunt": "0.1" } })
+    );
+}
+
+#[tokio::test]
+async fn a_loop_of_a_chip_is_recorded_and_nothing_is_sent() {
+    let (bus, sysfs, i2c) = devices();
+    let _service = serve(&bus, &sysfs, "", i2c.adapters()).await;
+    let client = client(&bus).await;
+    let settings = [("resistor_ohm", "100")];
+    let done = client.i2c_declare_loop(MCP2221, 0x48, "1", &settings, false);
+    assert!(done.await.is_err(), "nobody acquired it");
+    client.acquire(MCP2221).await.expect("it is free");
+    let done = client.i2c_declare_loop(MCP2221, 0x48, "1", &settings, true);
+    done.await.expect("it is recorded");
+    for (address, input) in [(0x80, "1"), (0x48, ""), (0x48, "A 1")] {
+        let done = client.i2c_declare_loop(MCP2221, address, input, &settings, false);
+        assert!(done.await.is_err(), "{input}");
+    }
+    assert!(i2c.log().is_empty(), "nothing reaches the bus");
+    let lines = recorded(&bus);
+    let [
+        Line {
+            record: Record::Operation { request, .. },
+            ..
+        },
+    ] = &lines[..]
+    else {
+        panic!("there is one");
+    };
+    assert_eq!(request.operation, "loop.declare");
+    assert_eq!(
+        request.parameters,
+        serde_json::json!({
+            "input": "1", "settings": { "resistor_ohm": "100" }, "corrects": true,
+        })
+    );
+}

@@ -474,6 +474,109 @@ pub struct SpectrumCapture {
     pub action: String,
 }
 
+/// What tells a radio sensor from the others of its model. None of it proves which one
+/// it is: it can be repeated, and in many models it changes with the battery.
+#[derive(
+    Clone, Debug, Default, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, Type,
+)]
+pub struct SensorKey {
+    /// As `rtl_433` calls it.
+    pub model: String,
+    /// Its identifier, or empty if it sends none.
+    pub id: String,
+    /// Its channel, or empty if it sends none.
+    pub channel: String,
+}
+
+/// Where to listen to radio sensors, and which ones to save.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct SensorsRequest {
+    /// Center of what the receiver listens to.
+    pub frequency_hz: u64,
+    /// Let the receiver choose the gain.
+    pub automatic_gain: bool,
+    /// One of the gains of the receiver, unless it is automatic.
+    pub gain_tenths: i32,
+    /// How long to listen.
+    pub seconds: u32,
+    /// Sensors that are saved from the start. No other one is, until it is chosen.
+    pub saved: Vec<SensorKey>,
+}
+
+/// A reception of radio sensors that started.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct SensorsStarted {
+    /// Where the chosen ones are saved.
+    pub session: String,
+    /// Name of the file in the session. It disappears if nothing is saved.
+    pub file: String,
+    /// What receives them.
+    pub receiver: RadioReceiver,
+}
+
+/// Something that a radio sensor measured.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize, Type)]
+pub struct SensorValue {
+    /// What it is, such as `temperature`.
+    pub name: String,
+    /// Its value, in the unit.
+    pub value: f64,
+    /// Such as `°C`.
+    pub unit: String,
+}
+
+/// The messages of one chosen sensor in a reception.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize, Type)]
+pub struct SensorSummary {
+    /// Which one.
+    pub key: SensorKey,
+    /// How many of its messages were saved.
+    pub messages: u32,
+    /// How many of them have no check of their content.
+    pub unverified: u32,
+    /// The first value of each measurement.
+    pub first: Vec<SensorValue>,
+    /// The last ones.
+    pub last: Vec<SensorValue>,
+    /// The lowest ones.
+    pub lowest: Vec<SensorValue>,
+    /// The highest ones.
+    pub highest: Vec<SensorValue>,
+}
+
+/// How a reception of radio sensors ended, complete or not.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize, Type)]
+pub struct SensorsCapture {
+    /// Where it is.
+    pub session: String,
+    /// Its name in the session, or empty if nothing was saved.
+    pub file: String,
+    /// What received it.
+    pub receiver: RadioReceiver,
+    /// What was asked for, with the sensors that were being saved at the end.
+    pub request: SensorsRequest,
+    /// Each sensor that has something in the file.
+    pub sensors: Vec<SensorSummary>,
+    /// Messages in the file.
+    pub saved: u32,
+    /// Messages of sensors that nobody chose. Nothing else is kept of them.
+    pub not_chosen: u32,
+    /// Messages of what is not a sensor, such as a remote control.
+    pub others: u32,
+    /// Lines that were not understood and were discarded.
+    pub not_understood: u32,
+    /// Messages of chosen sensors that could not wait for the disk.
+    pub not_stored: u32,
+    /// Whether it lasted as long as requested.
+    pub complete: bool,
+    /// SHA-256 of the file, in hexadecimal, or empty.
+    pub sha256: String,
+    /// Why it ended early, or empty.
+    pub problem: String,
+    /// What to do about it, or empty.
+    pub action: String,
+}
+
 /// Whether a radio of this computer can be used. Interpres never turns it on.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
@@ -953,7 +1056,7 @@ pub const RS485_MV: u32 = 485;
 /// What to read from a Modbus device.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct ModbusRequest {
-    /// From 1 to 247.
+    /// From 1 to 247. Over the network, the unit that was confirmed.
     pub device: u8,
     /// 1 for coils, 2 for discrete inputs, 3 for holding registers or 4 for input
     /// registers. The daemon refuses any other.
@@ -964,6 +1067,17 @@ pub struct ModbusRequest {
     pub count: u16,
     /// How long the device may take to answer.
     pub wait_ms: u32,
+}
+
+/// A Modbus device of the network that the user confirmed.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct ModbusDevice {
+    /// Its identifier, to read, to close it and in the sessions.
+    pub bus: String,
+    /// Address and port that are used.
+    pub address: String,
+    /// 255 if it is directly on the network, or the one behind a gateway.
+    pub unit: u8,
 }
 
 /// What a Modbus device answered. Only one of them has values.

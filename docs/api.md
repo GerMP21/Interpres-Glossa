@@ -36,7 +36,7 @@ busctl --system call eco.interpres /eco/interpres eco.interpres.Daemon GetCapabi
 ```
 
 ```
-(qq)sa(sssssa(sss)a(sss))a(sssu)a(ss)a(ussuas) 1 0 "0.1.0-dev" 0 0 10 "usb_bridges" "on" "logic_analyzer" "on" "ble" "on" "ble_capture" "off" "ch347" "off" "net_api" "off" "can_listen" "off" "modbus_read" "off" "ir" "off" "radio_spectrum" "off" 0
+(qq)sa(sssssa(sss)a(sss))a(sssu)a(ss)a(ussuas) 1 0 "0.1.0-dev" 0 0 11 "usb_bridges" "on" "logic_analyzer" "on" "ble" "on" "ble_capture" "off" "ch347" "off" "net_api" "off" "can_listen" "off" "modbus_read" "off" "ir" "off" "radio_spectrum" "off" "radio_sensors" "off" 0
 ```
 
 In order: API version, program version, [bridges](#bridges) with their buses and limits, the [state of each bus](#using-a-bus), flags (name and state), and the last 20 [USB power problems](#usb-power). Here no bridge is connected.
@@ -102,6 +102,8 @@ The `eco.interpres.I2c` interface operates [I2C](protocols/i2c.md) buses that th
 |---|---|---|
 | `Scan` | None | Addresses that answered, are used by the kernel, failed, were not tested and were probed by reading; and notes for the user |
 | `Read` | Address, register, size of the register in bytes (0, 1 or 2), length and clock (0 for the bridge's own) | Bytes, and `raw` or `smbus` |
+| `DeclareChip` | Address, name of a chip, and its settings as texts by name | Nothing. It sends nothing, and only records what the user says that is there, so that a [report](sessions.md) can explain the reads that follow. |
+| `DeclareLoop` | Address and input of a chip, settings as texts by name, and whether it corrects the readings before it | Nothing. It is the same as the one of `eco.interpres.Adc`, for an ADS1115. |
 | `Transfer` | Address, messages, clock and whether a memory may be changed. Each message has bytes to write or a number of bytes to read. | Bytes, and `raw` or `smbus` |
 
 A transfer with a message that writes needs a declared voltage, and may wait up to 120 s for the user's confirmation, so use a longer timeout.
@@ -144,19 +146,23 @@ The `eco.interpres.Logic` interface operates [logic analyzers](protocols/logic-a
 
 ## Radio
 
-`eco.interpres.Radio`, on the buses that end in `/radio`, measures the levels of a range with a [receiver](protocols/radio.md) that the caller acquired. It only receives, so nothing needs a voltage or a confirmation. It is disabled unless the flag `radio_spectrum` is on, and rejects everything while there are two receivers.
+`eco.interpres.Radio`, on the buses that end in `/radio`, measures the levels of a range, or hears radio sensors, with a [receiver](protocols/radio.md) that the caller acquired. It only receives, so nothing needs a voltage or a confirmation. It rejects everything while there are two receivers. `Capture` and `GetResult` need the flag `radio_spectrum`; `Receive`, `Choose` and `GetSensors` need `radio_sensors`; the others need any of them.
 
 | Method | Arguments | Result |
 |---|---|---|
 | `Describe` | None | Tuner, list of ranges in hertz that it usually reaches, gains in tenths of a decibel, program and SHA-256 of the program. An empty list means that the ranges of that tuner are not known. |
 | `Capture` | Start and end of the range in hertz, largest distance between two levels, whether the gain is automatic, the gain in tenths of a decibel, seconds | Session, file, the receiver, seconds between two sweeps, and a socket with the [live data](stream.md) |
 | `GetResult` | None | How the last one ended: session, file, receiver, request, sweeps, sweeps that were cut, sweeps that the disk had no time for, whether it is complete, usual level, the frequencies that stood out, SHA-256, and the problem with what to do |
+| `Receive` | Frequency in hertz, whether the gain is automatic, the gain in tenths of a decibel, seconds, and the sensors to save from the start: list of model, identifier and channel, which are empty if the sensor sends none | Session, file, the receiver, and a socket with the [live data](stream.md) |
+| `Choose` | Model, identifier and channel of a sensor, and whether to save it | Nothing. Its messages are saved or not from then on, and the choice is recorded. |
+| `GetSensors` | None | How the last reception ended: session, file, receiver, request, the saved sensors with their first, last, lowest and highest values, messages that were saved, of sensors that nobody chose, of what is not a sensor, not understood and not stored, whether it is complete, SHA-256, and the problem with what to do |
 | `Stop` | None | Nothing, once it is recorded |
 
 - A range has from 100 kHz to 100 MHz, in 10 to 4096 parts of 500 Hz to 100 kHz, for up to one hour. The tuner must reach all of it.
 - **The levels are relative decibels that nothing calibrated.** Never show them as dBm.
-- The socket ends with the capture. **An incomplete one is a result, not an error:** look at `GetResult`.
-- Say that the receiver can have produced a frequency if it is marked, and never that nothing transmits.
+- A reception of sensors lasts up to 24 hours, and saves up to 64 of them. **Only the caller sees the ones that nobody chose.** Whoever subscribes to the bus, also through the network, gets the messages of the chosen ones.
+- The socket ends with the capture. **An incomplete one is a result, not an error:** look at `GetResult` or `GetSensors`.
+- Say that the receiver can have produced a frequency if it is marked, and never that nothing transmits. A sensor that is not heard can be working.
 - Releasing the bus or leaving D-Bus stops it. Meanwhile the session cannot be closed.
 
 ## GPIO
@@ -174,7 +180,7 @@ If an output cannot be returned to input, `Release` fails with the reason, but t
 
 ## ADC
 
-The `eco.interpres.Adc` interface has one method, `Read`, with the channel and the reference in millivolts that the user declares (0 for none). It returns the channel, the raw value and its maximum, whether the scale is known, the scale and the voltage in millivolts, the reference, whether it is saturated and notes for the user. **Ignore the scale and the voltage if the scale is not known.**
+The `eco.interpres.Adc` interface has two methods. `DeclareLoop(channel, settings, corrects)` records what the user knows about a [loop of 4 to 20 mA](protocols/current-loop.md) that a channel measures, as texts by name, and reads nothing. `Read` has the channel and the reference in millivolts that the user declares (0 for none). It returns the channel, the raw value and its maximum, whether the scale is known, the scale and the voltage in millivolts, the reference, whether it is saturated and notes for the user. **Ignore the scale and the voltage if the scale is not known.**
 
 ## Infrared
 
@@ -206,6 +212,18 @@ The `eco.interpres.Modbus` interface listens to [Modbus RTU](protocols/modbus.md
 | `Read((yyqqu))` | Asks a device: its address, function 1 to 4, first address, count and milliseconds to wait. Returns registers or bits. Any other function is `unsupported`, and nothing is sent. The request is sent once. |
 
 If another master speaks, `Read` returns `busy`, the port is closed and `StartReading` is needed again.
+
+## Modbus over the network
+
+The `eco.interpres.ModbusTcp` interface, in the object `/eco/interpres/Network`, reads [one device of the network](protocols/modbus.md#read-over-the-network). The `modbus_read` flag must be on. It has no method to write, to listen or to look for devices.
+
+| Method | Arguments | Result |
+|---|---|---|
+| `Connect` | Address or name, with a port if it is not 502, and unit: 255, or from 0 to 247 behind a gateway | The bus, the address that is used and the unit. It always asks the user first, with [its own permission](security.md#who-can-do-what). `busy` if another client has that address and port. |
+| `Read` | Bus, and the same request as in `eco.interpres.Modbus`, where the address of the device is the unit that was confirmed | Registers or bits. The same registers can be read once per second, and sooner is `unsupported`. |
+| `Close` | Bus | Nothing |
+
+The connection also ends when the caller leaves D-Bus, and after any error of `Read` except `bus_failure`, with which the device refused, `unsupported` and `permission_denied`, with which nothing was sent.
 
 ## CAN
 

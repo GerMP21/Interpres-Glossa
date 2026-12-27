@@ -18,9 +18,10 @@ Without any adapter, Interpres uses what the computer already has, and works wit
 | Receive what a board sends by UDP | `interpres-cli net udp listen 5005` | A network |
 | Wait for a device that connects by TCP | `interpres-cli net tcp listen 5006` | A network |
 | Connect to a device and see what it says | `interpres-cli net tcp connect 192.168.1.40:80` | A network |
+| Read a PLC or a meter with Modbus TCP | `interpres-cli modbus tcp read 192.168.1.50 holding 100 2` | A network, and [turning on `modbus_read`](read-modbus.md) |
 
 - If a radio is missing or off, the command says why and what to do. Interpres never turns one on.
-- Sending a message asks for your password. Listening does not, if you are at the computer.
+- Sending a message, or reading with Modbus, asks for your password. Listening does not, if you are at the computer.
 - In Glossa they are in **Radios and network**, on the first page.
 
 ![Bluetooth LE in Glossa](../images/sessions-ble-1200.png)

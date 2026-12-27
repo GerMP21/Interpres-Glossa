@@ -3,11 +3,13 @@
 
 //! The `eco.interpres.I2c` interface.
 
+use std::collections::BTreeMap;
+
 use interpres_client::{ApiError, ErrorCode, I2cData, I2cReadRequest, I2cScan, I2cTransferRequest};
 use serde_json::json;
 use zbus::{Connection, interface, message::Header};
 
-use super::Context;
+use super::{Context, declared};
 use crate::{bridges::Protocol, failures, i2c, sessions::format::hex};
 
 pub struct I2c {
@@ -62,6 +64,58 @@ impl I2c {
                 move |a| i2c::read(&mut **a, &read),
             )
             .await
+    }
+
+    /// Records which chip the user says that is at an address, for the reports. Nothing
+    /// is sent, and the daemon does not know what the names mean.
+    async fn declare_chip(
+        &self,
+        address: u8,
+        chip: String,
+        settings: BTreeMap<String, String>,
+        #[zbus(header)] header: Header<'_>,
+    ) -> Result<(), ApiError> {
+        let bus = self.bus.as_str();
+        let open = self.context.adapters.i2c.clone();
+        let device = self
+            .context
+            .device(bus, &header, Protocol::I2c, move |node| open(node))?;
+        let valid = declared::is_name(&chip) && declared::are_chip_settings(&settings);
+        if !valid || address > 0x7f {
+            let message = "The chip, its address or its settings are not valid";
+            return Err(failures::unsupported(bus, message));
+        }
+        let mut request = device.request;
+        request.operation = "i2c.chip".into();
+        request.address = Some(address.into());
+        request.parameters = json!({ "chip": chip, "settings": settings });
+        let nothing = std::future::ready(Ok(()));
+        self.context.operator.ask(request, nothing).await
+    }
+
+    /// Records what the user knows about a loop of 4 to 20 mA that an input of the chip
+    /// at an address measures. Nothing is sent.
+    async fn declare_loop(
+        &self,
+        address: u8,
+        input: String,
+        settings: BTreeMap<String, String>,
+        corrects: bool,
+        #[zbus(header)] header: Header<'_>,
+    ) -> Result<(), ApiError> {
+        let bus = self.bus.as_str();
+        let open = self.context.adapters.i2c.clone();
+        let device = self
+            .context
+            .device(bus, &header, Protocol::I2c, move |node| open(node))?;
+        if !declared::is_name(&input) || address > 0x7f {
+            let message = "The address or the input of the loop is not valid";
+            return Err(failures::unsupported(bus, message));
+        }
+        let mut request = device.request;
+        request.address = Some(address.into());
+        request.parameters = json!({ "input": input });
+        declared::declare_loop(&self.context, bus, request, settings, corrects).await
     }
 
     /// Sends messages to a device. If any of them writes, the caller must have

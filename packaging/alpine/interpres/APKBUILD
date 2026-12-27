@@ -87,10 +87,10 @@ logic() {
 	mkdir -p "$subpkgdir"
 }
 
-# rtl-sdr is also a separate program under the GPL.
+# rtl-sdr and rtl_433 are also separate programs under the GPL.
 radio() {
-	pkgdesc="Programs that Interpres needs for the radio spectrum"
-	depends="interpres=$pkgver-r$pkgrel rtl-sdr"
+	pkgdesc="Programs that Interpres needs for radio receivers"
+	depends="interpres=$pkgver-r$pkgrel rtl-sdr rtl_433"
 	mkdir -p "$subpkgdir"
 }
 

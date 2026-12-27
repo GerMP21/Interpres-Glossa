@@ -15,6 +15,7 @@ use interpres_client::{AdcReading, ApiError};
 
 use crate::{
     bus_page::BusPage,
+    current_loop::{Source, panel},
     text::{fill, gettext},
     widgets::{column, note, scrolled},
 };
@@ -58,6 +59,7 @@ pub fn view(page: &BusPage) -> gtk::Widget {
         "Channels are numbered in the order of the pins configured as analog. If only GP3 is \
          analog, it is channel 0.",
     )));
+    content.append(&panel(page, Source::Channels));
     let view = Rc::new(View {
         page: page.downgrade(),
         group,

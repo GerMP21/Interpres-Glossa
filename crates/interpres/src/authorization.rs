@@ -26,6 +26,9 @@ pub const WRITE: &str = "eco.interpres.write";
 /// Sending Modbus requests that read.
 pub const MODBUS_READ: &str = "eco.interpres.modbus-read";
 
+/// The same over the network, where nobody can be listened to first.
+pub const MODBUS_TCP_READ: &str = "eco.interpres.modbus-tcp-read";
+
 /// How long the user has to answer.
 const ANSWER_LIMIT: Duration = Duration::from_secs(120);
 
@@ -66,13 +69,14 @@ impl WritePermit {
     }
 }
 
-/// The user allowed Modbus requests on one port, until it closes. It is separate
+/// The user allowed Modbus requests on one port or device, until it closes. It is separate
 /// from the permission to write, so neither one gives the other.
 #[derive(Debug)]
 pub struct RequestPermission {
     bus: String,
     session: String,
-    voltage_mv: u32,
+    /// Nothing over the network, which has no voltage.
+    voltage_mv: Option<u32>,
 }
 
 impl RequestPermission {
@@ -82,7 +86,7 @@ impl RequestPermission {
         WritePermit {
             bus: self.bus.clone(),
             session: self.session.clone(),
-            voltage_mv: Some(self.voltage_mv),
+            voltage_mv: self.voltage_mv,
         }
     }
 }
@@ -171,7 +175,33 @@ impl Authorizer {
         Ok(RequestPermission {
             bus: bus.into(),
             session,
-            voltage_mv,
+            voltage_mv: Some(voltage_mv),
+        })
+    }
+
+    /// Allows Modbus requests to one unit of a network device. It always asks the user.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the user declines, does not answer or cannot be asked.
+    pub async fn permit_network_requests(
+        &self,
+        connection: &Connection,
+        header: &Header<'_>,
+        label: &str,
+        bus: &str,
+        unit: u8,
+        session: String,
+    ) -> Result<RequestPermission, ApiError> {
+        let unit = unit.to_string();
+        let details = HashMap::from([("client", label), ("bus", bus), ("unit", &*unit)]);
+        self.check(connection, header, MODBUS_TCP_READ, &details)
+            .await
+            .map_err(|error| error.on_bus(bus))?;
+        Ok(RequestPermission {
+            bus: bus.into(),
+            session,
+            voltage_mv: None,
         })
     }
 
@@ -271,13 +301,13 @@ mod tests {
     #[test]
     fn the_policy_defines_what_the_daemon_asks_for() {
         let policy = include_str!("../../../packaging/polkit/eco.interpres.policy");
-        for action in [READ, WRITE, MODBUS_READ] {
+        for action in [READ, WRITE, MODBUS_READ, MODBUS_TCP_READ] {
             assert!(policy.contains(&format!("<action id=\"{action}\">")));
         }
-        assert_eq!(policy.matches("<action ").count(), 3);
+        assert_eq!(policy.matches("<action ").count(), 4);
         // Without an owner, polkit rejects questions with details from the daemon.
         let owner = "policykit.owner\">unix-user:interpres<";
-        assert_eq!(policy.matches(owner).count(), 3);
+        assert_eq!(policy.matches(owner).count(), 4);
         // The message shows who writes and where.
         assert!(policy.contains("$(client)") && policy.contains("$(bus)"));
     }

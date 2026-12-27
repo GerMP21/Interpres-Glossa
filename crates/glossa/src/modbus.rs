@@ -7,29 +7,28 @@
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
-    path::PathBuf,
     rc::Rc,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
 
 use adw::prelude::*;
-use gtk::{gio, glib};
+use gtk::glib;
 use interpres_client::{
     ApiError, ErrorCode, LiveStream, ModbusRequest, StreamRecord, UartSettings,
 };
 use interpres_common::command;
 use interpres_decoders::modbus::{
-    Data, Decoder, Event, Frame, Map, ReadFunction, ReadRequest, Value, exception_name,
-    function_name,
+    Data, Decoder, Event, Frame, ReadRequest, exception_name, function_name,
 };
 
 use crate::{
     bus_page::BusPage,
     live_list::{Entry, LiveList},
-    log::{Content, Inbox, Line, LogView, Marks, Reception, clock, hex, now_ns},
+    log::{Content, Inbox, Line, LogView, Marks, Reception, hex, now_ns},
     names::translated,
     port::PortForm,
+    registers::{Place, Registers, describe_request, spin, values, whole, whole16},
     text::{fill, gettext},
     widgets::{
         CommandLine, action_button, announce_changes, ask, column, note, scrolled, switcher,
@@ -45,13 +44,6 @@ const ANSWER: Duration = Duration::from_secs(1);
 /// What arrived can take this time to reach this program.
 const DELIVERY_NS: u64 = 300_000_000;
 const CHECK: Duration = Duration::from_millis(100);
-
-const FUNCTIONS: [ReadFunction; 4] = [
-    ReadFunction::HoldingRegisters,
-    ReadFunction::InputRegisters,
-    ReadFunction::Coils,
-    ReadFunction::DiscreteInputs,
-];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Mode {
@@ -152,9 +144,6 @@ fn lock(heard: &Mutex<Heard>) -> MutexGuard<'_, Heard> {
     heard.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// A row of the table: function and address.
-type Place = (u8, u16);
-
 struct View {
     page: glib::WeakRef<BusPage>,
     screens: gtk::Stack,
@@ -171,11 +160,7 @@ struct View {
     reception: RefCell<Option<Reception>>,
     settings: Cell<Option<UartSettings>>,
     device: adw::SpinRow,
-    map: adw::ComboRow,
-    maps: RefCell<Vec<PathBuf>>,
-    table: adw::ComboRow,
-    address: adw::EntryRow,
-    count: adw::SpinRow,
+    registers: Rc<Registers>,
     problem: gtk::Label,
     command: CommandLine,
     read: gtk::Button,
@@ -191,8 +176,6 @@ struct View {
 /// Fills the page of a bus.
 #[must_use]
 pub fn view(page: &BusPage) -> gtk::Widget {
-    let tables: Vec<_> = FUNCTIONS.iter().map(|table| table_name(*table)).collect();
-    let tables: Vec<_> = tables.iter().map(String::as_str).collect();
     let log = LogView::default();
     let heard = Heard::new(log.inbox());
     let view = Rc::new(View {
@@ -210,21 +193,7 @@ pub fn view(page: &BusPage) -> gtk::Widget {
         reception: RefCell::default(),
         settings: Cell::default(),
         device: spin(&gettext("Address of the device"), 1.0, 247.0),
-        map: adw::ComboRow::builder()
-            .title(gettext("Registers"))
-            .subtitle(gettext("A map gives them a name and a unit"))
-            .build(),
-        maps: RefCell::default(),
-        table: adw::ComboRow::builder()
-            .title(gettext("Table"))
-            .model(&gtk::StringList::new(&tables))
-            .build(),
-        address: adw::EntryRow::builder()
-            .title(gettext("First address, from 0"))
-            .input_purpose(gtk::InputPurpose::Digits)
-            .text("0")
-            .build(),
-        count: spin(&gettext("How many"), 1.0, 125.0),
+        registers: Registers::new(),
         problem: wrapped("caption"),
         command: CommandLine::new(),
         read: action_button("document-edit-symbolic", &gettext("Read: transmits…")),
@@ -257,43 +226,6 @@ fn wrapped(class: &str) -> gtk::Label {
         .wrap_mode(gtk::pango::WrapMode::WordChar)
         .css_classes([class])
         .build()
-}
-
-fn spin(title: &str, first: f64, last: f64) -> adw::SpinRow {
-    let row = adw::SpinRow::with_range(first, last, 1.0);
-    row.set_title(title);
-    row
-}
-
-fn table_name(function: ReadFunction) -> String {
-    match function {
-        ReadFunction::Coils => gettext("Coils"),
-        ReadFunction::DiscreteInputs => gettext("Discrete inputs"),
-        ReadFunction::HoldingRegisters => gettext("Holding registers"),
-        ReadFunction::InputRegisters => gettext("Input registers"),
-    }
-}
-
-/// The number that many manuals use, such as 40001 for the first holding register.
-#[must_use]
-pub fn manual_number(function: ReadFunction, address: u16) -> String {
-    let table = match function {
-        ReadFunction::Coils => 0,
-        ReadFunction::DiscreteInputs => 1,
-        ReadFunction::InputRegisters => 3,
-        ReadFunction::HoldingRegisters => 4,
-    };
-    let number = u32::from(address) + 1;
-    if number <= 9999 {
-        format!("{table}{number:04}")
-    } else {
-        format!("{table}{number:05}")
-    }
-}
-
-/// Where the maps of the user are.
-fn directory() -> PathBuf {
-    glib::user_data_dir().join("glossa/modbus")
 }
 
 impl View {
@@ -373,15 +305,8 @@ impl View {
         warning.add(&row);
         content.append(&warning);
         let what = adw::PreferencesGroup::new();
-        for row in [
-            self.device.upcast_ref::<gtk::Widget>(),
-            self.map.upcast_ref(),
-            self.table.upcast_ref(),
-            self.address.upcast_ref(),
-            self.count.upcast_ref(),
-        ] {
-            what.add(row);
-        }
+        what.add(&self.device);
+        self.registers.add_to(&what);
         content.append(&what);
         content.append(&self.problem);
         self.read.add_css_class("destructive-action");
@@ -392,23 +317,7 @@ impl View {
         again.add(&self.repeat);
         again.add(&self.interval);
         content.append(&again);
-        let add = action_button("list-add-symbolic", &gettext("Add a map…"));
-        add.connect_clicked({
-            let map = self.map.clone();
-            let problem = self.problem.clone();
-            move |_| {
-                let (map, problem) = (map.clone(), problem.clone());
-                glib::spawn_future_local(async move {
-                    match add_map(&map).await {
-                        // It makes the list again.
-                        Ok(true) => map.notify("model"),
-                        Ok(false) => {}
-                        Err(error) => problem.set_label(&error),
-                    }
-                });
-            }
-        });
-        content.append(&add);
+        content.append(&self.registers.add_button(&self.problem));
         content.append(&note(&gettext(
             "A map is a text file with the registers of a device, from its manual. The \
              documentation of Modbus has an example.",
@@ -428,27 +337,13 @@ impl View {
             view.explain("");
             view.go_back().await;
         });
-        self.load_maps();
-        let weak = Rc::downgrade(self);
-        self.map.connect_notify_local(Some("model"), move |_, _| {
-            if let Some(view) = weak.upgrade() {
-                view.load_maps();
-            }
-        });
         let weak = Rc::downgrade(self);
         let check = move || {
             if let Some(view) = weak.upgrade() {
                 view.check();
             }
         };
-        let own = check.clone();
-        self.map.connect_selected_notify(move |_| own());
-        let own = check.clone();
-        self.table.connect_selected_notify(move |_| own());
-        let own = check.clone();
-        self.address.connect_changed(move |_| own());
-        let own = check.clone();
-        self.count.connect_value_notify(move |_| own());
+        self.registers.when_changed(check.clone());
         check();
         let weak = Rc::downgrade(self);
         self.repeat.connect_active_notify(move |repeat| {
@@ -589,69 +484,10 @@ impl View {
         self.listen().await;
     }
 
-    fn load_maps(&self) {
-        let mut maps: Vec<_> = std::fs::read_dir(directory())
-            .into_iter()
-            .flatten()
-            .filter_map(|entry| Some(entry.ok()?.path()))
-            .filter(|path| {
-                path.extension()
-                    .is_some_and(|extension| extension == "toml")
-            })
-            .collect();
-        maps.sort();
-        let mut names = vec![gettext("Without a map")];
-        names.extend(maps.iter().map(|path| {
-            let name = path.file_stem().unwrap_or_default();
-            crate::log::printable(&name.to_string_lossy())
-        }));
-        let names: Vec<_> = names.iter().map(String::as_str).collect();
-        // Changing the model calls this again, once.
-        let known = self.maps.replace(maps);
-        if known != *self.maps.borrow() || self.map.model().is_none() {
-            self.map.set_model(Some(&gtk::StringList::new(&names)));
-        }
-    }
-
-    /// The chosen map, or what is wrong with it.
-    fn chosen_map(&self) -> Result<Option<Map>, String> {
-        let maps = self.maps.borrow();
-        let index = (self.map.selected() as usize).checked_sub(1);
-        let Some(path) = index.and_then(|index| maps.get(index)) else {
-            return Ok(None);
-        };
-        let text = std::fs::read_to_string(path).map_err(|error| error.to_string())?;
-        Map::parse(&text).map(Some)
-    }
-
-    fn function(&self) -> ReadFunction {
-        FUNCTIONS[self.table.selected() as usize % FUNCTIONS.len()]
-    }
-
-    /// What to ask, or why it is not possible.
-    fn requests(&self) -> Result<(Option<Map>, Vec<ReadRequest>), String> {
-        let device = whole(self.device.value());
-        let map = self.chosen_map()?;
-        if let Some(map) = map {
-            let requests = map.requests(device)?;
-            return Ok((Some(map), requests));
-        }
-        let address = self.address.text();
-        let start = address
-            .trim()
-            .parse()
-            .map_err(|_| gettext("The address is a number from 0 to 65535."))?;
-        let count = u16::from(whole(self.count.value()));
-        ReadRequest::new(device, self.function(), start, count).map(|request| (None, vec![request]))
-    }
-
     /// Shows what would be read with both ways to number it.
     fn check(&self) {
-        let by_hand = self.map.selected() == 0 || self.maps.borrow().is_empty();
-        self.table.set_visible(by_hand);
-        self.address.set_visible(by_hand);
-        self.count.set_visible(by_hand);
-        let requests = self.requests();
+        self.registers.by_hand();
+        let requests = self.registers.requests(whole(self.device.value()));
         self.read
             .set_sensitive(requests.is_ok() && !self.busy.get());
         let command = match (&requests, self.page.upgrade(), self.settings.get()) {
@@ -751,7 +587,10 @@ impl View {
 
     /// Asks once for everything that was chosen. Returns whether it was all read.
     async fn transfer(self: &Rc<Self>) -> bool {
-        let (Some(page), Ok((map, requests))) = (self.page.upgrade(), self.requests()) else {
+        let (Some(page), Ok((map, requests))) = (
+            self.page.upgrade(),
+            self.registers.requests(whole(self.device.value())),
+        ) else {
             return false;
         };
         if self.busy.replace(true) {
@@ -819,52 +658,6 @@ impl View {
     }
 }
 
-/// A number of a form, whose limits are known.
-fn whole(value: f64) -> u8 {
-    u8::try_from(whole16(value)).unwrap_or(u8::MAX)
-}
-
-#[allow(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "it is limited first"
-)]
-fn whole16(value: f64) -> u16 {
-    value.round().clamp(0.0, 65535.0) as u16
-}
-
-/// Copies a file of the user to the maps. Returns false if none was chosen.
-async fn add_map(near: &adw::ComboRow) -> Result<bool, String> {
-    let filter = gtk::FileFilter::new();
-    filter.set_name(Some(&gettext("Maps (TOML)")));
-    filter.add_pattern("*.toml");
-    let filters = gio::ListStore::new::<gtk::FileFilter>();
-    filters.append(&filter);
-    let dialog = gtk::FileDialog::builder()
-        .title(gettext("Choose a map"))
-        .filters(&filters)
-        .build();
-    let window = near.root().and_downcast::<gtk::Window>();
-    let file = match dialog.open_future(window.as_ref()).await {
-        Ok(file) => file,
-        Err(error) if error.matches(gtk::DialogError::Dismissed) => return Ok(false),
-        Err(error) => return Err(error.to_string()),
-    };
-    let (Some(from), Some(name)) = (file.path(), file.basename()) else {
-        return Err(gettext("The file cannot be read."));
-    };
-    let text = std::fs::read_to_string(from).map_err(|error| error.to_string())?;
-    Map::parse(&text)?;
-    std::fs::create_dir_all(directory()).map_err(|error| error.to_string())?;
-    let mut to = directory().join(name);
-    to.set_extension("toml");
-    if to.exists() {
-        return Err(gettext("There is already a map with this name."));
-    }
-    std::fs::write(to, text).map_err(|error| error.to_string())?;
-    Ok(true)
-}
-
 async fn open(page: &BusPage, settings: UartSettings) -> Result<LiveStream, ApiError> {
     let lease = page.lease();
     lease.take().await?;
@@ -896,114 +689,6 @@ async fn ask_device(page: &BusPage, request: &ReadRequest) -> Result<Data, ApiEr
         let values = answer.bits;
         Data::Bits { start, values }
     })
-}
-
-/// `100 · 40101`: the number of the network and the one of many manuals.
-fn numbers(function: ReadFunction, address: u16) -> String {
-    format!("{address} · {}", manual_number(function, address))
-}
-
-fn describe_request(request: &ReadRequest) -> String {
-    let (function, start) = (request.function(), request.start());
-    let last = start.saturating_add(request.count().saturating_sub(1));
-    fill(
-        &gettext("{table}: from {first} to {last}. In manuals, from {from} to {to}."),
-        &[
-            ("table", &table_name(function)),
-            ("first", &start.to_string()),
-            ("last", &last.to_string()),
-            ("from", &manual_number(function, start)),
-            ("to", &manual_number(function, last)),
-        ],
-    )
-}
-
-fn on_off(on: bool) -> String {
-    if on {
-        gettext("on (1)")
-    } else {
-        gettext("off (0)")
-    }
-}
-
-/// The original content of some addresses.
-fn raw(data: &Data, at: usize, count: usize) -> String {
-    match data {
-        Data::Registers { values, .. } => values
-            .iter()
-            .skip(at)
-            .take(count)
-            .map(|value| format!("{value} (0x{value:04X})"))
-            .collect::<Vec<_>>()
-            .join(", "),
-        Data::Bits { values, .. } => values
-            .get(at)
-            .map_or(String::new(), |on| u8::from(*on).to_string()),
-        Data::Written { .. } | Data::Other => String::new(),
-    }
-}
-
-/// One row for each value of an answer. Nothing gets an invented unit.
-fn values(map: Option<&Map>, request: &ReadRequest, data: &Data) -> Vec<(Place, Entry)> {
-    let function = request.function();
-    let time = clock(now_ns());
-    let time = time.split('.').next().unwrap_or_default();
-    let place = |address| (function.code(), address);
-    let details = |address: u16, count: u16| {
-        let at = usize::from(address - request.start());
-        fill(
-            &gettext("{table} {numbers} · raw {raw} · read at {time}"),
-            &[
-                ("table", &table_name(function)),
-                ("numbers", &numbers(function, address)),
-                ("raw", &raw(data, at, count.into())),
-                ("time", time),
-            ],
-        )
-    };
-    if let Some(map) = map {
-        return map
-            .values
-            .iter()
-            .filter_map(|definition| {
-                let value = definition.value(request, data)?;
-                let address = definition.register();
-                let (value, dim) = match value {
-                    Value::Bit(on) => (on_off(on), false),
-                    Value::Number(number) => (
-                        format!("{number} {}", definition.unit).trim_end().into(),
-                        false,
-                    ),
-                    Value::NotANumber => (gettext("the device did not send a number"), true),
-                };
-                let entry = Entry {
-                    title: crate::log::printable(&definition.name),
-                    value: crate::log::printable(&value),
-                    details: details(address, definition.registers()),
-                    recent: false,
-                    dim,
-                };
-                Some((place(address), entry))
-            })
-            .collect();
-    }
-    let entries: Vec<_> = match data {
-        Data::Registers { values, .. } => values.iter().map(u16::to_string).collect(),
-        Data::Bits { values, .. } => values.iter().map(|on| on_off(*on)).collect(),
-        Data::Written { .. } | Data::Other => Vec::new(),
-    };
-    (request.start()..=u16::MAX)
-        .zip(entries)
-        .map(|(address, value)| {
-            let entry = Entry {
-                title: numbers(function, address),
-                value,
-                details: details(address, 1),
-                ..Entry::default()
-            };
-            (place(address), entry)
-        })
-        .collect()
 }
 
 /// `100` or `100-103`.
@@ -1098,39 +783,5 @@ fn describe(event: &Event) -> (u64, String, Vec<u8>) {
             }
             of(request, text)
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn both_ways_to_number_agree() {
-        for (function, address, number) in [
-            (ReadFunction::HoldingRegisters, 0, "40001"),
-            (ReadFunction::HoldingRegisters, 9998, "49999"),
-            (ReadFunction::HoldingRegisters, 9999, "410000"),
-            (ReadFunction::HoldingRegisters, 65535, "465536"),
-            (ReadFunction::InputRegisters, 7, "30008"),
-            (ReadFunction::DiscreteInputs, 0, "10001"),
-            (ReadFunction::Coils, 0, "00001"),
-        ] {
-            assert_eq!(manual_number(function, address), number);
-        }
-    }
-
-    #[test]
-    fn a_register_without_a_map_has_no_unit() {
-        let request = ReadRequest::new(1, ReadFunction::HoldingRegisters, 100, 2).expect("valid");
-        let data = Data::Registers {
-            start: 100,
-            values: vec![2300, 0xff9c],
-        };
-        let rows = values(None, &request, &data);
-        assert_eq!(rows.len(), 2);
-        assert_eq!(rows[0].1.title, "100 · 40101");
-        assert_eq!(rows[0].1.value, "2300");
-        assert!(rows[1].1.details.contains("raw 65436 (0xFF9C)"));
     }
 }

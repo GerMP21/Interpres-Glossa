@@ -17,16 +17,17 @@ use std::{
 use common::{client, serve};
 use interpres::{hardware::Adapters, radio::Source};
 use interpres_client::{
-    Client, ErrorCode, LiveStream, SpectrumCapture, SpectrumRequest, SpectrumStarted,
-    SpectrumSweep, StreamRecord,
+    Client, ErrorCode, LiveStream, RadioMessage, SensorKey, SensorsRequest, SpectrumCapture,
+    SpectrumRequest, SpectrumStarted, SpectrumSweep, StreamRecord,
 };
-use interpres_common::spectrum;
+use interpres_common::{sensors, spectrum};
 use interpres_testing::{Bus, RTL_SDR, Sysfs};
 use serde_json::Value;
 use tokio::sync::mpsc::Sender;
 
 const BUS: &str = "rtlsdr-00000001/radio";
 const ON: &str = "radio_spectrum = true";
+const SENSORS_ON: &str = "radio_sensors = true";
 const MHZ: u64 = 1_000_000;
 
 struct Setup {
@@ -40,7 +41,7 @@ async fn setup_with(behavior: &str, flags: &str, driver: Option<&str>) -> Setup 
     let bus = Bus::start_for_current_user();
     let programs = bus.directory().join("programs");
     fs::create_dir(&programs).expect("it is created");
-    for name in ["rtl_test", "rtl_power"] {
+    for name in ["rtl_test", "rtl_power", "rtl_433"] {
         symlink(RTL_SDR, programs.join(name)).expect("it is linked");
     }
     fs::write(programs.join("behavior"), behavior).expect("it is written");
@@ -50,6 +51,7 @@ async fn setup_with(behavior: &str, flags: &str, driver: Option<&str>) -> Setup 
         radio: Arc::new(move |node| Source {
             test: programs.join("rtl_test"),
             power: programs.join("rtl_power"),
+            sensors: programs.join("rtl_433"),
             ..Source::usb(node)
         }),
         ..Adapters::kernel()
@@ -60,6 +62,10 @@ async fn setup_with(behavior: &str, flags: &str, driver: Option<&str>) -> Setup 
         sysfs,
         service,
     }
+}
+
+async fn sensors_setup(behavior: &str) -> Setup {
+    setup_with(behavior, SENSORS_ON, None).await
 }
 
 async fn setup(behavior: &str) -> Setup {
@@ -464,6 +470,356 @@ async fn a_capture_cut_by_a_crash_keeps_its_sweeps() {
     assert!(!text.contains(r#""source":"espectro-1.csv""#));
 }
 
+fn key(model: &str, id: &str, channel: &str) -> SensorKey {
+    SensorKey {
+        model: model.into(),
+        id: id.into(),
+        channel: channel.into(),
+    }
+}
+
+fn thermometer() -> SensorKey {
+    key("Nexus-TH", "92", "1")
+}
+
+fn sensors(seconds: u32, saved: Vec<SensorKey>) -> SensorsRequest {
+    SensorsRequest {
+        frequency_hz: 433_920_000,
+        gain_tenths: 197,
+        seconds,
+        saved,
+        ..SensorsRequest::default()
+    }
+}
+
+/// Everything of a stream until its end, or until something is seen.
+async fn heard(
+    stream: &mut LiveStream,
+    until: impl Fn(&RadioMessage) -> bool,
+) -> Vec<RadioMessage> {
+    let mut messages = Vec::new();
+    loop {
+        match stream.next().await.expect("it works") {
+            Some(StreamRecord::Data { data, .. }) => {
+                messages.push(RadioMessage::decode(&data).expect("it is valid"));
+                if messages.last().is_some_and(&until) {
+                    return messages;
+                }
+            }
+            Some(StreamRecord::End { .. }) | None => return messages,
+            Some(_) => {}
+        }
+    }
+}
+
+impl Setup {
+    fn stored(&self, file: &str) -> Vec<sensors::Stored> {
+        let file = fs::File::open(self.session().join(file)).expect("it exists");
+        let mut stored = Vec::new();
+        sensors::read(BufReader::new(file), |own| stored.push(own)).expect("it is valid");
+        stored
+    }
+
+    fn operations(&self, name: &str) -> Vec<Value> {
+        let text = fs::read_to_string(self.session().join("transacciones.jsonl"));
+        let text = text.expect("it exists");
+        let lines = text.lines().map(serde_json::from_str::<Value>);
+        let lines = lines.map(|line| line.expect("it is valid"));
+        lines.filter(|line| line["operation"] == name).collect()
+    }
+
+    /// Everything that the sessions have on the disk.
+    fn everything(&self) -> String {
+        let files = fs::read_dir(self.session()).expect("it exists").flatten();
+        let texts = files.map(|file| fs::read(file.path()).expect("it is read"));
+        texts
+            .map(|text| String::from_utf8_lossy(&text).into_owned())
+            .collect()
+    }
+}
+
+#[tokio::test]
+async fn only_the_chosen_sensors_are_saved() {
+    let setup = sensors_setup("good").await;
+    let client = setup.ready().await;
+    let other = common::client(&setup.bus).await;
+    let started = client.radio_receive(BUS, sensors(60, Vec::new())).await;
+    let (started, mut stream) = started.expect("it starts");
+    assert_eq!(started.receiver.program, "rtl_433");
+    // Nothing is saved until it is chosen.
+    let seen = heard(&mut stream, |m| m.sensor.is_none()).await;
+    let tire = seen[1].sensor.as_ref().expect("it measures");
+    assert_eq!(tire.key, key("Acme-Tire", "5ec7e7", ""));
+    assert_eq!((tire.check.as_deref(), tire.saved), (Some("CRC"), false));
+    assert_eq!(tire.battery, None);
+    assert_eq!(seen[1].level_db, Some(-3.5));
+
+    client
+        .radio_choose(BUS, thermometer(), true)
+        .await
+        .expect("it is its own");
+    // Somebody else only sees what is being saved.
+    let mut shared = other.subscribe(BUS).await.expect("it is captured");
+    let first = heard(&mut shared, |_| true).await;
+    assert_eq!(
+        first[0].sensor.as_ref().expect("a sensor").key,
+        thermometer()
+    );
+    assert!(
+        other
+            .radio_choose(BUS, key("Acme-Tire", "5ec7e7", ""), true)
+            .await
+            .is_err()
+    );
+    heard(&mut stream, RadioMessage::is_saved).await;
+    heard(&mut stream, RadioMessage::is_saved).await;
+    client.radio_stop(BUS).await.expect("it is its own");
+    assert!(
+        heard(&mut shared, |_| false)
+            .await
+            .iter()
+            .all(RadioMessage::is_saved)
+    );
+
+    let result = client.radio_sensors(BUS).await.expect("it ended");
+    assert!(!result.complete && result.problem == "It was stopped");
+    assert_eq!(result.request.saved, [thermometer()]);
+    assert!(result.not_chosen > 0 && result.others > 0 && result.saved >= 2);
+    assert_eq!((result.not_understood, result.not_stored), (0, 0));
+    assert_eq!(result.sensors.len(), 1);
+    assert_eq!(result.sensors[0].unverified, result.sensors[0].messages);
+    assert!(result.sensors[0].lowest[0].value >= 20.5);
+    let stored = setup.stored(&result.file);
+    assert_eq!(stored.len(), result.saved as usize);
+    assert!(
+        stored
+            .iter()
+            .all(|own| own.model == "Nexus-TH" && own.check.is_none())
+    );
+
+    // Nobody else is anywhere, not even what is not a sensor.
+    let everything = setup.everything();
+    for text in ["Acme", "5ec7e7", "987654", "987655", "c0dec0de", "1234567"] {
+        assert!(!everything.contains(text), "{text}");
+    }
+    let record = &setup.operations("radio.sensors")[0];
+    assert_eq!(record["details"]["sha256"], result.sha256.as_str());
+    assert_eq!(record["details"]["sensors"][0]["model"], "Nexus-TH");
+    assert_eq!(record["details"]["sensors"][0]["channel"], "1");
+    let choice = &setup.operations("radio.choose")[0];
+    assert_eq!(choice["parameters"]["saved"], true);
+    assert_eq!(setup.processes(), 0);
+    let asked = setup.arguments();
+    assert!(
+        asked.contains(
+            "rtl_433 -c /dev/null -d 0 -f 433920000 -s 250000 -g 19.7 -F json -F log \
+             -M level -C si\n"
+        ),
+        "{asked}"
+    );
+    // Without a reception, nothing can be chosen.
+    let late = client.radio_choose(BUS, thermometer(), false).await;
+    assert!(late.expect_err("it ended").message.contains("No sensors"));
+}
+
+#[tokio::test]
+async fn a_whole_reception_can_save_from_the_start() {
+    let setup = sensors_setup("invalid").await;
+    let client = setup.ready().await;
+    let started = client
+        .radio_receive(BUS, sensors(1, vec![thermometer()]))
+        .await;
+    let (_, mut stream) = started.expect("it starts");
+    let seen = heard(&mut stream, |_| false).await;
+    let result = client.radio_sensors(BUS).await.expect("it ended");
+    assert!(result.complete, "{}", result.problem);
+    let saved = seen.iter().filter(|m| m.is_saved()).count();
+    assert_eq!(saved, result.saved as usize);
+    // The cut one, and the one whose temperature is a word.
+    assert_eq!(result.not_understood, 2);
+    let details = &setup.operations("radio.sensors")[0];
+    assert_eq!(details["parameters"]["chosen"][0]["id"], "92");
+    assert_eq!(details["result"], "ok");
+}
+
+#[tokio::test]
+async fn silence_and_failures_of_sensors_are_told_apart() {
+    let setup = sensors_setup("silent").await;
+    let client = setup.ready().await;
+    let started = client
+        .radio_receive(BUS, sensors(1, vec![thermometer()]))
+        .await;
+    let (started, mut stream) = started.expect("it starts");
+    assert!(heard(&mut stream, |_| false).await.is_empty());
+    let result = client.radio_sensors(BUS).await.expect("it ended");
+    assert!(result.complete && result.file.is_empty() && result.saved == 0);
+    assert!(!setup.session().join(started.file).exists());
+
+    let setup = sensors_setup("ends").await;
+    let client = setup.ready().await;
+    let started = client
+        .radio_receive(BUS, sensors(60, vec![thermometer()]))
+        .await;
+    let (_, mut stream) = started.expect("it starts");
+    heard(&mut stream, |_| false).await;
+    let result = client.radio_sensors(BUS).await.expect("it ended");
+    // What arrived before the failure stays, and nobody tries again.
+    assert_eq!((result.complete, result.saved), (false, 3));
+    assert!(
+        result.problem.contains("async read stalled"),
+        "{}",
+        result.problem
+    );
+    assert_eq!(setup.arguments().matches("rtl_433").count(), 1);
+    assert_eq!(setup.processes(), 0);
+
+    let setup = sensors_setup("good").await;
+    let client = setup.ready().await;
+    let started = client
+        .radio_receive(BUS, sensors(60, vec![thermometer()]))
+        .await;
+    let (_, mut stream) = started.expect("it starts");
+    heard(&mut stream, RadioMessage::is_saved).await;
+    setup.sysfs.unplug("1-3");
+    setup.service.send(()).await.expect("it runs");
+    heard(&mut stream, |_| false).await;
+    until(|| setup.processes() == 0 && !setup.operations("radio.sensors").is_empty()).await;
+    let record = &setup.operations("radio.sensors")[0];
+    assert_eq!(record["error"]["code"], "disconnected", "{record}");
+}
+
+#[tokio::test]
+async fn sensors_and_spectrum_are_apart() {
+    // Each one has its flag.
+    let setup = setup_with("good", ON, None).await;
+    let client = setup.ready().await;
+    let error = client.radio_receive(BUS, sensors(1, Vec::new())).await;
+    let error = error.map(|_| ()).expect_err("it is off");
+    assert!(error.action.contains("radio_sensors = true"), "{error}");
+    assert_eq!(setup.arguments(), "");
+    let setup = sensors_setup("good").await;
+    let client = setup.ready().await;
+    client.radio_describe(BUS).await.expect("either is enough");
+    let error = client.radio_capture(BUS, request(433, 435, 1)).await;
+    assert!(
+        error
+            .map(|_| ())
+            .expect_err("it is off")
+            .action
+            .contains("radio_spectrum")
+    );
+
+    // And only one of them has the receiver.
+    let both = format!("{ON}\n{SENSORS_ON}");
+    let setup = setup_with("stubborn", &both, None).await;
+    let client = setup.ready().await;
+    let capture = client.radio_capture(BUS, request(433, 435, 60)).await;
+    let (_, mut sweeps) = capture.expect("it starts");
+    while !matches!(sweeps.next().await, Ok(Some(StreamRecord::Data { .. }))) {}
+    let error = client.radio_receive(BUS, sensors(1, Vec::new())).await;
+    assert_eq!(error.map(|_| ()).expect_err("busy").code, ErrorCode::Busy);
+    assert!(matches!(
+        sweeps.next().await,
+        Ok(Some(StreamRecord::Data { .. }))
+    ));
+    client.radio_stop(BUS).await.expect("it is its own");
+    let received = client.radio_receive(BUS, sensors(60, Vec::new())).await;
+    let (_, mut stream) = received.expect("it is free");
+    heard(&mut stream, |_| true).await;
+    let start = Instant::now();
+    client.radio_stop(BUS).await.expect("it is its own");
+    assert!(start.elapsed() < Duration::from_secs(3));
+    assert_eq!(setup.processes(), 0);
+    // The spectrum of before is not the last thing any more.
+    assert!(client.radio_result(BUS).await.is_err());
+    let error = client.radio_receive(
+        BUS,
+        SensorsRequest {
+            frequency_hz: 2_000 * MHZ,
+            ..sensors(1, Vec::new())
+        },
+    );
+    let error = error.await.map(|_| ()).expect_err("too high");
+    assert!(error.message.contains("does not usually reach"), "{error}");
+}
+
+#[tokio::test]
+async fn sensors_cut_by_a_crash_are_kept() {
+    let setup = sensors_setup("good").await;
+    let client = setup.ready().await;
+    let started = client
+        .radio_receive(BUS, sensors(1, vec![thermometer()]))
+        .await;
+    heard(&mut started.expect("it starts").1, |_| false).await;
+    let result = client.radio_sensors(BUS).await.expect("it ended");
+    let session = setup.session();
+    let whole = fs::read(session.join(&result.file)).expect("it exists");
+    let copy = setup.bus.directory().join("copy");
+    let copied = copy.join(session.file_name().expect("it has a name"));
+    fs::create_dir_all(&copied).expect("it is created");
+    for entry in fs::read_dir(&session).expect("it exists").flatten() {
+        fs::copy(entry.path(), copied.join(entry.file_name())).expect("it is copied");
+    }
+    let cut = copied.join("sensores-radio-2.jsonl");
+    fs::write(&cut, &whole[..whole.len() - 10]).expect("it is written");
+    drop(interpres::sessions::Recorder::new(&copy).expect("it is repaired"));
+    let kept = fs::read_to_string(cut).expect("it exists");
+    assert_eq!(kept.lines().count(), result.saved as usize - 1);
+    assert!(kept.ends_with("}\n"));
+    assert_eq!(
+        fs::read(copied.join(&result.file)).expect("it exists"),
+        whole
+    );
+}
+
+/// The output of the program itself, from a code that we made. It uses no receiver.
+#[test]
+#[ignore = "needs rtl_433"]
+fn the_real_program_is_understood() {
+    let run = |options: &[&str]| {
+        let mut command = std::process::Command::new("rtl_433");
+        command.args([
+            "-c",
+            "/dev/null",
+            "-F",
+            "json",
+            "-F",
+            "log",
+            "-M",
+            "level",
+            "-C",
+            "si",
+        ]);
+        let output = command.args(options).output().expect("it is installed");
+        String::from_utf8(output.stdout).expect("it is text")
+    };
+    // 21.2 °C and 40 %, in channel 1.
+    let code = ["{36}5c80d4f28"; 4].join("/");
+    let output = run(&["-R", "19", "-y", &code]);
+    let line = output.lines().find(|line| line.starts_with('{'));
+    let message = sensors::parse(line.expect("it decodes it")).expect("it is understood");
+    let sensor = message.sensor.expect("it measures");
+    assert_eq!(sensor.key, thermometer());
+    let values: Vec<_> = sensor.values.iter().map(sensors::value_text).collect();
+    assert_eq!(values, ["21.2 °C", "40 %"]);
+    assert_eq!((sensor.battery, sensor.check), (Some(1.0), None));
+
+    // It still uses our names for what it measures.
+    let mut command = std::process::Command::new("rtl_433");
+    command.args(["-c", "/dev/null", "-F", "csv", "-C", "si", "-y", &code]);
+    let output = command.output().expect("it is installed").stdout;
+    let output = String::from_utf8_lossy(&output).into_owned();
+    let fields: Vec<_> = output
+        .lines()
+        .next()
+        .expect("its fields")
+        .split(',')
+        .collect();
+    for (field, _, _) in sensors::MEASUREMENTS {
+        assert!(fields.contains(&field), "{field}");
+    }
+}
+
 /// With a real receiver, which nothing else may be using. Its levels are not published.
 #[tokio::test]
 #[ignore = "needs an RTL-SDR"]
@@ -486,5 +842,31 @@ async fn a_real_receiver_measures() {
         assert!(result.complete, "{}", result.problem);
         assert_eq!((result.cut, result.not_stored), (0, 0));
         assert!(sweeps.len() >= 4, "{}", sweeps.len());
+    }
+}
+
+/// The same for sensors. Only how many were heard is shown, since they can belong to
+/// anybody.
+#[tokio::test]
+#[ignore = "needs an RTL-SDR"]
+async fn a_real_receiver_hears_sensors() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_receiver("1-3", "00000001", None);
+    let _service = serve(&bus, &sysfs, SENSORS_ON, Adapters::kernel()).await;
+    let client = client(&bus).await;
+    client.acquire(BUS).await.expect("it is free");
+    for frequency_hz in [433_920_000, 915 * MHZ] {
+        let request = SensorsRequest {
+            frequency_hz,
+            automatic_gain: true,
+            ..sensors(5, Vec::new())
+        };
+        let started = client.radio_receive(BUS, request).await;
+        heard(&mut started.expect("it starts").1, |_| false).await;
+        let result = client.radio_sensors(BUS).await.expect("it ended");
+        assert!(result.complete, "{}", result.problem);
+        assert_eq!((result.saved, result.not_understood), (0, 0));
+        println!("{} sensors and {} others", result.not_chosen, result.others);
     }
 }

@@ -11,8 +11,8 @@ use std::{
 
 use clap::Subcommand;
 use interpres_client::{
-    ApiError, Client, ErrorCode, LiveStream, RadioReceiver, SpectrumCapture, SpectrumRequest,
-    SpectrumSweep, StreamRecord,
+    ApiError, Client, ErrorCode, LiveStream, RadioReceiver, SensorKey, SensorsRequest,
+    SpectrumCapture, SpectrumRequest, SpectrumSweep, StreamRecord,
 };
 use interpres_common::spectrum::{megahertz, rounded, usual_step};
 use serde_json::{Value, json};
@@ -22,6 +22,7 @@ use crate::{
     logic::with_unit,
     notice,
     output::{self, Exit, Report},
+    sensors,
     uart::until,
 };
 
@@ -50,6 +51,25 @@ pub enum Radio {
         gain: Option<Gain>,
         /// How long, such as 30s or 5m, up to 60m.
         #[arg(long, value_parser = duration, default_value = "10s")]
+        time: u32,
+    },
+    /// Read thermometers, weather stations, tires and other sensors of 433 or 915 MHz.
+    /// Only the ones that you name with `--save` go to the session.
+    Sensors {
+        /// Bus from `bridges`, such as `rtlsdr-00000001/radio`.
+        bus: String,
+        /// Frequency in the center, such as 433.92M, 868.3M or 915M.
+        #[arg(long, value_parser = frequency, default_value = "433.92M")]
+        frequency: u64,
+        /// Sensor to save, as it is shown: `MODEL`, `MODEL/ID` or `MODEL/ID:CHANNEL`. It
+        /// can be repeated.
+        #[arg(long, value_parser = sensors::key)]
+        save: Vec<SensorKey>,
+        /// Gain in dB from `radio show`, or `auto`.
+        #[arg(long, value_parser = gain, allow_hyphen_values = true, default_value = "auto")]
+        gain: Gain,
+        /// How long, such as 5m or 2h, up to 24h.
+        #[arg(long, value_parser = duration, default_value = "5m")]
         time: u32,
     },
 }
@@ -90,8 +110,8 @@ fn gain(text: &str) -> Result<Gain, String> {
 }
 
 fn duration(text: &str) -> Result<u32, String> {
-    let units = [("s", 1), ("m", 60)];
-    let seconds = with_unit(text, &units, "write a number with s or m, such as 30s")?;
+    let units = [("s", 1), ("m", 60), ("h", 3600)];
+    let seconds = with_unit(text, &units, "write a number with s, m or h, such as 30s")?;
     u32::try_from(seconds).map_err(|_| "it is out of range".into())
 }
 
@@ -100,6 +120,25 @@ pub async fn execute(client: &Client, command: &Radio, json: bool) -> Result<Rep
         Radio::Show { bus } => {
             notice::acquire(client, bus).await?;
             return Ok(Report::Radio(client.radio_describe(bus).await?));
+        }
+        Radio::Sensors {
+            bus,
+            frequency,
+            save,
+            gain,
+            time,
+        } => {
+            let request = SensorsRequest {
+                frequency_hz: *frequency,
+                automatic_gain: *gain == Gain::Automatic,
+                gain_tenths: match gain {
+                    Gain::Automatic => 0,
+                    Gain::Tenths(tenths) => *tenths,
+                },
+                seconds: *time,
+                saved: save.clone(),
+            };
+            return sensors::receive(client, bus, request, json).await;
         }
         Radio::Spectrum {
             bus,

@@ -9,21 +9,25 @@ use std::{
     path::Path,
 };
 
-use crate::{flash, logic, radio};
+use crate::{flash, logic, radio, sensors};
 use interpres_client::{
     AdcReading, ApiError, Bridge, BridgeChange, BusState, BusStatus, Capabilities, ChangeKind,
     ErrorCode, FlagState, GpioDirection, GpioLine, I2cData, I2cMethod, I2cScan, IrCode, IrDevice,
     LimitSource, PowerWarning, RS232_MV, RS485_MV, SessionInfo, SessionState, Version,
 };
 use interpres_client::{
-    FlashDump, FlashIdentity, LogicCapture, LogicDevice, RadioReceiver, SpectrumCapture,
+    FlashDump, FlashIdentity, LogicCapture, LogicDevice, RadioReceiver, SensorsCapture,
+    SpectrumCapture,
 };
-use interpres_common::{Answer, ChipValues, SpiAnswer, runner::Outcome};
+use interpres_common::{
+    Answer, ChipValues, SpiAnswer, chip_notices, clock_difference, quantity_note, report::Language,
+    runner::Outcome,
+};
 use interpres_common::{
     script::{ScriptError, Step},
     syntax::SyntaxError,
 };
-use interpres_decoders::profiles::Quantity;
+use interpres_decoders::profiles::{self, DATE};
 use serde::Serialize;
 use serde_json::json;
 
@@ -127,6 +131,7 @@ pub enum Report {
     LogicCapture(LogicCapture),
     Radio(RadioReceiver),
     Spectrum(SpectrumCapture),
+    Sensors(SensorsCapture),
     /// Sessions, and what to say if there are none.
     Sessions(Vec<SessionInfo>, &'static str),
     /// The values of a known chip.
@@ -258,6 +263,7 @@ impl Report {
             Self::LogicCapture(capture) => success(&capture_json(capture)),
             Self::Radio(receiver) => success(&radio::receiver_json(receiver)),
             Self::Spectrum(capture) => success(&radio::capture_json(capture)),
+            Self::Sensors(capture) => success(&sensors::capture_json(capture)),
             Self::Sessions(result, _) => success(result),
             Self::Chip(chip) => success(&chip_json(chip)),
             Self::Live { json, .. } => success(json),
@@ -359,6 +365,7 @@ impl Report {
             Self::LogicCapture(capture) => logic::capture_text(capture),
             Self::Radio(receiver) => radio::receiver_text(receiver),
             Self::Spectrum(capture) => radio::capture_text(capture),
+            Self::Sensors(capture) => sensors::capture_text(capture),
             Self::Sessions(sessions, none) if sessions.is_empty() => format!("{none}\n"),
             Self::Sessions(sessions, _) => sessions.iter().map(session_text).collect(),
             Self::Chip(chip) => chip_text(chip),
@@ -381,6 +388,7 @@ impl From<Answer> for Report {
             },
             Answer::Spi(answer) => Self::Spi(answer),
             Answer::Scan(scan) => Self::I2cScan(scan),
+            Answer::Chip(values) => Self::Chip(*values),
             Answer::Lines(lines) => Self::GpioLines(lines),
             Answer::Level { line, high } => Self::GpioLevel { line, high },
             Answer::Adc(reading) => Self::Adc(reading),
@@ -546,58 +554,79 @@ fn adc_text(reading: &AdcReading) -> String {
     text
 }
 
-fn quantity_note(quantity: &Quantity) -> &'static str {
-    match quantity.value {
-        None => "not measured by the chip",
-        Some(_) if quantity.out_of_range() => "outside the range of the chip",
-        Some(_) => "",
-    }
+/// What to know about the values, with the difference of a clock.
+fn notices(chip: &ChipValues) -> Vec<String> {
+    let (profile, values) = (chip.profile, &chip.values);
+    let mut notices = chip_notices(profile, &chip.settings, values, Language::English);
+    let dates = values.quantities.iter().filter(|own| own.name == DATE);
+    notices.extend(dates.filter_map(|own| {
+        let difference = clock_difference(&own.value()?, Language::English)?;
+        Some(format!("{difference}."))
+    }));
+    notices
 }
 
 fn chip_json(chip: &ChipValues) -> serde_json::Value {
-    let quantities = chip.quantities.iter().map(|quantity| {
+    let quantities = chip.values.quantities.iter().map(|quantity| {
+        let value = match &quantity.reading {
+            profiles::Reading::Number(number) => json!(number),
+            profiles::Reading::Text(text) => json!(text),
+            profiles::Reading::Missing => serde_json::Value::Null,
+        };
         json!({
             "name": quantity.name,
             "unit": quantity.unit,
-            "value": quantity.value,
+            "value": value,
             "source": quantity.source,
-            "note": quantity_note(quantity),
+            "note": quantity_note(chip.profile, quantity, Language::English),
         })
     });
-    let blocks = chip.profile.blocks.iter().zip(&chip.blocks);
-    let registers = blocks.map(|(block, data)| {
-        json!({ "name": block.name, "register": block.register, "data": hex(data) })
+    let registers = chip.blocks.iter().map(|block| {
+        json!({ "name": block.name, "register": block.register, "data": hex(&block.bytes) })
     });
+    let settings = chip.settings.iter();
+    let settings = settings.map(|(own, value)| (own.name.into(), value.into()));
     json!({
         "chip": chip.profile.name,
         "address": chip.address,
+        "confirmed": chip.profile.unconfirmed().is_none(),
+        "settings": settings.collect::<serde_json::Map<_, _>>(),
         "quantities": quantities.collect::<Vec<_>>(),
+        "notices": notices(chip),
         "registers": registers.collect::<Vec<_>>(),
     })
 }
 
 fn chip_text(chip: &ChipValues) -> String {
     let mut text = format!("{} at 0x{:02x}\n", chip.profile.title, chip.address);
-    for quantity in &chip.quantities {
-        let value = quantity
-            .value
-            .map_or("-".into(), |value| format!("{value:.2}"));
+    let name = |name: &str| name.chars().count();
+    let quantities = &chip.values.quantities;
+    let width = quantities.iter().map(|own| name(own.name)).max();
+    let width = width.unwrap_or_default().max(12) + 1;
+    for quantity in quantities {
+        let value = quantity.value().unwrap_or_else(|| "-".into());
         let _ = write!(
             text,
-            "  {:<13}{value:>8} {:<5}from {}",
+            "  {:<width$}{value:>8} {:<5}from {}",
             quantity.name, quantity.unit, quantity.source
         );
-        let note = quantity_note(quantity);
+        let note = quantity_note(chip.profile, quantity, Language::English);
         if !note.is_empty() {
             let _ = write!(text, " ({note})");
         }
         text.push('\n');
     }
+    for notice in notices(chip) {
+        let _ = writeln!(text, "{notice}");
+    }
     text.push_str("Bytes\n");
-    for (block, data) in chip.profile.blocks.iter().zip(&chip.blocks) {
-        for (row, bytes) in data.chunks(16).enumerate() {
-            let register = usize::from(block.register) + 16 * row;
-            let _ = write!(text, "  0x{register:02x}  {}", bytes_text(bytes));
+    for block in &chip.blocks {
+        for (row, bytes) in block.bytes.chunks(16).enumerate() {
+            let place = match block.register {
+                Some(register) => format!("0x{:02x}", usize::from(register) + 16 * row),
+                None => "    ".into(),
+            };
+            let _ = write!(text, "  {place}  {}", bytes_text(bytes));
         }
     }
     text

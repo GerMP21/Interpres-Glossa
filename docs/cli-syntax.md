@@ -63,6 +63,10 @@ That includes `[0x76 0xf4 0x27 r:1]`: a chip with 8-bit registers would store th
 
 Writes at 0x50-0x57, where most memories are, need the word `memory` before them: `memory [0x50 0x00 0xff]`.
 
+## Known chips
+
+`chip 0x40 ina219 shunt=0.1` shows the values of a [known chip](chip-profiles.md) with their units. It has the address, the name of the chip and its settings. If the chip has to be told to measure, that is a write, and it needs `voltage` before.
+
 ## SPI
 
 SPI has no addresses, so all the numbers are bytes to send. There is no `reg16:`, and [every transfer is a write](protocols/spi.md#authorization).

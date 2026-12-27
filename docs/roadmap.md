@@ -1,6 +1,6 @@
 # Roadmap to version 0.1
 
-The implementation order: 81 atomic OpenSpec changes in eight stages, from this CachyOS PC to a real job in the field with the phone, and one for after the MVP. Each has a full plan in `openspec/changes/<name>/`, or in `openspec/changes/archive/` once it is complete. Check live status with `openspec list`.
+The implementation order: 81 atomic OpenSpec changes in eight stages, from this CachyOS PC to a real job in the field with the phone, and six for after the MVP. Each has a full plan in `openspec/changes/<name>/`, or in `openspec/changes/archive/` once it is complete. Check live status with `openspec list`.
 
 Reviewed on 2026-12-23 against the four PDFs in `docs/pdfs/`. What changed is at the [end](#changes-of-the-2026-12-23-review).
 
@@ -163,8 +163,13 @@ Nothing before waits for these changes.
 | # | Change | Result | Depends on |
 |---|---|---|---|
 | 82 | [`pc-508-radio-spectrum`](../openspec/changes/pc-508-radio-spectrum/proposal.md) | Spectrum with an RTL-SDR, which only receives | pc-005, pc-101, pc-203, pc-210, pc-214, pc-306 |
+| 83 | [`pc-509-radio-sensors`](../openspec/changes/pc-509-radio-sensors/proposal.md) | Known sensors of 433 and 915 MHz, saving only the chosen ones | pc-508 |
+| 84 | [`pc-510-modbus-tcp-read`](../openspec/changes/pc-510-modbus-tcp-read/proposal.md) | One Modbus device over the network, with functions 01 to 04 | pc-109, pc-208, pc-503 |
+| 85 | [`pc-511-more-chip-profiles`](../openspec/changes/pc-511-more-chip-profiles/proposal.md) | INA219, ADS1115, SHT31 and DS3231 with units | pc-015, pc-204 |
+| 86 | [`pc-512-current-loop`](../openspec/changes/pc-512-current-loop/proposal.md) | Sensors of 4 to 20 mA, with the state of the loop | pc-013, pc-205, pc-210, pc-511 |
+| 87 | [`pc-513-lora-sensors`](../openspec/changes/pc-513-lora-sensors/proposal.md) | Telemetry of Meshtastic nodes, through a Heltec V3 | pc-102, pc-203, pc-210, pc-214, pc-509 |
 
-Asked for by Germán on 2026-12-26. LoRa sensors with a Heltec WiFi LoRa 32 V3 come later, in a change that is not written yet: it needs the boards, and a decision about their firmware.
+Asked for by Germán on 2026-12-26, who also decided two things that day: Modbus TCP is read without listening first, since a network has no shared line, but with a confirmation for each device; and the LoRa board uses the firmware of Meshtastic. The second one needs a small program of ours under GPL-3.0, apart from the rest, which Germán has not confirmed yet.
 
 ## Requirements by milestone
 
@@ -233,6 +238,7 @@ Decided by Germán on 2026-12-25, later: the repository is public, with its whol
 | Whether Germán writes a request to Nura for the missing options. Nura forbids contributions made with AI, so nothing prepared here can be sent | Own kernel | `op6-402` |
 | Where the Alpine packages live | Own repository | after `op6-404` |
 | Field adapter | Purchased and isolated; no own design | `field-601` |
+| Whether the reader of LoRa can be GPL-3.0, as a separate program | Yes, in `helpers/`, with its own package | `pc-513` |
 | Recommended RS-485 adapters | Automatic direction | `field-601` |
 | Which machine and whose permission | To choose | `field-602` |
 | Trademark search for Interpres and Glossa | Uruguay: no conflict, says Germán on 2026-12-25. Other countries: not done | publishing packages, libraries or releases |

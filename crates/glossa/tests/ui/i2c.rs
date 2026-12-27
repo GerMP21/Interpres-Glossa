@@ -17,6 +17,7 @@ pub const CASES: &[Case] = &[
     ("i2c_registers_are_read_and_written", ENGLISH, registers),
     ("i2c_memory_needs_its_own_answer", ENGLISH, memory),
     ("i2c_chip_values_have_units", ENGLISH, chip),
+    ("i2c_chips_without_an_identifier", ENGLISH, unconfirmed),
     ("i2c_history_only_fills_the_form", ENGLISH, history),
     ("i2c_settings_say_the_limits", ENGLISH, settings),
     ("i2c_in_spanish", SPANISH, spanish),
@@ -174,7 +175,10 @@ fn history() {
     user.press("Write to the device");
     user.press("3.3 V");
     user.expect("Written to 76, register F4: 27.");
-    assert_eq!(rows(&user)[0].0, "Address 76, register F4, write 27");
+    // The history changes a moment after the answer.
+    user.until("the write is in the history", |user| {
+        rows(user)[0].0 == "Address 76, register F4, write 27"
+    });
 
     // Choosing one only fills the form.
     let log = i2c.log();
@@ -255,10 +259,69 @@ fn chip() {
     user.picture("i2c-bme280");
 }
 
+/// The ones that a current and a voltage need.
+pub fn add_words(i2c: &I2cBus) {
+    i2c.add_words(0x40, &[(0, 0x399f), (1, 1000), (2, 1500 << 3 | 2)], false);
+    i2c.add_words(0x48, &[(0, 0x2ee0), (1, 0x8583)], true);
+}
+
+fn unconfirmed() {
+    let (equipment, i2c, user) = open(360);
+    add_words(&i2c);
+    user.entry("Address, hexadecimal").set_text("40");
+    // In the order of the profiles: the first one is the BME280.
+    user.press("INA219");
+    user.expect("it is not assumed");
+    user.entry("Shunt resistor, Ω").set_text("0");
+    user.press_nth("Read values", 1);
+    user.expect("Shunt resistor must be a number from 0.0001 to 1000 Ω.");
+    assert!(i2c.log().is_empty());
+    user.entry("Shunt resistor, Ω").set_text("");
+    user.press_nth("Read values", 1);
+    user.expect("Supply voltage: 6.000 V");
+    user.expect("Current: Not measured");
+    user.expect("it needs the shunt resistor");
+    user.expect("The chip is not confirmed");
+    user.expect("because it has no identifier");
+    user.entry("Shunt resistor, Ω").set_text("0,1");
+    user.press_nth("Read values", 1);
+    user.expect("Current: 100.00 mA");
+    user.expect("Chosen by the user: Shunt resistor 0.1 Ω.");
+    user.expect("i2c profile mcp2221-usb1-2/i2c 0x40 ina219 --set shunt=0.1");
+    assert!(equipment.polkit.confirmations().is_empty(), "it only reads");
+    user.expect_usable();
+    user.picture("i2c-ina219-360");
+    user.press("INA219");
+
+    user.entry("Address, hexadecimal").set_text("48");
+    user.press("ADS1115");
+    user.expect("No input can be over the supply of the chip plus 0.3 V");
+    let before = i2c.log();
+    user.press_nth("Read values", 2);
+    user.expect("Write to the chip?");
+    user.expect("Writing 01 C3 83 to 48 measures one input once");
+    user.press("Cancel");
+    user.rest();
+    assert_eq!(i2c.log(), before);
+    user.press_nth("Read values", 2);
+    user.press("Write and measure");
+    user.press("3.3 V");
+    user.expect("Voltage: 1.5000 V");
+    user.expect("Chosen by the user: Input 0, Range 4.096 V.");
+    user.expect("Save as a script…");
+}
+
 fn spanish() {
-    let (_equipment, _i2c, user) = open(360);
+    let (_equipment, i2c, user) = open(360);
     user.press("Escribir");
     user.expect("Bytes a escribir, hexadecimal");
     user.expect_usable();
     user.picture("i2c-es-360");
+    add_words(&i2c);
+    user.entry("Dirección, hexadecimal").set_text("40");
+    user.press_nth("Leer valores", 1);
+    user.expect("El chip no está confirmado");
+    user.expect("porque no tiene identificador");
+    user.expect("Corriente: Sin medir");
+    user.expect("necesita la resistencia shunt");
 }

@@ -5,14 +5,17 @@
 //!
 //! The formulas are those of the datasheet, in floating point.
 
-use super::{Block, Identity, Profile, Quantity, Start};
 use alloc::{string::String, vec, vec::Vec};
+
+use super::{
+    Block, Identity, Profile, Quantity, Reading, Ready, Recognition, Settings, Step, Values, Write,
+};
 
 /// Bosch BME280: temperature, pressure and humidity.
 pub static BME280: Profile = Profile {
     name: "bme280",
     title: "BME280",
-    identity: Identity {
+    recognition: Recognition::Identifier(Identity {
         register: 0xd0,
         value: 0x60,
         others: &[
@@ -21,42 +24,46 @@ pub static BME280: Profile = Profile {
             (0x57, "BMP280 sample, which has no humidity"),
             (0x61, "BME680"),
         ],
-    },
-    start: Some(Start {
-        mode_register: 0xf4,
-        mode_mask: 0b11,
-        // Pairs of register and value: one sample of each quantity, once.
-        write: &[0xf2, 0x01, 0xf4, 0x25],
-        explanation: "takes one measurement, after which the chip sleeps again",
-        busy_register: 0xf3,
-        busy_mask: 0b1001,
-        wait_ms: 10,
     }),
-    blocks: &[
-        Block {
-            name: "calibration",
-            register: 0x88,
-            length: 26,
-        },
-        Block {
-            name: "humidity calibration",
-            register: 0xe1,
-            length: 7,
-        },
-        Block {
-            name: "measurement",
-            register: 0xf7,
-            length: 8,
-        },
-    ],
+    settings: &[],
+    steps,
+    warning: None,
     calculate,
 };
+
+fn steps(_: &Settings) -> Vec<Step> {
+    let block = |name, register, length| {
+        Step::Read(Block {
+            name,
+            register,
+            length,
+        })
+    };
+    vec![
+        Step::Write(Write {
+            only_if: Some((0xf4, 0b11)),
+            // Pairs of register and value: one sample of each quantity, once.
+            bytes: vec![0xf2, 0x01, 0xf4, 0x25],
+            explanation: "takes one measurement, after which the chip sleeps again",
+        }),
+        Step::Wait(Ready {
+            wait_ms: 10,
+            register: 0xf3,
+            length: 1,
+            mask: 0b1001,
+            value: 0,
+        }),
+        block("calibration", 0x88, 26),
+        block("humidity calibration", 0xe1, 7),
+        block("measurement", 0xf7, 8),
+    ]
+}
 
 /// What the chip returns for a quantity that it did not measure.
 const SKIPPED_20_BITS: u32 = 0x8_0000;
 const SKIPPED_16_BITS: u16 = 0x8000;
 
-fn calculate(blocks: &[Vec<u8>]) -> Result<Vec<Quantity>, String> {
+fn calculate(blocks: &[Vec<u8>], _: &Settings) -> Result<Values, String> {
     let [calibration, humidity, measurement] = blocks else {
         return Err("There must be three blocks".into());
     };
@@ -100,29 +107,40 @@ fn calculate(blocks: &[Vec<u8>]) -> Result<Vec<Quantity>, String> {
         .filter(|_| raw_humidity != SKIPPED_16_BITS)
         .map(|fine| relative_humidity(fine, f64::from(raw_humidity), calibration[25], humidity));
 
-    Ok(vec![
+    let reading = |value: Option<f64>| value.map_or(Reading::Missing, Reading::Number);
+    let quantities = vec![
         Quantity {
             name: "Temperature",
             unit: "°C",
-            value: fine.map(|fine| fine / 5120.0),
+            reading: reading(fine.map(|fine| fine / 5120.0)),
+            decimals: 2,
+            mark: None,
             range: (-40.0, 85.0),
             source: "0xfa-0xfc, calibration 0x88-0x8d",
         },
         Quantity {
             name: "Pressure",
             unit: "hPa",
-            value: pressure.map(|pascals| pascals / 100.0),
+            reading: reading(pressure.map(|pascals| pascals / 100.0)),
+            decimals: 2,
+            mark: None,
             range: (300.0, 1100.0),
             source: "0xf7-0xf9, calibration 0x8e-0x9f, temperature",
         },
         Quantity {
             name: "Humidity",
             unit: "%RH",
-            value: humidity,
+            reading: reading(humidity),
+            decimals: 2,
+            mark: None,
             range: (0.0, 100.0),
             source: "0xfd-0xfe, calibration 0xa1 and 0xe1-0xe7, temperature",
         },
-    ])
+    ];
+    Ok(Values {
+        quantities,
+        notices: Vec::new(),
+    })
 }
 
 /// Pascals. `p` holds the coefficients from `dig_P2` to `dig_P9`.
@@ -177,8 +195,9 @@ mod tests {
     }
 
     fn values(blocks: &[Vec<u8>]) -> [Option<f64>; 3] {
-        let quantities = BME280.values(blocks).expect("the bytes are valid");
-        [0, 1, 2].map(|index| quantities[index].value)
+        let values = BME280.values(blocks, &Settings::default());
+        let quantities = values.expect("the bytes are valid").quantities;
+        [0, 1, 2].map(|index| quantities[index].reading.number())
     }
 
     /// The integer formula of the BME280 datasheet, which is a second way to
@@ -234,13 +253,17 @@ mod tests {
     fn missing_or_empty_data_gives_no_values() {
         let mut blocks = example();
         blocks[2].pop();
-        let error = BME280.values(&blocks).expect_err("a byte is missing");
+        let error = BME280
+            .values(&blocks, &Settings::default())
+            .expect_err("a byte is missing");
         assert_eq!(error, "The measurement at 0xf7 is incomplete: 7 of 8 bytes");
-        assert!(BME280.values(&blocks[..1]).is_err());
+        assert!(BME280.values(&blocks[..1], &Settings::default()).is_err());
         for empty in [0, 0xff] {
             let mut blocks = example();
             blocks[0].fill(empty);
-            let error = BME280.values(&blocks).expect_err("it is empty");
+            let error = BME280
+                .values(&blocks, &Settings::default())
+                .expect_err("it is empty");
             assert!(error.contains("calibration is empty"));
         }
     }

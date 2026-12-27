@@ -10,7 +10,8 @@ use interpres_client::{
     ApiError, Client, ErrorCode, I2cMessage, I2cReadRequest, I2cTransferRequest,
 };
 pub use interpres_common::commands::circuit_voltage as millivolts;
-use interpres_decoders::profiles::{self, Profile};
+use interpres_common::commands::known_chip;
+use interpres_decoders::profiles::Profile;
 
 use crate::{agent::Agent, notice, output::Report, profile};
 
@@ -49,9 +50,12 @@ pub enum I2c {
         #[arg(value_parser = number::<u8>)]
         address: u8,
         /// Name of the chip, such as bme280.
-        #[arg(value_parser = chip)]
+        #[arg(value_parser = known_chip)]
         chip: &'static Profile,
-        /// Voltage of the circuit, 3.3 or 5, if the chip is asleep and needs a write.
+        /// What the chip cannot say, such as `shunt=0.1`. It can be repeated.
+        #[arg(long = "set", value_name = "NAME=VALUE", value_parser = setting)]
+        settings: Vec<(String, String)>,
+        /// Voltage of the circuit, 3.3 or 5, if the chip needs a write to measure.
         #[arg(long, value_parser = millivolts)]
         voltage: Option<u32>,
     },
@@ -93,11 +97,9 @@ pub fn number<T: TryFrom<u32>>(text: &str) -> Result<T, String> {
     T::try_from(value).map_err(|_| "it is too large".into())
 }
 
-fn chip(text: &str) -> Result<&'static Profile, String> {
-    profiles::find(text).ok_or_else(|| {
-        let names: Vec<_> = profiles::PROFILES.iter().map(|p| p.name).collect();
-        format!("the known chips are: {}", names.join(", "))
-    })
+fn setting(text: &str) -> Result<(String, String), String> {
+    let (name, value) = text.split_once('=').ok_or("write it as NAME=VALUE")?;
+    Ok((name.into(), value.into()))
 }
 
 /// Size of a register's number, or 0 without one.
@@ -132,8 +134,9 @@ pub async fn execute(client: &Client, command: &I2c) -> Result<Report, ApiError>
             bus,
             address,
             chip,
+            settings,
             voltage,
-        } => profile::read(client, bus, *address, chip, *voltage).await,
+        } => profile::read(client, bus, *address, chip, settings, *voltage).await,
         I2c::Write { .. } => write(client, command).await,
     }
 }

@@ -189,7 +189,7 @@ fn destination(text: &str) -> Result<SocketAddr, ApiError> {
 }
 
 /// Explains an error of the system, which is always in the message.
-fn explain(bus: &str, what: &str, port: u16, error: &io::Error) -> ApiError {
+pub(crate) fn explain(bus: &str, what: &str, port: u16, error: &io::Error) -> ApiError {
     let (code, action) = match error.kind() {
         io::ErrorKind::PermissionDenied if (1..1024).contains(&port) => {
             let other = if port >= 103 { port * 10 } else { port + 8000 };

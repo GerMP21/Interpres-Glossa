@@ -1,0 +1,1 @@
+2026-12-27T14:00:07.012000+00:00 #9 client="interpres-cli (PID 4021)" mcp2221-0001/i2c i2c.write address=0x48 data=01d383 voltage=3.3V result=ok

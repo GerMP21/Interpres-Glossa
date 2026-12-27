@@ -23,6 +23,7 @@ The [session format](session-format/README.md) defines every file and field, so 
 | `memoria-1.bin` | A [copy of a flash memory](protocols/spi.md#copy-a-flash-memory). `transacciones.jsonl` says whether it is complete and verified. |
 | `captura-1.sr` | What a [logic analyzer](protocols/logic-analyzer.md) captured. PulseView and `sigrok-cli` open it. |
 | `espectro-1.csv` | The levels of a [radio spectrum](protocols/radio.md), which are relative and not calibrated. A spreadsheet opens it. |
+| `sensores-radio-1.jsonl` | The messages of the [radio sensors](protocols/radio.md#sensors) that you chose. Those of others are never there. |
 | `trafico-1.btsnoop` | The [traffic of a Bluetooth device](protocols/ble.md#record-the-traffic-of-a-device). `btmon` and Wireshark open it. **It can have personal data of whoever uses the device.** |
 | `can0.log` | The frames of a [CAN](protocols/can.md) interface, in the format of `candump`. It only exists if something arrived. |
 
@@ -93,7 +94,8 @@ It also accepts an exported file instead of an identifier, and then it does not 
 - `--language es` writes it in Spanish. The messages of errors stay in English, as they were recorded.
 - `--exclude` leaves out `configuration`, `measurements`, `received`, `writes` or `records`, and can be repeated. The report says what was left out. Failures and missing data are always in it.
 - Long sessions have up to 300 rows of each kind, and the first 4,000 bytes of each serial port. The report says when there is more.
-- Values of known chips appear if the session has their identifier, calibration and measurement. Modbus registers appear as raw numbers, and only from complete answers.
+- [Loops of 4 to 20 mA](protocols/current-loop.md) are calculated again from their voltages. If the resistor was corrected, the report shows both.
+- Values of known chips appear if the session has all their bytes, and their identifier or, for those that have none, which chip the user chose. They have the same notices as when they were read. Modbus registers appear as raw numbers, and only from complete answers.
 
 Read it before you send it: it can have passwords and other data of the client.
 

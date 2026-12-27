@@ -16,7 +16,7 @@ The program is provisionally called `interpres-cli`. It never opens hardware its
 | `interpres-cli i2c scan BUS` | Looks for [I2C](protocols/i2c.md) devices |
 | `interpres-cli i2c read BUS ADDRESS` | Reads from an I2C device |
 | `interpres-cli i2c write BUS ADDRESS BYTES` | Writes to an I2C device, after a [confirmation](security.md) |
-| `interpres-cli i2c profile BUS ADDRESS CHIP` | Shows the values of a [known chip](chip-profiles.md) |
+| `interpres-cli i2c profile BUS ADDRESS CHIP` | Shows the values of a [known chip](chip-profiles.md). `--set shunt=0.1` says what the chip cannot |
 | `interpres-cli flash identify BUS --voltage V` | Says which [flash memory](protocols/spi.md#copy-a-flash-memory) answers, after a [confirmation](security.md) |
 | `interpres-cli flash dump BUS --voltage V` | Copies it to the session and reads it again to compare. It cannot erase or program. |
 | `interpres-cli spi transfer BUS BYTES --read N` | Transfers bytes with an [SPI](protocols/spi.md) chip, after a [confirmation](security.md) |
@@ -25,12 +25,14 @@ The program is provisionally called `interpres-cli`. It never opens hardware its
 | `interpres-cli logic decode FILE PROTOCOL` | Decodes I2C, SPI or UART in a `.sr` file. With `--session ID`, in one of a session. |
 | `interpres-cli radio show BUS` | Shows the tuner of a [radio receiver](protocols/radio.md), the frequencies that it reaches and its gains |
 | `interpres-cli radio spectrum BUS --from F --to F` | Measures the levels of a range to the session, and shows what stood out |
+| `interpres-cli radio sensors BUS --save MODEL/ID` | Shows what [radio sensors](protocols/radio.md#sensors) send, and saves only the named ones |
 | `interpres-cli interactive [BUS]` | Works line by line with a [short syntax](cli-syntax.md) |
 | `interpres-cli gpio list BUS` | Describes the [GPIO](protocols/gpio.md) lines |
 | `interpres-cli gpio get BUS LINE` | Reads a line |
 | `interpres-cli gpio set BUS LINE high\|low` | Makes a line an output until the command ends |
 | `interpres-cli gpio watch BUS LINE --every MS` | Reads a line periodically and shows its changes |
 | `interpres-cli adc read BUS CHANNEL` | Measures a [voltage](protocols/adc.md) |
+| `interpres-cli loop read BUS INPUT --resistor OHMS` | Measures a [sensor of 4 to 20 mA](protocols/current-loop.md). `loop correct` changes the resistor of what was already measured |
 | `interpres-cli ir show BUS` | Says whether an [infrared](protocols/infrared.md) device receives, sends or both |
 | `interpres-cli ir record BUS FILE` | Saves the code of one button |
 | `interpres-cli ir send BUS FILE` | Sends a saved code once, after a [confirmation](security.md) |
@@ -59,6 +61,7 @@ The program is provisionally called `interpres-cli`. It never opens hardware its
 | `interpres-cli isobus nodes BUS` | Shows who is heard on an [ISOBUS](protocols/j1939.md#who-is-on-the-isobus) network |
 | `interpres-cli modbus sniff BUS --baud N` | Shows the traffic of a [Modbus RTU](protocols/modbus.md) network, without sending |
 | `interpres-cli modbus read BUS TABLE START [COUNT] --baud N --device N` | Reads from a [Modbus RTU](protocols/modbus.md#read) device, which **sends requests** |
+| `interpres-cli modbus tcp read ADDRESS TABLE START [COUNT]` | Reads from a [device of the network](protocols/modbus.md#read-over-the-network), which **sends requests** |
 | `interpres-cli session open NAME` | Starts a [session](sessions.md) with a name |
 | `interpres-cli session close` | Closes the current session |
 | `interpres-cli session list` | Sessions from the newest |

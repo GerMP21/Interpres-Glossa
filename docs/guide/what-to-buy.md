@@ -17,13 +17,16 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 |---|---|---|
 | Start, with sensors and small boards | A module with an **MCP2221** (or MCP2221A) | Be of the voltage of your circuits |
 | Use a sensor that only takes 100 kHz | A module with a **CP2112** | The same |
+| Measure a current or a small voltage | A module with an **INA219** or an **ADS1115**, besides the MCP2221 | Say which shunt resistor it has. Its [limits](../protocols/i2c.md#a-voltage-with-an-ads1115) are low |
+| Measure a sensor of 4 to 20 mA | A resistor of **100 Ω, 1 % or better**, and an **ADS1115**, besides the MCP2221 | Be used [out of service](../protocols/current-loop.md#before-you-connect-it). For equipment in service, an isolated module with Modbus |
+| Know a temperature and a humidity | A module with a **BME280** or an **SHT31**, besides the MCP2221 | Say that it is a BME280. Many are a BMP280, without humidity |
 | Read consoles of routers and boards | A USB to serial adapter with **FTDI**, **CP210x** or **CH340** | Have 3.3 V signals, not only a 3.3 V supply |
 | Read a scale or an old PLC | A USB to **RS-232** adapter with one of those chips | Be RS-232. A TTL one is destroyed |
 | Listen to Modbus | A USB to **RS-485** adapter with one of those chips | Be isolated, and change the direction by itself |
 | Listen to a machine | A USB to CAN adapter with **candleLight** or **CANnectivity** firmware | Be isolated, have listen-only mode, and a termination that can be off |
 | Copy a flash memory | A programmer with a **CH341A**, and a clip | Not drive 5 V. Many do: [measure it](../protocols/spi.md#ch341a) |
 | See signals in time | An analyzer of 8 channels with an **FX2** | Receive only 3.3 V or 5 V |
-| See which radio frequencies are in use | A receiver with an **RTL2832U** (RTL-SDR), and an antenna for those frequencies | Never be connected to a transmitter |
+| See which radio frequencies are in use, or read wireless sensors | A receiver with an **RTL2832U** (RTL-SDR), and an antenna for those frequencies | Never be connected to a transmitter |
 
 [Adapters for the field](../field/adapters.md) has the candidates for machinery, and the test that they still have to pass.
 

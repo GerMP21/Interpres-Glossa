@@ -9,7 +9,7 @@ use std::os::{fd::OwnedFd, unix::net};
 use serde::{Deserialize, Serialize};
 use tokio::net::UnixDatagram;
 
-use crate::{ApiError, ErrorCode, Version};
+use crate::{ApiError, ErrorCode, SensorKey, SensorValue, Version};
 
 /// Version of the format.
 pub const STREAM_VERSION: Version = Version { major: 1, minor: 0 };
@@ -43,6 +43,8 @@ pub enum StreamKind {
     Network,
     /// One [`SpectrumSweep`] per record.
     Spectrum,
+    /// One [`RadioMessage`] per record.
+    RadioSensors,
 }
 
 impl StreamKind {
@@ -53,6 +55,7 @@ impl StreamKind {
             Self::Messages => 3,
             Self::Network => 4,
             Self::Spectrum => 5,
+            Self::RadioSensors => 6,
         }
     }
 }
@@ -207,6 +210,55 @@ impl SpectrumSweep {
             sweep.parts.push(part);
         }
         Ok(sweep)
+    }
+}
+
+/// A radio sensor and what it measured in one message.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+pub struct SensorReading {
+    /// Which one says that it is.
+    pub key: SensorKey,
+    /// What it measured, and never empty.
+    pub values: Vec<SensorValue>,
+    /// From 0, empty, to 1, or nothing if it does not say it. Most sensors only say
+    /// whether it is good.
+    pub battery: Option<f64>,
+    /// The check that the message passed, such as `CRC`, or nothing if it has none.
+    pub check: Option<String>,
+    /// Whether it goes to the file of the session.
+    pub saved: bool,
+}
+
+/// One message that a radio receiver understood.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+pub struct RadioMessage {
+    /// Relative decibels, which are not calibrated.
+    pub level_db: Option<f64>,
+    /// Missing if what transmitted is not a sensor, such as a remote control. Nothing
+    /// else is said of those.
+    pub sensor: Option<SensorReading>,
+}
+
+impl RadioMessage {
+    /// Whether it goes to the file of the session.
+    #[must_use]
+    pub fn is_saved(&self) -> bool {
+        self.sensor.as_ref().is_some_and(|sensor| sensor.saved)
+    }
+
+    /// As the data of a stream.
+    #[must_use]
+    pub fn encode(&self) -> Vec<u8> {
+        serde_json::to_vec(self).unwrap_or_default()
+    }
+
+    /// Reads the data of a stream.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it is not valid.
+    pub fn decode(data: &[u8]) -> Result<Self, String> {
+        serde_json::from_slice(data).map_err(|error| error.to_string())
     }
 }
 
@@ -385,6 +437,7 @@ pub fn decode_packet(mut packet: &[u8]) -> Result<Vec<StreamRecord>, String> {
                     3 => StreamKind::Messages,
                     4 => StreamKind::Network,
                     5 => StreamKind::Spectrum,
+                    6 => StreamKind::RadioSensors,
                     other => return Err(format!("the kind of data {other} is unknown")),
                 };
                 let bus = content.text();

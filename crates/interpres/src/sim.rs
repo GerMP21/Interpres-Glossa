@@ -42,6 +42,8 @@ use crate::{
 struct I2cState {
     /// Memory of each device.
     devices: BTreeMap<u8, Vec<u8>>,
+    /// Chips whose registers have 16 bits, and whether they keep what is written.
+    words: BTreeMap<u8, (BTreeMap<u8, [u8; 2]>, bool)>,
     used_by_kernel: Option<u8>,
     functions: std::ffi::c_ulong,
     failure: Option<Errno>,
@@ -88,6 +90,16 @@ impl I2cBus {
             memory[start..start + values.len()].copy_from_slice(values);
         }
         self.state().devices.insert(address, memory);
+    }
+
+    /// Adds a chip whose registers have 16 bits, the highest first. Without `keeps`, it
+    /// ignores what is written.
+    pub fn add_words(&self, address: u8, registers: &[(u8, u16)], keeps: bool) {
+        let registers = registers.iter();
+        let registers = registers.map(|(register, value)| (*register, value.to_be_bytes()));
+        let chip = (registers.collect(), keeps);
+        self.state().words.insert(address, chip);
+        self.add(address, &[]);
     }
 
     /// Makes every operation fail, or work again.
@@ -257,7 +269,16 @@ impl Adapter for I2cAdapter {
         let start = register
             .iter()
             .fold(0, |start, byte| start << 8 | usize::from(*byte));
+        let words = self.bus.state().words.get(&address).cloned();
         self.device(address, entry, |memory| {
+            if let (Some((words, _)), [register]) = (&words, register) {
+                let word = words.get(register).copied().unwrap_or_default();
+                data.fill(0);
+                data.iter_mut()
+                    .zip(word)
+                    .for_each(|(byte, own)| *byte = own);
+                return;
+            }
             for (offset, byte) in data.iter_mut().enumerate() {
                 *byte = memory[(start + offset) % memory.len()];
             }
@@ -272,6 +293,11 @@ impl Adapter for I2cAdapter {
         _permit: &WritePermit,
     ) -> io::Result<()> {
         let entry = format!("write {address:02x} {written:02x?} {}", data.len());
+        if let Some((words, true)) = self.bus.state().words.get_mut(&address)
+            && let [register, high, low] = *written
+        {
+            words.insert(register, [high, low]);
+        }
         self.device(address, entry, |memory| store(memory, written, data))
     }
 
@@ -284,6 +310,11 @@ impl Adapter for I2cAdapter {
     ) -> io::Result<()> {
         let entry = format!("write_block {address:02x} {register:02x} {written:02x?}");
         let whole = [&[register], written].concat();
+        if let Some((words, true)) = self.bus.state().words.get_mut(&address)
+            && let [high, low] = *written
+        {
+            words.insert(register, [high, low]);
+        }
         self.device(address, entry, |memory| store(memory, &whole, &mut []))
     }
 

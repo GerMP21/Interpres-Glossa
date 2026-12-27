@@ -4,6 +4,8 @@
 //! One operation over a bus as a line of text. The interactive mode and the scripts
 //! share it.
 
+use interpres_decoders::profiles::{self, Profile, Step};
+
 use crate::syntax::{self, I2cTransfer, SpiTransfer, SyntaxError};
 
 /// Describes a word that starts a line.
@@ -31,7 +33,7 @@ const fn entry(
 
 const VOLTAGE: &str = "Declare the circuit's voltage, which writes need";
 
-pub const COMMANDS: [Entry; 13] = [
+pub const COMMANDS: [Entry; 14] = [
     entry(
         "i2c",
         "[",
@@ -49,6 +51,12 @@ pub const COMMANDS: [Entry; 13] = [
         "memory",
         "memory [...]",
         "Write to an address where memories usually are",
+    ),
+    entry(
+        "i2c",
+        "chip",
+        "chip ADDRESS NAME [SETTING=VALUE]",
+        "Show the values of a known chip with their units",
     ),
     entry("gpio", "list", "list", "Describe the lines"),
     entry("gpio", "get", "get LINE", "Read a line without changing it"),
@@ -94,6 +102,7 @@ pub enum Command {
         signals_checked: bool,
     },
     Scan,
+    Chip(ChipCommand),
     List,
     Get(u32),
     Set(u32, bool),
@@ -104,6 +113,42 @@ pub enum Command {
     Voltage(u32),
 }
 
+/// A known chip to read, already checked.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ChipCommand {
+    pub address: u8,
+    /// Name of the profile.
+    pub name: &'static str,
+    /// The ones that were given.
+    pub settings: Vec<(String, String)>,
+}
+
+impl ChipCommand {
+    /// What is known about the chip, and its settings.
+    ///
+    /// # Errors
+    ///
+    /// Says which setting is not valid.
+    pub fn profile(&self) -> Result<(&'static Profile, profiles::Settings), String> {
+        let profile = profiles::find(self.name).ok_or("It is not a known chip")?;
+        let given = self.settings.iter();
+        let given: Vec<_> = given.map(|(own, text)| (&**own, &**text)).collect();
+        Ok((profile, profile.settings(&given)?))
+    }
+}
+
+/// Finds a chip by its name.
+///
+/// # Errors
+///
+/// Says which ones are known.
+pub fn known_chip(name: &str) -> Result<&'static Profile, String> {
+    profiles::find(name).ok_or_else(|| {
+        let names: Vec<_> = profiles::PROFILES.iter().map(|own| own.name).collect();
+        format!("the known chips are: {}", names.join(", "))
+    })
+}
+
 impl Command {
     /// Whether it needs the voltage of the circuit and an authorization.
     #[must_use]
@@ -112,6 +157,11 @@ impl Command {
             Self::Transfer { transfer, .. } => !transfer.only_reads(),
             // Any byte may be a write for the chip.
             Self::Set(..) | Self::Spi { .. } => true,
+            // A chip can also be asleep, which is only known when it is read.
+            Self::Chip(chip) => chip.profile().is_ok_and(|(profile, settings)| {
+                let steps = (profile.steps)(&settings);
+                steps.iter().any(|step| matches!(step, Step::Write(_)))
+            }),
             _ => false,
         }
     }
@@ -171,6 +221,38 @@ pub fn parse(line: &str, protocol: Option<&str>) -> Result<Command, SyntaxError>
     let numeric = |(position, word): (usize, &str)| syntax::parse_number(position, word);
     let command = match name {
         "scan" => Command::Scan,
+        "chip" => {
+            let (position, word) = argument("The address")?;
+            let address = syntax::parse_address(position, word)?;
+            let (place, word) = argument("The name of the chip")?;
+            let profile = match known_chip(word) {
+                Ok(profile) => profile,
+                Err(error) => return fail(place, format!("`{word}`: {error}")),
+            };
+            let mut settings = Vec::new();
+            for (position, word) in words.by_ref() {
+                let Some((name, value)) = word.split_once('=') else {
+                    return fail(
+                        position,
+                        format!("`{word}` is not a setting, such as `a=1`"),
+                    );
+                };
+                if let Err(error) = profile.settings(&[(name, value)]) {
+                    return fail(position, error);
+                }
+                settings.push((name.into(), value.into()));
+            }
+            let chip = ChipCommand {
+                address,
+                name: profile.name,
+                settings,
+            };
+            // Each one was valid, but one can be twice.
+            if let Err(error) = chip.profile() {
+                return fail(place, error);
+            }
+            Command::Chip(chip)
+        }
         "list" => Command::List,
         "get" => Command::Get(numeric(argument("The line")?)?),
         "set" => {

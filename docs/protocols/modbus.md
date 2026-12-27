@@ -3,9 +3,11 @@ SPDX-FileCopyrightText: 2026 German Martinez
 SPDX-License-Identifier: MIT OR Apache-2.0
 -->
 
-# Modbus RTU
+# Modbus
 
-**Always listen first.** An RS-485 network has one master that asks and devices that answer. If two masters speak at once, their messages collide, and a pump or an inverter can stop. Listening tells you who is there, at what speed and which registers they use, without any of that.
+Over a serial line it is called Modbus RTU. Over the network it is Modbus TCP, which [is read in another way](#read-over-the-network).
+
+**On a serial line, always listen first.** An RS-485 network has one master that asks and devices that answer. If two masters speak at once, their messages collide, and a pump or an inverter can stop. Listening tells you who is there, at what speed and which registers they use, without any of that.
 
 Read [Safety with machinery](../safety.md) before connecting to equipment in service, and get the written authorization of its owner.
 
@@ -82,6 +84,40 @@ Temperature                   -10.0 °C
 
 - Interpres joins neighboring registers in one request, and never reads one that is not in the file.
 - Numbers of 32 bits use two registers, and manufacturers do not agree on which one goes first. `order` is required, because the wrong one gives values that look possible.
+
+## Read over the network
+
+Many PLCs, meters and inverters answer over Ethernet or WiFi. No adapter is needed, only the address of the device, and the written authorization of its owner.
+
+```console
+$ interpres-cli modbus tcp read 192.168.1.50 holding 100 2
+100 to 101 = 2300 65436
+```
+
+**Reading transmits, and here nothing can be listened to first.** Two masters do not collide on a network, but Interpres cannot know who else uses the device. Ask the person in charge:
+
+- **How many connections it accepts.** Some devices accept one or two, and ours could take the place of the control system.
+- **Whether a gateway is in the middle.** `--unit` chooses the device behind it, from 0 to 247. The gateway passes the requests to a serial line that can have another master. Without `--unit` it is 255, for a device that is directly on the network.
+
+What happens:
+
+1. **It asks for your password** for that address, port and unit. Before that it only looks up the name, if you wrote one.
+2. **It opens one connection** and sends one request at a time, at least 100 ms apart. Only functions 01 to 04 exist, as on a serial line.
+3. **It sends each request once.** After any failure it closes the connection, so that a late answer cannot pass for another one. If the device refuses, it did answer: Glossa keeps the connection, and the command ends.
+
+- `--every 5` repeats the reading every 5 seconds, until Ctrl+C or the first failure. The shortest is 1 second.
+- `--map` works [as on a serial line](#with-names-and-units), and `--wait` gives a slow device more time, up to 30 seconds.
+- The port is 502. Write another one as `192.168.1.50:1502`.
+- **Nothing proves who answered.** Modbus TCP has no identity and no protection: anybody in that network can read, change or invent an answer.
+- Interpres does not look for devices, addresses or units. You must know them.
+- Some cheap gateways send RTU frames inside TCP. Interpres does not read them, and says that what answered is not Modbus TCP.
+
+| Error | Meaning |
+|---|---|
+| `no_response` | Nobody answered in 1 second, or `--wait`. The unit can be wrong. |
+| `disconnected` | The connection was closed, or the answer was cut or not valid. No value is shown. |
+| `bus_failure` | The device refused, with the number and the meaning of its exception |
+| `busy` | Another program of this computer reads from that device through Interpres |
 
 ## What is not certain
 

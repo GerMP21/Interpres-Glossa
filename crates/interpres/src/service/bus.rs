@@ -138,7 +138,8 @@ pub struct Enabled {
     pub can: bool,
     pub modbus: bool,
     pub infrared: bool,
-    pub radio: bool,
+    pub spectrum: bool,
+    pub sensors: bool,
 }
 
 /// The published objects, and what was last announced about each one.
@@ -255,8 +256,8 @@ impl Objects {
             Protocol::Radio => {
                 #[cfg(feature = "radio-spectrum")]
                 {
-                    let enabled = self.enabled.radio;
-                    let radio = super::radio::Radio::new(context.clone(), bus.clone(), enabled);
+                    let radio =
+                        super::radio::Radio::new(context.clone(), bus.clone(), self.enabled);
                     server.at(path.as_str(), radio).await?;
                 }
             }

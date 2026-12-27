@@ -82,11 +82,22 @@ fn flag(name: &str) -> Flag {
             gettext("Measures how strong the radio is at each frequency. It can never transmit."),
             gettext("Low. It only receives, and keeps levels and not what others say."),
         ),
-        "modbus_read" => (
-            "Modbus RTU".into(),
-            gettext("Listens to a network, and reads registers if you ask for it."),
+        "radio_sensors" => (
+            gettext("Radio sensors"),
+            gettext("Reads wireless thermometers and other sensors. It can never transmit."),
             gettext(
-                "Medium. Reading sends requests, which can disturb a network that already has a \
+                "Low. It also hears the sensors of others, and saves only the ones that you \
+                 choose.",
+            ),
+        ),
+        "modbus_read" => (
+            "Modbus".into(),
+            gettext(
+                "Listens to a serial line, and reads registers if you ask for it, also over the \
+                 network.",
+            ),
+            gettext(
+                "Medium. Reading sends requests, which can disturb equipment that already has a \
                  master.",
             ),
         ),

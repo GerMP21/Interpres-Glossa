@@ -22,7 +22,7 @@ use crate::{
     daemon::Daemon,
     error_view::ErrorView,
     log::{LogView, Marks, Reception},
-    network,
+    network, sensors,
     sessions::{PART, heading, record_row},
     spectrum,
     terminal::Terminal,
@@ -283,6 +283,7 @@ impl Look {
             StreamKind::Messages => gettext("Notifications"),
             StreamKind::Network => gettext("Network messages"),
             StreamKind::Spectrum => gettext("Radio spectrum"),
+            StreamKind::RadioSensors => gettext("Radio sensors"),
         };
         let row = adw::ActionRow::builder()
             .use_markup(false)
@@ -333,6 +334,7 @@ impl Look {
                 root.upcast()
             }
             StreamKind::Spectrum => spectrum::of_another(&self.daemon, stream),
+            StreamKind::RadioSensors => sensors::of_another(&self.daemon, stream),
             kind @ (StreamKind::Messages | StreamKind::Network) => {
                 let log = LogView::default();
                 let root = gtk::Box::new(gtk::Orientation::Vertical, 0);

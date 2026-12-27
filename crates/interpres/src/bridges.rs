@@ -309,7 +309,7 @@ impl Bridge {
             ));
             limits.push((
                 "radio driver",
-                "none of the kernel; `rtl_power` uses its USB directly",
+                "none of the kernel; `rtl_power` or `rtl_433` uses its USB directly",
             ));
         }
         if self.protocols.contains(&Protocol::Can) {

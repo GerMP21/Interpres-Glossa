@@ -81,7 +81,7 @@ Read in the kernel driver `spi-ch341` and in our module (`kernel/ch347`). Sizes 
 | FX2 logic analyzer | logic driver | none in the kernel; sigrok uses its USB directly |
 | eHome infrared | ir code | up to 1023 times and 1 s; nobody confirms that a device obeyed |
 | RTL-SDR | radio | only receives; its levels are relative and not calibrated |
-| RTL-SDR | radio driver | none of the kernel; `rtl_power` uses its USB directly |
+| RTL-SDR | radio driver | none of the kernel; `rtl_power` or `rtl_433` uses its USB directly |
 
 ## CH347
 

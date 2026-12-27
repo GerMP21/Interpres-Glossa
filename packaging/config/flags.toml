@@ -14,3 +14,4 @@
 #modbus_read = false
 #ir = false
 #radio_spectrum = false
+#radio_sensors = false

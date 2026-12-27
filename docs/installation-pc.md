@@ -51,7 +51,8 @@ You belong to no special group and need no `sudo` to use it. [Permissions](secur
 | Package | Without it |
 |---|---|
 | `sigrok-cli` and `sigrok-firmware-fx2lafw` | No [logic analyzer](protocols/logic-analyzer.md) |
-| `rtl-sdr` | No [radio spectrum](protocols/radio.md). It also stops the television driver from taking the receiver |
+| `rtl-sdr` | No [radio receiver](protocols/radio.md). It also stops the television driver from taking it |
+| `rtl_433` | No [radio sensors](protocols/radio.md#sensors). They need `rtl-sdr` too |
 | `bluez` | No [Bluetooth](protocols/ble.md) |
 | `networkmanager` | No [WiFi](protocols/wifi.md) networks |
 
