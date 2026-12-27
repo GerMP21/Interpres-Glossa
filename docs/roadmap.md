@@ -168,6 +168,7 @@ Nothing before waits for these changes.
 | 85 | [`pc-511-more-chip-profiles`](../openspec/changes/pc-511-more-chip-profiles/proposal.md) | INA219, ADS1115, SHT31 and DS3231 with units | pc-015, pc-204 |
 | 86 | [`pc-512-current-loop`](../openspec/changes/pc-512-current-loop/proposal.md) | Sensors of 4 to 20 mA, with the state of the loop | pc-013, pc-205, pc-210, pc-511 |
 | 87 | [`pc-513-lora-sensors`](../openspec/changes/pc-513-lora-sensors/proposal.md) | Telemetry of Meshtastic nodes, through a Heltec V3 | pc-102, pc-203, pc-210, pc-214, pc-509 |
+| 88 | [`pc-514-bridge-facts`](../openspec/changes/pc-514-bridge-facts/proposal.md) | ADC, voltages, serial errors and lines by the facts of each bridge, not of the MCP2221 | pc-007, pc-012, pc-013, pc-103, pc-205 |
 
 Asked for by Germán on 2026-12-26, who also decided two things that day: Modbus TCP is read without listening first, since a network has no shared line, but with a confirmation for each device; and the LoRa board uses the firmware of Meshtastic. The second one needs a small program of ours under GPL-3.0, apart from the rest, which Germán has not confirmed yet.
 

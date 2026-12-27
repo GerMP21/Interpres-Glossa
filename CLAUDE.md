@@ -297,6 +297,7 @@ The prefix says where the work is done: `pc-` this computer, `op6-` the phone, `
 85. `pc-511-more-chip-profiles`: INA219, ADS1115, SHT31 and DS3231 profiles
 86. `pc-512-current-loop`: Sensors of 4 to 20 mA, with the state of the loop
 87. `pc-513-lora-sensors`: Telemetry of Meshtastic nodes, through a Heltec V3
+88. `pc-514-bridge-facts`: ADC, voltages, serial errors and lines by the facts of each bridge
 
 ## Decisions
 
