@@ -143,10 +143,14 @@ Funciona con los chips CP210x, CH340, FTDI y algunos de MaxLinear. `interpres-cl
 | Sensores y memorias I2C | MCP2221 o CP2112 | Simulado y en máquina virtual |
 | GPIO | MCP2221 o CP2112 | Simulado y en máquina virtual |
 | Entradas analógicas | MCP2221 | Simulado |
+| Sensores de 4 a 20 mA | Una resistencia y un MCP2221, solo o con un ADS1115. [Lee primero cómo conectarlo](docs/protocols/current-loop.md) | Simulado |
 | SPI y copias de memorias flash | CH341A. Algunos entregan 5 V: [mídelo primero](docs/protocols/spi.md#ch341a) | Simulado |
 | CAN, J1939 e ISOBUS (desactivado) | Un adaptador aislado con firmware candleLight o CANnectivity | Simulado; CAN también en máquina virtual |
 | Modbus RTU (desactivado) | Un adaptador RS-485 aislado con uno de los chips serie | Simulado |
 | Señales en el tiempo | Un analizador lógico FX2, y `sigrok-cli` | Simulado |
+| Modbus TCP (desactivado) | La red de la computadora | Simulado |
+| Espectro de radio (desactivado) | Un receptor RTL-SDR, y el paquete `rtl-sdr` | Simulado, y probado una vez con un receptor real |
+| Sensores de radio de 433 y 915 MHz (desactivado) | El mismo receptor, y también el paquete `rtl_433` | Simulado. Un receptor real todavía no escuchó ninguno |
 | Bluetooth LE | El Bluetooth de la computadora | Simulado y en máquina virtual |
 | WiFi, UDP y TCP | La red de la computadora | Simulado |
 
@@ -165,7 +169,7 @@ interpres-cli i2c scan mcp2221-0001/i2c
 interpres-cli i2c profile mcp2221-0001/i2c 0x76 bme280 --voltage 3.3
 ```
 
-El segundo comando muestra la temperatura, la presión y la humedad de un BME280. Explorar envía un mensaje corto a cada dirección, así que no lo hagas en un circuito que no conoces. [Guía completa](docs/guide/find-an-i2c-sensor.md)
+El segundo comando muestra la temperatura, la presión y la humedad de un BME280. También conoce el [INA219, el ADS1115, el SHT31 y el DS3231](docs/chip-profiles.md). Explorar envía un mensaje corto a cada dirección, así que no lo hagas en un circuito que no conoces. [Guía completa](docs/guide/find-an-i2c-sensor.md)
 
 ### Leer una consola serie
 
@@ -202,6 +206,12 @@ interpres-cli modbus sniff ftdi-A50285BI/uart0 --baud 9600
 interpres-cli modbus read ftdi-A50285BI/uart0 holding 100 2 --baud 9600 --device 5 --voltage rs485
 ```
 
+Un dispositivo de la red no necesita adaptador. No se puede escuchar antes, así que pregunta quién más lo usa:
+
+```bash
+interpres-cli modbus tcp read 192.168.1.50 holding 100 2
+```
+
 [Guía completa](docs/guide/read-modbus.md)
 
 ### Hacer un informe para un cliente
@@ -227,7 +237,7 @@ El informe se abre en cualquier navegador. Sin `--language es`, sale en inglés.
 Ningún ajuste cambia estas reglas:
 
 - **CAN solo escucha.** El código para enviar no existe, y un adaptador que no confirma su modo de solo escucha no se usa.
-- **Modbus nunca escribe.** Lee solo después de escuchar y con tu contraseña.
+- **Modbus nunca escribe.** Lee solo con tu contraseña, y en una línea serie escucha antes.
 - **Las memorias flash solo se leen.** No se pueden borrar ni programar.
 - **Cada escritura en un circuito necesita un voltaje y un permiso**, y se registra antes de hacerse. Nunca se repite sola.
 - **Los buses internos de la computadora no se tocan.**
@@ -241,7 +251,7 @@ Tres cosas dependen de ti: el voltaje, el aislamiento del adaptador y la autoriz
 - Medir el voltaje de un circuito antes de que lo conectes.
 - Trabajar con circuitos de 1,8 V.
 - Decir qué pieza está rota. Muestra lo que se observó, y la conclusión es tuya.
-- CAN FD, OBD-II, LIN, Modbus TCP, 1-Wire, JTAG ni SWD, por ahora.
+- CAN FD, OBD-II, LIN, 1-Wire, JTAG ni SWD, por ahora.
 - Funcionar en Windows, macOS, Android o iPhone.
 
 [La lista completa, y por qué](docs/guide/what-it-cannot-do.md)
@@ -258,7 +268,7 @@ Tres cosas dependen de ti: el voltaje, el aislamiento del adaptador y la autoriz
                       sesiones en el disco
 ```
 
-Solo Interpres abre los adaptadores, así que sus reglas de seguridad valen también para cualquier otro programa que lo use. La excepción a los controladores es el analizador lógico, que maneja `sigrok-cli`. [Más sobre las partes](docs/guide/the-parts.md)
+Solo Interpres abre los adaptadores, así que sus reglas de seguridad valen también para cualquier otro programa que lo use. Hay dos excepciones a los controladores: el analizador lógico, que maneja `sigrok-cli`, y el receptor de radio, que manejan `rtl_power` y `rtl_433`. [Más sobre las partes](docs/guide/the-parts.md)
 
 ## Ayuda
 

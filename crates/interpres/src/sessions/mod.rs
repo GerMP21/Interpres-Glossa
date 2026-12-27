@@ -24,7 +24,7 @@ use format::{
     WRITES,
 };
 use interpres_client::{API_VERSION, ReceptionErrors, SessionInfo, SessionNotes, SessionState};
-use interpres_common::{btsnoop, capture};
+use interpres_common::{btsnoop, capture, sensors, spectrum};
 use interpres_decoders::can::{Frame, candump_line};
 use jiff::{Timestamp, ZonedDateTime, tz::TimeZone};
 use rustix::fs::OFlags;
@@ -923,15 +923,24 @@ fn repair_captures(directory: &Path, finished: &HashSet<String>) -> io::Result<V
         let name = entry?.file_name().to_string_lossy().into_owned();
         let is_traffic = name.starts_with("trafico-") && name.ends_with(".btsnoop");
         let is_signal = name.starts_with("captura-") && name.ends_with(".sr");
-        if !is_traffic && !is_signal {
+        let is_spectrum = name.starts_with("espectro-") && name.ends_with(".csv");
+        let is_sensors = name.starts_with("sensores-radio-") && name.ends_with(".jsonl");
+        if !is_traffic && !is_signal && !is_spectrum && !is_sensors {
             continue;
         }
         let path = directory.join(&name);
         let mut file = OpenOptions::new().read(true).write(true).open(path)?;
-        if is_traffic {
+        if is_traffic || is_spectrum || is_sensors {
             // The transactions say which ones ended well.
             if !finished.contains(&name) {
-                if let Ok(whole) = btsnoop::whole(&mut file) {
+                let whole = if is_traffic {
+                    btsnoop::whole(&mut file)
+                } else if is_spectrum {
+                    spectrum::read(io::BufReader::new(&mut file), |_, _| {})
+                } else {
+                    sensors::read(io::BufReader::new(&mut file), |_| {})
+                };
+                if let Ok(whole) = whole {
                     file.set_len(whole)?;
                 }
                 repaired.push(name);
@@ -965,7 +974,10 @@ fn recover(directory: &Path) -> io::Result<()> {
     }
     metadata.discarded_bytes += repair_can_logs(directory)?;
     let finished = lines.iter().filter_map(|line| match &line.record {
-        Record::Operation { request, .. } if request.operation == "ble.capture" => {
+        Record::Operation { request, .. }
+            if ["ble.capture", "radio.spectrum", "radio.sensors"]
+                .contains(&request.operation.as_str()) =>
+        {
             request.parameters["file"].as_str().map(ToOwned::to_owned)
         }
         _ => None,

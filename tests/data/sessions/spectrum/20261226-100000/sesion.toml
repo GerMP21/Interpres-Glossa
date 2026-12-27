@@ -1,0 +1,36 @@
+format = 2
+id = "20261226-100000"
+name = "Remote control of client B"
+automatic = false
+state = "closed"
+started = "2026-12-26T10:00:00.000000+00:00"
+ended = "2026-12-26T10:01:00.000000+00:00"
+time_zone = "Etc/UTC"
+program_version = "0.1.0"
+api_version = "1.0"
+client = "interpres-cli (PID 4021)"
+operations = 1
+losses = 0
+writes = 0
+requests = 0
+discarded_bytes = 0
+
+[computer]
+model = "Example Laptop 1"
+kernel = "6.18.68-1-lts"
+architecture = "x86_64"
+
+[flags]
+radio_spectrum = "on"
+usb_bridges = "on"
+
+[[bridges]]
+id = "rtlsdr-00000001"
+model = "RTL-SDR"
+vendor = "0bda"
+product = "2832"
+serial = "00000001"
+
+[[buses]]
+id = "rtlsdr-00000001/radio"
+bridge = "rtlsdr-00000001"

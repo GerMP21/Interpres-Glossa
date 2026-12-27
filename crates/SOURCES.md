@@ -20,6 +20,21 @@ The decoders have [their own list](interpres-decoders/SOURCES.md). This one cove
 | `interpres-common/src/infrared.rs` | The manual page `ir-ctl(1)` of v4l-utils: its text for pulses and spaces. |
 | `interpres/src/wifi/kernel.rs` | Numbers of the public headers `linux/netlink.h`, `linux/genetlink.h` and `linux/nl80211.h`. |
 | `interpres/src/capture.rs` and the other users of `sigrok-cli` | What version 0.7.2 answers when it runs. |
+| `interpres/src/radio/sensors.rs`, `interpres-common/src/sensors.rs` | What `rtl_433` 25.12 answers when it runs: the names of its fields, from the first line of `-F csv` with `-C si`. What `mic` and `battery_ok` mean is in its [data format](https://triq.org/rtl_433/DATA_FORMAT.html). Its code was not read. |
+| `interpres/src/radio.rs` | What `rtl_test` and `rtl_power` 2.0.3 answer when they run. The ranges of the tuners are in the tables below. |
+
+## Tuners of radio receivers
+
+What each one usually reaches, in `interpres/src/radio.rs`. They are not promises of a manufacturer: a unit can reach a little more or less.
+
+| Tuner | MHz | Source |
+|---|---|---|
+| Elonics E4000 | 52 to 1100 and 1250 to 2200. The gap changes with each unit. | [Osmocom](https://osmocom.org/projects/rtl-sdr/wiki/Rtl-sdr) and [MathWorks](https://www.mathworks.com/help/comm/rtlsdrradio/ug/rtlsdr-radio-parameters-and-supported-ranges.html) |
+| Fitipower FC0012 | 22 to 948.6 | The same |
+| Fitipower FC0013 | 22 to 1100 | The same |
+| FCI FC2580 | 146 to 308 and 438 to 924 | The same |
+| Rafael Micro R820T, R820T2, R860 | 24 to 1766 | The same |
+| Rafael Micro R828D | 24 to 1766 | [RTL-SDR Blog](https://www.rtl-sdr.com/about-rtl-sdr/), for its V4 receiver |
 
 ## Read in the code of GPL and LGPL programs
 
@@ -52,6 +67,7 @@ Many of these limits belong to the driver and not to the chip, so no datasheet c
 | `0403:6001`, `6010`, `6011` | [TN_104](https://www.ftdichip.com/old2020/support/Documents/TechnicalNotes/TN_104_Guide%20to%20Debugging_Customers_Failed_Driver_%20Installation_%20on_%20Windows.pdf), FTDI |
 | `0403:6014`, `6015` | usb.ids |
 | `1a86:5512`, `5523`, `7522`, `7523` | usb.ids |
+| `0bda:2832`, `0bda:2838` | usb.ids. The first one was also seen in a real receiver. |
 | `0471:0815` | usb.ids, as a receiver. That it also sends is only in the kernel driver, which calls it a transceiver. |
 | `1a86:55d3` | Lists of the Windows driver of WCH for the CH343, made by others |
 | `1a86:55db`, `55dd` | [Datasheet of the CH347](https://bitsavers.mirrorservice.org/components/wch/_dataSheets/CH347DS1.PDF), WCH: modes 1 and 3 |

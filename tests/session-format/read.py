@@ -31,7 +31,7 @@ def read(directory):
         "unknown": 0,
         "problem": None,
     }
-    waiting = set()
+    waiting, records = set(), []
     lines = (directory / "transacciones.jsonl").read_bytes().split(b"\n")
     # What follows the last line feed is incomplete.
     for number, text in enumerate(lines[:-1], start=1):
@@ -39,6 +39,7 @@ def read(directory):
         if line["seq"] != number:
             found["problem"] = f"line {number}"
             break
+        records.append(line)
         if line["type"] == "intent":
             waiting.add(line["seq"])
         elif line["type"] == "loss":
@@ -54,7 +55,82 @@ def read(directory):
         for name in ("operations", "losses", "writes"):
             if metadata.get(name, found[name]) != found[name]:
                 found["problem"] = f"`{name}` is {metadata[name]}"
+    measured = loops(records)
+    if measured:
+        found["loops"] = measured
+    spectra = {path.name: spectrum(path) for path in directory.glob("espectro-*.csv")}
+    if spectra:
+        found["spectra"] = spectra
+    received = {path.name: sensors(path) for path in directory.glob("sensores-radio-*.jsonl")}
+    if received:
+        found["sensors"] = received
     return found
+
+
+def loops(records):
+    """The loops of 4 to 20 mA of analog channels, with their last current."""
+    found, now = [], {}
+    for line in records:
+        if line["type"] != "operation" or line["result"] != "ok":
+            continue
+        what = line.get("parameters", {})
+        place = (line["bus"], what.get("channel"))
+        if line["operation"] == "loop.declare" and place[1] is not None:
+            resistor = float(what["settings"]["resistor_ohm"])
+            if what["corrects"] and place in now:
+                now[place]["resistors"].append(resistor)
+                continue
+            now[place] = {"resistors": [resistor], "readings": 0, "millivolts": None}
+            found.append(now[place])
+        elif line["operation"] == "adc.read" and place in now:
+            details = line["details"]
+            known = details["scale_known"] and not details["saturated"]
+            now[place]["readings"] += 1
+            now[place]["millivolts"] = details["millivolts"] if known else None
+    for own in found:
+        millivolts = own.pop("millivolts")
+        # The last resistor is also for what was read before it was corrected.
+        own["last_ma"] = millivolts and round(millivolts / own["resistors"][-1], 3)
+    return found
+
+
+def spectrum(path):
+    """Counts the levels and finds the highest one, without the first sweep."""
+    sweeps, levels, strongest = set(), 0, None
+    lines = path.read_text().split("\n")
+    if lines[0] != "sweep,part,parts,time,low_hz,step_hz,samples,levels_db":
+        sys.exit(f"{path} is not a spectrum")
+    for line in lines[1:-1]:
+        number, part, parts, _, low, step, _, values = line.split(",")
+        if part == parts:
+            sweeps.add(int(number))
+        for index, value in enumerate(values.split(" ")):
+            levels += 1
+            found = (float(value), round(int(low) + index * float(step)))
+            if int(number) > 1 and (strongest is None or found > strongest):
+                strongest = found
+    return {
+        "sweeps": len(sweeps),
+        "levels": levels,
+        "strongest_hz": strongest and strongest[1],
+    }
+
+
+def sensors(path):
+    """Counts the messages, and finds the highest value of each measurement."""
+    messages = [json.loads(line) for line in path.read_text().split("\n")[:-1]]
+    highest = {}
+    for message in messages:
+        for value in message["values"]:
+            name = f"{value['name']} {value['unit']}"
+            highest[name] = max(highest.get(name, value["value"]), value["value"])
+    keys = {"/".join(own[name] or "null" for name in ("model", "id", "channel")) for own in messages}
+    return {
+        "messages": len(messages),
+        "unverified": sum(own["check"] is None for own in messages),
+        "sensors": sorted(keys),
+        "highest": highest,
+    }
 
 
 def check(samples):

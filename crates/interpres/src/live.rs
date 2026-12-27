@@ -18,7 +18,8 @@ use std::{
 };
 
 use interpres_client::{
-    Losses, MAX_DATA, MAX_PACKET, ReceptionErrors, STREAM_VERSION, StreamKind, StreamRecord,
+    Losses, MAX_DATA, MAX_PACKET, RadioMessage, ReceptionErrors, STREAM_VERSION, StreamKind,
+    StreamRecord,
 };
 use rustix::net::{AddressFamily, SocketFlags, SocketType, socketpair};
 use tokio::{net::UnixDatagram, sync::Notify};
@@ -121,6 +122,8 @@ struct Queue {
     waiting: Mutex<Waiting>,
     changed: Notify,
     ended: Notify,
+    /// Whether its client also gets what is not being saved.
+    whole: bool,
 }
 
 enum Next {
@@ -194,6 +197,8 @@ impl Queue {
 struct Clients {
     queues: Vec<Weak<Queue>>,
     sequence: u64,
+    /// The same, counting only what is being saved.
+    saved: u64,
     source: u64,
     source_unknown: bool,
     ended: bool,
@@ -218,41 +223,53 @@ impl Channel {
         for item in &batch.items {
             // A message without content is still a message.
             let empty = item.data.is_empty().then_some(&[][..]);
-            // The data of a message belongs to its source, so it is never divided.
+            // The data of a message belongs to its source, and a sweep is only useful
+            // whole, so they are never divided.
             let largest = match self.kind {
-                StreamKind::Network => usize::MAX,
+                StreamKind::Network | StreamKind::Spectrum => usize::MAX,
                 _ => MAX_DATA,
             };
+            // Sensors of other people are only for who listens to them.
+            let shared = self.kind != StreamKind::RadioSensors
+                || RadioMessage::decode(&item.data).is_ok_and(|message| message.is_saved());
             for data in item.data.chunks(largest).chain(empty) {
-                records.push(Some(StreamRecord::Data {
-                    sequence: clients.sequence,
+                let record = |sequence| StreamRecord::Data {
+                    sequence,
                     time_ns: item.time_ns,
                     data: data.to_vec(),
-                }));
+                };
+                let saved = shared.then(|| record(clients.saved));
+                records.push((Some(record(clients.sequence)), saved));
                 clients.sequence += 1;
+                clients.saved += u64::from(shared);
             }
         }
         if let Some(errors) = batch.errors {
-            records.push(Some(StreamRecord::Errors(errors)));
+            let errors = Some(StreamRecord::Errors(errors));
+            records.push((errors.clone(), errors));
         }
         if records.is_empty() {
-            records.push(None);
+            records.push((None, None));
         }
-        for record in records {
+        for (record, saved) in records {
             let size = match &record {
                 Some(StreamRecord::Data { data, .. }) => data.len() + OVERHEAD,
                 _ => OVERHEAD,
             };
-            let queued = Arc::new(Queued {
-                record,
-                size,
-                source: clients.source,
-                source_unknown: clients.source_unknown,
-            });
+            let (source, source_unknown) = (clients.source, clients.source_unknown);
+            let queued = |record| {
+                Arc::new(Queued {
+                    record,
+                    size,
+                    source,
+                    source_unknown,
+                })
+            };
+            let (queued, saved) = (queued(record), queued(saved));
             clients.queues.retain(|queue| {
                 let queue = queue.upgrade();
                 if let Some(queue) = &queue {
-                    queue.push(&queued, self.limit);
+                    queue.push(if queue.whole { &queued } else { &saved }, self.limit);
                 }
                 queue.is_some()
             });
@@ -268,7 +285,7 @@ impl Channel {
     }
 
     /// The stream of a new client, and the number of its first record.
-    fn subscribe(&self) -> io::Result<(OwnedFd, u64)> {
+    fn subscribe(&self, whole: bool) -> io::Result<(OwnedFd, u64)> {
         let mut clients = lock(&self.clients);
         clients.queues.retain(|queue| queue.strong_count() > 0);
         if clients.ended {
@@ -287,7 +304,10 @@ impl Channel {
             None,
         )?;
         let ours = UnixDatagram::from_std(net::UnixDatagram::from(ours))?;
-        let queue = Arc::new(Queue::default());
+        let queue = Arc::new(Queue {
+            whole,
+            ..Queue::default()
+        });
         // Earlier losses are not of this client, but they are of this capture.
         clients.queues.push(Arc::downgrade(&queue));
         let mut hello = Vec::new();
@@ -308,7 +328,12 @@ impl Channel {
                 () = late => {}
             }
         });
-        Ok((theirs, clients.sequence))
+        let sequence = if whole {
+            clients.sequence
+        } else {
+            clients.saved
+        };
+        Ok((theirs, sequence))
     }
 }
 
@@ -391,12 +416,13 @@ impl Captures {
             clients: Mutex::new(Clients {
                 queues: Vec::new(),
                 sequence: 0,
+                saved: 0,
                 source: 0,
                 source_unknown: false,
                 ended: false,
             }),
         });
-        let (first, _) = channel.subscribe()?;
+        let (first, _) = channel.subscribe(true)?;
         let stop = Arc::new(AtomicBool::new(false));
         let thread_channel = Arc::clone(&channel);
         let thread_stop = Arc::clone(&stop);
@@ -433,26 +459,33 @@ impl Captures {
         }
     }
 
-    /// Gives a client its own stream, or nothing if the bus is not captured.
+    /// Gives a client its own stream, or nothing if the bus is not captured. One that is
+    /// not `whole` lacks the radio sensors that are not being saved.
     ///
     /// # Errors
     ///
     /// Fails if there are too many clients or no descriptors left.
-    pub fn subscribe(&self, bus: &str) -> io::Result<Option<OwnedFd>> {
-        Ok(self.follow(bus)?.map(|followed| followed.socket))
+    pub fn subscribe(&self, bus: &str, whole: bool) -> io::Result<Option<OwnedFd>> {
+        let followed = self.follow_with(bus, whole)?;
+        Ok(followed.map(|followed| followed.socket))
     }
 
-    /// The same as [`Captures::subscribe`], for a client that may have to return.
+    /// The same as [`Captures::subscribe`], for another computer, which may have to
+    /// return and only gets what is being saved.
     ///
     /// # Errors
     ///
     /// Fails if there are too many clients or no descriptors left.
     pub fn follow(&self, bus: &str) -> io::Result<Option<Followed>> {
+        self.follow_with(bus, false)
+    }
+
+    fn follow_with(&self, bus: &str, whole: bool) -> io::Result<Option<Followed>> {
         let captures = lock(&self.0);
         let Some(capture) = captures.get(bus) else {
             return Ok(None);
         };
-        match capture.channel.subscribe() {
+        match capture.channel.subscribe(whole) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(error),
             Ok((socket, sequence)) => Ok(Some(Followed {
@@ -519,7 +552,11 @@ fn capture(
             Err(TrySendError::Full(_)) => {
                 let count = |item: &Item| match channel.kind {
                     StreamKind::Bytes => item.data.len() as u64,
-                    StreamKind::CanFrames | StreamKind::Messages | StreamKind::Network => 1,
+                    StreamKind::CanFrames
+                    | StreamKind::Messages
+                    | StreamKind::Network
+                    | StreamKind::Spectrum
+                    | StreamKind::RadioSensors => 1,
                 };
                 dropped += batch.items.iter().map(count).sum::<u64>() + batch.lost;
             }
@@ -548,7 +585,7 @@ fn capture(
 mod tests {
     use std::time::Instant;
 
-    use interpres_client::LiveStream;
+    use interpres_client::{LiveStream, SpectrumPart, SpectrumSweep};
 
     use super::*;
 
@@ -640,8 +677,8 @@ mod tests {
         seen
     }
 
-    async fn subscribe(captures: &Captures) -> LiveStream {
-        let socket = captures.subscribe("x/can").expect("it works");
+    async fn subscribe(captures: &Captures, bus: &str) -> LiveStream {
+        let socket = captures.subscribe(bus, true).expect("it works");
         LiveStream::open(socket.expect("it is captured"))
             .await
             .expect("it is compatible")
@@ -668,14 +705,14 @@ mod tests {
                 2 * 1024 * 1024,
             )
             .expect("it starts");
-        let mut quick = subscribe(&captures).await;
+        let mut quick = subscribe(&captures, "x/can").await;
         assert_eq!(
             (quick.bus(), quick.kind()),
             ("x/can", StreamKind::CanFrames)
         );
-        let mut slow = subscribe(&captures).await;
-        let mut absent = subscribe(&captures).await;
-        drop(subscribe(&captures).await);
+        let mut slow = subscribe(&captures, "x/can").await;
+        let mut absent = subscribe(&captures, "x/can").await;
+        drop(subscribe(&captures, "x/can").await);
         gate.store(true, Ordering::Release);
 
         let quick = tokio::spawn(async move { read_all(&mut quick, Duration::ZERO).await });
@@ -749,7 +786,7 @@ mod tests {
                 )
                 .is_err()
         );
-        let mut stream = subscribe(&captures).await;
+        let mut stream = subscribe(&captures, "x/can").await;
         gate.store(true, Ordering::Release);
         let mut totals = Vec::new();
         while totals.len() < 3 {
@@ -762,7 +799,12 @@ mod tests {
         assert_eq!(*lock(&memory.0), (vec![1, 2, 3], 17));
         let seen = read_to_end(&mut stream).await;
         assert_eq!(seen, "stopped");
-        assert!(captures.subscribe("x/can").expect("it works").is_none());
+        assert!(
+            captures
+                .subscribe("x/can", true)
+                .expect("it works")
+                .is_none()
+        );
     }
 
     async fn read_to_end(stream: &mut LiveStream) -> String {
@@ -773,6 +815,63 @@ mod tests {
                 None => panic!("the end has a reason"),
             }
         }
+    }
+
+    #[tokio::test]
+    async fn a_slow_client_loses_whole_sweeps_and_the_record_none() {
+        const TOTAL: u32 = 300;
+        let sweep = |number| SpectrumSweep {
+            number,
+            parts: vec![SpectrumPart {
+                low_hz: 100_000_000,
+                step_hz: 5000.0,
+                samples: 16,
+                levels: vec![-20.0; 16_384],
+            }],
+        };
+        let captures = Captures::default();
+        let gate = Arc::new(AtomicBool::new(false));
+        let mut script: Vec<_> = (1..=TOTAL)
+            .map(|number| {
+                let item = Item {
+                    time_ns: 0,
+                    data: sweep(number).encode(),
+                };
+                Ok(Batch {
+                    items: vec![item],
+                    ..Batch::default()
+                })
+            })
+            .collect();
+        script.push(Err(io::Error::other("it ended")));
+        let memory = Memory::default();
+        let feed = Gate(Arc::clone(&gate), Script(script));
+        captures
+            .start("x/radio", StreamKind::Spectrum, feed, memory.clone())
+            .expect("it starts");
+        let mut stream = subscribe(&captures, "x/radio").await;
+        gate.store(true, Ordering::Release);
+        while captures.is_active("x/radio") {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let (mut received, mut lost) = (0, 0);
+        loop {
+            match stream.next().await.expect("it works") {
+                Some(StreamRecord::Data { data, .. }) => {
+                    received += 1;
+                    let number = received + u32::try_from(lost).expect("few");
+                    assert_eq!(SpectrumSweep::decode(&data), Ok(sweep(number)));
+                }
+                Some(StreamRecord::Loss(losses)) => lost = losses.client,
+                Some(StreamRecord::End { .. }) => break,
+                other => panic!("unexpected: {other:?}"),
+            }
+        }
+        assert!(lost > 0 && received > 0);
+        assert_eq!(u64::from(received) + lost, u64::from(TOTAL));
+        let memory = lock(&memory.0);
+        let size = sweep(1).encode().len();
+        assert_eq!((memory.0.len(), memory.1), (size * TOTAL as usize, 0));
     }
 
     struct SlowDisk(Duration, Memory);
@@ -827,7 +926,7 @@ mod tests {
         captures
             .start("x/can", StreamKind::CanFrames, feed, FullDisk)
             .expect("it starts");
-        let mut stream = subscribe(&captures).await;
+        let mut stream = subscribe(&captures, "x/can").await;
         gate.store(true, Ordering::Release);
         let reason = read_to_end(&mut stream).await;
         assert!(reason.contains("could not be recorded"), "{reason}");

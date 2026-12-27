@@ -57,7 +57,7 @@ fn flags() {
     // One of each state.
     let state = |title: &str| expander(&user, title).subtitle();
     assert_eq!(state("CAN, J1939 and ISOBUS"), "Off");
-    assert_eq!(state("Modbus RTU"), "On");
+    assert_eq!(state("Modbus"), "On");
     assert_eq!(state("Bluetooth LE"), "On");
     user.expect("Off. Nothing listens on the network.");
 
@@ -69,9 +69,9 @@ fn flags() {
     user.expect("sudo systemctl restart interpres");
     user.expect_usable();
     user.press("CAN, J1939 and ISOBUS");
-    user.press("Modbus RTU");
+    user.press("Modbus");
     user.expect("modbus_read = false");
-    user.press("Modbus RTU");
+    user.press("Modbus");
     // Nothing here changes a flag.
     let widgets = user.widgets();
     assert!(
@@ -84,7 +84,7 @@ fn flags() {
     user.expect(env!("CARGO_PKG_VERSION"));
     equipment.stop();
     user.expect("They are unknown without a connection.");
-    assert!(!user.sees("Modbus RTU"));
+    assert!(!user.sees("Modbus"));
 }
 
 /// The license is the same in the settings and in the dialog, with both texts.

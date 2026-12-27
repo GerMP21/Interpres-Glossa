@@ -7,6 +7,8 @@
 //! Everything in a session can come from hostile equipment, so nothing reaches the
 //! file without `escape`.
 
+mod loops;
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt::Write as _,
@@ -15,17 +17,21 @@ use std::{
 };
 
 use interpres_decoders::{
-    modbus::crc,
-    profiles::{PROFILES, Profile},
+    modbus::{crc, take_tcp},
+    profiles::{self, PROFILES, Profile, Quantity, Reading, Recognition, Settings, Step, Values},
 };
 use jiff::Timestamp;
 use serde_json::Value;
 
 use crate::{
+    chip_notices, chip_words,
     package::{self, Contents},
+    quantity_note,
+    sensors::{key_text, value_text},
     session::{Line, Metadata, Outcome, Record, Request, Status, UsedBridge, is_request},
+    spectrum::megahertz,
 };
-use interpres_client::{AdcReading, RS232_MV, RS485_MV, SessionState};
+use interpres_client::{AdcReading, RS232_MV, RS485_MV, SensorKey, SensorValue, SessionState};
 
 /// Most rows of each table. The package has everything.
 const ROWS: usize = 300;
@@ -42,7 +48,7 @@ pub enum Language {
 }
 
 impl Language {
-    fn pick(self, english: &'static str, spanish: &'static str) -> &'static str {
+    pub(crate) fn pick(self, english: &'static str, spanish: &'static str) -> &'static str {
         match self {
             Self::English => english,
             Self::Spanish => spanish,
@@ -113,6 +119,7 @@ pub struct Options {
 pub fn generate(package: &Path, options: &Options) -> io::Result<String> {
     let mut data = Collected::new(&options.comments);
     let contents = package::read(package, |line| data.add(line))?;
+    data.finish_loops();
     let now = jiff::ZonedDateTime::now().strftime("%Y-%m-%d").to_string();
     Ok(Writer {
         options,
@@ -127,6 +134,8 @@ struct Measurement {
     value: String,
     bus: String,
     note: &'static str,
+    /// What it is, if a chip gave it.
+    quantity: Option<(&'static Profile, Quantity)>,
     /// Records that it comes from. The last one is the measurement.
     records: Vec<u64>,
 }
@@ -161,7 +170,9 @@ impl<T> Rows<T> {
 #[derive(Default)]
 struct Chip {
     profile: Option<&'static Profile>,
-    blocks: BTreeMap<u8, (Line, Vec<u8>)>,
+    settings: Settings,
+    /// By register, or without one.
+    blocks: BTreeMap<Option<u8>, (Line, Vec<u8>)>,
 }
 
 /// What the report needs from the records, whatever their number.
@@ -184,6 +195,10 @@ struct Collected {
     captures: Rows<(u64, String, Value)>,
     /// The same, of Bluetooth.
     traffic: Rows<(u64, String, Value)>,
+    /// With what was asked for and what was found.
+    spectra: Rows<(u64, Value, Value)>,
+    /// The same, of radio sensors.
+    sensors: Rows<(u64, Value, Value)>,
     /// Requests that only read, but were transmitted.
     requests: u64,
     configuration: BTreeSet<(String, String, String)>,
@@ -191,6 +206,9 @@ struct Collected {
     /// Start of what each port received, its size and its first record.
     received: BTreeMap<String, (Vec<u8>, usize, u64)>,
     chips: BTreeMap<(String, u16), Chip>,
+    loops: loops::Loops,
+    /// What to know about the values of each chip.
+    chip_values: Vec<(String, &'static Profile, Settings, Values)>,
     /// Records that something refers to.
     shown: BTreeMap<u64, Line>,
     mentioned: BTreeSet<u64>,
@@ -220,6 +238,11 @@ impl Collected {
                     .operations
                     .entry(request.operation.clone())
                     .or_default() += 1;
+                if outcome.result == Status::Ok {
+                    self.loops.add(seq, request);
+                } else {
+                    self.loops.failed(seq, request);
+                }
                 match outcome.result {
                     Status::Ok => {
                         for measurement in self.measure(&line, request, outcome) {
@@ -252,6 +275,14 @@ impl Collected {
                     let device = plain(&request.parameters["device"]);
                     let entry = (seq, format!("{file} · {device}"), outcome.details.clone());
                     shown |= self.traffic.push(entry);
+                }
+                if request.operation == "radio.spectrum" && outcome.details["sweeps"] != 0 {
+                    let entry = (seq, request.parameters.clone(), outcome.details.clone());
+                    shown |= self.spectra.push(entry);
+                }
+                if request.operation == "radio.sensors" {
+                    let entry = (seq, request.parameters.clone(), outcome.details.clone());
+                    shown |= self.sensors.push(entry);
                 }
                 if is_request(&request.operation) {
                     self.requests += 1;
@@ -320,6 +351,7 @@ impl Collected {
             value,
             bus: request.bus.clone(),
             note,
+            quantity: None,
             records: vec![line.seq],
         };
         match request.operation.as_str() {
@@ -328,6 +360,7 @@ impl Collected {
                 let Ok(reading) = reading else {
                     return Vec::new();
                 };
+                self.loops.channel(line, request, &reading);
                 let name = format!("ADC {}", reading.channel);
                 let value = if reading.scale_known {
                     format!("{:.3} V", reading.millivolts / 1000.0)
@@ -356,22 +389,60 @@ impl Collected {
                     .map(|(name, value)| one(format!("Modbus {device} · {name}"), value, "raw"))
                     .collect()
             }
+            "i2c.chip" => {
+                self.choose(request);
+                Vec::new()
+            }
             "i2c.read" => self.chip(line, request, outcome),
             _ => Vec::new(),
         }
     }
 
+    /// The user said which chip it is. One with an identifier says it by itself.
+    fn choose(&mut self, request: &Request) {
+        let Some(address) = request.address else {
+            return;
+        };
+        let place = (request.bus.clone(), address);
+        self.chips.remove(&place);
+        let name = request.parameters["chip"].as_str().unwrap_or_default();
+        let given = request.parameters["settings"].as_object();
+        let given = given.into_iter().flatten();
+        let given: Vec<_> = given
+            .filter_map(|(name, value)| Some((name.as_str(), value.as_str()?)))
+            .collect();
+        if let Some(profile) = profiles::find(name)
+            && profile.unconfirmed().is_some()
+            && let Ok(settings) = profile.settings(&given)
+        {
+            let chip = Chip {
+                profile: Some(profile),
+                settings,
+                ..Chip::default()
+            };
+            self.chips.insert(place, chip);
+        }
+    }
+
     /// Calculates the values of a known chip once all its blocks were read.
     fn chip(&mut self, line: &Line, request: &Request, outcome: &Outcome) -> Vec<Measurement> {
-        let (Some(address), &[register]) = (request.address, &unhex(&request.written)[..]) else {
+        let register = match unhex(&request.written)[..] {
+            [] => None,
+            [register] => Some(register),
+            _ => return Vec::new(),
+        };
+        let Some(address) = request.address else {
             return Vec::new();
         };
         let read = unhex(&outcome.read);
         let chip = self.chips.entry((request.bus.clone(), address));
         let chip = chip.or_default();
-        let identified = PROFILES
-            .into_iter()
-            .find(|p| p.identity.register == register && read == [p.identity.value]);
+        let identified = PROFILES.into_iter().find(|profile| {
+            let Recognition::Identifier(identity) = &profile.recognition else {
+                return false;
+            };
+            Some(identity.register) == register && read == [identity.value]
+        });
         if identified.is_some() {
             *chip = Chip {
                 profile: identified,
@@ -382,45 +453,67 @@ impl Collected {
         let Some(profile) = chip.profile else {
             return Vec::new();
         };
-        let known = |register, length| {
-            let mut blocks = profile.blocks.iter();
-            blocks.any(|b| b.register == register && usize::from(b.length) == length)
+        let steps = (profile.steps)(&chip.settings);
+        let blocks: Vec<_> = steps.iter().filter_map(Step::block).collect();
+        let known = |(_, own, length): &(_, Option<u8>, u8)| {
+            *own == register && usize::from(*length) == read.len()
         };
-        if !known(register, read.len()) {
+        if !blocks.iter().any(known) {
             return Vec::new();
         }
+        // The status of some chips is asked for several times. The last one counts.
         chip.blocks.insert(register, (line.clone(), read));
-        if chip.blocks.len() < profile.blocks.len() {
+        if chip.blocks.len() < blocks.len() {
             return Vec::new();
         }
-        let blocks = std::mem::take(&mut chip.blocks);
-        let bytes: Vec<_> = profile
-            .blocks
+        let read = std::mem::take(&mut chip.blocks);
+        let settings = chip.settings.clone();
+        // The next bytes can be of another chip, if nobody says that they are not.
+        if profile.unconfirmed().is_some() {
+            chip.profile = None;
+        }
+        let bytes: Vec<_> = blocks
             .iter()
-            .map(|block| blocks[&block.register].1.clone())
+            .map(|(_, own, _)| read[own].1.clone())
             .collect();
-        let mut records: Vec<_> = blocks.values().map(|(line, _)| line.seq).collect();
+        let mut records: Vec<_> = read.values().map(|(line, _)| line.seq).collect();
         records.sort_unstable();
-        let quantities = profile.values(&bytes).unwrap_or_default();
-        if !quantities.is_empty() && self.measurements.kept.len() < ROWS {
-            let lines = blocks.into_values().map(|(line, _)| (line.seq, line));
+        let values = profile.values(&bytes, &settings);
+        let kept = self.measurements.kept.len() < ROWS;
+        if kept {
+            let lines = read.into_values().map(|(line, _)| (line.seq, line));
             self.shown.extend(lines);
         }
+        let Ok(values) = values else {
+            return vec![Measurement {
+                name: profile.title.into(),
+                value: "—".into(),
+                bus: format!("{} 0x{address:02X}", request.bus),
+                note: "rejected",
+                quantity: None,
+                records,
+            }];
+        };
+        if profile.name == "ads1115" {
+            self.loops.ads1115(line, request, &settings, &values);
+        }
+        if kept {
+            let place = format!("{} · {} 0x{address:02X}", profile.title, request.bus);
+            self.chip_values
+                .push((place, profile, settings, values.clone()));
+        }
+        let quantities = values.quantities.into_iter();
         quantities
-            .into_iter()
-            .filter_map(|quantity| {
-                let note = if quantity.out_of_range() {
-                    "out of range"
-                } else {
-                    ""
-                };
-                Some(Measurement {
-                    name: format!("{} · {}", profile.title, quantity.name),
-                    value: format!("{:.2} {}", quantity.value?, quantity.unit),
-                    bus: format!("{} 0x{address:02X}", request.bus),
-                    note,
-                    records: records.clone(),
-                })
+            .filter(|own| own.reading != Reading::Missing || own.mark.is_some())
+            .map(|quantity| Measurement {
+                name: format!("{} · {}", profile.title, quantity.name),
+                value: quantity.value().map_or("—".into(), |value| {
+                    format!("{value} {}", quantity.unit).trim_end().into()
+                }),
+                bus: format!("{} 0x{address:02X}", request.bus),
+                note: "",
+                quantity: Some((profile, quantity)),
+                records: records.clone(),
             })
             .collect()
     }
@@ -434,24 +527,33 @@ const KINDS: [&str; 4] = [
     "input register",
 ];
 
+/// The function and what follows, if the answer is whole and of the same device.
+fn modbus_content(request: &Request, answer: &[u8]) -> Option<Vec<u8>> {
+    if request.parameters.get("transport").and_then(Value::as_str) == Some("tcp") {
+        let message = take_tcp(&mut answer.to_vec()).ok()??;
+        let same = message.bytes() == answer
+            && unhex(&request.written).starts_with(&message.transaction.to_be_bytes())
+            && request.address == Some(message.unit.into());
+        return same.then_some(message.content);
+    }
+    let (content, end) = answer.split_last_chunk::<2>()?;
+    (crc(content) == *end).then(|| content.get(1..).unwrap_or_default().to_vec())
+}
+
 /// The registers or bits of a Modbus answer, only if it is whole and correct.
 fn modbus_values(request: &Request, outcome: &Outcome) -> Vec<(String, String)> {
     let number = |name| request.parameters.get(name).and_then(Value::as_u64);
-    let frame = unhex(&outcome.read);
-    let (Some(start), Some(count), Some((content, end))) = (
+    let (Some(start), Some(count), Some(content)) = (
         number("start"),
         number("count"),
-        frame.split_last_chunk::<2>(),
+        modbus_content(request, &unhex(&outcome.read)),
     ) else {
         return Vec::new();
     };
-    let [_, function @ 1..=4, length, data @ ..] = content else {
+    let [function @ 1..=4, length, data @ ..] = &*content else {
         return Vec::new();
     };
-    if crc(content) != *end
-        || usize::from(*length) != data.len()
-        || number("function") != Some((*function).into())
-    {
+    if usize::from(*length) != data.len() || number("function") != Some((*function).into()) {
         return Vec::new();
     }
     match function {
@@ -758,7 +860,242 @@ impl Writer<'_> {
                 ),
             ));
         }
+        for (_, asked, found) in &data.spectra.kept {
+            facts.push((
+                self.t("Radio spectrum", "Espectro de radio"),
+                self.spectrum(asked, found),
+            ));
+            facts.push((
+                self.t(
+                    "Frequencies that stood out",
+                    "Frecuencias que sobresalieron",
+                ),
+                self.peaks(found),
+            ));
+        }
+        if data.spectra.total > 0 {
+            facts.push((
+                self.t("Limits of a spectrum", "Límites de un espectro"),
+                self.t(
+                    "Its levels are relative decibels that nothing calibrated. Only those of the \
+                     same receiver, antenna and gain can be compared. The receiver does not \
+                     listen to every frequency all the time, so a short or weak signal can be \
+                     missing.",
+                    "Sus niveles son decibeles relativos que nada calibró. Solo se pueden \
+                     comparar los del mismo receptor, antena y ganancia. El receptor no escucha \
+                     todas las frecuencias todo el tiempo, así que puede faltar una señal corta \
+                     o débil.",
+                )
+                .into(),
+            ));
+        }
+        for (_, asked, found) in &data.sensors.kept {
+            facts.push((
+                self.t("Radio sensors", "Sensores de radio"),
+                self.reception(asked, found),
+            ));
+            for sensor in found["sensors"].as_array().into_iter().flatten() {
+                facts.push((self.t("Sensor", "Sensor"), self.sensor(sensor)));
+            }
+        }
+        if data.sensors.total > 0 {
+            facts.push((
+                self.t(
+                    "Limits of radio sensors",
+                    "Límites de los sensores de radio",
+                ),
+                self.t(
+                    "A sensor says who it is, and nothing proves it: another one can have the \
+                     same identifier. A sensor that was not heard can be working, since many \
+                     transmit only every few minutes. Its values were not compared with an \
+                     instrument.",
+                    "Un sensor dice quién es, y nada lo prueba: otro puede tener el mismo \
+                     identificador. Un sensor que no se escuchó puede estar funcionando, porque \
+                     muchos transmiten solo cada algunos minutos. Sus valores no se compararon \
+                     con un instrumento.",
+                )
+                .into(),
+            ));
+        }
         self.facts(html, &facts);
+    }
+
+    /// Where and how long it listened, and what it did not save.
+    fn reception(&self, asked: &Value, found: &Value) -> String {
+        let state = match found["complete"].as_bool() {
+            Some(true) => self.t("complete", "completo"),
+            _ => self.t("INCOMPLETE", "INCOMPLETO"),
+        };
+        let mut text = format!(
+            "{} · {} s · {} · {state} · {}: {}",
+            megahertz(asked["frequency_hz"].as_u64().unwrap_or_default()),
+            plain(&asked["seconds"]),
+            plain(&found["tuner"]),
+            self.t("messages saved", "mensajes guardados"),
+            plain(&found["saved"]),
+        );
+        for (name, what) in [
+            (
+                "not_chosen",
+                self.t(
+                    "of sensors that nobody chose",
+                    "de sensores que nadie eligió",
+                ),
+            ),
+            (
+                "others",
+                self.t("not of a sensor", "que no son de un sensor"),
+            ),
+            ("not_understood", self.t("discarded", "descartados")),
+            (
+                "not_stored",
+                self.t("lost by the disk", "perdidos por el disco"),
+            ),
+        ] {
+            if found[name].as_u64().unwrap_or_default() > 0 {
+                text += &format!(" · {what}: {}", plain(&found[name]));
+            }
+        }
+        if found["saved"].as_u64().unwrap_or_default() > 0 {
+            let (file, hash) = (plain(&asked["file"]), plain(&found["sha256"]));
+            text += &format!(" · {file} · SHA-256 {hash}");
+        }
+        text
+    }
+
+    /// A chosen sensor, with the limits of what it measured.
+    fn sensor(&self, sensor: &Value) -> String {
+        let part = |name: &str| sensor[name].as_str().unwrap_or_default().to_owned();
+        let mut text = key_text(&SensorKey {
+            model: part("model"),
+            id: part("id"),
+            channel: part("channel"),
+        });
+        text += &format!(
+            " · {}: {}",
+            self.t("messages", "mensajes"),
+            plain(&sensor["messages"])
+        );
+        for value in sensor["values"].as_array().into_iter().flatten() {
+            let show = |name: &str| {
+                value_text(&SensorValue {
+                    name: String::new(),
+                    value: value[name].as_f64().unwrap_or_default(),
+                    unit: plain(&value["unit"]),
+                })
+            };
+            text += &format!(
+                " · {}: {} {}, {} {}, {} {}, {} {}",
+                self.measurement(&plain(&value["name"])),
+                self.t("first", "primero"),
+                show("first"),
+                self.t("last", "último"),
+                show("last"),
+                self.t("lowest", "mínimo"),
+                show("lowest"),
+                self.t("highest", "máximo"),
+                show("highest"),
+            );
+        }
+        let unverified = sensor["unverified"].as_u64().unwrap_or_default();
+        if unverified > 0 {
+            text += &format!(
+                " · {}: {unverified}",
+                self.t(
+                    "UNVERIFIED, since its messages have no check",
+                    "SIN VERIFICAR, porque sus mensajes no tienen comprobación"
+                )
+            );
+        }
+        text
+    }
+
+    /// The usual ones in the language of the report. The others are names of a chemical
+    /// or numbered, and stay.
+    fn measurement(&self, name: &str) -> String {
+        let spanish = match name {
+            "temperature" => "temperatura",
+            "set temperature" => "temperatura fijada",
+            "humidity" => "humedad",
+            "moisture" => "humedad del suelo",
+            "pressure" => "presión",
+            "wind" => "viento",
+            "wind gust" => "ráfaga",
+            "wind direction" => "dirección del viento",
+            "rain" => "lluvia",
+            "rain rate" => "intensidad de lluvia",
+            "light" => "luz",
+            "depth" => "profundidad",
+            "volume" => "volumen",
+            "power" => "potencia",
+            "energy" => "energía",
+            "current" => "corriente",
+            "voltage" => "tensión",
+            _ => name,
+        };
+        match self.options.language {
+            Language::English => name.to_owned(),
+            Language::Spanish => spanish.to_owned(),
+        }
+    }
+
+    /// Range, gain, receiver and whether it is complete.
+    fn spectrum(&self, asked: &Value, found: &Value) -> String {
+        let hertz = |name: &str| megahertz(asked[name].as_u64().unwrap_or_default());
+        let gain = match asked["gain_db"].as_f64() {
+            Some(gain) => format!("{} {gain:.1} dB", self.t("gain", "ganancia")),
+            None => self
+                .t(
+                    "automatic gain, so its levels cannot be compared with others",
+                    "ganancia automática, así que sus niveles no se pueden comparar con otros",
+                )
+                .into(),
+        };
+        let tuner = match found["range_checked"].as_bool() {
+            Some(true) => plain(&found["tuner"]),
+            _ => format!(
+                "{} ({})",
+                plain(&found["tuner"]),
+                self.t(
+                    "it is not known whether it reaches this range",
+                    "no se sabe si alcanza este rango"
+                )
+            ),
+        };
+        let state = match found["complete"].as_bool() {
+            Some(true) => self.t("complete", "completo"),
+            _ => self.t("INCOMPLETE", "INCOMPLETO"),
+        };
+        format!(
+            "{} · {} – {} · {gain} · {tuner} · {state} · {} {} · SHA-256 {}",
+            plain(&asked["file"]),
+            hertz("low_hz"),
+            hertz("high_hz"),
+            plain(&found["sweeps"]),
+            self.t("sweeps", "barridos"),
+            plain(&found["sha256"])
+        )
+    }
+
+    fn peaks(&self, found: &Value) -> String {
+        let peaks = found["peaks"].as_array().map_or(&[][..], Vec::as_slice);
+        if peaks.is_empty() {
+            let none = self.t("No signal was observed", "No se observó ninguna señal");
+            return none.into();
+        }
+        let doubt = self.t(
+            "the receiver itself can have produced it",
+            "la pudo producir el propio receptor",
+        );
+        let text = peaks.iter().map(|peak| {
+            let hz = megahertz(peak["hz"].as_u64().unwrap_or_default());
+            let level = peak["level_db"].as_f64().unwrap_or_default();
+            match peak["doubtful"].as_bool() {
+                Some(false) => format!("{hz} ({level:.1} dB)"),
+                _ => format!("{hz} ({level:.1} dB, {doubt})"),
+            }
+        });
+        text.collect::<Vec<_>>().join(" · ")
     }
 
     /// How much a copy can be trusted, and its hash.
@@ -1112,6 +1449,7 @@ impl Writer<'_> {
     }
 
     fn measurements(&self, html: &mut String) {
+        self.loops(html);
         let rows = &self.data.measurements;
         if rows.kept.is_empty() {
             return;
@@ -1131,12 +1469,20 @@ impl Writer<'_> {
                     " (end of the range: it may be higher)",
                     " (fin de escala: puede ser mayor)",
                 ),
-                "out of range" => self.t(
-                    " (outside what the chip can measure)",
-                    " (fuera de lo que el chip puede medir)",
-                ),
                 "raw" => self.t(" (raw)", " (sin interpretar)"),
+                "rejected" => self.t(
+                    " (no value: the bytes are damaged, or are not of this chip)",
+                    " (sin valor: los bytes están dañados, o no son de este chip)",
+                ),
                 _ => "",
+            };
+            let note = match &row.quantity {
+                Some((profile, quantity)) => {
+                    let note = quantity_note(profile, quantity, self.options.language);
+                    let note = (!note.is_empty()).then(|| format!(" ({})", escape(&note)));
+                    note.unwrap_or_default()
+                }
+                None => note.into(),
             };
             let _ = writeln!(
                 html,
@@ -1149,18 +1495,21 @@ impl Writer<'_> {
         }
         html.push_str("</table>\n");
         self.rest(html, rows);
+        // Once for each chip that was read in the same way.
+        let mut said = BTreeSet::new();
+        for (place, profile, settings, values) in &self.data.chip_values {
+            let notices = chip_notices(profile, settings, values, self.options.language);
+            if !notices.is_empty() {
+                let text = format!("{place}: {}", notices.join(" "));
+                if !said.contains(&text) {
+                    let _ = writeln!(html, "<p>{}</p>", escape(&text));
+                    said.insert(text);
+                }
+            }
+        }
     }
 
     fn quantity(&self, name: &str) -> String {
-        let spanish = |name: &str| {
-            match name {
-                "Temperature" => "Temperatura",
-                "Pressure" => "Presión",
-                "Humidity" => "Humedad",
-                _ => return None,
-            }
-            .into()
-        };
         match (self.options.language, name.rsplit_once(" · ")) {
             (Language::Spanish, Some((device, register))) if device.starts_with("Modbus") => {
                 let register = register
@@ -1171,8 +1520,7 @@ impl Writer<'_> {
                 format!("{device} · {register}")
             }
             (Language::Spanish, Some((chip, quantity))) => {
-                let translated: Option<&str> = spanish(quantity);
-                format!("{chip} · {}", translated.unwrap_or(quantity))
+                format!("{chip} · {}", chip_words(quantity, Language::Spanish))
             }
             _ => name.into(),
         }

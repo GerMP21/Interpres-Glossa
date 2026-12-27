@@ -55,8 +55,9 @@ pub use remote::{
     RemoteState, SubscribeRequest, Subscribed, rpc,
 };
 pub use stream::{
-    LiveStream, Losses, MAX_DATA, MAX_PACKET, NetworkEvent, NetworkRecord, ReceptionErrors,
-    STREAM_VERSION, StreamKind, StreamRecord, decode_packet,
+    LiveStream, Losses, MAX_DATA, MAX_PACKET, NetworkEvent, NetworkRecord, RadioMessage,
+    ReceptionErrors, STREAM_VERSION, SensorReading, SpectrumPart, SpectrumSweep, StreamKind,
+    StreamRecord, decode_packet,
 };
 pub use types::{
     AdcReading, BleCharacteristic, BleDevice, BleRadio, BleScan, BleService, BleTraffic,
@@ -66,9 +67,11 @@ pub use types::{
     FlashProgress, FlashSettings, GpioDirection, GpioLine, I2cData, I2cMessage, I2cMethod,
     I2cProbeFailure, I2cReadRequest, I2cScan, I2cTransferRequest, IrCode, IrDevice, Limit,
     LimitSource, LogicCapture, LogicCaptureRequest, LogicDevice, LogicProgress, ModbusData,
-    ModbusRequest, NetworkPort, PowerWarning, RS232_MV, RS485_MV, RadioState, RecordFilter,
-    SessionFilter, SessionInfo, SessionNotes, SessionState, SessionSummary, SfdpState,
-    SharingGuest, SharingPlace, SharingState, SpiData, SpiTransferRequest, TimeSource,
+    ModbusDevice, ModbusRequest, NetworkPort, PowerWarning, RS232_MV, RS485_MV, RadioReceiver,
+    RadioState, RecordFilter, SensorKey, SensorSummary, SensorValue, SensorsCapture,
+    SensorsRequest, SensorsStarted, SessionFilter, SessionInfo, SessionNotes, SessionState,
+    SessionSummary, SfdpState, SharingGuest, SharingPlace, SharingState, SpectrumCapture,
+    SpectrumPeak, SpectrumRequest, SpectrumStarted, SpiData, SpiTransferRequest, TimeSource,
     UartCandidate, UartDetection, UartParity, UartPort, UartSettings, Version, VoltageCheck,
     WifiNetwork, WifiScan, WifiStatus,
 };

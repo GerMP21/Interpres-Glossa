@@ -275,15 +275,22 @@ async fn another_computer_sees_the_same() {
     }
 
     // The session is the active one, and no other.
-    let (id, records) = async {
-        let session = remote.status().state.session.expect("there is one").id;
-        let all = remote.session_records::<Value>(&session, 0, 500, RecordFilter::All);
-        (session.clone(), all.await.expect("it is shown"))
-    }
-    .await;
+    let id = remote.status().state.session.expect("there is one").id;
+    // Live data does not wait for the disk, so the last ones can be written later.
+    let written = async {
+        loop {
+            let all = remote.session_records::<Value>(&id, 0, 500, RecordFilter::All);
+            let records = all.await.expect("it is shown");
+            if records.len() >= 200 {
+                return records;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let records = timeout(SOON, written).await.expect("all are written");
     let own = client.session_records::<Value>(&id, 0, 500, RecordFilter::All);
     let own = own.await.expect("they are read");
-    assert!(records.len() >= 200 && own.starts_with(&records));
+    assert!(own.starts_with(&records));
     let other = remote.session_records::<Value>("../x", 0, 1, RecordFilter::All);
     let error = other.await.expect_err("it is not shown");
     assert_eq!(error.code, ErrorCode::PermissionDenied);

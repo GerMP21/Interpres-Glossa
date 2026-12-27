@@ -247,7 +247,7 @@ fn words(line: &str) -> Vec<(usize, String)> {
     words
 }
 
-fn parse_address(position: usize, word: &str) -> Result<u8, SyntaxError> {
+pub(crate) fn parse_address(position: usize, word: &str) -> Result<u8, SyntaxError> {
     let value = parse_number(position, word)?;
     if value <= MAX_ADDRESS
         && let Ok(address) = u8::try_from(value)

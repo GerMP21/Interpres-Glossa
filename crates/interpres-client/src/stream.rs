@@ -9,13 +9,14 @@ use std::os::{fd::OwnedFd, unix::net};
 use serde::{Deserialize, Serialize};
 use tokio::net::UnixDatagram;
 
-use crate::{ApiError, ErrorCode, Version};
+use crate::{ApiError, ErrorCode, SensorKey, SensorValue, Version};
 
 /// Version of the format.
 pub const STREAM_VERSION: Version = Version { major: 1, minor: 0 };
 /// Largest packet.
 pub const MAX_PACKET: usize = 128 * 1024;
-/// Largest data of one record, except for [`StreamKind::Network`].
+/// Largest data of one record, except for [`StreamKind::Network`] and
+/// [`StreamKind::Spectrum`].
 pub const MAX_DATA: usize = 32 * 1024;
 
 const MAGIC: &[u8; 4] = b"IPRS";
@@ -40,6 +41,10 @@ pub enum StreamKind {
     Messages,
     /// One [`NetworkRecord`] per record.
     Network,
+    /// One [`SpectrumSweep`] per record.
+    Spectrum,
+    /// One [`RadioMessage`] per record.
+    RadioSensors,
 }
 
 impl StreamKind {
@@ -49,6 +54,8 @@ impl StreamKind {
             Self::CanFrames => 2,
             Self::Messages => 3,
             Self::Network => 4,
+            Self::Spectrum => 5,
+            Self::RadioSensors => 6,
         }
     }
 }
@@ -116,6 +123,142 @@ impl NetworkRecord {
             source: String::from_utf8(source.into()).ok()?,
             data: data.into(),
         })
+    }
+}
+
+/// Levels at the same distance from each other, which the receiver measured at once.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SpectrumPart {
+    /// Frequency of the first level.
+    pub low_hz: u64,
+    /// Distance between two levels.
+    pub step_hz: f64,
+    /// Measurements that each level is the average of.
+    pub samples: u32,
+    /// Relative decibels, which are not calibrated.
+    pub levels: Vec<f32>,
+}
+
+impl SpectrumPart {
+    /// Frequency of a level.
+    #[must_use]
+    pub fn frequency(&self, index: usize) -> u64 {
+        self.low_hz + (self.step_hz * index as f64).round() as u64
+    }
+
+    /// Whether the receiver can produce a level by itself: it does it at the center of
+    /// what it measures at once.
+    #[must_use]
+    pub fn is_doubtful(&self, index: usize) -> bool {
+        index.abs_diff(self.levels.len() / 2) <= 1
+    }
+}
+
+/// One pass over a whole range of frequencies.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SpectrumSweep {
+    /// From 1. The receiver was still settling in the first one.
+    pub number: u32,
+    /// In the order of their frequencies.
+    pub parts: Vec<SpectrumPart>,
+}
+
+impl SpectrumSweep {
+    /// Every level with its frequency, and whether the receiver can have produced it.
+    pub fn levels(&self) -> impl Iterator<Item = (u64, f32, bool)> {
+        self.parts.iter().flat_map(|part| {
+            let levels = part.levels.iter().enumerate();
+            levels.map(|(i, level)| (part.frequency(i), *level, part.is_doubtful(i)))
+        })
+    }
+
+    /// As the data of a stream.
+    #[must_use]
+    pub fn encode(&self) -> Vec<u8> {
+        let mut data = self.number.to_le_bytes().to_vec();
+        for part in &self.parts {
+            data.extend(part.low_hz.to_le_bytes());
+            data.extend(part.step_hz.to_le_bytes());
+            data.extend(part.samples.to_le_bytes());
+            data.extend((part.levels.len() as u32).to_le_bytes());
+            data.extend(part.levels.iter().flat_map(|level| level.to_le_bytes()));
+        }
+        data
+    }
+
+    /// Reads the data of a stream.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it is cut.
+    pub fn decode(data: &[u8]) -> Result<Self, String> {
+        let mut content = Content(data);
+        let mut sweep = Self {
+            number: content.u32()?,
+            parts: Vec::new(),
+        };
+        while !content.0.is_empty() {
+            let mut part = SpectrumPart {
+                low_hz: content.u64()?,
+                step_hz: content.take().map(f64::from_le_bytes)?,
+                samples: content.u32()?,
+                levels: Vec::new(),
+            };
+            for _ in 0..content.u32()? {
+                part.levels.push(content.take().map(f32::from_le_bytes)?);
+            }
+            sweep.parts.push(part);
+        }
+        Ok(sweep)
+    }
+}
+
+/// A radio sensor and what it measured in one message.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+pub struct SensorReading {
+    /// Which one says that it is.
+    pub key: SensorKey,
+    /// What it measured, and never empty.
+    pub values: Vec<SensorValue>,
+    /// From 0, empty, to 1, or nothing if it does not say it. Most sensors only say
+    /// whether it is good.
+    pub battery: Option<f64>,
+    /// The check that the message passed, such as `CRC`, or nothing if it has none.
+    pub check: Option<String>,
+    /// Whether it goes to the file of the session.
+    pub saved: bool,
+}
+
+/// One message that a radio receiver understood.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+pub struct RadioMessage {
+    /// Relative decibels, which are not calibrated.
+    pub level_db: Option<f64>,
+    /// Missing if what transmitted is not a sensor, such as a remote control. Nothing
+    /// else is said of those.
+    pub sensor: Option<SensorReading>,
+}
+
+impl RadioMessage {
+    /// Whether it goes to the file of the session.
+    #[must_use]
+    pub fn is_saved(&self) -> bool {
+        self.sensor.as_ref().is_some_and(|sensor| sensor.saved)
+    }
+
+    /// As the data of a stream.
+    #[must_use]
+    pub fn encode(&self) -> Vec<u8> {
+        serde_json::to_vec(self).unwrap_or_default()
+    }
+
+    /// Reads the data of a stream.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it is not valid.
+    pub fn decode(data: &[u8]) -> Result<Self, String> {
+        serde_json::from_slice(data).map_err(|error| error.to_string())
     }
 }
 
@@ -293,6 +436,8 @@ pub fn decode_packet(mut packet: &[u8]) -> Result<Vec<StreamRecord>, String> {
                     2 => StreamKind::CanFrames,
                     3 => StreamKind::Messages,
                     4 => StreamKind::Network,
+                    5 => StreamKind::Spectrum,
+                    6 => StreamKind::RadioSensors,
                     other => return Err(format!("the kind of data {other} is unknown")),
                 };
                 let bus = content.text();

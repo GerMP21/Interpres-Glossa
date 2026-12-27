@@ -25,6 +25,7 @@ pub enum Destination {
     Ble,
     Wifi,
     Network,
+    ModbusTcp,
     Remote,
     Bus { id: String, protocol: Protocol },
 }
@@ -58,12 +59,14 @@ mod imp {
         #[template_child]
         pub network: TemplateChild<adw::ActionRow>,
         #[template_child]
+        pub modbus_tcp: TemplateChild<adw::ActionRow>,
+        #[template_child]
         pub remote: TemplateChild<adw::ActionRow>,
         #[template_child]
         pub bridges: TemplateChild<gtk::Box>,
         /// The bridges that have a group now.
         pub shown: RefCell<Vec<Bridge>>,
-        pub rows: RefCell<HashMap<String, adw::ActionRow>>,
+        pub rows: RefCell<Vec<(String, adw::ActionRow)>>,
         pub warnings: RefCell<HashMap<String, adw::ActionRow>>,
         pub open: RefCell<Option<Open>>,
     }
@@ -106,6 +109,7 @@ impl Home {
             (&own.ble, Destination::Ble),
             (&own.wifi, Destination::Wifi),
             (&own.network, Destination::Network),
+            (&own.modbus_tcp, Destination::ModbusTcp),
             (&own.remote, Destination::Remote),
         ] {
             let leave = Rc::clone(open);
@@ -150,7 +154,7 @@ impl Home {
         while let Some(group) = own.bridges.first_child() {
             own.bridges.remove(&group);
         }
-        let (mut rows, mut warnings) = (HashMap::new(), HashMap::new());
+        let (mut rows, mut warnings) = (Vec::new(), HashMap::new());
         for bridge in bridges {
             let group = adw::PreferencesGroup::builder()
                 .title(glib::markup_escape_text(&bridge.model))
@@ -161,12 +165,11 @@ impl Home {
             group.add(&warning);
             warnings.insert(bridge.id.clone(), warning);
             for bus in &bridge.buses {
-                let Some(protocol) = Protocol::of_bus(&bus.protocol) else {
-                    continue;
-                };
-                let row = self.bus_row(&bus.id, protocol);
-                group.add(&row);
-                rows.insert(bus.id.clone(), row);
+                for protocol in Protocol::all_of_bus(&bus.protocol) {
+                    let row = self.bus_row(&bus.id, protocol);
+                    group.add(&row);
+                    rows.push((bus.id.clone(), row));
+                }
             }
             group.add(&details(bridge));
             own.bridges.append(&group);
@@ -276,8 +279,8 @@ fn warning(equipment: &Equipment, bridge: &Bridge) -> Option<String> {
         });
     }
     let off = |bus: &&interpres_client::Bus| {
-        let flag = Protocol::of_bus(&bus.protocol).map(Protocol::flag);
-        flag.and_then(|flag| equipment.flag(flag)) != Some(FlagState::On)
+        let mut all = Protocol::all_of_bus(&bus.protocol).peekable();
+        all.peek().is_none() || all.any(|own| equipment.flag(own.flag()) != Some(FlagState::On))
     };
     if bridge.buses.iter().any(|bus| off(&bus)) {
         return Some(gettext(

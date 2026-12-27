@@ -143,10 +143,14 @@ It works with the chips CP210x, CH340, FTDI and some of MaxLinear. `interpres-cl
 | I2C sensors and memories | MCP2221 or CP2112 | Simulated and virtual machine |
 | GPIO | MCP2221 or CP2112 | Simulated and virtual machine |
 | Analog inputs | MCP2221 | Simulated |
+| Sensors of 4 to 20 mA | A resistor and an MCP2221, alone or with an ADS1115. [Read how to connect it first](docs/protocols/current-loop.md) | Simulated |
 | SPI, and copies of flash memories | CH341A. Some drive 5 V: [measure it first](docs/protocols/spi.md#ch341a) | Simulated |
 | CAN, J1939 and ISOBUS (off) | An isolated adapter with candleLight or CANnectivity firmware | Simulated; CAN also in a virtual machine |
 | Modbus RTU (off) | An isolated RS-485 adapter with one of the serial chips | Simulated |
 | Signals in time | An FX2 logic analyzer, and `sigrok-cli` | Simulated |
+| Modbus TCP (off) | The network of the computer | Simulated |
+| Radio spectrum (off) | An RTL-SDR receiver, and the package `rtl-sdr` | Simulated, and tried once with a real receiver |
+| Radio sensors of 433 and 915 MHz (off) | The same receiver, and also the package `rtl_433` | Simulated. A real receiver heard none yet |
 | Bluetooth LE | The Bluetooth of the computer | Simulated and virtual machine |
 | WiFi, UDP and TCP | The network of the computer | Simulated |
 
@@ -165,7 +169,7 @@ interpres-cli i2c scan mcp2221-0001/i2c
 interpres-cli i2c profile mcp2221-0001/i2c 0x76 bme280 --voltage 3.3
 ```
 
-The second command shows the temperature, pressure and humidity of a BME280. A scan sends a short message to every address, so do not use it on a circuit that you do not know. [Complete guide](docs/guide/find-an-i2c-sensor.md)
+The second command shows the temperature, pressure and humidity of a BME280. It also knows the [INA219, ADS1115, SHT31 and DS3231](docs/chip-profiles.md). A scan sends a short message to every address, so do not use it on a circuit that you do not know. [Complete guide](docs/guide/find-an-i2c-sensor.md)
 
 ### Read a serial console
 
@@ -202,6 +206,12 @@ interpres-cli modbus sniff ftdi-A50285BI/uart0 --baud 9600
 interpres-cli modbus read ftdi-A50285BI/uart0 holding 100 2 --baud 9600 --device 5 --voltage rs485
 ```
 
+A device of the network needs no adapter. Nothing can be listened to first, so ask who else uses it:
+
+```bash
+interpres-cli modbus tcp read 192.168.1.50 holding 100 2
+```
+
 [Complete guide](docs/guide/read-modbus.md)
 
 ### Make a report for a client
@@ -227,7 +237,7 @@ The report opens in any browser. Add `--language es` to have it in Spanish. Read
 No setting changes these rules:
 
 - **CAN only listens.** The code to send does not exist, and an adapter that does not confirm its listen-only mode is not used.
-- **Modbus never writes.** It reads only after listening and with your password.
+- **Modbus never writes.** It reads only with your password, and on a serial line it listens first.
 - **Flash memories are only read.** They cannot be erased or programmed.
 - **Every write to a circuit needs a voltage and a permission**, and is recorded before it happens. It is never repeated by itself.
 - **The internal buses of the computer are not touched.**
@@ -241,7 +251,7 @@ Three things depend on you: the voltage, the isolation of the adapter and the au
 - Measure the voltage of a circuit before you connect it.
 - Work with circuits of 1.8 V.
 - Say which part is broken. It shows what was observed, and the conclusion is yours.
-- CAN FD, OBD-II, LIN, Modbus TCP, 1-Wire, JTAG or SWD, for now.
+- CAN FD, OBD-II, LIN, 1-Wire, JTAG or SWD, for now.
 - Work on Windows, macOS, Android or iPhone.
 
 [The complete list, and why](docs/guide/what-it-cannot-do.md)
@@ -258,7 +268,7 @@ Three things depend on you: the voltage, the isolation of the adapter and the au
                       sessions on the disk
 ```
 
-Only Interpres opens the adapters, so its safety rules also apply to any other program that uses it. The exception to the drivers is the logic analyzer, which `sigrok-cli` operates. [More about the parts](docs/guide/the-parts.md)
+Only Interpres opens the adapters, so its safety rules also apply to any other program that uses it. There are two exceptions to the drivers: the logic analyzer, which `sigrok-cli` operates, and the radio receiver, which `rtl_power` and `rtl_433` operate. [More about the parts](docs/guide/the-parts.md)
 
 ## Help
 
@@ -303,7 +313,7 @@ These parts have their own license:
 | `docs/session-format/` | Specification of the session format | CC-BY-4.0 |
 | `tests/data/` | Sample traffic and sessions | CC0-1.0 |
 
-To capture with a logic analyzer, Interpres runs `sigrok-cli`, a separate program under the GPL that you install yourself. It is not part of this project, and everything else works without it.
+To capture with a logic analyzer, Interpres runs `sigrok-cli`, and for the radio receiver, `rtl_test`, `rtl_power` and `rtl_433`. They are separate programs under the GPL that you install yourself. They are not part of this project, and everything else works without them.
 
 Each file states its license in an SPDX header or in `REUSE.toml`. Full texts are in `LICENSES/`. [`crates/SOURCES.md`](crates/SOURCES.md) says where the data and formats that we did not invent come from.
 

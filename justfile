@@ -51,13 +51,13 @@ no-sim-release:
 test:
     nice -n 19 cargo test --workspace --locked
 
-# Check that sigrok stays outside our programs, and that the two libraries depend on no
+# Check that sigrok, rtl-sdr and rtl_433 stay outside our programs, and that the two libraries depend on no
 # other crate of ours. It looks at what `just test` built.
 separation:
     cargo tree --workspace --edges all --prefix none --locked > target/tree.txt
-    ! grep -iE '^(lib)?(sigrok|oxrok)' target/tree.txt
+    ! grep -iE '^(lib)?(sigrok|oxrok|rtl[-_]?(sdr|433))' target/tree.txt
     for name in interpres interpres-cli interpres-ble-capture glossa; do ldd "target/debug/$name" || exit 1; done > target/linked.txt
-    ! grep -i sigrok target/linked.txt
+    ! grep -iE 'sigrok|rtl[-_]?(sdr|433)' target/linked.txt
     cargo tree -p interpres-decoders --edges all --prefix none --locked > target/tree.txt
     ! grep -F '{{ justfile_directory() }}/' target/tree.txt | grep -v '^interpres-decoders '
     cargo tree -p interpres-client --edges all --prefix none --locked > target/tree.txt

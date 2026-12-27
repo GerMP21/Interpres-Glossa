@@ -31,7 +31,9 @@ To find a sensor and read it:
 1. Open the I2C bus and press **Scan the bus**. It sends a short message to every address, which changes the state of some devices.
 2. The map shows each address: `●` present, `–` no answer, `!` error, `?` not scanned, `K` in use by the kernel. **Only the present ones** hides the rest.
 3. Press an address to use it below.
-4. If the chip is in **Known chips**, press **Read values**. Press a value to see the bytes it comes from. A chip that is asleep needs one write to measure, and Glossa asks first.
+4. If the chip is in **Known chips**, press **Read values**. Press a value to see the bytes it comes from. Some chips need one write to measure, and Glossa asks first. Press the name of one with settings to say what it cannot know, such as the shunt resistor of an INA219. **The chip is not confirmed** means that it has no identifier, so another one could have answered: [what is checked](chip-profiles.md#chips-without-an-identifier).
+
+   ![The values of an INA219 in a narrow window, with the notice that the chip is not confirmed](images/sessions-i2c-chip-360.png)
 5. For any other, write the register and how many bytes you want, and press **Read from the device**.
 
 To write, choose **Write**. Its button has a pencil and another colour. The line above the keypad shows the exact address, register and bytes. Then:
@@ -102,6 +104,37 @@ The list has the first 50 problems, and the arrows go through all of them. If th
 
 A capture that says **INCOMPLETE** has no gaps, but it ends before what you asked, and the reason is there. The file `captura-N.sr` is in the [session](#sessions) and has every sample. Glossa shows up to 256 million samples of 8 channels, or 128 million of 16, and says so if there are more.
 
+## Radio spectrum
+
+It measures how strong the radio is at each frequency, with an RTL-SDR receiver. It only receives. The [guide of the receiver](protocols/radio.md) says what its levels mean.
+
+1. Connect the antenna and press **Prepare the receiver**. Glossa says its tuner and which frequencies it reaches.
+2. Choose what to look at. A range that the tuner does not reach cannot be chosen. **Another range** takes any other, up to 100 MHz wide.
+3. Press **Start**. **Stop** ends it before its time, and what was measured stays.
+
+| On the chart | Meaning |
+|---|---|
+| Thick line | The last sweep |
+| Thin line | The highest level of each frequency, without the first sweep |
+| Triangle with `?` | The receiver itself can have produced what is there |
+| Below | The last 600 sweeps, with the newest at the top. Lighter is stronger. If there is no room for all, each line has the highest of several, so a short signal does not disappear |
+
+Tap the chart to read a frequency, or use the arrows, Page Up, Page Down, Home and End. **Frequencies that stood out** has the strongest ones as text; press one to see it on the chart.
+
+If Glossa is late, it says how many sweeps it did not draw. The file `espectro-N.csv` of the [session](#sessions) has all of them.
+
+## Radio sensors
+
+It shows what wireless thermometers, weather stations, tires and other known sensors send, with the same receiver. It only receives.
+
+1. Press **Prepare the receiver**, and choose the frequency. The ones that the tuner does not reach are not there.
+2. Press **Start** and wait: many sensors transmit only every few minutes.
+3. Turn on **Save** in the row of each sensor of yours. **Nothing is saved until you do it**, and what it sent before is not saved.
+
+Each sensor has one row, with its last values, how long ago they arrived, its battery, whether its message has a check, and whether it is saved. **Unverified** means that nothing proves that the values arrived well.
+
+Remote controls, keys and alarms are only counted, without their code. The list has up to 100 sensors: when there are more, the ones heard the longest ago leave it, but never the ones that you save. The next reception starts without any chosen sensor, because an identifier can change with the battery.
+
 ## GPIO
 
 Each line shows its direction and its level, as the daemon read them. Press a line to see its options; that changes nothing by itself.
@@ -116,6 +149,18 @@ While a line is an output, a notice stays at the bottom of the window with **Rel
 ## Analog inputs
 
 The page reads each channel once per second while you look at it. Below the volts are the raw value, the reference and the warnings. If it says **volts unknown**, measure the supply of the bridge and write it in **Reference that you measured**. More about the [ADC](protocols/adc.md).
+
+### Loop of 4 to 20 mA
+
+**Measure a loop…** is at the end of the analog inputs, and of I2C for an ADS1115.
+
+1. Read how to connect it. **A mistake can stop a process or destroy the computer.** The form appears after **It is connected like this**.
+2. Write the resistor. If you know the tolerance and the range of the sensor, the result has its uncertainty and its value.
+3. Press **Measure the loop**, or turn on **Repeat every second** first. It stops when you leave the page or change the form.
+
+The first line of the result is the [state](protocols/current-loop.md#what-the-state-means), with a different icon for each one. If the resistor was wrong, write the right one, turn on **Correct the readings before it too** and measure again.
+
+![A normal loop in a narrow window, with its state, its current, its value and where they come from](images/sessions-loop-normal-360.png)
 
 ## Infrared
 
@@ -195,7 +240,7 @@ A register has a name and a unit only if a map says so. **Add a map…** copies 
 
 ## Bluetooth, WiFi and network
 
-They use the radios of the computer, so they need no bridge. They are on the first page.
+They use the radios and the network of the computer, so they need no bridge. They are on the first page.
 
 ### Bluetooth LE
 
@@ -218,6 +263,16 @@ There is no way to write a value. If the device disconnects, press **Connect**: 
 3. **Text** and **Hexadecimal** change how the messages are shown. To answer, write below and press **Send**. The system asks for its confirmation, as in any other write. Sent does not mean that it arrived.
 
 The port closes when you leave the page. More about [UDP and TCP](protocols/network.md).
+
+### Modbus TCP
+
+It reads a device of the network, and opens without connecting to anything. **It cannot listen first**, and it does not know who else uses the device: read [what to ask before](protocols/modbus.md#read-over-the-network). The flag `modbus_read` must be on.
+
+1. Write the address of the device. **Unit** is 255 if it is directly on the network, or the number of the one behind a gateway.
+2. Choose what to read, as on [a serial line](#read-registers). The maps are the same.
+3. Press **Read: transmits…**. Glossa shows the device, the registers and what can happen. Then the system asks for its own confirmation.
+
+The top of the page always says whether it is connected, to which device and, with **Repeat**, how often it asks. **Disconnect** or leaving the page closes the connection. It also closes after an error, except if the device answered with a refusal. Another device needs another confirmation.
 
 ## Remote access
 

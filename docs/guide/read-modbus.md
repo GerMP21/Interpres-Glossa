@@ -39,6 +39,19 @@ interpres-cli modbus read ftdi-A50285BI/uart0 holding 100 2 --baud 9600 --device
 
 It reads coils, inputs and registers. **It cannot write any of them.**
 
+## Read a device of the network
+
+If the device has Ethernet or WiFi, no adapter is needed. Nothing can be listened to first, so ask the person in charge who else reads it and whether it accepts one more connection.
+
+In Glossa, open **Modbus TCP**, in **Radios and network**. In the terminal:
+
+```bash
+interpres-cli modbus tcp read 192.168.1.50 holding 100 2
+interpres-cli modbus tcp read 192.168.1.50 holding 100 2 --every 5
+```
+
+It asks for your password for each device. [What to know before](../protocols/modbus.md#read-over-the-network).
+
 ## The numbers do not match the manual
 
 | The manual says | Write |

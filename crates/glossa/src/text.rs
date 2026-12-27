@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use gettextrs::{bind_textdomain_codeset, bindtextdomain, textdomain};
 use interpres_client::{ApiError, ErrorCode, RS232_MV, RS485_MV, VoltageCheck};
+use interpres_common::report::Language;
 
 const DOMAIN: &str = "glossa";
 const INSTALLED: &str = "/usr/share/locale";
@@ -15,6 +16,18 @@ const INSTALLED: &str = "/usr/share/locale";
 #[must_use]
 pub fn gettext(text: &str) -> String {
     gettextrs::gettext(text)
+}
+
+/// The language of the user, for the texts that are not in `po` because the reports
+/// share them.
+#[must_use]
+pub fn language() -> Language {
+    let names = gtk::glib::language_names();
+    if names.first().is_some_and(|name| name.starts_with("es")) {
+        Language::Spanish
+    } else {
+        Language::English
+    }
 }
 
 /// Translates a text that changes with a number, which replaces `{n}`.
@@ -182,10 +195,12 @@ pub enum Protocol {
     Spi,
     Logic,
     Infrared,
+    Radio,
+    Sensors,
 }
 
 impl Protocol {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 11] = [
         Self::I2c,
         Self::Uart,
         Self::Can,
@@ -195,14 +210,21 @@ impl Protocol {
         Self::Spi,
         Self::Logic,
         Self::Infrared,
+        Self::Radio,
+        Self::Sensors,
     ];
 
-    /// The one of a bus, by its name in the API.
+    /// The ones that a bus shows by itself, by its name in the API. Modbus has to be
+    /// looked for, since any serial port could have it.
+    pub fn all_of_bus(protocol: &str) -> impl Iterator<Item = Self> {
+        let all = Self::ALL.into_iter();
+        all.filter(move |p| *p != Self::Modbus && p.bus() == Some(protocol))
+    }
+
+    /// The first one of a bus.
     #[must_use]
     pub fn of_bus(protocol: &str) -> Option<Self> {
-        let all = Self::ALL.into_iter();
-        let mut own = all.filter(|p| *p != Self::Modbus);
-        own.find(|p| p.bus() == Some(protocol))
+        Self::all_of_bus(protocol).next()
     }
 
     /// Name in the API of the buses that offer it.
@@ -217,6 +239,7 @@ impl Protocol {
             Self::Spi => Some("spi"),
             Self::Logic => Some("logic"),
             Self::Infrared => Some("ir"),
+            Self::Radio | Self::Sensors => Some("radio"),
         }
     }
 
@@ -228,6 +251,8 @@ impl Protocol {
             Self::Modbus => "modbus_read",
             Self::Logic => "logic_analyzer",
             Self::Infrared => "ir",
+            Self::Radio => "radio_spectrum",
+            Self::Sensors => "radio_sensors",
             _ => "usb_bridges",
         }
     }
@@ -244,6 +269,8 @@ impl Protocol {
             Self::Spi => "SPI".into(),
             Self::Logic => gettext("Logic analyzer"),
             Self::Infrared => gettext("Infrared"),
+            Self::Radio => gettext("Radio spectrum"),
+            Self::Sensors => gettext("Radio sensors"),
         }
     }
 
@@ -259,6 +286,8 @@ impl Protocol {
             Self::Spi => gettext("Flash memories"),
             Self::Logic => gettext("See the signals of a circuit and decode them"),
             Self::Infrared => gettext("Buttons of remote controls"),
+            Self::Radio => gettext("Which frequencies are in use here, only receiving"),
+            Self::Sensors => gettext("Wireless thermometers, weather stations and tires"),
         }
     }
 
@@ -284,6 +313,10 @@ impl Protocol {
                 "Connect a logic analyzer of 8 or 16 channels with an FX2 chip. It needs sigrok-cli.",
             ),
             Self::Infrared => gettext("Connect an eHome infrared transceiver."),
+            Self::Radio => gettext("Connect an RTL-SDR receiver. It needs the package rtl-sdr."),
+            Self::Sensors => {
+                gettext("Connect an RTL-SDR receiver. It needs the packages rtl-sdr and rtl_433.")
+            }
         }
     }
 
@@ -299,6 +332,8 @@ impl Protocol {
             Self::Spi => "media-flash-symbolic",
             Self::Logic => "view-reveal-symbolic",
             Self::Infrared => "weather-clear-symbolic",
+            Self::Radio => "network-cellular-signal-excellent-symbolic",
+            Self::Sensors => "network-wireless-symbolic",
         }
     }
 }

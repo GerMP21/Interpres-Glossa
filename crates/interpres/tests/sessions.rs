@@ -24,6 +24,7 @@ use interpres_client::{ErrorCode, RecordFilter, SessionFilter, SessionState};
 use interpres_common::{
     package, report,
     session::{Line, parse_metadata},
+    spectrum,
 };
 use interpres_testing::{Bus, Sysfs};
 use serde_json::Value;
@@ -131,6 +132,30 @@ fn the_samples_have_what_the_specification_says() {
         let after = fs::read_to_string(directory.join("sesion.toml")).expect("it exists");
         assert_eq!(after, metadata, "{kind} was changed");
     }
+}
+
+/// The sample was not written by this program, so its numbers were found by another one.
+#[test]
+fn the_sample_of_a_spectrum_has_what_its_record_says() {
+    let root = tempfile::tempdir().expect("a temporary directory");
+    let directory = root.path().join(sample("spectrum", root.path()));
+    let file = File::open(directory.join("espectro-1.csv")).expect("it exists");
+    let mut summary = spectrum::Summary::default();
+    let mut sweeps = 0;
+    let whole = spectrum::read(std::io::BufReader::new(&file), |_, sweep| {
+        sweeps += 1;
+        summary.add(&sweep).expect("it has the same frequencies");
+    });
+    let length = file.metadata().expect("it exists").len();
+    assert_eq!(whole.expect("it is valid"), length);
+    let record = fs::read_to_string(directory.join("transacciones.jsonl")).expect("it exists");
+    let record: Value = serde_json::from_str(&record).expect("it is valid");
+    let details = &record["details"];
+    assert_eq!(details["sweeps"], sweeps);
+    let floor = summary.floor().map(spectrum::rounded);
+    assert_eq!(details["floor_db"].as_f64(), floor);
+    let peaks = serde_json::to_value(summary.peaks()).expect("it serializes");
+    assert_eq!(details["peaks"], peaks);
 }
 
 #[test]

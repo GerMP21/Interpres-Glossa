@@ -34,6 +34,8 @@ pub const POLICY: &str = include_str!("../../../packaging/dbus/eco.interpres.con
 
 /// A program that answers like `sigrok-cli`.
 pub const SIGROK: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/programs/sigrok-cli");
+/// A program that answers like `rtl_test`, `rtl_power` or `rtl_433`, by its name.
+pub const RTL_SDR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/programs/rtl-sdr");
 
 /// Stops the process when the test ends, even if it fails.
 pub struct Process(pub Child);

@@ -22,8 +22,8 @@ The first user is Germán, who will use it for paid diagnostic work. Results mus
 
 ## Current state
 
-- Stages 0 (`pc-001` to `pc-016`), 1 (`pc-101` to `pc-111`), 2 (`pc-201` to `pc-217`), 3 (`pc-301` to `pc-309`), 5 (`pc-501` to `pc-507`) and 9 (`pc-900` to `pc-907`) are implemented as far as possible without hardware, and match the PDFs of 2026-12-23. **Next: the bench**, and stage 4 when the phone arrives. Of stage 4, what needs no phone is done: the guide of the first day, the kernel options, the Alpine packages and infrared, which was only tried against the kernel's loopback. Of stage 6, the lists and templates in `docs/field/`. `docs/requirements.md` has the evidence for each P0 and P1 requirement. `openspec/changes/pc-905-pc-release-candidate/status.md` says what is missing for the candidate.
-- **Nothing has been accepted on real hardware.** Tests use fake buses and pseudoterminals. Unticked tasks in `pc-010`, `pc-012`, `pc-016`, `pc-111`, `pc-212`, `pc-216`, `pc-302` to `pc-306`, `pc-308`, `pc-501`, `pc-505`, `pc-506`, `pc-507`, `pc-217`, `pc-900`, `pc-901` and `pc-903` to `pc-906` need the bench or Germán; see `tests/bench/README.md`.
+- Stages 0 (`pc-001` to `pc-016`), 1 (`pc-101` to `pc-111`), 2 (`pc-201` to `pc-217`), 3 (`pc-301` to `pc-309`), 5 (`pc-501` to `pc-507`) and 9 (`pc-900` to `pc-907`) are implemented as far as possible without hardware, and match the PDFs of 2026-12-23. So is `pc-508` (radio spectrum), which was also measured with one real receiver, and `pc-509` (radio sensors), `pc-510` (Modbus TCP), `pc-511` (more chips) and `pc-512` (loops of 4 to 20 mA), which have only seen simulated devices. **Next: the bench**, and stage 4 when the phone arrives. Of stage 4, what needs no phone is done: the guide of the first day, the kernel options, the Alpine packages and infrared, which was only tried against the kernel's loopback. Of stage 6, the lists and templates in `docs/field/`. `docs/requirements.md` has the evidence for each P0 and P1 requirement. `openspec/changes/pc-905-pc-release-candidate/status.md` says what is missing for the candidate.
+- **Nothing has been accepted on real hardware.** Tests use fake buses and pseudoterminals. Unticked tasks in `pc-010`, `pc-012`, `pc-016`, `pc-111`, `pc-212`, `pc-216`, `pc-302` to `pc-306`, `pc-308`, `pc-501`, `pc-505`, `pc-506`, `pc-507`, `pc-508`, `pc-509`, `pc-510`, `pc-511`, `pc-512`, `pc-217`, `pc-900`, `pc-901` and `pc-903` to `pc-906` need the bench or Germán; see `tests/bench/README.md`.
 - New flags add a Cargo feature in `crates/interpres/src/flags.rs`. The D-Bus API is in `docs/api.md`.
 - Commands and paths marked *(planned)* do not exist until their change is implemented. Check before relying on them.
 - Use `openspec list` for live progress.
@@ -41,7 +41,7 @@ The first user is Germán, who will use it for paid diagnostic work. Results mus
 These hold in every change. Do not weaken them, even temporarily or for a test.
 
 1. **Never transmit on CAN, J1939 or ISOBUS.** The transmit code must not exist in the MVP, and the controller must also be confirmed in listen-only mode. Reject adapters that do not announce it.
-2. **Modbus never writes.** Only functions 01 to 04 can be built. Active reading transmits requests, so it needs prior listening and explicit confirmation; passive listening is the default.
+2. **Modbus never writes.** Only functions 01 to 04 can be built. Active reading transmits requests, so it needs explicit confirmation. On a serial line it also needs prior listening, and passive listening is the default. Over the network, where nothing can be listened to, each address, port and unit is confirmed (ADR [0015](docs/adr/0015-modbus-tcp-asks-instead-of-listening.md)).
 3. **Never touch internal buses** of the PC or phone. This laptop has eight internal I2C buses (i801 SMBus, Synopsys, i915). Do not run `i2cdetect`, `i2cget`, `i2cset` or similar on them, even to debug.
 4. **Every bus write goes through the single authorization point**, with a declared voltage when it drives a circuit, and is recorded before it happens. If it cannot be recorded, it is not done.
 5. **Never retry a write automatically.** After a timeout, report the outcome as unknown.
@@ -69,11 +69,11 @@ network ---+    (sole owner)
 
 - **Control:** D-Bus system bus through zbus. **Live data:** Unix socket passed by descriptor. **Remote:** JSON-RPC over WebSocket, read-only.
 - Clients never open a hardware node.
-- Kernel interfaces only: i2c-dev, spidev, gpiochip v2, IIO, SocketCAN, tty, LIRC and BlueZ, and NetworkManager for WiFi. The one declared exception is the logic analyzer, which sigrok drives over USB.
+- Kernel interfaces only: i2c-dev, spidev, gpiochip v2, IIO, SocketCAN, tty, LIRC and BlueZ, and NetworkManager for WiFi. There are two declared exceptions: the logic analyzer, which sigrok drives over USB, and the RTL-SDR radio receiver, which `rtl_power` and `rtl_433` drive (ADR [0013](docs/adr/0013-a-radio-receiver-is-the-second-exception-to-kernel-access.md) and [0014](docs/adr/0014-rtl-433-reads-the-sensors-of-the-radio-receiver.md)). It only receives, and nothing may ever power its antenna.
 - One thread per open bus. Every operation has a timeout, and a stuck bus becomes `degraded` without blocking the others.
 - Protocol logic is pure and lives in `interpres-decoders`, so live traffic and recordings use the same code.
 - Session files are the source of truth. Indexes must be rebuildable from them.
-- Flags in `/etc/interpres/flags.toml`. Off by default at release: `can_listen`, `modbus_read`, `ch347`, `net_api`, `ble_capture`, `ir`.
+- Flags in `/etc/interpres/flags.toml`. Off by default at release: `can_listen`, `modbus_read`, `ch347`, `net_api`, `ble_capture`, `ir`, `radio_spectrum`, `radio_sensors`.
 
 ### Layout
 
@@ -109,14 +109,16 @@ Decided by Germán on 2026-12-24 ([ADR 0012](docs/adr/0012-our-code-is-permissiv
 |---|---|
 | Everything that we wrote, except the rows below | MIT OR Apache-2.0 |
 | `kernel/`, everything loaded into the kernel | GPL-2.0-only; new drivers of our own can add OR MIT |
+| `helpers/lora-reader` *(planned)*, a separate program (ADR [0016](docs/adr/0016-the-lora-reader-is-a-separate-gpl-program.md)) | GPL-3.0-only |
 | `docs/session-format/` | CC-BY-4.0 |
 | `tests/data/` | CC0-1.0 |
 
 - **Never copy, translate or port code** from sigrok, Wireshark, flashrom, BlueZ, the kernel or any other GPL or LGPL project into `crates/`, `tests/` or `packaging/`.
 - **Write decoders only from specifications.** Never read the code of sigrok or Wireshark for them. `SOURCES.md` in the decoders and in `crates/` says where everything comes from; add to it in the same change.
 - No dependency can be only under the GPL, the LGPL or the AGPL. `just deny` checks it.
-- sigrok only runs as a separate program (`sigrok-cli`), through arguments and pipes. Never link it, include it or run its decoders inside our processes. `just separation` checks it.
+- sigrok (`sigrok-cli`), rtl-sdr (`rtl_test`, `rtl_power`) and `rtl_433` only run as separate programs, through arguments and pipes. Never link them, include them or run the decoders of sigrok inside our processes. `just separation` checks it.
 - `interpres-decoders` and `interpres-client` depend on no other crate of the workspace. `just separation` checks it.
+- `helpers/lora-reader` will be outside the workspace, and the daemon only speaks to it through pipes. Never copy from `helpers/` to the rest, not even to the tests.
 - What the kernel and user space both need is written outside `kernel/`. Never copy from `kernel/` to the rest.
 - Every file starts with an SPDX header, and `reuse lint` must pass.
 - Contributions use the DCO (`Signed-off-by`), without a CLA.
@@ -173,7 +175,8 @@ openspec validate <change> --type change --strict
 3. Reread later proposals against what was learned. If reality differs, update the artifacts before the code.
 4. Tick a task only after running the verification it names. If it needs hardware that is missing, leave it unticked and say so.
 5. Changes marked `skip_specs: true` have no spec on purpose.
-6. Finish with `just check` and, if integration is affected, `just docker-test`, and `just vm-test` if a kernel call, a unit or a rule changed. Archive only when every task is done.
+6. Always update the wiki. In the same change, update every page of `docs/` that it affects, among them `what-it-can-do.md`, `what-it-cannot-do.md` and `what-was-tested.md` in `docs/guide`, and both READMEs if they mention it. Then run `just wiki` and look at the result. Never edit the wiki by hand. Germán publishes it: give them the commands, and do not send it.
+7. Finish with `just check` and, if integration is affected, `just docker-test`, and `just vm-test` if a kernel call, a unit or a rule changed. Archive only when every task is done.
 
 A fake bus does not prove that a kernel call is correct: `tests/vm` checks those. A simulated test does not replace a bench acceptance (`pc-016`, `pc-111`, `pc-212`, `pc-903`).
 
@@ -286,9 +289,19 @@ The prefix says where the work is done: `pc-` this computer, `op6-` the phone, `
 80. `field-604-first-client-work`: A paid job with the phone, and a technician guided remotely
 81. `field-605-release-0-1`: M6 accepted and version 0.1
 
+**After the MVP**
+
+82. `pc-508-radio-spectrum`: Spectrum with an RTL-SDR, which only receives
+83. `pc-509-radio-sensors`: Known sensors of 433 and 915 MHz through `rtl_433`, saving only the chosen ones
+84. `pc-510-modbus-tcp-read`: Modbus TCP with functions 01 to 04, confirmed for each device
+85. `pc-511-more-chip-profiles`: INA219, ADS1115, SHT31 and DS3231 profiles
+86. `pc-512-current-loop`: Sensors of 4 to 20 mA, with the state of the loop
+87. `pc-513-lora-sensors`: Telemetry of Meshtastic nodes, through a Heltec V3
+88. `pc-514-bridge-facts`: ADC, voltages, serial errors and lines by the facts of each bridge
+
 ## Decisions
 
-**Made by Germán (December 22 to 24):** Rust daemon; GTK4 and libadwaita app; MIT OR Apache-2.0 for everything that we wrote (it replaces the mixed license), DCO without CLA; development on this PC first, then OnePlus 6 with Nura; MCP2221, CP2112, CH347 (experimental) and USB-CAN bridges; FT232H later; `.sr` only for the logic analyzer, candump for CAN and JSON Lines for bridges; logic analyzer as the declared exception; machinery is listen-only; active Modbus reading with functions 01 to 04, after listening and explicit confirmation; reports, scripts and session files in the crate `interpres-common`; both libraries on crates.io only when they approve it; BLE traffic capture; all project writing in English.
+**Made by Germán (December 22 to 24):** Rust daemon; GTK4 and libadwaita app; MIT OR Apache-2.0 for everything that we wrote (it replaces the mixed license), DCO without CLA; development on this PC first, then OnePlus 6 with Nura; MCP2221, CP2112, CH347 (experimental) and USB-CAN bridges; FT232H later; `.sr` only for the logic analyzer, candump for CAN and JSON Lines for bridges; logic analyzer as the declared exception, and an RTL-SDR as the second one since December 26; for Modbus TCP (`pc-510`), a confirmation for each device instead of listening first; Meshtastic on the LoRa board (`pc-513`), with a reader of ours under GPL-3.0-only as a separate program, accepted on December 27; machinery is listen-only; active Modbus reading with functions 01 to 04, after listening and explicit confirmation; reports, scripts and session files in the crate `interpres-common`; both libraries on crates.io only when they approve it; BLE traffic capture; all project writing in English.
 
 **Still open:** CH341A, remote assistance scope, phone hub, field adapter and test machines. The proposals use defaults listed in `docs/roadmap.md`; confirm each before the change that needs it.
 
@@ -296,4 +309,4 @@ The prefix says where the work is done: `pc-` this computer, `op6-` the phone, `
 
 ## Not in the MVP
 
-Writing to machinery, internal phone buses, FT232H for I2C or SPI, Android, iPhone, Droidian, I2S, Profibus DP, Sub-GHz, LoRa, a custom microcontroller board, cloud, accounts and payments. QSPI, 1-Wire, JTAG/SWD, CAN FD, OBD-II, LIN, DMX512, SDI-12, 4-20 mA and Modbus TCP come later.
+Writing to machinery, internal phone buses, FT232H for I2C or SPI, Android, iPhone, Droidian, I2S, Profibus DP, Sub-GHz, LoRa, a custom microcontroller board, cloud, accounts and payments. QSPI, 1-Wire, JTAG/SWD, CAN FD, OBD-II, LIN, DMX512 and SDI-12 come later.

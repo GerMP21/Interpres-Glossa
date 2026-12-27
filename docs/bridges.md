@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Bridges
 
-Interpres only uses the USB bridges and [logic analyzers](protocols/logic-analyzer.md) in this table. It ignores any other device, and never touches the internal buses of the computer.
+Interpres only uses the USB bridges, [logic analyzers](protocols/logic-analyzer.md) and [radio receivers](protocols/radio.md) in this table. It ignores any other device, and never touches the internal buses of the computer.
 
 | Model | USB identifiers | Buses |
 |---|---|---|
@@ -25,6 +25,7 @@ Interpres only uses the USB bridges and [logic analyzers](protocols/logic-analyz
 | FX2 logic analyzer | 08a9:0014 | logic |
 | FX2 logic analyzer | 1d50:608c, 1d50:608d | logic |
 | eHome infrared | 0471:0815 | ir |
+| RTL-SDR | 0bda:2832, 0bda:2838 | radio |
 
 Being listed only means that the bridge is recognized. Each protocol works once its own change is implemented.
 
@@ -79,6 +80,8 @@ Read in the kernel driver `spi-ch341` and in our module (`kernel/ch347`). Sizes 
 | FX2 logic analyzer | logic inputs | a circuit of 3.3 V or 5 V; more than that destroys the analyzer |
 | FX2 logic analyzer | logic driver | none in the kernel; sigrok uses its USB directly |
 | eHome infrared | ir code | up to 1023 times and 1 s; nobody confirms that a device obeyed |
+| RTL-SDR | radio | only receives; its levels are relative and not calibrated |
+| RTL-SDR | radio driver | none of the kernel; `rtl_power` or `rtl_433` uses its USB directly |
 
 ## CH347
 

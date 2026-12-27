@@ -165,3 +165,33 @@ async fn volts_need_a_known_reference() {
         "{error}"
     );
 }
+
+#[tokio::test]
+async fn a_loop_is_declared_and_nothing_is_read() {
+    let setup = setup().await;
+    let client = client(&setup.bus).await;
+    client.acquire(ADC).await.expect("it is free");
+    let good = [("resistor_ohm", "100"), ("name", "Presión del tanque")];
+    client
+        .adc_declare_loop(ADC, 0, &good, false)
+        .await
+        .expect("it is recorded");
+    let long = "a".repeat(65);
+    for wrong in [
+        &[][..],
+        &[("Resistor", "100")],
+        &[("name", "a\nb")],
+        &[("name", "")],
+        &[("name", &long)],
+    ] {
+        let done = client.adc_declare_loop(ADC, 0, wrong, false).await;
+        assert_eq!(
+            done.expect_err("it is not valid").code,
+            ErrorCode::Unsupported
+        );
+    }
+    let records = setup.records();
+    assert_eq!(records.lines().count(), 1, "{records}");
+    let expected = r#""operation":"loop.declare""#;
+    assert!(records.contains(expected) && records.contains("Presión del tanque"));
+}

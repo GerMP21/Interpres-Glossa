@@ -306,9 +306,12 @@ fn channel(node: &Node) -> String {
             Some((_, select)) if select != "0" => format!("-cs{select}"),
             _ => String::new(),
         },
-        Protocol::I2c | Protocol::Gpio | Protocol::Adc | Protocol::Logic | Protocol::Infrared => {
-            String::new()
-        }
+        Protocol::I2c
+        | Protocol::Gpio
+        | Protocol::Adc
+        | Protocol::Logic
+        | Protocol::Infrared
+        | Protocol::Radio => String::new(),
     }
 }
 

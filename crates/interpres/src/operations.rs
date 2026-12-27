@@ -376,6 +376,11 @@ pub struct Signal {
 
 impl Signal {
     #[must_use]
+    pub fn bus(&self) -> &str {
+        &self.request.bus
+    }
+
+    #[must_use]
     pub fn not_stored(&self, error: &io::Error) -> ApiError {
         not_recorded(&self.request.bus, error, "The capture was not stored")
     }
@@ -423,6 +428,28 @@ impl Operator {
         error: Option<&ApiError>,
         empty: bool,
     ) -> Result<(), ApiError> {
+        let (operator, error) = (self.clone(), error.cloned());
+        let bus = signal.request.bus.clone();
+        let end = move || operator.end_capture_now(signal, details, error.as_ref(), empty);
+        let ended = tokio::task::spawn_blocking(end).await;
+        ended.unwrap_or_else(|error| {
+            let error = io::Error::other(error);
+            Err(not_recorded(&bus, &error, "The result was not stored"))
+        })
+    }
+
+    /// The same, for the threads that can wait for the disk.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it cannot be stored.
+    pub fn end_capture_now(
+        &self,
+        signal: Signal,
+        details: Value,
+        error: Option<&ApiError>,
+        empty: bool,
+    ) -> Result<(), ApiError> {
         let mut outcome = match error {
             None => outcome(&Ok(()), signal.started),
             Some(error) => outcome::<()>(&Err(error.clone()), signal.started),
@@ -431,8 +458,7 @@ impl Operator {
         let bus = signal.request.bus.clone();
         let (name, request) = (signal.name, signal.request);
         let discard = empty.then_some(name);
-        self.recorder(move |recorder| recorder.captured(request, outcome, discard))
-            .await
+        self.recorder_now(|recorder| recorder.captured(request, outcome, discard))
             .map_err(|error| not_recorded(&bus, &error, "The result was not stored"))
     }
 }

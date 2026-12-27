@@ -12,7 +12,7 @@ use std::{
 };
 
 use adw::prelude::*;
-use glossa::{daemon::Daemon, window::Window};
+use glossa::{daemon::Daemon, spectrum::chart::SpectrumChart, window::Window};
 use gtk::{gdk, glib, graphene};
 use interpres::{
     flags,
@@ -436,7 +436,30 @@ impl Stand {
     /// is not the same on every computer.
     fn show_first_rows(&self) -> bool {
         let mut found = false;
-        for widget in self.widgets() {
+        let widgets = self.widgets();
+        let measured = widgets
+            .iter()
+            .any(|own| own.widget_name() == "loop-values" && own.is_mapped());
+        for widget in widgets {
+            // These pages are longer than the window, and start at what they are about.
+            let subject = widget.is::<SpectrumChart>()
+                || (widget.is_mapped()
+                    && match &*widget.widget_name() {
+                        "chip-values" | "loop-values" => true,
+                        // They stay above the values, which matter more.
+                        "loop-warnings" => !measured,
+                        _ => false,
+                    });
+            if subject
+                && let Some(page) = widget.ancestor(gtk::ScrolledWindow::static_type())
+                && let Some(place) = widget.compute_point(&page, &graphene::Point::zero())
+            {
+                let page = page.downcast::<gtk::ScrolledWindow>();
+                let position = page.expect("it is one").vadjustment();
+                let before = position.value();
+                position.set_value(before + f64::from(place.y()).round());
+                found |= (position.value() - before).abs() >= 1.0;
+            }
             let list = widget.downcast_ref::<gtk::ListView>();
             let position = list.and_then(gtk::prelude::ScrollableExt::vadjustment);
             if let Some(position) = position.filter(|own| own.value() > 0.0) {

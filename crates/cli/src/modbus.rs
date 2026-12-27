@@ -13,7 +13,8 @@ use std::{
 
 use clap::{Args, Subcommand, ValueEnum};
 use interpres_client::{
-    ApiError, Client, ErrorCode, LiveStream, ModbusRequest, ReceptionErrors, StreamRecord,
+    ApiError, Client, ErrorCode, LiveStream, ModbusData, ModbusRequest, ReceptionErrors,
+    StreamRecord,
 };
 use interpres_decoders::modbus::{
     Data, Decoder, Event, Frame, Map, ReadFunction, ReadRequest, Value as Reading, exception_name,
@@ -27,6 +28,7 @@ use crate::{
     agent::Agent,
     can::{ended, spaced},
     i2c::declare,
+    modbus_tcp::{self, Tcp},
     output::{self, Report, hex},
     traffic::now_ns,
     uart::{Format, format, level, seconds, settings, until},
@@ -63,6 +65,9 @@ pub enum Modbus {
     },
     /// Read coils or registers from a device. This sends requests on the network.
     Read(ReadArguments),
+    /// Use devices of the network, without an adapter.
+    #[command(subcommand)]
+    Tcp(Tcp),
 }
 
 #[derive(Args)]
@@ -127,13 +132,20 @@ impl Modbus {
     }
 }
 
-fn wrong(message: String) -> ApiError {
+pub fn wrong(message: String) -> ApiError {
     let action = "Nothing was sent. Correct it and try again.";
     ApiError::new(ErrorCode::Unsupported, message, action)
 }
 
-async fn read(client: &Client, arguments: &ReadArguments, json: bool) -> Result<Report, ApiError> {
-    let map = match &arguments.map {
+/// What to ask, from a map or from a table with its addresses.
+pub fn questions(
+    map: Option<&Path>,
+    device: u8,
+    table: Option<Table>,
+    start: Option<u16>,
+    count: u16,
+) -> Result<(Option<Map>, Vec<ReadRequest>), ApiError> {
+    let map = match map {
         Some(path) => {
             let text = std::fs::read_to_string(path).map_err(|error| error.to_string());
             let map = text.and_then(|text| Map::parse(&text));
@@ -141,15 +153,45 @@ async fn read(client: &Client, arguments: &ReadArguments, json: bool) -> Result<
         }
         None => None,
     };
-    let requests = match (&map, arguments.table, arguments.start) {
-        (Some(map), ..) => map.requests(arguments.device),
+    let requests = match (&map, table, start) {
+        (Some(map), ..) => map.requests(device),
         (None, Some(table), Some(start)) => {
-            ReadRequest::new(arguments.device, table.into(), start, arguments.count)
-                .map(|request| vec![request])
+            ReadRequest::new(device, table.into(), start, count).map(|request| vec![request])
         }
         _ => Err("Say what to read".into()),
     };
-    let requests = requests.map_err(wrong)?;
+    Ok((map, requests.map_err(wrong)?))
+}
+
+pub fn asked(request: &ReadRequest, wait: Duration) -> ModbusRequest {
+    ModbusRequest {
+        device: request.device(),
+        function: request.function().code(),
+        start: request.start(),
+        count: request.count(),
+        wait_ms: u32::try_from(wait.as_millis()).unwrap_or(u32::MAX),
+    }
+}
+
+pub fn answered(request: &ReadRequest, answer: ModbusData) -> Data {
+    let start = request.start();
+    if answer.bits.is_empty() {
+        let values = answer.registers;
+        Data::Registers { start, values }
+    } else {
+        let values = answer.bits;
+        Data::Bits { start, values }
+    }
+}
+
+async fn read(client: &Client, arguments: &ReadArguments, json: bool) -> Result<Report, ApiError> {
+    let (map, requests) = questions(
+        arguments.map.as_deref(),
+        arguments.device,
+        arguments.table,
+        arguments.start,
+        arguments.count,
+    )?;
     let bus = &arguments.bus;
     client.acquire(bus).await?;
     let result: Result<(), ApiError> = async {
@@ -168,23 +210,10 @@ async fn read(client: &Client, arguments: &ReadArguments, json: bool) -> Result<
             .await?;
         drop(agent);
         for request in &requests {
-            let wait_ms = u32::try_from(arguments.wait.as_millis()).unwrap_or(u32::MAX);
-            let asked = ModbusRequest {
-                device: request.device(),
-                function: request.function().code(),
-                start: request.start(),
-                count: request.count(),
-                wait_ms,
-            };
-            let answer = client.modbus_read(bus, &asked).await?;
-            let start = request.start();
-            let data = if answer.bits.is_empty() {
-                let values = answer.registers;
-                Data::Registers { start, values }
-            } else {
-                let values = answer.bits;
-                Data::Bits { start, values }
-            };
+            let answer = client
+                .modbus_read(bus, &asked(request, arguments.wait))
+                .await?;
+            let data = answered(request, answer);
             // Now, so that a later failure does not hide it.
             if !output::print_now(&shown(map.as_ref(), request, &data), json) {
                 break;
@@ -200,7 +229,7 @@ async fn read(client: &Client, arguments: &ReadArguments, json: bool) -> Result<
 }
 
 /// The values of one answer.
-fn shown(map: Option<&Map>, request: &ReadRequest, data: &Data) -> Report {
+pub fn shown(map: Option<&Map>, request: &ReadRequest, data: &Data) -> Report {
     let mut json = data_json(data);
     json["device"] = request.device().into();
     json["function"] = request.function().code().into();
@@ -242,6 +271,9 @@ pub async fn execute(
 ) -> Result<Report, ApiError> {
     if let (Modbus::Read(arguments), Some(client)) = (command, client) {
         return read(client, arguments, json).await;
+    }
+    if let (Modbus::Tcp(Tcp::Read(arguments)), Some(client)) = (command, client) {
+        return modbus_tcp::read(client, arguments, json).await;
     }
     let Modbus::Sniff {
         bus,

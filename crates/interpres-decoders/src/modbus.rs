@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 German Martinez
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Modbus RTU traffic between other devices. USB adapters join bytes and lose the
+//! Modbus RTU traffic between other devices, and reading over serial lines and
+//! networks. USB adapters join bytes and lose the
 //! silences between frames, so frames are found by their structure and their CRC.
 //!
 //! ```
@@ -29,9 +30,11 @@ use alloc::{format, string::String, vec::Vec};
 
 mod map;
 mod request;
+mod tcp;
 
 pub use map::{Definition, Map, Order, Value};
 pub use request::{ReadFunction, ReadRequest};
+pub use tcp::{DIRECT_UNIT, TcpMessage, TcpRequest, take_tcp};
 
 /// Nothing arrives for so long only when a frame ended, even with the delays of
 /// a USB adapter.

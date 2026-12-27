@@ -435,8 +435,9 @@ fn spanish() {
     user.expect("Buscar la velocidad");
     user.expect_usable();
     user.picture("uart-es-settings");
+    // What arrives before the port is open is not heard.
+    line.greet(b"login: ");
     user.press("Escuchar");
-    line.send(b"login: ");
     expect_received(&user, "login: ");
     user.press("Activar el envío…");
     user.press("3.3 V");

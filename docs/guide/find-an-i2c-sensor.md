@@ -55,6 +55,17 @@ Bytes
 
 If the chip was asleep, measuring needs one write, so it asks for the voltage and your password.
 
+It also knows these. **None of them can say which chip it is,** so look at the marking of the module:
+
+| Module | Usual address | Command |
+|---|---|---|
+| INA219, current and voltage | `40` | `interpres-cli i2c profile BUS 0x40 ina219 --set shunt=0.1` |
+| ADS1115, four analog inputs | `48` | `interpres-cli i2c profile BUS 0x48 ads1115 --set input=0 --voltage 3.3` |
+| SHT31, temperature and humidity | `44` | `interpres-cli i2c profile BUS 0x44 sht31 --voltage 3.3` |
+| DS3231, clock | `68` | `interpres-cli i2c profile BUS 0x68 ds3231` |
+
+What each value means, and what to be careful with: [Values with units](../protocols/i2c.md#values-with-units).
+
 ## If nothing answers
 
 That does not prove that the sensor is broken. In this order:

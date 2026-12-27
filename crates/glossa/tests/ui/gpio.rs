@@ -8,7 +8,7 @@ use interpres::sim::{AdcInput, GpioChip, I2cBus, adapters};
 use interpres_testing::Answer;
 
 use crate::{
-    Case, ENGLISH,
+    Case, ENGLISH, SPANISH,
     stage::{Equipment, User},
 };
 
@@ -18,6 +18,9 @@ pub const CASES: &[Case] = &[
     ("gpio_failed_release_is_not_hidden", ENGLISH, stuck),
     ("gpio_changes_are_logged", ENGLISH, watch),
     ("adc_explains_its_volts", ENGLISH, adc),
+    ("adc_measures_a_loop", ENGLISH, current_loop),
+    ("adc_measures_a_loop_in_spanish", SPANISH, spanish_loop),
+    ("i2c_measures_a_loop", ENGLISH, ads1115_loop),
 ];
 
 fn open(bus: &str) -> (Equipment, GpioChip, AdcInput, User) {
@@ -165,4 +168,106 @@ fn adc() {
     user.expect("reference: 5.04 V");
     // Nobody looks, nobody reads.
     user.back();
+}
+
+fn operations(equipment: &Equipment) -> String {
+    let sessions = equipment.bus.directory().join("sessions");
+    let sessions = std::fs::read_dir(sessions).expect("it exists");
+    sessions
+        .filter_map(|own| {
+            let path = own.expect("it is readable").path();
+            std::fs::read_to_string(path.join("transacciones.jsonl")).ok()
+        })
+        .collect()
+}
+
+fn current_loop() {
+    let (equipment, _, input, user) = open("Analog inputs");
+    input.set(0, 600, Some(2.0));
+    user.press("Measure a loop…");
+    // What it can damage goes before the action.
+    user.expect("makes its PLC see 0 mA");
+    user.expect("destroy it");
+    assert!(!user.sees("Measure the loop"));
+    user.press("It is connected like this");
+    user.expect("Write the value of the resistor. It is never assumed.");
+    assert!(!user.button("Measure the loop").is_sensitive());
+    let resistor = user.entry("Resistor, in ohms");
+    resistor.set_text("250");
+    user.expect("21 mA give 5.25 V");
+    resistor.set_text("100");
+    user.press("Measure the loop");
+    user.expect("Normal");
+    user.expect("12.00 mA · 50.0 %");
+    user.expect("The uncertainty is not known");
+    user.expect("loop read mcp2221-usb1-2/adc 0 --resistor 100");
+    user.entry("Its value with 4 mA, optional").set_text("0");
+    user.expect("Write both values of the sensor, or none.");
+    user.entry("Its value with 20 mA, optional").set_text("10");
+    user.entry("Its unit, optional").set_text("bar");
+    user.entry("Tolerance of the resistor in %, optional")
+        .set_text("1");
+    user.press("Measure the loop");
+    user.expect("12.00 ± 0.15 mA · 5.00 ± 0.09 bar");
+    user.expect_usable();
+
+    input.set(0, 175, Some(2.0));
+    user.press("Measure the loop");
+    user.expect("Possible fault signal");
+    user.expect("3.50 ± 0.06 mA");
+    assert!(!user.sees("bar ·") && !user.sees("± 0.09 bar"));
+    input.set(0, 1023, Some(2.0));
+    user.press("Measure the loop");
+    user.expect("Over the scale");
+    user.expect("The current is not known");
+
+    input.set(0, 600, Some(2.0));
+    resistor.set_text("96");
+    user.press("Correct the readings before it too");
+    user.press("Repeat every second");
+    user.press("Measure the loop");
+    user.expect("12.50 ± 0.15 mA");
+    user.expect("Readings: 2 · failed, without a value: 0");
+    // Another form is another loop.
+    resistor.set_text("95");
+    user.until("it stops", |user| {
+        user.button("Measure the loop").is_sensitive()
+    });
+    let recorded = operations(&equipment);
+    assert_eq!(recorded.matches(r#""corrects":true"#).count(), 1);
+    assert!(recorded.contains(r#""resistor_ohm":"96""#));
+}
+
+fn spanish_loop() {
+    let (_equipment, _, input, user) = open("Entradas analógicas");
+    input.set(0, 1, Some(2.0));
+    user.press("Medir un lazo…");
+    user.expect("hace que su PLC vea 0 mA");
+    user.press("Está conectado así");
+    user.entry("Resistencia, en ohms").set_text("99,5");
+    user.press("Medir el lazo");
+    user.expect("Posiblemente abierto");
+    user.expect("Esto no dice que el sensor esté fallado");
+    user.expect_usable();
+}
+
+fn ads1115_loop() {
+    let mut equipment = Equipment::new();
+    equipment.sysfs.plug_mcp2221("1-2", None, 10);
+    let i2c = equipment.start_simple();
+    crate::i2c::add_words(&i2c);
+    let user = User::start(&equipment, 360);
+    user.press("I2C");
+    user.press("Measure a loop…");
+    user.press("It is connected like this");
+    user.entry("Resistor, in ohms").set_text("100");
+    let address = user.entry("Address of the ADS1115, hexadecimal");
+    address.set_text("zz");
+    user.expect("The address of the ADS1115 is not valid.");
+    address.set_text("48");
+    user.press("Measure the loop");
+    user.press("3.3 V");
+    user.expect("15.00 mA · 68.8 %");
+    user.expect("loop read mcp2221-usb1-2/i2c 0x48:0 --resistor 100 --voltage 3.3");
+    user.expect_usable();
 }

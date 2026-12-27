@@ -51,6 +51,8 @@ You belong to no special group and need no `sudo` to use it. [Permissions](secur
 | Package | Without it |
 |---|---|
 | `sigrok-cli` and `sigrok-firmware-fx2lafw` | No [logic analyzer](protocols/logic-analyzer.md) |
+| `rtl-sdr` | No [radio receiver](protocols/radio.md). It also stops the television driver from taking it |
+| `rtl_433` | No [radio sensors](protocols/radio.md#sensors). They need `rtl-sdr` too |
 | `bluez` | No [Bluetooth](protocols/ble.md) |
 | `networkmanager` | No [WiFi](protocols/wifi.md) networks |
 
@@ -58,7 +60,7 @@ They are separate programs of other projects, with their own licenses.
 
 ## Turn on what is off
 
-Listening to CAN, reading from Modbus, the CH347, the network API, the capture of Bluetooth traffic and infrared are off. Remove the `#` of the line in `/etc/interpres/flags.toml`, change it to `true` and restart the service:
+Listening to CAN, reading from Modbus, the CH347, the network API, the capture of Bluetooth traffic, infrared and the radio spectrum are off. Remove the `#` of the line in `/etc/interpres/flags.toml`, change it to `true` and restart the service:
 
 ```bash
 sudo systemctl restart interpres

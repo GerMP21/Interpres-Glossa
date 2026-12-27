@@ -21,10 +21,12 @@ pub enum Protocol {
     Logic,
     /// A receiver or an emitter of infrared codes.
     Infrared,
+    /// A radio receiver, whose driver of the kernel is only for television.
+    Radio,
 }
 
 impl Protocol {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::I2c,
         Self::Gpio,
         Self::Adc,
@@ -33,6 +35,7 @@ impl Protocol {
         Self::Spi,
         Self::Logic,
         Self::Infrared,
+        Self::Radio,
     ];
 
     /// Name used in the API.
@@ -47,6 +50,7 @@ impl Protocol {
             Self::Spi => "spi",
             Self::Logic => "logic",
             Self::Infrared => "ir",
+            Self::Radio => "radio",
         }
     }
 
@@ -62,11 +66,17 @@ impl Protocol {
             Self::Spi => ("class/spidev", &["spidev"]),
             Self::Infrared => ("class/lirc", &["lirc"]),
             // The USB device itself, whose name starts with the number of its bus.
-            Self::Logic => (
+            Self::Logic | Self::Radio => (
                 "bus/usb/devices",
                 &["1", "2", "3", "4", "5", "6", "7", "8", "9"],
             ),
         }
+    }
+
+    /// Whether another program uses the USB device directly, so its node is the device.
+    #[must_use]
+    pub fn is_whole_device(self) -> bool {
+        matches!(self, Self::Logic | Self::Radio)
     }
 
     /// Udev subsystem of the device node. CAN interfaces have none.
@@ -77,7 +87,7 @@ impl Protocol {
             Self::Adc => Some("iio"),
             Self::Uart => Some("tty"),
             Self::Spi => Some("spidev"),
-            Self::Logic => Some("usb"),
+            Self::Logic | Self::Radio => Some("usb"),
             Self::Infrared => Some("lirc"),
             Self::Can => None,
         }
@@ -292,6 +302,16 @@ impl Bridge {
                 "none in the kernel; sigrok uses its USB directly",
             ));
         }
+        if self.protocols.contains(&Protocol::Radio) {
+            limits.push((
+                "radio",
+                "only receives; its levels are relative and not calibrated",
+            ));
+            limits.push((
+                "radio driver",
+                "none of the kernel; `rtl_power` or `rtl_433` uses its USB directly",
+            ));
+        }
         if self.protocols.contains(&Protocol::Can) {
             limits.push((
                 "can mode",
@@ -408,8 +428,8 @@ const CH347_SPI: SpiLimits = SpiLimits {
     max_segment: 4096,
 };
 
-/// Identifiers taken from the kernel drivers. The logic analyzer is added by the changes that support them.
-pub const BRIDGES: [Bridge; 16] = [
+/// Identifiers, whose sources are in `crates/SOURCES.md`.
+pub const BRIDGES: [Bridge; 17] = [
     Bridge {
         name: "MCP2221",
         slug: "mcp2221",
@@ -615,6 +635,18 @@ pub const BRIDGES: [Bridge; 16] = [
         no_answer: None,
         no_answer_is_ambiguous: false,
     },
+    // Never the whole manufacturer: it also makes card readers and network adapters.
+    Bridge {
+        name: "RTL-SDR",
+        slug: "rtlsdr",
+        vendor: 0x0bda,
+        products: &[0x2832, 0x2838],
+        protocols: &[Protocol::Radio],
+        i2c: None,
+        spi: None,
+        no_answer: None,
+        no_answer_is_ambiguous: false,
+    },
 ];
 
 /// A bridge for the tests of SPI, with an identifier reserved for testing.
@@ -674,7 +706,7 @@ SUBSYSTEM!=\"i2c-dev|gpio|iio|lirc|tty|spi|spidev|usb\", GOTO=\"interpres_end\"
             let (_, prefixes) = protocol.sysfs();
             let kernel: Vec<_> = prefixes.iter().map(|name| format!("{name}*")).collect();
             let kernel = match protocol {
-                Protocol::Logic => "ENV{DEVTYPE}==\"usb_device\"".into(),
+                _ if protocol.is_whole_device() => "ENV{DEVTYPE}==\"usb_device\"".into(),
                 _ => format!("KERNEL==\"{}\"", kernel.join("|")),
             };
             for product in bridge.products {
@@ -889,6 +921,18 @@ mod tests {
                 assert_eq!(limit.source, LimitSource::Unmeasured);
                 assert_eq!(limit.value, "unmeasured");
             }
+        }
+    }
+
+    #[test]
+    fn only_the_receivers_of_a_manufacturer_are_known() {
+        for product in [0x2832, 0x2838] {
+            assert_eq!(find(0x0bda, product).map(|b| b.name), Some("RTL-SDR"));
+        }
+        // Its card readers and network adapters.
+        for product in [0x0129, 0x8153, 0x8179] {
+            assert_eq!(find(0x0bda, product), None);
+            assert!(!udev_rules().contains(&format!("\"{product:04x}\"")));
         }
     }
 

@@ -36,6 +36,8 @@ Each packet has one or more complete records, up to 128 KiB in total. Numbers ar
 | 2 | One CAN frame per record: its identifier (4), its length (1) and its data (0 to 8). In the identifier, bit 31 means extended, bit 30 a remote request, which has no data, and bit 29 a report of an error, as in `linux/can.h`. |
 | 3 | One complete message per record, such as a notification of a BLE device. It can be empty. |
 | 4 | What happens in a [network port](protocols/network.md): event (1), length of the source (1), address and port of the other end as UTF-8, and data. Events: 0, a TCP connection opened; 1, data arrived: a whole UDP datagram, or a block of TCP, which is not a message; 2, the other end closed the connection; 3, it failed, and the data is the reason. |
+| 5 | One [spectrum sweep](protocols/radio.md) per record: its number (4), and then each of its parts: frequency of the first level in hertz (8), distance between two levels in hertz as a double (8), measurements of each level (4), how many levels (4), and the levels in relative decibels as floats (4 each). The parts end with the record. |
+| 6 | One message of a [radio sensor](protocols/radio.md#sensors) per record, as a JSON object: `level_db`, and `sensor`, which is `null` for what is not a sensor. A sensor has `key` (`model`, `id` and `channel`, empty if it sends none), `values` (`name`, `value` and `unit`), `battery` from 0 to 1 or `null`, `check` or `null` if nothing proves the content, and `saved`. |
 
 - The first record is always Hello. **Close the stream if you do not know its major version.**
 - Skip types that you do not know, and ignore bytes after the fields that you do: a minor version can add them.

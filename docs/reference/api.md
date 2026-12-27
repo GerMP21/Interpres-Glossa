@@ -15,6 +15,7 @@ The object of each bus, such as `/eco/interpres/Bus/mcp2221_2d0001_2fi2c`
 
 | | Name | Receives | Returns |
 |---|---|---|---|
+| method | `DeclareLoop` | channel `u`, settings `a{ss}`, corrects `b` |  |
 | method | `Read` | channel `u`, reference mv `u` | `(uuubddsbas)` |
 
 ## eco.interpres.Ble
@@ -109,6 +110,8 @@ The object of each bus, such as `/eco/interpres/Bus/mcp2221_2d0001_2fi2c`
 |---|---|---|---|
 | method | `Scan` |  | `(ayaya(yis)ayayas)` |
 | method | `Read` | read `(yqyuu)` | `(ays)` |
+| method | `DeclareChip` | address `y`, chip `s`, settings `a{ss}` |  |
+| method | `DeclareLoop` | address `y`, input `s`, settings `a{ss}`, corrects `b` |  |
 | method | `Transfer` | transfer `(ya(ayu)ub)` | `(ays)` |
 
 ## eco.interpres.Infrared
@@ -142,6 +145,16 @@ The object of each bus, such as `/eco/interpres/Bus/mcp2221_2d0001_2fi2c`
 | method | `StartReading` | settings `(uysy)`, listen seconds `u` | `(ubb)` |
 | method | `Read` | request `(yyqqu)` | `(aqab)` |
 
+## eco.interpres.ModbusTcp
+
+`/eco/interpres/Network`
+
+| | Name | Receives | Returns |
+|---|---|---|---|
+| method | `Connect` | address `s`, unit `y` | `(ssy)` |
+| method | `Read` | bus `s`, request `(yyqqu)` | `(aqab)` |
+| method | `Close` | bus `s` |  |
+
 ## eco.interpres.Network
 
 `/eco/interpres/Network`
@@ -153,6 +166,20 @@ The object of each bus, such as `/eco/interpres/Bus/mcp2221_2d0001_2fi2c`
 | method | `ConnectTcp` | address `s` | `(ssas)`, `h` |
 | method | `Send` | bus `s`, to `s`, data `ay` | `t` |
 | method | `Close` | bus `s` |  |
+
+## eco.interpres.Radio
+
+The object of each bus, such as `/eco/interpres/Bus/mcp2221_2d0001_2fi2c`
+
+| | Name | Receives | Returns |
+|---|---|---|---|
+| method | `Describe` |  | `(sa(tt)aiss)` |
+| method | `Capture` | request `(ttubiu)` | `(ss(sa(tt)aiss)u)`, `h` |
+| method | `GetResult` |  | `(ss(sa(tt)aiss)(ttubiu)uuubda(tdb)sss)` |
+| method | `Receive` | request `(tbiua(sss))` | `(ss(sa(tt)aiss))`, `h` |
+| method | `Choose` | sensor `(sss)`, saved `b` |  |
+| method | `GetSensors` |  | `(ss(sa(tt)aiss)(tbiua(sss))a((sss)uua(sds)a(sds)a(sds)a(sds))uuuuubsss)` |
+| method | `Stop` |  |  |
 
 ## eco.interpres.Sharing
 

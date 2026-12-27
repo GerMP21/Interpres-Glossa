@@ -10,12 +10,13 @@ use gtk::{accessible::Property, glib};
 use interpres_client::{
     ApiError, ErrorCode, I2cMessage, I2cReadRequest, I2cScan, I2cTransferRequest,
 };
-use interpres_common::{ChipValues, command, read_chip};
-use interpres_decoders::profiles::{PROFILES, Profile};
+use interpres_common::command;
 
 use crate::{
     bus_page::BusPage,
+    chips::{self, Chips},
     console::{Console, Described, Field, Kind, Operation, Value},
+    current_loop::{Source, panel},
     log::hex,
     scripts,
     text::{self, fill, gettext},
@@ -83,8 +84,7 @@ struct View {
     only_present: gtk::CheckButton,
     summary: gtk::Label,
     scan: RefCell<Option<I2cScan>>,
-    values: adw::PreferencesGroup,
-    rows: RefCell<Vec<adw::ExpanderRow>>,
+    chips: Chips,
     console: Rc<Console>,
     result: gtk::Label,
     /// What was done, as lines of a script.
@@ -134,26 +134,7 @@ pub fn view(page: &BusPage) -> gtk::Widget {
         })
         .collect();
 
-    let values = adw::PreferencesGroup::builder()
-        .title(gettext("Known chips"))
-        .description(gettext(
-            "Read the values of the chip at the address below, with units.",
-        ))
-        .build();
-    let chips: Vec<_> = PROFILES
-        .iter()
-        .map(|profile| {
-            let row = adw::ActionRow::builder().title(profile.title).build();
-            let read = gtk::Button::builder()
-                .label(gettext("Read values"))
-                .valign(gtk::Align::Center)
-                .build();
-            row.add_suffix(&read);
-            values.add(&row);
-            (*profile, read)
-        })
-        .collect();
-
+    let chips = Chips::default();
     let weak = page.downgrade();
     let result = note("");
     result.set_selectable(true);
@@ -200,7 +181,8 @@ pub fn view(page: &BusPage) -> gtk::Widget {
     let title = adw::PreferencesGroup::builder()
         .title(gettext("Registers"))
         .build();
-    content.append(&values);
+    content.append(&chips.root);
+    content.append(&panel(page, Source::Ads1115));
     content.append(&title);
     content.append(&console.root);
     result.add_css_class("monospace");
@@ -217,15 +199,14 @@ pub fn view(page: &BusPage) -> gtk::Widget {
         only_present,
         summary,
         scan: RefCell::default(),
-        values,
-        rows: RefCell::default(),
+        chips,
         console,
         result,
         history,
         keep,
         kept,
     });
-    view.connect(&scan, chips);
+    view.connect(&scan);
     show_limits(page);
     view.show_map();
     page.keep(view);
@@ -487,13 +468,8 @@ async fn write(
     let voltage = page.lease().voltage().map(|check| check.declared_mv);
     let voltage = voltage.unwrap_or_default();
     let declared = format!("voltage {}", f64::from(voltage) / 1000.0);
-    let mut history = history.borrow_mut();
-    // It is valid until another one.
-    let last = history.iter().rfind(|line| line.starts_with("voltage"));
-    if last != Some(&declared) {
-        history.push(declared);
-    }
-    history.push(command::i2c_transfer_line(&request));
+    keep_line(history, declared);
+    keep_line(history, command::i2c_transfer_line(&request));
     let text = gettext(
         "Written to {address}, register {register}: {bytes}. The device accepted it; read it to \
          check.",
@@ -508,6 +484,16 @@ async fn write(
     )))
 }
 
+/// Adds a line to the script of what was done.
+fn keep_line(history: &RefCell<Vec<String>>, line: String) {
+    let mut history = history.borrow_mut();
+    // A voltage is valid until another one.
+    let last = history.iter().rfind(|own| own.starts_with("voltage"));
+    if !line.starts_with("voltage") || last != Some(&line) {
+        history.push(line);
+    }
+}
+
 async fn send(page: &BusPage, request: I2cTransferRequest) -> Result<(), ApiError> {
     let bus = page.lease().bus().to_owned();
     page.lease()
@@ -517,7 +503,7 @@ async fn send(page: &BusPage, request: I2cTransferRequest) -> Result<(), ApiErro
 }
 
 impl View {
-    fn connect(self: &Rc<Self>, scan: &gtk::Button, chips: Vec<(&'static Profile, gtk::Button)>) {
+    fn connect(self: &Rc<Self>, scan: &gtk::Button) {
         when_pressed(scan, self, async |view| view.scan().await);
         when_pressed(&self.keep, self, async |view| {
             let Some(page) = view.page.upgrade() else {
@@ -531,9 +517,9 @@ impl View {
                 view.kept.set_visible(true);
             }
         });
-        for (profile, button) in chips {
-            when_pressed(&button, self, async move |view| {
-                view.read_chip(profile).await
+        for (index, chip) in self.chips.all.iter().enumerate() {
+            when_pressed(&chip.read, self, async move |view| {
+                view.read_chip(index).await;
             });
         }
         let view = Rc::downgrade(self);
@@ -616,99 +602,40 @@ impl View {
         self.summary.set_label(&text.join("\n"));
     }
 
-    async fn read_chip(&self, profile: &'static Profile) {
+    /// Says why nothing was read.
+    fn refuse(&self, text: &str) {
+        self.result.set_label(text);
+        self.result.set_visible(true);
+    }
+
+    async fn read_chip(&self, index: usize) {
         let Some(page) = self.page.upgrade() else {
             return;
         };
-        for row in self.rows.borrow_mut().drain(..) {
-            self.values.remove(&row);
-        }
+        self.chips.clear();
         self.result.set_visible(false);
         let Some(Value::Address(address)) = self.console.value(ADDRESS) else {
-            let text = gettext("Choose the address of the chip first, in the map or below.");
-            self.result.set_label(&text);
-            self.result.set_visible(true);
+            self.refuse(&gettext(
+                "Choose the address of the chip first, in the map or below.",
+            ));
             self.console
                 .root
                 .child_focus(gtk::DirectionType::TabForward);
             return;
         };
-        if let Some(Some(values)) = page.report(chip(&page, address, profile).await) {
-            self.show_values(&values);
-        }
-    }
-
-    fn show_values(&self, values: &ChipValues) {
-        for quantity in &values.quantities {
-            let value = match quantity.value {
-                Some(value) => format!("{value:.2} {}", quantity.unit),
-                None => gettext("Not measured"),
-            };
-            let row = adw::ExpanderRow::builder()
-                .use_markup(false)
-                .title(format!("{}: {value}", quantity_name(quantity.name)))
-                .build();
-            if quantity.out_of_range() {
-                row.set_subtitle(&gettext("Outside what the chip can measure"));
+        let chip = &self.chips.all[index];
+        let settings = match chip.settings() {
+            Ok(settings) => settings,
+            Err(problem) => return self.refuse(&problem),
+        };
+        let done = chips::read(&page, address, chip.profile, settings).await;
+        if let Some(Some(values)) = page.report(done) {
+            let voltage = page.lease().voltage().map(|check| check.declared_mv);
+            self.chips.show(page.lease().bus(), &values, voltage);
+            for line in chips::script_lines(&values, voltage) {
+                keep_line(&self.history, line);
             }
-            for (block, bytes) in values.profile.blocks.iter().zip(&values.blocks) {
-                let source = adw::ActionRow::builder()
-                    .use_markup(false)
-                    .title(format!("{:02X}: {}", block.register, hex(bytes)))
-                    .subtitle(block.name)
-                    .build();
-                row.add_row(&source);
-            }
-            self.values.add(&row);
-            self.rows.borrow_mut().push(row);
+            self.keep.set_visible(true);
         }
-    }
-}
-
-/// Reads a chip, or nothing if the user did not want to wake it up.
-async fn chip(
-    page: &BusPage,
-    address: u8,
-    profile: &'static Profile,
-) -> Result<Option<ChipValues>, ApiError> {
-    let lease = page.lease();
-    lease.take().await?;
-    let try_reading = || {
-        let bus = lease.bus().to_owned();
-        lease.daemon().call(|client| async move {
-            read_chip(&client, &bus, address, profile, |_| {
-                std::future::ready(Ok(()))
-            })
-            .await
-        })
-    };
-    match try_reading().await {
-        Err(error) if error.code == ErrorCode::VoltageRequired => {
-            // The chip is asleep and nothing was written yet.
-            let answer = ask(
-                page,
-                &gettext("The chip is asleep"),
-                &gettext(
-                    "It needs one write to measure once. Its other settings become the usual ones \
-                     of the chip.",
-                ),
-                &gettext("Write and measure"),
-            )
-            .await;
-            if !answer || !page.ensure_voltage().await? {
-                return Ok(None);
-            }
-            try_reading().await.map(Some)
-        }
-        other => other.map(Some),
-    }
-}
-
-fn quantity_name(name: &str) -> String {
-    match name {
-        "Temperature" => gettext("Temperature"),
-        "Pressure" => gettext("Pressure"),
-        "Humidity" => gettext("Humidity"),
-        _ => name.into(),
     }
 }

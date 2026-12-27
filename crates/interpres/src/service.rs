@@ -9,6 +9,7 @@ mod ble;
 mod bus;
 #[cfg(feature = "can-listen")]
 mod can;
+mod declared;
 mod flash;
 mod gpio;
 mod i2c;
@@ -18,7 +19,11 @@ mod infrared;
 mod logic;
 #[cfg(feature = "modbus")]
 mod modbus;
+#[cfg(feature = "modbus")]
+mod modbus_tcp;
 mod network;
+#[cfg(feature = "radio-spectrum")]
+mod radio;
 #[cfg(feature = "net-api")]
 mod sharing;
 mod spi;
@@ -97,7 +102,12 @@ struct Context {
     captures: Captures,
     copies: Jobs<FlashProgress>,
     signals: Jobs<LogicProgress>,
+    /// Radio receivers that are being asked something.
+    #[cfg(feature = "radio-spectrum")]
+    receivers: Jobs<()>,
     network: crate::network::Network,
+    #[cfg(feature = "modbus")]
+    modbus_tcp: crate::modbus_tcp::Devices,
     #[cfg(feature = "net-api")]
     sharing: sharing::Sharing,
     /// Missing if BLE is disabled.
@@ -155,6 +165,16 @@ impl Context {
             .map(|_| ())
     }
 
+    /// Ends whatever takes a bus for a long time, once it is recorded.
+    async fn stop_work(&self, bus: &str) {
+        // First, since it can be about to start a capture.
+        #[cfg(feature = "radio-spectrum")]
+        self.receivers.stop(bus).await;
+        self.captures.stop(bus).await;
+        self.copies.stop(bus).await;
+        self.signals.stop(bus).await;
+    }
+
     /// Takes everything back from a client that left.
     async fn leave(&self, client: &str) {
         self.authorizer.forget(client);
@@ -164,6 +184,8 @@ impl Context {
             let _ = self.network.close(client, &bus);
             self.captures.stop(&bus).await;
         }
+        #[cfg(feature = "modbus")]
+        self.modbus_tcp.leave(client);
         #[cfg(feature = "ble-capture")]
         if let Some(traffic) = &self.traffic {
             traffic.stop(client).await;
@@ -172,9 +194,7 @@ impl Context {
         self.leave_radio(client).await;
         let buses = lock(&self.state).access.buses_of(client);
         for bus in buses {
-            self.captures.stop(&bus).await;
-            self.copies.stop(&bus).await;
-            self.signals.stop(&bus).await;
+            self.stop_work(&bus).await;
             if let Err(error) = self.free_outputs(&bus, client).await {
                 eprintln!("interpres: {bus} may still have outputs: {error}");
             }
@@ -681,8 +701,12 @@ impl Service {
             can: is_on("can_listen"),
             modbus: is_on("modbus_read"),
             infrared: is_on("ir"),
+            spectrum: is_on("radio_spectrum"),
+            sensors: is_on("radio_sensors"),
         };
         #[cfg(feature = "net-api")]
+        #[cfg(feature = "modbus")]
+        let read_modbus = is_on("modbus_read");
         let shared = is_on("net_api");
         let mut registry = Registry::new(&hardware.sysfs);
         if is_on("ch347") {
@@ -722,6 +746,8 @@ impl Service {
         let context = Context {
             state,
             network: crate::network::Network::new(operator.clone()),
+            #[cfg(feature = "modbus")]
+            modbus_tcp: crate::modbus_tcp::Devices::new(operator.clone()),
             #[cfg(feature = "net-api")]
             sharing: sharing::Sharing::default(),
             operator,
@@ -730,6 +756,8 @@ impl Service {
             captures: Captures::default(),
             copies: Jobs::new("A memory is being copied on this bus. Nothing was sent"),
             signals: Jobs::new("The analyzer is already in use"),
+            #[cfg(feature = "radio-spectrum")]
+            receivers: Jobs::new("The receiver is already in use"),
             #[cfg(feature = "ble")]
             radio,
             #[cfg(feature = "ble-capture")]
@@ -763,6 +791,16 @@ impl Service {
             context: context.clone(),
         };
         server.at(interpres_client::NETWORK_PATH, network).await?;
+        #[cfg(feature = "modbus")]
+        {
+            let modbus_tcp = modbus_tcp::ModbusTcp {
+                context: context.clone(),
+                enabled: read_modbus,
+            };
+            server
+                .at(interpres_client::NETWORK_PATH, modbus_tcp)
+                .await?;
+        }
         #[cfg(feature = "net-api")]
         {
             let sharing = sharing::Interface {
@@ -898,9 +936,7 @@ impl Service {
                 self.warn_of_power(&emitter, warning).await;
             }
             for bus in &lost {
-                self.context.captures.stop(bus).await;
-                self.context.copies.stop(bus).await;
-                self.context.signals.stop(bus).await;
+                self.context.stop_work(bus).await;
             }
             let bridges: Vec<_> = changes.iter().map(|c| c.bridge.clone()).collect();
             let connected = equipment::describe(&bridges);
@@ -981,6 +1017,8 @@ impl Stopper {
         self.0.sharing.stop().await;
         let mut clients = lock(&self.0.state).access.clients();
         clients.extend(self.0.network.clients());
+        #[cfg(feature = "modbus")]
+        clients.extend(self.0.modbus_tcp.clients());
         #[cfg(feature = "ble")]
         clients.extend(self.0.radio.iter().flat_map(crate::ble::Radio::clients));
         #[cfg(feature = "ble-capture")]

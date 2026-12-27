@@ -16,6 +16,8 @@ A session is one directory. Its name is the `id` of the session. All the text is
 | `memoria-N.bin` | If a memory was copied | Its bytes from the address 0. N starts at 1. The operation `flash.dump` says whether it is complete. |
 | `captura-N.sr` | If a logic analyzer captured something | Its samples, in version 2 of the [format of sigrok](https://sigrok.org/wiki/File_format:Sigrok/v2). N starts at 1. The operation `logic.capture` says whether it is complete. It never has anything from a bridge. |
 | `trafico-N.btsnoop` | If the traffic of a Bluetooth device was captured | Its packets, in the format of `btmon`, which `btsnoop(7)` describes, with the type 2001 of Linux. N starts at 1. It never has packets of other devices nor of a pairing. The operation `ble.capture` says how many are not there. |
+| `espectro-N.csv` | If the levels of radio frequencies were measured | [Every sweep](#spectrum), as text. N starts at 1. The operation `radio.spectrum` says how it was measured and whether it is complete. |
+| `sensores-radio-N.jsonl` | If the messages of a radio sensor were saved | [One line for each message](#radio-sensors) of the sensors that the user chose. N starts at 1. The operation `radio.sensors` says how they were received and whether it is complete. |
 | `<interface>.log` | If a CAN interface received something | Its frames, in the format of `candump -L` |
 
 The names are in Spanish and do not change with the language of the program. Other files are allowed only if a later version defines them.
@@ -163,6 +165,7 @@ Something that was done. It has the fields of a request and these:
 | Operation | `parameters` | `details` |
 |---|---|---|
 | `i2c.scan` | | `present`, `used_by_kernel`, `untested`, `probed_by_reading`: addresses. `failed`: list of `address`, `errno` and `message`. `notes`: texts. |
+| `i2c.chip` | `chip`: name of the chip that the user says that is at `address`, `settings`: table of texts with what the chip cannot say, such as `shunt` | |
 | `i2c.read` | `length`: bytes asked for | `method`: how the kernel was asked |
 | `i2c.write` | | `method` |
 | `i2c.transfer` | `length` | `method` |
@@ -170,11 +173,15 @@ Something that was done. It has the fields of a request and these:
 | `flash.identify` | `clock_hz`, `signals_checked`: as in `spi.transfer` | `manufacturer`, `name`: empty if they are not known, `capacity`: bytes, or 0 if it is not known, `capacity_source`: `sfdp` if the memory says it, `datasheet`, `user` or `unknown`, `sfdp`: whether the parameters of the memory were `found`, `missing` or `damaged`, `busy`: whether it was erasing or programming |
 | `flash.dump` | `clock_hz`, `signals_checked`, `jedec_id`: bytes, `capacity`, `capacity_source`: as in `flash.identify`, `read_command`: number, `once`: whether a second reading was not asked for, `file`: where the copy is | `complete`: whether the file has the whole capacity, `valid_bytes`: size of the file, `sha256`: hash of the file, `comparison`: `identical`, `different` or `not_done`, `first_difference`: address, or `null`, `different_bytes`, `stopped`: whether the user ended it |
 | `logic.capture` | `rate_hz`: samples per second, `samples`: how many of each channel were asked for, `channels`: names, `file`: where they are | `complete`: whether the file has all of them, `samples`: how many it has, `sha256`: hash of the file, `stopped`: whether the user ended it, `model`: what the analyzer says that it is, `program`: the one that used it, with its version |
+| `radio.spectrum` | `low_hz`, `high_hz`: range, `step_hz`: largest distance between two levels, `gain_db`: gain that was chosen, or `null` if the receiver chose it, and then its levels cannot be compared with those of another capture, `seconds`: how long to measure, `file`: where the levels are | `complete`: whether it lasted what was asked for and the file has every sweep that arrived, `stopped`: whether the user ended it, `sweeps`: how many the file has, `cut`: how many were discarded because a part was missing, `not_stored`: how many the disk had no time for, `sha256`: hash of the file, `tuner`: what the receiver says that it has, `range_checked`: whether it is known what that tuner reaches, `program`: the one that measured, `program_sha256`: its hash, since it does not say its version, `floor_db`: median of the highest level of each frequency, `peaks`: list, from the strongest, of the frequencies that were 6 dB or more over it, up to 10. Each one has `hz`, `level_db`: its highest level, and `doubtful`: whether the receiver itself can have produced it. The first sweep does not count for `floor_db` nor `peaks`. |
+| `radio.sensors` | `frequency_hz`: center of what was heard, `gain_db`: gain that was chosen, or `null` if the receiver chose it, `seconds`: how long to listen, `chosen`: list of the sensors that were saved from the start, each with `model`, `id` and `channel`, which are `null` if it sends none, `file`: where their messages are | `complete`: whether it lasted what was asked for and the file has every message of the chosen sensors, `stopped`: whether the user ended it, `saved`: how many messages the file has, `not_chosen`: how many were of sensors that nobody chose, `others`: how many were of something that is not a sensor, such as a remote control, `not_understood`: how many were discarded because they were cut or not valid, `not_stored`: how many the disk had no time for, `sha256`: hash of the file, `tuner`, `range_checked`, `program` and `program_sha256`: as in `radio.spectrum`, `sensors`: list of the ones in the file, each with `model`, `id`, `channel`, `messages`: how many, `unverified`: how many of them have no check of their content, and `values`: list with `name`, `unit`, `first`, `last`, `lowest` and `highest`. **Nothing says which other sensors were near.** |
+| `radio.choose` | `model`, `id`, `channel`: a sensor, `saved`: whether its messages are saved from then on | |
 | `gpio.lines` | | |
 | `gpio.get` | `line`: number | `line`, `high`: whether its level is high |
 | `gpio.set` | `line`, `high` | `line`, `high`: the level that was set |
 | `gpio.release` | | `inputs`: lines that are inputs again |
 | `adc.read` | `channel`: number | `channel`, `raw`, `max_raw`, `scale_known`, `scale_mv`: millivolts of each step, `millivolts`, `reference`, `saturated`: whether it is at the end of its range, `notes`: texts. Without `scale_known`, `scale_mv` and `millivolts` mean nothing. |
+| `loop.declare` | `channel`, or `input` of the chip at `address`. `settings`: table of texts with `resistor_ohm`, and maybe `tolerance_percent`, `at_4_ma`, `at_20_ma`, `unit` and `name`. `corrects`: whether it replaces the previous one of its input. | |
 | `ir.describe` | | `receives`, `sends`, `sets_carrier`: whether it can send with another frequency than 38 kHz |
 | `ir.record` | `seconds`: most time to wait | `times_us`: microseconds of light and of darkness in turn, `carrier_hz`: frequency of the light, or 0 if it was not measured, `complete`: whether all of it arrived, `reason`: why not, or empty |
 | `ir.send` | `carrier_hz` | |
@@ -186,7 +193,8 @@ Something that was done. It has the fields of a request and these:
 | `can.stop` | | `reason`, `frames`, `errors`, `lost` |
 | `modbus.monitor` | `baud`, `format` | As in `uart.monitor`: `baud`, `reception_errors`, `dtr_rts` |
 | `modbus.open` | `baud`, `format` | The same: `baud`, `reception_errors`, `dtr_rts` |
-| `modbus.read` | `function`: from 1 to 4, `start`: first register or bit, `count` | |
+| `modbus.connect` | `transport`: `tcp`, `address`: address and port of the device. The `address` of the record is the unit that the user confirmed. | |
+| `modbus.read` | `function`: from 1 to 4, `start`: first register or bit, `count`, and over the network `transport`: `tcp`. Without `transport`, it was on a serial line. | Only over the network, `discarded`: how many messages for another question arrived meanwhile |
 | `modbus.stop` | | `reason`, `received_bytes` |
 | `udp.listen`, `tcp.listen` | `address`: with the port that was asked for, where 0 lets the system choose | `local`: address and port, `exposed`: list of addresses where it can be reached |
 | `tcp.connect` | `address`: of the device, with its port | `local`: address and port of this computer, `exposed`: empty |
@@ -203,7 +211,7 @@ Something that was done. It has the fields of a request and these:
 | `ble.capture` | `device`: address, `seconds`: most time that was asked for, `file`: where the packets are | `packets`: how many the file has, with the state of the radio, `others`: how many were left out because they are of other devices or nobody can tell, `keys`: how many because they can carry keys, `lost`: how many the computer discarded, `sha256`: hash of the file, `was_connected`: whether the device was already connected, and then the packets of that connection are among `others`, `end`: `stopped` by the user, `time`, `size` or `failed` |
 | `ble.disconnect` | `device` | `closed`: whether the connection was ended. If not, another program had made it. |
 
-The `written` of `i2c.read` is the register that was asked for, and it is not a write. `read` of `spi.transfer` is what arrived while `written` was sent, byte by byte, and it does not prove that a chip answered. If `samples` of the result of `logic.capture`, or `packets` of `ble.capture`, is 0 there is no file. `read` of `flash.identify` is the JEDEC ID. `ble.subscribe` writes the descriptor of the device that starts its notifications, and nothing else. **A copy with `comparison` `different` is unreliable. One without `complete`, or whose intent has no result with `details`, is partial.** `read` of `modbus.read` is the whole answer, with its address and CRC. `written` of `ir.send` has the microseconds of light and of darkness in turn, each one as 4 bytes with the lowest first.
+The `written` of `i2c.read` is the register that was asked for, and it is not a write. `i2c.chip` sends nothing: it says how to understand the reads that follow at that address, and nobody checked it. `loop.declare` sends nothing either: it says that the voltages of that input are the ones over the resistor of a loop of 4 to 20 mA. **With `corrects`, it is also for the voltages that were read since the last one without it,** and the voltages themselves never change. `read` of `spi.transfer` is what arrived while `written` was sent, byte by byte, and it does not prove that a chip answered. If `samples` of the result of `logic.capture`, `packets` of `ble.capture`, `sweeps` of `radio.spectrum`, or `saved` of `radio.sensors`, is 0 there is no file. `read` of `flash.identify` is the JEDEC ID. `ble.subscribe` writes the descriptor of the device that starts its notifications, and nothing else. **A copy with `comparison` `different` is unreliable. One without `complete`, or whose intent has no result with `details`, is partial.** `read` of `modbus.read` is the whole answer, with its address and CRC on a serial line, or with its header over the network. There, `address` is the unit. `written` of `ir.send` has the microseconds of light and of darkness in turn, each one as 4 bytes with the lowest first.
 
 ### Type `data`
 
@@ -248,7 +256,7 @@ Something that should be in the session and is not.
 | `kernel_queue_full` | UDP messages arrived faster than the program read them, and the kernel threw them away |
 | `adapter_overrun` | The adapter received more than it could deliver |
 | `disk_too_slow` | The records did not reach the disk in time |
-| `capture_cut` | The program stopped suddenly during a capture. The file in `source` has only the samples or packets that reached the disk, and there is no `logic.capture` or `ble.capture` for it. |
+| `capture_cut` | The program stopped suddenly during a capture. The file in `source` has only the samples, packets, sweeps or messages that reached the disk, and there is no `logic.capture`, `ble.capture`, `radio.spectrum` or `radio.sensors` for it. |
 | `traffic_overrun` | Bluetooth packets were not read in time, or did not fit in the file in `source` |
 | `daemon_stopped` | The program stopped suddenly. It is the last record of an interrupted session. |
 
@@ -270,6 +278,53 @@ It repeats, for people, each `operation` that has `intent`. The line has the `ti
 
 Each line is `(1766492994.123456) can0 18FEEE00#7D7D7D7D7D7D7D7D`: seconds since 1970, interface, and identifier and data in hexadecimal. A standard identifier has three digits, and an extended one eight. `#R` and an optional length is a remote frame.
 
+## Spectrum
+
+The first line of `espectro-N.csv` has the names of the columns. A receiver measures a wide range in several parts, so a sweep over all of it has one line for each part, in the order of their frequencies.
+
+```
+sweep,part,parts,time,low_hz,step_hz,samples,levels_db
+1,1,1,2026-12-26T10:00:00.000000-03:00,433000000,7812.5,16,-20.10 -19.80 -5.00
+```
+
+| Column | Meaning |
+|---|---|
+| `sweep` | Number of the sweep, from 1. In the first one the receiver was still settling: do not use its levels to compare. |
+| `part`, `parts` | Which part it is, from 1, and how many the sweep has |
+| `time` | When the sweep arrived. Each part was measured some time before. |
+| `low_hz` | Frequency of the first level |
+| `step_hz` | Distance between two levels. It can have decimals. |
+| `samples` | How many measurements each level is the average of |
+| `levels_db` | The levels, separated by spaces |
+
+- The frequency of the level `i` of a part, from 0, is `low_hz` + `i` × `step_hz`.
+- **The levels are relative decibels that nothing calibrated. They are not dBm.** Only those of captures with the same receiver, antenna and gain can be compared.
+- With `n` levels in a part, the receiver itself can have produced the ones from `n`/2 − 1 to `n`/2 + 1, with `n`/2 rounded down.
+- A receiver does not listen to every part all the time, so a short signal can be missing.
+- A sweep always has all its parts. After a sudden stop, what follows the last whole one was deleted.
+
+## Radio sensors
+
+Each line of `sensores-radio-N.jsonl` is a JSON object with a message that a chosen sensor sent.
+
+```jsonl
+{"time":"2026-12-26T10:00:03.000000-03:00","model":"Nexus-TH","id":"92","channel":"1","values":[{"name":"temperature","value":21.2,"unit":"°C"},{"name":"humidity","value":40.0,"unit":"%"}],"battery":1.0,"check":null,"level_db":-3.5}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `time` | text | When it arrived |
+| `model` | text | What the program that received it calls this sensor |
+| `id` | text or `null` | The identifier that the sensor sends |
+| `channel` | text or `null` | The channel that it sends |
+| `values` | list | What it measured: `name`, `value`: number, and `unit` |
+| `battery` | number or `null` | From 0, empty, to 1. Most sensors only send whether it is good (1) or low (0). `null` if it sends nothing. |
+| `check` | text or `null` | The check of the content that the message passed: `CRC`, `CHECKSUM`, `PARITY` or another one. **`null` means that nothing proves that its values arrived well.** |
+| `level_db` | number or `null` | How strong it arrived, in relative decibels that nothing calibrated |
+
+- The identifier does not prove which sensor it is. Another one can have the same, and in many models it changes with the battery.
+- A sensor that is not there was not heard, or was not chosen. It does not mean that it is off.
+
 ## Exported session
 
 One [tar](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/pax.html) archive compressed with [Zstandard](https://www.rfc-editor.org/rfc/rfc8878), called `interpres-<id>.tar.zst`. It has the files of the session under one directory with its `id`, and nothing else: no links and no other directories. Its `sesion.toml` has the table `files`.
@@ -278,7 +333,7 @@ The hashes show that nothing was damaged. They do not show who made it.
 
 ## Data that can identify somebody
 
-`serial`, `name`, `notes` and `client`, the addresses and names of the Bluetooth devices and WiFi networks nearby, and everything that was read or written, which can be passwords, firmware or positions. Check a session before you publish it.
+`serial`, `name`, `notes` and `client`, the addresses and names of the Bluetooth devices and WiFi networks nearby, the identifiers of radio sensors, and everything that was read or written, which can be passwords, firmware or positions. Check a session before you publish it.
 
 ## Example
 

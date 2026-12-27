@@ -24,7 +24,7 @@ use crate::{
     can::{self, ended, spaced},
     j1939, network,
     output::{self, Report, hex},
-    traffic,
+    radio, sensors, traffic,
     uart::{self, seconds, until},
 };
 
@@ -331,6 +331,8 @@ async fn follow(
             })
             .await
         }
+        StreamKind::Spectrum => radio::follow(bus, stream, time, json).await,
+        StreamKind::RadioSensors => sensors::follow(bus, stream, time, json).await,
         StreamKind::Messages => {
             until(time, async || {
                 let record = match stream.next().await? {

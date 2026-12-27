@@ -43,5 +43,82 @@
     "writes": 1,
     "unknown": 0,
     "problem": null
+  },
+  "spectrum": {
+    "format": 2,
+    "state": "closed",
+    "operations": 1,
+    "losses": 0,
+    "writes": 0,
+    "unknown": 0,
+    "problem": null,
+    "spectra": {
+      "espectro-1.csv": {
+        "sweeps": 5,
+        "levels": 80,
+        "strongest_hz": 433875000
+      }
+    }
+  },
+  "sensors": {
+    "format": 2,
+    "state": "closed",
+    "operations": 2,
+    "losses": 0,
+    "writes": 0,
+    "unknown": 0,
+    "problem": null,
+    "sensors": {
+      "sensores-radio-1.jsonl": {
+        "messages": 4,
+        "unverified": 3,
+        "sensors": [
+          "Acme-Tire/5ec7e7/null",
+          "Nexus-TH/92/1"
+        ],
+        "highest": {
+          "humidity %": 40.0,
+          "pressure kPa": 230.0,
+          "temperature °C": 21.6
+        }
+      }
+    }
+  },
+  "modbus-tcp": {
+    "format": 2,
+    "state": "closed",
+    "operations": 4,
+    "losses": 0,
+    "writes": 0,
+    "unknown": 0,
+    "problem": null
+  },
+  "chips": {
+    "format": 2,
+    "state": "closed",
+    "operations": 18,
+    "losses": 0,
+    "writes": 2,
+    "unknown": 0,
+    "problem": null
+  },
+  "loops": {
+    "format": 2,
+    "state": "closed",
+    "operations": 12,
+    "losses": 0,
+    "writes": 1,
+    "unknown": 0,
+    "problem": null,
+    "loops": [
+      {
+        "resistors": [
+          100.0,
+          96.0
+        ],
+        "readings": 3,
+        "last_ma": 12.5
+      }
+    ]
   }
 }

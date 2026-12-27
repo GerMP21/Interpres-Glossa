@@ -64,9 +64,7 @@ impl Bus {
         let client = sender(&header)?.as_str();
         let owned = super::lock(&self.context.state).access.buses_of(client);
         if owned.iter().any(|owned| owned == bus) {
-            self.context.captures.stop(bus).await;
-            self.context.copies.stop(bus).await;
-            self.context.signals.stop(bus).await;
+            self.context.stop_work(bus).await;
         }
         let freed = self.context.free_outputs(bus, client).await;
         super::lock(&self.context.state)
@@ -128,6 +126,11 @@ impl Bus {
     async fn state_changed(emitter: &SignalEmitter<'_>, status: &BusStatus) -> zbus::Result<()>;
 }
 
+/// Whether clients can look at what arrives on a bus.
+fn has_stream(protocol: Protocol) -> bool {
+    matches!(protocol, Protocol::Uart | Protocol::Can | Protocol::Radio)
+}
+
 /// What the configuration turns on. A build can lack some of them.
 #[allow(dead_code, reason = "each one belongs to a feature")]
 #[derive(Clone, Copy)]
@@ -135,6 +138,8 @@ pub struct Enabled {
     pub can: bool,
     pub modbus: bool,
     pub infrared: bool,
+    pub spectrum: bool,
+    pub sensors: bool,
 }
 
 /// The published objects, and what was last announced about each one.
@@ -248,6 +253,14 @@ impl Objects {
                     server.at(path.as_str(), device).await?;
                 }
             }
+            Protocol::Radio => {
+                #[cfg(feature = "radio-spectrum")]
+                {
+                    let radio =
+                        super::radio::Radio::new(context.clone(), bus.clone(), self.enabled);
+                    server.at(path.as_str(), radio).await?;
+                }
+            }
             Protocol::Can => {
                 #[cfg(feature = "can-listen")]
                 {
@@ -257,7 +270,7 @@ impl Objects {
                 }
             }
         }
-        if matches!(protocol, Protocol::Uart | Protocol::Can) {
+        if has_stream(protocol) {
             let (context, bus) = (context.clone(), bus.clone());
             server
                 .at(path.as_str(), stream::Stream { context, bus })
@@ -271,7 +284,7 @@ impl Objects {
         let server = self.connection.object_server();
         let path = bus_path(bus);
         server.remove::<Bus, _>(path.as_str()).await?;
-        if matches!(protocol, Protocol::Uart | Protocol::Can) {
+        if has_stream(protocol) {
             server.remove::<stream::Stream, _>(path.as_str()).await?;
         }
         match protocol {
@@ -305,6 +318,14 @@ impl Objects {
             }
             #[cfg(not(feature = "infrared"))]
             Protocol::Infrared => false,
+            #[cfg(feature = "radio-spectrum")]
+            Protocol::Radio => {
+                server
+                    .remove::<super::radio::Radio, _>(path.as_str())
+                    .await?
+            }
+            #[cfg(not(feature = "radio-spectrum"))]
+            Protocol::Radio => false,
             #[cfg(feature = "can-listen")]
             Protocol::Can => server.remove::<super::can::Can, _>(path.as_str()).await?,
             #[cfg(not(feature = "can-listen"))]

@@ -23,7 +23,7 @@ use crate::{
     daemon::Daemon,
     error_view::ErrorView,
     sessions::{export_to, heading, in_page},
-    text::{fill, gettext},
+    text::{fill, gettext, language},
     widgets::{action_button, column, note, text_box, when_pressed},
 };
 
@@ -97,8 +97,7 @@ impl Form {
         content.append(&self.error);
 
         let people = adw::PreferencesGroup::new();
-        let names = glib::language_names();
-        let spanish = names.first().is_some_and(|name| name.starts_with("es"));
+        let spanish = language() == Language::Spanish;
         self.language.set_selected(spanish.into());
         people.add(&self.language);
         self.technician.set_text(&remembered_technician());
