@@ -31,7 +31,7 @@ None. The board appears as the serial port that it is, and the rules of `device-
 ## Impact
 
 - Adds `helpers/lora-reader`, GPL-3.0-only, with its own package and its own `Cargo.lock`. It is outside the workspace, and nothing is linked to it.
-- **It adds a row to the table of licenses that Germán decided on 2026-12-24, so it needs their confirmation before the first line of code.**
+- **It adds a row to the table of licenses that Germán decided on 2026-12-24, and they accepted it on 2026-12-27 (ADR 0016).**
 - Adds a flag, a D-Bus interface, a kind of live data and a file of the session.
 - Changes the packages, `reuse`, `just deny`, `just separation`, the manual and the wiki.
 - It is outside the MVP: nothing before waits for it.

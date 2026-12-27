@@ -109,6 +109,7 @@ Decided by Germán on 2026-12-24 ([ADR 0012](docs/adr/0012-our-code-is-permissiv
 |---|---|
 | Everything that we wrote, except the rows below | MIT OR Apache-2.0 |
 | `kernel/`, everything loaded into the kernel | GPL-2.0-only; new drivers of our own can add OR MIT |
+| `helpers/lora-reader` *(planned)*, a separate program (ADR [0016](docs/adr/0016-the-lora-reader-is-a-separate-gpl-program.md)) | GPL-3.0-only |
 | `docs/session-format/` | CC-BY-4.0 |
 | `tests/data/` | CC0-1.0 |
 
@@ -117,6 +118,7 @@ Decided by Germán on 2026-12-24 ([ADR 0012](docs/adr/0012-our-code-is-permissiv
 - No dependency can be only under the GPL, the LGPL or the AGPL. `just deny` checks it.
 - sigrok (`sigrok-cli`), rtl-sdr (`rtl_test`, `rtl_power`) and `rtl_433` only run as separate programs, through arguments and pipes. Never link them, include them or run the decoders of sigrok inside our processes. `just separation` checks it.
 - `interpres-decoders` and `interpres-client` depend on no other crate of the workspace. `just separation` checks it.
+- `helpers/lora-reader` will be outside the workspace, and the daemon only speaks to it through pipes. Never copy from `helpers/` to the rest, not even to the tests.
 - What the kernel and user space both need is written outside `kernel/`. Never copy from `kernel/` to the rest.
 - Every file starts with an SPDX header, and `reuse lint` must pass.
 - Contributions use the DCO (`Signed-off-by`), without a CLA.
@@ -298,9 +300,9 @@ The prefix says where the work is done: `pc-` this computer, `op6-` the phone, `
 
 ## Decisions
 
-**Made by Germán (December 22 to 24):** Rust daemon; GTK4 and libadwaita app; MIT OR Apache-2.0 for everything that we wrote (it replaces the mixed license), DCO without CLA; development on this PC first, then OnePlus 6 with Nura; MCP2221, CP2112, CH347 (experimental) and USB-CAN bridges; FT232H later; `.sr` only for the logic analyzer, candump for CAN and JSON Lines for bridges; logic analyzer as the declared exception, and an RTL-SDR as the second one since December 26; for Modbus TCP (`pc-510`), a confirmation for each device instead of listening first; Meshtastic on the LoRa board (`pc-513`); machinery is listen-only; active Modbus reading with functions 01 to 04, after listening and explicit confirmation; reports, scripts and session files in the crate `interpres-common`; both libraries on crates.io only when they approve it; BLE traffic capture; all project writing in English.
+**Made by Germán (December 22 to 24):** Rust daemon; GTK4 and libadwaita app; MIT OR Apache-2.0 for everything that we wrote (it replaces the mixed license), DCO without CLA; development on this PC first, then OnePlus 6 with Nura; MCP2221, CP2112, CH347 (experimental) and USB-CAN bridges; FT232H later; `.sr` only for the logic analyzer, candump for CAN and JSON Lines for bridges; logic analyzer as the declared exception, and an RTL-SDR as the second one since December 26; for Modbus TCP (`pc-510`), a confirmation for each device instead of listening first; Meshtastic on the LoRa board (`pc-513`), with a reader of ours under GPL-3.0-only as a separate program, accepted on December 27; machinery is listen-only; active Modbus reading with functions 01 to 04, after listening and explicit confirmation; reports, scripts and session files in the crate `interpres-common`; both libraries on crates.io only when they approve it; BLE traffic capture; all project writing in English.
 
-**Still open:** a GPL-3.0 reader of LoRa as a separate program (`pc-513`), CH341A, remote assistance scope, phone hub, field adapter and test machines. The proposals use defaults listed in `docs/roadmap.md`; confirm each before the change that needs it.
+**Still open:** CH341A, remote assistance scope, phone hub, field adapter and test machines. The proposals use defaults listed in `docs/roadmap.md`; confirm each before the change that needs it.
 
 **The repository is public** since 2026-12-25, by Germán's decision: never put private data, client data or the PDFs in it. **Do not publish** packages, libraries or releases until Germán approves.
 

@@ -48,7 +48,7 @@ The definitions of the messages are GPL-3.0, so code generated from them is too,
 
 It is another row in the table of licenses, as `kernel/` already is, with its own `Cargo.lock`, its own package `interpres-lora-reader` and its own check of dependencies. The daemon starts it and speaks to it through pipes with JSON lines. No code goes from the helper to the rest. Whether that separation is enough joins the question for a lawyer that `sigrok-cli` already has.
 
-If Germán does not accept a GPL program of ours, this change stops at task 1.1.
+Germán accepted it on 2026-12-27 (ADR 0016).
 
 ### The daemon keeps the port
 

@@ -2,7 +2,7 @@
 
 ## 1. Before any code
 
-- [ ] 1.1 Ask Germán to accept `helpers/lora-reader` under GPL-3.0-only, and write the decision record; verify that the table of licenses of `CLAUDE.md` has the row. Without it, this change stops here.
+- [x] 1.1 Ask Germán to accept `helpers/lora-reader` under GPL-3.0-only, and write the decision record; verify that the table of licenses of `CLAUDE.md` has the row. Without it, this change stops here.
 - [ ] 1.2 With the two boards and their antennas, installed by Germán with the official tools and the region that they confirmed, find out whether a board with its transmission off still receives, whether opening the port restarts it, and what it sends in the first minute; verify that `design.md` says the results and the version of the firmware.
 
 ## 2. The helper

@@ -229,6 +229,8 @@ Decided by Germán on 2026-12-25: VMs may run on this PC, one at a time (`pc-900
 
 Decided by Germán on 2026-12-25, later: the repository is public, with its whole history, after they found no conflict for the names in Uruguay. Packages, libraries and releases are still not published.
 
+Decided by Germán on 2026-12-27: the reader of LoRa is a separate program under GPL-3.0-only, in `helpers/`, with its own package ([ADR 0016](adr/0016-the-lora-reader-is-a-separate-gpl-program.md)).
+
 | Decision | Default in the proposals | Needed before |
 |---|---|---|
 | CI host | GitHub, in a public repository | in use |
@@ -238,7 +240,6 @@ Decided by Germán on 2026-12-25, later: the repository is public, with its whol
 | Whether Germán writes a request to Nura for the missing options. Nura forbids contributions made with AI, so nothing prepared here can be sent | Own kernel | `op6-402` |
 | Where the Alpine packages live | Own repository | after `op6-404` |
 | Field adapter | Purchased and isolated; no own design | `field-601` |
-| Whether the reader of LoRa can be GPL-3.0, as a separate program | Yes, in `helpers/`, with its own package | `pc-513` |
 | Recommended RS-485 adapters | Automatic direction | `field-601` |
 | Which machine and whose permission | To choose | `field-602` |
 | Trademark search for Interpres and Glossa | Uruguay: no conflict, says Germán on 2026-12-25. Other countries: not done | publishing packages, libraries or releases |
