@@ -330,7 +330,12 @@ async fn what_arrived_before_a_failure_is_kept() {
         if behavior == "ends" {
             assert_eq!((result.sweeps, result.cut), (3, 0));
         }
-        assert_eq!(setup.sweeps(&result.file), sweeps, "{behavior}");
+        if result.sweeps == 0 {
+            // All of them arrived with the failure, so there is nothing to keep.
+            assert_eq!((&*result.file, sweeps.len()), ("", 0), "{behavior}");
+        } else {
+            assert_eq!(setup.sweeps(&result.file), sweeps, "{behavior}");
+        }
         let record = &setup.records()[0];
         assert_eq!(record["details"]["complete"], false);
         assert_eq!(record["error"]["code"], code, "{record}");
@@ -824,6 +829,10 @@ fn the_real_program_is_understood() {
 #[tokio::test]
 #[ignore = "needs an RTL-SDR"]
 async fn a_real_receiver_measures() {
+    if std::env::var_os("INTERPRES_TEST_CONTAINER").is_some() {
+        eprintln!("a container has no receiver, so nothing was checked");
+        return;
+    }
     let bus = Bus::start_for_current_user();
     let sysfs = Sysfs::new();
     sysfs.plug_receiver("1-3", "00000001", None);
@@ -850,6 +859,10 @@ async fn a_real_receiver_measures() {
 #[tokio::test]
 #[ignore = "needs an RTL-SDR"]
 async fn a_real_receiver_hears_sensors() {
+    if std::env::var_os("INTERPRES_TEST_CONTAINER").is_some() {
+        eprintln!("a container has no receiver, so nothing was checked");
+        return;
+    }
     let bus = Bus::start_for_current_user();
     let sysfs = Sysfs::new();
     sysfs.plug_receiver("1-3", "00000001", None);
