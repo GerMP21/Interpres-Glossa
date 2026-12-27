@@ -264,6 +264,25 @@ fn a_clean_session_says_only_what_was_seen() {
 }
 
 #[test]
+fn a_port_that_does_not_count_errors_is_said() {
+    for (state, said) in [("unavailable", true), ("available", false)] {
+        let (root, mut recorder) = setup(state);
+        let mut outcome = ok("");
+        outcome.details = serde_json::json!({ "reception_errors": state });
+        recorder
+            .operation(request("modbus.monitor", None, ""), outcome)
+            .expect("it records");
+        let path = finish(&root, &mut recorder);
+        let html = generate(&path, &options()).expect("it is generated");
+        assert_eq!(
+            html.contains("does not report reception errors"),
+            said,
+            "{state}"
+        );
+    }
+}
+
+#[test]
 fn hostile_data_stays_text() {
     let attack = "<script>alert(1)</script><img src=x onerror=alert(1)>\"'&\u{202e}\u{0}\x1b";
     let (root, mut recorder) = setup(attack);

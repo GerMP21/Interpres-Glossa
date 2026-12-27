@@ -677,13 +677,19 @@ impl gpio::Adapter for GpioAdapter {
 pub struct AdcInput(Arc<Mutex<BTreeMap<u32, Sample>>>);
 
 impl AdcInput {
-    pub fn set(&self, channel: u32, raw: u32, scale: Option<f64>) {
+    pub fn set(&self, channel: u32, raw: i64, scale: Option<f64>) {
         let mut channels = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        channels.insert(channel, Sample { raw, scale });
+        let offset = 0.0;
+        channels.insert(channel, Sample { raw, scale, offset });
     }
 }
 
 impl adc::Adapter for AdcInput {
+    fn channels(&mut self) -> io::Result<Vec<u32>> {
+        let channels = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(channels.keys().copied().collect())
+    }
+
     fn sample(&mut self, channel: u32) -> io::Result<Sample> {
         let channels = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         Ok(*channels.get(&channel).ok_or(Errno::NOENT)?)

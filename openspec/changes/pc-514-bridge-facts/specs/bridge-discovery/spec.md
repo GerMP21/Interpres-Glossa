@@ -19,4 +19,4 @@ The daemon SHALL report known bridge limits and MUST mark any speed without a be
 #### Scenario: Facts of each bridge
 
 - **WHEN** a bridge with I2C, GPIO, ADC or a serial port is queried
-- **THEN** it reports the voltages that it supports, the resolution of its ADC, whether it keeps the I2C bus before a read, whether it announces edges and whether it counts serial errors, and says "not known" for what no source confirms
+- **THEN** it reports the voltages that it supports, the resolution of its ADC, why it does not announce edges and whether it counts serial errors, and says "not known" for what no source confirms

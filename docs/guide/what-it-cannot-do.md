@@ -46,6 +46,7 @@ These are outside the first version:
 - Look for Modbus devices on a network, or read Modbus over TLS or with RTU frames inside TCP.
 - 1-Wire, QSPI, JTAG, SWD, I2S, DMX512 and SDI-12.
 - Sensors of 0 to 20 mA or 0 to 10 V, HART, and giving the current of a [loop of 4 to 20 mA](../protocols/current-loop.md), which it only measures.
+- Count reception errors with a serial cable that is not FTDI. It says that they are unavailable.
 - I2C or SPI with an FT232H. Only its serial port works.
 - LoRa, voice and other radio. The [spectrum](../protocols/radio.md) only shows that something transmits. It also [reads known sensors](read-radio-sensors.md) of 433 and 915 MHz, but never the code of a remote control, a key or an alarm.
 - Windows, macOS, Android and iPhone.

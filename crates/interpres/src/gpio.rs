@@ -217,18 +217,6 @@ pub fn release_all(adapter: &mut dyn Adapter) -> io::Result<Released> {
     failure.map_or(Ok(Released(lines)), Err)
 }
 
-/// Why a bridge cannot announce edges. None of the known ones can.
-#[must_use]
-pub fn no_edges(slug: &str) -> &'static str {
-    match slug {
-        "cp2112" => {
-            "The CP2112 has no interrupts: its driver reads the lines every few milliseconds, so \
-             short pulses would be lost and the times would be wrong"
-        }
-        _ => "This bridge's driver has no interrupts, so it cannot announce edges",
-    }
-}
-
 /// Value of a line.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Level {

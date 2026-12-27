@@ -79,7 +79,7 @@ A client must acquire a bus before operating it, and only one can have it at a t
 |---|---|
 | `Acquire()` | Takes the bus. Fails with `busy` and the name of the program that has it. |
 | `Release()` | Gives it back. This also happens when the client leaves D-Bus or the bridge is disconnected. |
-| `DeclareVoltage(u)` | Declares the voltage of the circuit, 3300 or 5000 mV, until the bus is released. On a serial port, 12000 means RS-232 levels and 485 means RS-485. [Writes need it](security.md#what-every-write-needs). Returns the declared and measured voltages (0 if not measured) and a warning. |
+| `DeclareVoltage(u)` | Declares the voltage of the circuit, 3300 or 5000 mV, until the bus is released. One that the bridge is known not to support is refused, and the one declared before is forgotten. On a serial port, 12000 means RS-232 levels and 485 means RS-485. [Writes need it](security.md#what-every-write-needs). Returns the declared and measured voltages (0 if not measured) and a warning. |
 | `GetStatus()` | Its identifier; `free`, `in_use` or `degraded`; the program that has it; and the declared voltage, or 0 |
 
 ```bash
@@ -176,11 +176,13 @@ The `eco.interpres.Gpio` interface operates [GPIO](protocols/gpio.md) buses that
 | `Set` | Line and whether it must be high | Nothing. The line is an output until the caller releases the bus or leaves D-Bus. It is a write, so it needs a voltage and a confirmation. |
 | `WatchEdges` | Line | Always `unsupported`, with the reason: no known bridge can announce edges |
 
+A line that the bridge needs for something else appears as used, with who has it, and `Get`, `Set` and `WatchEdges` answer `unsupported`.
+
 If an output cannot be returned to input, `Release` fails with the reason, but the bus is released.
 
 ## ADC
 
-The `eco.interpres.Adc` interface has two methods. `DeclareLoop(channel, settings, corrects)` records what the user knows about a [loop of 4 to 20 mA](protocols/current-loop.md) that a channel measures, as texts by name, and reads nothing. `Read` has the channel and the reference in millivolts that the user declares (0 for none). It returns the channel, the raw value and its maximum, whether the scale is known, the scale and the voltage in millivolts, the reference, whether it is saturated and notes for the user. **Ignore the scale and the voltage if the scale is not known.**
+The `eco.interpres.Adc` interface has three methods. `Channels` lists the numbers of the channels, without reading them. `DeclareLoop(channel, settings, corrects)` records what the user knows about a [loop of 4 to 20 mA](protocols/current-loop.md) that a channel measures, as texts by name, and reads nothing. `Read` has the channel and the reference in millivolts that the user declares (0 for none). The reference must be one that the bridge can have. It returns the channel, the raw value with its minimum and its maximum, whether the scale is known, the scale and the voltage in millivolts, the reference, whether it is saturated and notes for the user. **Ignore the scale and the voltage if the scale is not known.** A raw value that the converter of the bridge cannot give is an error.
 
 ## Infrared
 

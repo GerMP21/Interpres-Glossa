@@ -187,6 +187,8 @@ struct Collected {
     failures: Rows<u64>,
     losses: Rows<(u64, String)>,
     reception_errors: Rows<u64>,
+    /// Serial ports whose driver does not count them.
+    uncounted: BTreeSet<String>,
     overcurrents: Rows<(u64, String)>,
     writes: Rows<u64>,
     /// Files with the content of a memory, and how each copy ended.
@@ -260,6 +262,11 @@ impl Collected {
                         self.unknown += 1;
                         shown |= self.failures.push(seq);
                     }
+                }
+                if outcome.details["reception_errors"] == "unavailable"
+                    && self.uncounted.len() < ROWS
+                {
+                    self.uncounted.insert(request.bus.clone());
                 }
                 if request.operation == "flash.dump" {
                     let file = plain(&request.parameters["file"]);
@@ -1268,6 +1275,13 @@ impl Writer<'_> {
         let interrupted = self.contents.metadata.state == SessionState::Interrupted;
         let title = self.t("Failures and missing data", "Fallas y datos faltantes");
         let _ = writeln!(html, "<h2>{title}</h2>");
+        for bus in &data.uncounted {
+            let text = self.t(
+                "This port does not report reception errors, so there may be some",
+                "Este puerto no informa de errores de recepción, así que puede haberlos",
+            );
+            let _ = writeln!(html, "<p>{text}: {}</p>", escape(bus));
+        }
         let none = data.failures.total
             + data.losses.total
             + data.reception_errors.total

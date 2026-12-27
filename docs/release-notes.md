@@ -12,7 +12,7 @@ The first candidate for PC. **It has not been accepted: no bridge has been used 
 ### What it does
 
 - I2C: scan, reads, confirmed writes, and values with units of the BME280, INA219, ADS1115, SHT31 and DS3231.
-- GPIO and analog inputs of the MCP2221 and CP2112.
+- GPIO of the MCP2221 and CP2112, and analog inputs of the MCP2221.
 - [Sensors of 4 to 20 mA](protocols/current-loop.md) over a resistor, with the state of the loop.
 - Serial ports: listen, find the speed, and confirmed sending.
 - CAN, J1939 and ISOBUS: **only listening**, with faults, parameters and who answers.
@@ -40,3 +40,4 @@ None. Every speed and accuracy says `unmeasured` until the bench gives a file wi
 ### Corrected before this version
 
 - CAN and UDP said that nothing was lost when the last messages of a burst were. The losses are now counted.
+- With the CP210x, CH340 and MaxLinear serial cables, 0 reception errors meant that nobody counted them, and it was taken as a proof of the speed. Now they are unavailable. The same goes for the MCP2221, CH343 and CH347, until the bench confirms them.

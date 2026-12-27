@@ -2,16 +2,16 @@
 
 ## ADDED Requirements
 
-### Requirement: Bus released before a read
+### Requirement: Clock of the bridge
 
-If the bridge releases the bus between a write and a read, the daemon SHALL say so with the result and in the session.
+The daemon SHALL accept only the clock that the bus has at that moment, and SHALL say that clock when it rejects another one. It MUST NOT present a clock that it does not know.
 
-#### Scenario: Register read with such a bridge
+#### Scenario: Variable clock
 
-- **WHEN** a register is read through a bridge that releases the bus
-- **THEN** the bytes come with a notice that a chip that needs a repeated start may answer something else
+- **WHEN** a bridge from 50 kHz to 1 MHz is at 100 kHz, and a read asks for 400 kHz
+- **THEN** it is rejected with the current clock and the range, and nothing is sent
 
-#### Scenario: Bridge that keeps the bus
+#### Scenario: Unknown clock
 
-- **WHEN** the same register is read through an MCP2221
-- **THEN** there is no such notice
+- **WHEN** the kernel does not say the clock of such a bridge
+- **THEN** the session has no clock for that bus, and a read that does not ask for one still works

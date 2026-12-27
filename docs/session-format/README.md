@@ -180,12 +180,13 @@ Something that was done. It has the fields of a request and these:
 | `gpio.get` | `line`: number | `line`, `high`: whether its level is high |
 | `gpio.set` | `line`, `high` | `line`, `high`: the level that was set |
 | `gpio.release` | | `inputs`: lines that are inputs again |
-| `adc.read` | `channel`: number | `channel`, `raw`, `max_raw`, `scale_known`, `scale_mv`: millivolts of each step, `millivolts`, `reference`, `saturated`: whether it is at the end of its range, `notes`: texts. Without `scale_known`, `scale_mv` and `millivolts` mean nothing. |
+| `adc.channels` | | `channels`: list of the numbers of the channels that the bridge has |
+| `adc.read` | `channel`: number | `channel`, `raw`, `min_raw` and `max_raw`: the lowest and highest values that the converter can give, and 0 if there is no `min_raw`, `scale_known`, `scale_mv`: millivolts of each step, `millivolts`, `reference`, `saturated`: whether it is at the end of its range, `notes`: texts. Without `scale_known`, `scale_mv` and `millivolts` mean nothing. |
 | `loop.declare` | `channel`, or `input` of the chip at `address`. `settings`: table of texts with `resistor_ohm`, and maybe `tolerance_percent`, `at_4_ma`, `at_20_ma`, `unit` and `name`. `corrects`: whether it replaces the previous one of its input. | |
 | `ir.describe` | | `receives`, `sends`, `sets_carrier`: whether it can send with another frequency than 38 kHz |
 | `ir.record` | `seconds`: most time to wait | `times_us`: microseconds of light and of darkness in turn, `carrier_hz`: frequency of the light, or 0 if it was not measured, `complete`: whether all of it arrived, `reason`: why not, or empty |
 | `ir.send` | `carrier_hz` | |
-| `uart.detect` | `baud`, `format` | `framing_errors`: how many the driver counted, or `null` if it does not count them |
+| `uart.detect` | `baud`, `format` | `framing_errors`: how many the driver counted, or `null` if it does not count them or that is not known |
 | `uart.monitor` | `baud`, `format` | `baud`: the one that the driver applied. `reception_errors`: `available` or `unavailable`. `dtr_rts`: `inactive` or `unavailable`. |
 | `uart.send` | | |
 | `uart.stop` | | `reason`, `received_bytes` |

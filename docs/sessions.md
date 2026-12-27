@@ -92,7 +92,7 @@ It also accepts an exported file instead of an identifier, and then it does not 
 - **Each value leads to its record.** `#4` is the record with `seq` 4 in `transacciones.jsonl`. The report also has the SHA-256 of the exported file. While the notes do not change, exporting the session again gives the same file.
 - **Your conclusions and notes are apart**, under your name, as an opinion.
 - `--language es` writes it in Spanish. The messages of errors stay in English, as they were recorded.
-- `--exclude` leaves out `configuration`, `measurements`, `received`, `writes` or `records`, and can be repeated. The report says what was left out. Failures and missing data are always in it.
+- `--exclude` leaves out `configuration`, `measurements`, `received`, `writes` or `records`, and can be repeated. The report says what was left out. Failures and missing data are always in it, and so are the serial ports that do not report reception errors.
 - Long sessions have up to 300 rows of each kind, and the first 4,000 bytes of each serial port. The report says when there is more.
 - [Loops of 4 to 20 mA](protocols/current-loop.md) are calculated again from their voltages. If the resistor was corrected, the report shows both.
 - Values of known chips appear if the session has all their bytes, and their identifier or, for those that have none, which chip the user chose. They have the same notices as when they were read. Modbus registers appear as raw numbers, and only from complete answers.

@@ -111,13 +111,16 @@ pub struct Port {
     asker: Option<Box<dyn Transmitter>>,
     /// Only while looking for the speed.
     listener: Option<Box<dyn Receiver>>,
+    /// Whether the bridge is known to count errors. If not, a zero means nothing.
+    counts_errors: bool,
 }
 
 impl Port {
     #[must_use]
-    pub fn new(adapter: Box<dyn Adapter>) -> Self {
+    pub fn new(adapter: Box<dyn Adapter>, counts_errors: bool) -> Self {
         Self {
             adapter,
+            counts_errors,
             transmitter: None,
             asker: None,
             listener: None,
@@ -134,10 +137,7 @@ impl Port {
         self.close();
         let opened = self.adapter.open(settings)?;
         self.transmitter = Some(opened.transmitter);
-        Ok(Started {
-            port: opened.port,
-            receiver: opened.receiver,
-        })
+        Ok(self.started(opened.port, opened.receiver))
     }
 
     /// Opens the port in a way that only sends Modbus requests that read.
@@ -149,10 +149,13 @@ impl Port {
         self.close();
         let opened = self.adapter.open(settings)?;
         self.asker = Some(opened.transmitter);
-        Ok(Started {
-            port: opened.port,
-            receiver: opened.receiver,
-        })
+        Ok(self.started(opened.port, opened.receiver))
+    }
+
+    /// Errors that are counted are still shown when they are not known to be all of them.
+    fn started(&self, mut port: UartPort, receiver: Box<dyn Receiver>) -> Started {
+        port.errors_available &= self.counts_errors;
+        Started { port, receiver }
     }
 
     /// Opens the port in a way that cannot send.
@@ -162,7 +165,8 @@ impl Port {
     /// The same as [`Adapter::open`].
     pub fn open_to_listen(&mut self, settings: &UartSettings) -> io::Result<Started> {
         self.close();
-        self.adapter.open_to_listen(settings)
+        let opened = self.adapter.open_to_listen(settings)?;
+        Ok(self.started(opened.port, opened.receiver))
     }
 
     /// Closes the port.
@@ -199,7 +203,8 @@ impl Port {
             let received = listener.receive(&mut buffer)?;
             bytes.extend(&buffer[..received]);
         }
-        let framing_errors = listener.errors()?.map(|errors| errors.framing);
+        let errors = listener.errors()?.filter(|_| self.counts_errors);
+        let framing_errors = errors.map(|errors| errors.framing);
         Ok(Heard(Sample {
             baud,
             bytes,

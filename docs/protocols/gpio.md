@@ -23,6 +23,8 @@ $ interpres-cli gpio get mcp2221-0001/gpio 0
 Line 0 is low.
 ```
 
+A line that the bridge needs for something else has its reason in **Used by**, and Interpres does not read or change it. No bridge of today has one.
+
 Reading never changes the direction of a line. A pin of the MCP2221 that has another function, such as the [ADC](adc.md), gives an error and is left as it is.
 
 ## Control a relay

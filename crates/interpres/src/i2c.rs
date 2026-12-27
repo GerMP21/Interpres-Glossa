@@ -336,16 +336,21 @@ pub struct Transfer {
     pub read_length: usize,
 }
 
-/// Checks a transfer against what the bridge can do, before touching the bus.
+/// Checks a transfer against what the bridge can do, before touching the bus. `clock_hz`
+/// is the clock of the bus now, if it is known.
 ///
 /// # Errors
 ///
 /// Explains what is wrong with the request.
-pub fn plan(request: &I2cTransferRequest, bridge: &Bridge) -> Result<Transfer, String> {
+pub fn plan(
+    request: &I2cTransferRequest,
+    bridge: &Bridge,
+    clock_hz: Option<u32>,
+) -> Result<Transfer, String> {
     let limits = bridge.i2c.as_ref().ok_or("The bridge has no I2C")?;
     check_address(request.address)?;
     if request.clock_hz != 0 {
-        limits.check_clock(request.clock_hz)?;
+        limits.check_clock(request.clock_hz, clock_hz)?;
     }
     let kinds: Vec<_> = request
         .messages
@@ -438,7 +443,11 @@ pub fn send(
 /// # Errors
 ///
 /// Explains what is wrong with the request.
-pub fn check(request: &I2cReadRequest, bridge: &Bridge) -> Result<(), String> {
+pub fn check(
+    request: &I2cReadRequest,
+    bridge: &Bridge,
+    clock_hz: Option<u32>,
+) -> Result<(), String> {
     let limits = bridge.i2c.as_ref().ok_or("The bridge has no I2C")?;
     check_address(request.address)?;
     match request.register_bytes {
@@ -453,7 +462,7 @@ pub fn check(request: &I2cReadRequest, bridge: &Bridge) -> Result<(), String> {
         }
     }
     if request.clock_hz != 0 {
-        limits.check_clock(request.clock_hz)?;
+        limits.check_clock(request.clock_hz, clock_hz)?;
     }
     if request.length == 0 {
         return Err("At least one byte must be read".into());
@@ -662,7 +671,7 @@ mod tests {
         let error = |change: fn(&mut I2cReadRequest), bridge| {
             let mut request = request(2);
             change(&mut request);
-            check(&request, bridge).expect_err("it is not possible")
+            check(&request, bridge, Some(400_000)).expect_err("it is not possible")
         };
         assert!(error(|r| r.length = 600, cp2112()).contains("512"));
         assert!(error(|r| r.length = 8193, mcp2221()).contains("8192"));
@@ -670,6 +679,6 @@ mod tests {
         assert!(error(|r| r.address = 0x03, mcp2221()).contains("0x03"));
         assert!(error(|r| r.register = 0x100, mcp2221()).contains("does not fit"));
         assert!(error(|r| r.clock_hz = 100_000, mcp2221()).contains("400 kHz"));
-        assert_eq!(check(&request(512), cp2112()), Ok(()));
+        assert_eq!(check(&request(512), cp2112(), Some(100_000)), Ok(()));
     }
 }

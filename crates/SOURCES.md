@@ -43,6 +43,8 @@ These were read in the source of Linux, which is GPL-2.0, and of GTK, which is L
 | Where | What was read | What was taken |
 |---|---|---|
 | `interpres/src/bridges.rs`, I2C limits | `hid-mcp2221`, `hid-cp2112` | Clock, longest messages, and the error when nobody answers |
+| `interpres/src/bridges.rs`, serial errors | `ftdi_sio`, `cp210x`, `ch341`, `xr_serial` and `cdc-acm` of Linux 6.18, on 2026-12-27 | Which ones count framing, parity and overrun errors, and with which settings |
+| `interpres/src/adc.rs` | The interface of IIO, in `Documentation/ABI/testing/sysfs-bus-iio` | The names of the files, and that the offset is added before multiplying by the scale |
 | `interpres/src/i2c.rs` | `i2c-dev`, `i2c-core-base` | What happens to an open bus when its bridge is unplugged |
 | `interpres/src/bridges.rs`, SPI limits of the CH341A | `spi-ch341`, `spidev` | Modes, longest transfer, and that it cuts longer ones |
 | `interpres/src/bridges.rs`, CH347 | The driver of `kernel/ch347`, by Alexey Starikovskiy, with our patches | Clocks, modes and longest messages |
@@ -52,6 +54,16 @@ These were read in the source of Linux, which is GPL-2.0, and of GTK, which is L
 | Glossa | Some widgets of GTK 4.24 | How they behave, to find mistakes in our screens |
 
 Many of these limits belong to the driver and not to the chip, so no datasheet can confirm them. The API tells the user that they come from the driver.
+
+## Facts of the bridges
+
+What `interpres/src/bridges.rs` says besides the limits of the drivers. Without a source, it says that the fact is not known.
+
+| Fact | Source |
+|---|---|
+| MCP2221: 10 bits, and from 3.0 to 5.5 V | [Datasheet of the MCP2221A](https://www.farnell.com/datasheets/2182406.pdf), Microchip |
+| CP2112: its pins accept 3.3 V and 5 V, with a highest input of 5.8 V if its VIO is over 2.2 V | [Datasheet of the CP2112](https://mouser.com/pdfdocs/CP2112.pdf), Silicon Labs, revision 1.2 |
+| Reason for the lack of edges | The drivers `hid-mcp2221` and `hid-cp2112`, and our module for the CH347 |
 
 ## USB identifiers
 

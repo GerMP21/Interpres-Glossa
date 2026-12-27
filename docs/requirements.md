@@ -20,13 +20,13 @@ Every P0 and P1 requirement of the PRD of 2026-12-23, with what proves it today 
 |---|---|---|---|
 | RF-01 Hotplug (P0) | Bench | `every_client_receives_the_same_changes`, `twenty_reconnections_do_not_affect_other_bridges`, `tests/vm/cases/3-hotplug` | Real unplugging |
 | RF-02 Identity and limits (P0) | Bench | `bridges_are_listed_with_buses_and_limits`, `every_bridge_declares_the_limits_of_the_prd` | Real identifiers |
-| RF-03 Impossible requests are refused (P0) | Tested | `requests_beyond_the_limits_are_rejected`, `combinations_beyond_the_bridge_are_rejected` | |
+| RF-03 Impossible requests are refused (P0) | Tested | `requests_beyond_the_limits_are_rejected`, `combinations_beyond_the_bridge_are_rejected`, `a_voltage_that_the_bridge_does_not_support_is_refused` | |
 | RF-04 Voltage before an output (P1) | Bench | `a_voltage_is_needed_and_compared_with_the_measured_one` | A real measurement that does not match |
 | RF-10 I2C (P0) | Bench | `a_scan_finds_the_sensor_and_says_how`, `a_scan_and_a_read_are_returned_and_recorded`, `tests/vm/cases/4-i2c` | Real MCP2221, CP2112 and CH347 |
 | RF-11 SPI and flash (P1) | Bench | `a_memory_answers_its_identity_and_content`, `a_known_memory_is_copied_and_compared` | A real memory |
-| RF-12 UART (P0) | Bench | `every_byte_value_is_preserved_in_both_directions`, `the_speed_is_found_without_sending_anything` | Real cables |
+| RF-12 UART (P0) | Bench | `every_byte_value_is_preserved_in_both_directions`, `the_speed_is_found_without_sending_anything`, `a_zero_is_evidence_only_if_somebody_counts` | Real cables |
 | RF-13 GPIO and edges (P0) | **Open** | `an_output_is_checked_by_reading_it`, `pins_with_other_functions_and_edges_are_refused`, `tests/vm/cases/5-gpio` | **No bridge that we know announces edges.** Interpres refuses with the reason instead of inventing them by polling |
-| RF-14 ADC in volts (P1) | Bench | `volts_are_the_raw_value_times_the_scale`, `volts_need_a_known_reference` | A known voltage |
+| RF-14 ADC in volts (P1) | Bench | `volts_are_the_raw_value_times_the_scale`, `volts_need_a_known_reference`, `the_converter_of_another_bridge_uses_its_own_facts` | A known voltage |
 | RF-15 RS-232 (P0) | Bench | The same code as RF-12 | A real RS-232 cable |
 | RF-16 Modbus RTU (P1) | Bench | `only_four_functions_exist`, `reading_asks_first_and_stops_when_another_master_speaks` | Real equipment |
 | RF-17 CAN (P0) | Bench | `traffic_is_shown_recorded_and_summarized`, `tests/vm/cases/6-can` | A real adapter |

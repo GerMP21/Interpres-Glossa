@@ -9,7 +9,7 @@ use std::{
     sync::Arc,
 };
 
-use interpres_client::{ApiError, BusState, BusStatus, ErrorCode};
+use interpres_client::{ApiError, BusState, BusStatus, ErrorCode, RS232_MV, RS485_MV};
 
 use crate::{devices::Node, discovery::Registry, failures, worker::Worker};
 
@@ -61,7 +61,8 @@ impl Access {
     ///
     /// # Errors
     ///
-    /// Fails if the bus does not exist, belongs to another client or is stuck.
+    /// Fails if the bus does not exist, belongs to another client or is stuck, or if the
+    /// firmware of its bridge is too old.
     pub fn acquire(
         &mut self,
         registry: &Registry,
@@ -69,6 +70,12 @@ impl Access {
         client: Client,
     ) -> Result<(), ApiError> {
         let node = registry.node(bus).ok_or_else(|| unknown(bus))?;
+        let firmware = node.bridge().check_firmware(node.firmware());
+        firmware.map_err(|error| {
+            let mut error = failures::unsupported(bus, error);
+            error.action = "Update the firmware of the bridge and connect it again.".into();
+            error
+        })?;
         if let Some(lease) = self.leases.get_mut(bus) {
             if let Some(owner) = &lease.client {
                 if owner.name == client.name {
@@ -197,7 +204,8 @@ impl Access {
     ///
     /// # Errors
     ///
-    /// Fails if the client does not have the bus.
+    /// Fails if the client does not have the bus or the bridge does not support it. Then
+    /// the one that was declared before is forgotten, since the circuit has another one.
     pub fn declare_voltage(
         &mut self,
         bus: &str,
@@ -205,6 +213,12 @@ impl Access {
         millivolts: u32,
     ) -> Result<Node, ApiError> {
         let lease = self.owned(bus, client)?;
+        lease.voltage_mv = None;
+        // These two are the ones of the cable that the user connected, not of its chip.
+        if ![RS232_MV, RS485_MV].contains(&millivolts) {
+            let checked = lease.node.bridge().check_voltage(millivolts);
+            checked.map_err(|error| failures::unsupported(bus, error))?;
+        }
         lease.voltage_mv = Some(millivolts);
         Ok(lease.node.clone())
     }

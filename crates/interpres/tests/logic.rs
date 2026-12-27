@@ -171,7 +171,9 @@ async fn what_cannot_be_done_is_rejected_before_a_file_exists() {
     assert_eq!(result.code, ErrorCode::VoltageRequired);
     // The limit of the clones.
     assert!(client.declare_voltage(BUS, 12_000).await.is_err());
-    client.declare_voltage(BUS, 5000).await.expect("valid");
+    // Its inputs accept both, and it does not write.
+    let check = client.declare_voltage(BUS, 5000).await.expect("valid");
+    assert_eq!(check.warning, "");
     let fast = LogicCaptureRequest {
         rate_hz: 100 * MHZ,
         ..request(10)

@@ -40,6 +40,7 @@ $ interpres-cli modbus sniff ftdi-A50285BI/uart0 --baud 9600 --seconds 60
 - You need the speed and the format. Many devices use 9600 or 19200 with 8N1 or 8E1: `--format 8E1`. [`uart detect`](uart.md#find-the-speed) can propose a speed.
 - **Registers have the number that travels on the network**, from 0. Many manuals add 1, or write 40101 for holding register 100.
 - Values are shown as they arrive, from 0 to 65535. Some manuals say that a register is signed or has a scale: here, 65436 would be -100.
+- With an adapter that does not count reception errors, the end says so: bytes can have arrived wrong without notice. [Only the FTDI cables](uart.md#reception-errors) are known to count them. With `--json`, `reception_errors` is then `null`.
 - **No response observed** appears after 1 second, or `--wait`, or when the master asks for something else. The device can be off, or the response can have been lost.
 
 ## Read

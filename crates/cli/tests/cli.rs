@@ -1754,8 +1754,10 @@ async fn a_detected_speed_is_shown_with_its_evidence() {
     let output = cli(bus.address(), &detect(&["--speeds", "38400,9600,19200"])).await;
     let text = stdout(&output);
     let first =
-        "Probably 9600 baud, 8N1. Check that the text makes sense.\n   9600 8N1  1.00  100 %";
+        "Probably 9600 baud, 8N1. Check that the text makes sense.\n   9600 8N1  0.90  100 %";
     assert!(text.starts_with(first), "{text}");
+    // Nothing confirms that an MCP2221 counts them, so its zero is not evidence.
+    assert!(text.contains("does not report framing errors"), "{text}");
     assert!(
         text.contains("Received at 9600 baud:\n  ST,+00012.5 kg\n"),
         "{text}"
@@ -2146,7 +2148,26 @@ async fn modbus_traffic_is_understood_without_sending() {
         .collect();
     assert_eq!(lines[1]["result"]["data"]["registers"], json!([250, 65436]));
     assert_eq!(lines[6]["result"]["doubtful"], true);
-    assert_eq!(lines[9]["result"]["summary"]["invalid"], 1);
+    let summary = &lines[9]["result"]["summary"];
+    assert_eq!(summary["invalid"], 1);
+    // Nothing confirms that an MCP2221 counts them, so there is no zero to show.
+    assert!(live.contains("does not report reception errors"), "{live}");
+    assert_eq!(summary["reception_errors"], Value::Null);
+    let text = std::fs::read_to_string(file).expect("it reads");
+    let counted = text.replace(
+        r#""reception_errors":"unavailable""#,
+        r#""reception_errors":"available""#,
+    );
+    assert_ne!(counted, text);
+    let copy = bus.directory().join("counted.jsonl");
+    std::fs::write(&copy, counted).expect("it is written");
+    let copy = copy.to_str().expect("it is text");
+    let output = cli(
+        "unix:path=/nonexistent",
+        &[&sniff[..], &["--file", copy]].concat(),
+    )
+    .await;
+    assert!(!stdout(&output).contains("reception errors"));
 }
 
 #[tokio::test]

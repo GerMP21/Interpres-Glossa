@@ -11,10 +11,10 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 |---|---|---|
 | MCP2221 | [I2C](../protocols/i2c.md), [GPIO](../protocols/gpio.md), [analog inputs](../protocols/adc.md), [serial](../protocols/uart.md) | Its I2C is fixed at 400 kHz, so a chip that only takes 100 kHz does not work |
 | CP2112 | [I2C](../protocols/i2c.md), [GPIO](../protocols/gpio.md) | Its I2C is fixed at 100 kHz, and it cannot tell silence from a stuck bus |
-| FTDI serial | [Serial](../protocols/uart.md), and [Modbus](../protocols/modbus.md) with RS-485 | Also in an FT232H, whose I2C and SPI are not used |
-| CP210x serial | [Serial](../protocols/uart.md), and [Modbus](../protocols/modbus.md) with RS-485 | |
-| CH340 serial | [Serial](../protocols/uart.md), and [Modbus](../protocols/modbus.md) with RS-485 | |
-| MaxLinear serial | [Serial](../protocols/uart.md), and [Modbus](../protocols/modbus.md) with RS-485 | |
+| FTDI serial | [Serial](../protocols/uart.md), and [Modbus](../protocols/modbus.md) with RS-485 | The only ones known to count [reception errors](../protocols/uart.md#reception-errors), which helps to find the speed. Also in an FT232H, whose I2C and SPI are not used |
+| CP210x serial | [Serial](../protocols/uart.md), and [Modbus](../protocols/modbus.md) with RS-485 | Its driver does not count reception errors |
+| CH340 serial | [Serial](../protocols/uart.md), and [Modbus](../protocols/modbus.md) with RS-485 | The same |
+| MaxLinear serial | [Serial](../protocols/uart.md), and [Modbus](../protocols/modbus.md) with RS-485 | The same |
 | CH341A | [SPI and flash memories](../protocols/spi.md) | **Some drive 5 V.** [Measure it](../protocols/spi.md#ch341a) without a chip first |
 | CH347T mode 1 | SPI, I2C, GPIO and serial | [Experimental](../bridges.md#ch347), off, and needs a kernel module |
 | CH347T mode 3 | I2C, GPIO and serial | The same, and without SPI |

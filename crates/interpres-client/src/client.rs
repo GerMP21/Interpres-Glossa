@@ -138,6 +138,7 @@ trait Gpio {
 
 #[proxy(interface = "eco.interpres.Adc", default_service = "eco.interpres")]
 trait Adc {
+    fn channels(&self) -> zbus::Result<Vec<u32>>;
     fn read(&self, channel: u32, reference_mv: u32) -> zbus::Result<AdcReading>;
     fn declare_loop(
         &self,
@@ -1227,6 +1228,18 @@ impl Client {
     pub async fn gpio_watch_edges(&self, bus: &str, line: u32) -> Result<(), ApiError> {
         self.on(bus, TIMEOUT, |device: GpioProxy<'static>| async move {
             device.watch_edges(line).await
+        })
+        .await
+    }
+
+    /// Lists the analog channels of a bus that this client acquired. None is read.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the bus was not acquired or the bridge is not there.
+    pub async fn adc_channels(&self, bus: &str) -> Result<Vec<u32>, ApiError> {
+        self.on(bus, TIMEOUT, |device: AdcProxy<'static>| async move {
+            device.channels().await
         })
         .await
     }

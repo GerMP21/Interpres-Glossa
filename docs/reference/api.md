@@ -16,7 +16,8 @@ The object of each bus, such as `/eco/interpres/Bus/mcp2221_2d0001_2fi2c`
 | | Name | Receives | Returns |
 |---|---|---|---|
 | method | `DeclareLoop` | channel `u`, settings `a{ss}`, corrects `b` |  |
-| method | `Read` | channel `u`, reference mv `u` | `(uuubddsbas)` |
+| method | `Channels` |  | `au` |
+| method | `Read` | channel `u`, reference mv `u` | `(uiiibddsbas)` |
 
 ## eco.interpres.Ble
 

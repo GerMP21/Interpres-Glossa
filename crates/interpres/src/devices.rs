@@ -14,7 +14,7 @@ use std::{
 
 use rustix::fs::{OFlags, major, minor};
 
-use crate::bridges::{self, Bridge, Protocol};
+use crate::bridges::{self, Bridge, I2cClock, Protocol};
 
 /// Why a node cannot be used.
 #[derive(Debug, Eq, PartialEq)]
@@ -25,6 +25,8 @@ pub enum Refusal {
     UnknownBridge { vendor: u16, product: u16 },
     /// The bridge is known, but not for this protocol.
     UnexpectedProtocol(&'static str),
+    /// The kernel has another driver, or none, whose facts are not the known ones.
+    OtherDriver(&'static str),
     /// Its information could not be read. It may have been disconnected.
     Unreadable(String),
 }
@@ -40,6 +42,7 @@ impl fmt::Display for Refusal {
                 )
             }
             Self::UnexpectedProtocol(name) => write!(f, "{name} should not offer this bus"),
+            Self::OtherDriver(driver) => write!(f, "it needs the kernel driver {driver}"),
             Self::Unreadable(error) => write!(f, "its information could not be read: {error}"),
         }
     }
@@ -80,6 +83,11 @@ impl Node {
             bridges::find(vendor, product).ok_or(Refusal::UnknownBridge { vendor, product })?;
         if !bridge.protocols.contains(&protocol) {
             return Err(Refusal::UnexpectedProtocol(bridge.name));
+        }
+        if let Some(driver) = bridge.needed_driver(protocol)
+            && !has_driver(&sysfs, usb, driver)
+        {
+            return Err(Refusal::OtherDriver(driver));
         }
         let name = entry
             .file_name()
@@ -122,6 +130,26 @@ impl Node {
         &self.usb
     }
 
+    /// Version of the firmware of the bridge, if it can be read.
+    #[must_use]
+    pub fn firmware(&self) -> Option<u16> {
+        read_id(&self.usb.join("bcdDevice")).ok()
+    }
+
+    /// The clock that an I2C bus has now, if it is known.
+    #[must_use]
+    pub fn i2c_clock(&self) -> Option<u32> {
+        match self.bridge.i2c.as_ref()?.clock {
+            I2cClock::Fixed(hz) => Some(hz),
+            // The adapter is `i2c-9`, and the node is `i2c-9/i2c-dev/i2c-9`.
+            I2cClock::Range { .. } => {
+                let adapter = self.sysfs.parent()?.parent()?;
+                let text = fs::read_to_string(adapter.join("bus_frequency")).ok()?;
+                text.trim().parse().ok()
+            }
+        }
+    }
+
     /// Opens the device node, making sure it is still the one that was checked.
     ///
     /// # Errors
@@ -158,6 +186,14 @@ impl Node {
         }
         Ok(file)
     }
+}
+
+/// Whether a node depends on a driver, somewhere between it and its USB device.
+fn has_driver(node: &Path, usb: &Path, driver: &str) -> bool {
+    node.ancestors()
+        .take_while(|path| *path != usb)
+        .filter_map(|path| fs::read_link(path.join("driver")).ok())
+        .any(|link| link.file_name().is_some_and(|name| name == driver))
 }
 
 fn read_id(path: &Path) -> io::Result<u16> {
@@ -291,6 +327,43 @@ mod tests {
             .open_in(Path::new("/dev"), true)
             .expect_err("it changed");
         assert!(error.to_string().contains("another device"));
+    }
+
+    #[test]
+    fn a_bus_needs_the_driver_whose_facts_are_known() {
+        let tree = Sysfs::new();
+        let found = || -> Vec<_> {
+            let nodes = scan(tree.path());
+            nodes.iter().map(|node| node.name().to_owned()).collect()
+        };
+        for (port, driver) in [("1-2", None), ("1-3", Some("i2c-other"))] {
+            tree.plug_board(port, "0014", driver, 7);
+            assert_eq!(found(), ["gpiochip7", "iio:device7", "ttyACM7"]);
+            let entry = tree.path().join("class/i2c-dev/i2c-7");
+            let refusal = Node::check(Protocol::I2c, &entry).expect_err("it has another driver");
+            assert!(refusal.to_string().contains("simboard-i2c"), "{refusal}");
+            tree.unplug(port);
+        }
+        tree.plug_board("1-4", "0014", Some("simboard-i2c"), 7);
+        assert_eq!(found()[0], "i2c-7");
+    }
+
+    #[test]
+    fn the_clock_and_the_firmware_come_from_the_kernel() {
+        let tree = Sysfs::new();
+        tree.plug_board("1-2", "0014", Some("simboard-i2c"), 7);
+        let node = scan(tree.path()).remove(0);
+        assert_eq!((node.firmware(), node.i2c_clock()), (Some(0x14), None));
+        let adapter = node.sysfs().ancestors().nth(2).expect("it has an adapter");
+        fs::write(adapter.join("bus_frequency"), "100000\n").expect("it is written");
+        assert_eq!(node.i2c_clock(), Some(100_000));
+        fs::remove_file(node.usb().join("bcdDevice")).expect("it existed");
+        assert_eq!(node.firmware(), None);
+
+        tree.plug_mcp2221("1-3", None, 8);
+        let nodes = scan(tree.path());
+        let mcp2221 = nodes.iter().find(|node| node.name() == "i2c-8");
+        assert_eq!(mcp2221.and_then(Node::i2c_clock), Some(400_000));
     }
 
     /// Reads names and links only: no bus is opened.
