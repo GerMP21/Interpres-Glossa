@@ -15,7 +15,7 @@ use std::{
 use adw::prelude::*;
 use gtk::glib;
 use interpres_client::{
-    ApiError, ErrorCode, LiveStream, ModbusRequest, StreamRecord, UartSettings,
+    ApiError, ErrorCode, LiveStream, ModbusRequest, StreamRecord, UartPort, UartSettings,
 };
 use interpres_common::command;
 use interpres_decoders::modbus::{
@@ -440,11 +440,16 @@ impl View {
         let (Some(page), Some(settings)) = (self.page.upgrade(), self.settings.get()) else {
             return;
         };
-        let Some(stream) = page.report(open(&page, settings).await) else {
+        let Some((port, stream)) = page.report(open(&page, settings).await) else {
             self.set_mode(Mode::Closed);
             return;
         };
         let inbox = self.log.inbox();
+        if !port.errors_available {
+            inbox.note(gettext(
+                "This bridge does not report reception errors, so there may be some.",
+            ));
+        }
         let heard = Arc::new(Mutex::new(Heard::new(inbox.clone())));
         self.heard.replace(Arc::clone(&heard));
         let mut marks = Marks::default();
@@ -658,14 +663,14 @@ impl View {
     }
 }
 
-async fn open(page: &BusPage, settings: UartSettings) -> Result<LiveStream, ApiError> {
+async fn open(page: &BusPage, settings: UartSettings) -> Result<(UartPort, LiveStream), ApiError> {
     let lease = page.lease();
     lease.take().await?;
     let bus = lease.bus().to_owned();
     let open = |client: interpres_client::Client| async move {
         client.modbus_monitor(&bus, &settings).await
     };
-    lease.daemon().call(open).await.map(|(_, stream)| stream)
+    lease.daemon().call(open).await
 }
 
 /// Sends one request, once.

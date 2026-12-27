@@ -26,6 +26,13 @@ pub enum Protocol {
 }
 
 impl Protocol {
+    /// Whether the bridge puts its own voltage on the circuit, so its levels matter. An
+    /// analyzer only listens, and `other_limits` says what its inputs accept.
+    #[must_use]
+    pub const fn drives(self) -> bool {
+        matches!(self, Self::I2c | Self::Gpio | Self::Spi | Self::Uart)
+    }
+
     pub const ALL: [Self; 9] = [
         Self::I2c,
         Self::Gpio,
@@ -109,34 +116,173 @@ pub struct Bridge {
     pub no_answer: Option<Errno>,
     /// Whether the driver returns the same error for a stuck bus.
     pub no_answer_is_ambiguous: bool,
+    pub adc: Option<AdcFacts>,
+    /// Voltages of a circuit, in millivolts, that the buses which it drives accept.
+    pub voltages_mv: Option<&'static [u32]>,
+    /// Whether somebody counts its serial errors, with our settings. A driver can give
+    /// counters that always stay at zero.
+    pub serial_errors: Option<bool>,
+    /// Why it does not announce the edges of its GPIO lines.
+    pub no_edges: &'static str,
+    /// GPIO lines that nobody may use.
+    pub kept_lines: &'static [KeptLine],
+    /// Oldest version of its firmware that works, as in `bcdDevice`.
+    pub min_firmware: Option<u16>,
+    /// Drivers of the kernel without which a protocol is not offered.
+    pub drivers: &'static [(Protocol, &'static str)],
+}
+
+/// A bridge with nothing known about it, which is not the same as knowing that it lacks
+/// something. `None` in a fact means that no source says it.
+const UNKNOWN: Bridge = Bridge {
+    name: "",
+    slug: "",
+    vendor: 0,
+    products: &[],
+    protocols: &[],
+    i2c: None,
+    spi: None,
+    no_answer: None,
+    no_answer_is_ambiguous: false,
+    adc: None,
+    voltages_mv: None,
+    serial_errors: None,
+    no_edges: "This bridge's driver has no interrupts, so it cannot announce edges",
+    kept_lines: &[],
+    min_firmware: None,
+    drivers: &[],
+};
+
+/// The voltages that a circuit can usually have.
+pub const USUAL_MV: &[u32] = &[3300, 5000];
+
+/// A GPIO line that the bridge needs for something else.
+#[derive(Debug, Eq, PartialEq)]
+pub struct KeptLine {
+    pub line: u32,
+    /// Who uses it, for people.
+    pub used_by: &'static str,
+}
+
+/// How the converter of a bridge works.
+#[derive(Debug, PartialEq)]
+pub struct AdcFacts {
+    /// Lowest and highest values that it can give.
+    pub raw: (i32, i32),
+    /// Lowest and highest references that it can have, in millivolts.
+    pub references_mv: (u32, u32),
+    pub scale: AdcScale,
+    /// What the reference that the kernel reports is.
+    pub reference: &'static str,
+    /// The first pin that can be analog, if the channels only follow the order of the
+    /// configured ones.
+    pub first_pin: Option<&'static str>,
+}
+
+// The only value that is not an integer is one that the driver gives exactly.
+impl Eq for AdcFacts {}
+
+/// What the scale of the kernel is worth.
+#[derive(Debug, PartialEq)]
+pub enum AdcScale {
+    Kernel,
+    /// This exact value means several things, for the reason that follows.
+    KernelExcept(f64, &'static str),
+    /// The driver gives a wrong one, for this reason.
+    Ignored(&'static str),
+}
+
+impl AdcFacts {
+    /// Steps between zero and the reference.
+    #[must_use]
+    pub fn steps(&self) -> f64 {
+        f64::from(self.raw.1) + 1.0
+    }
+
+    /// Checks a reference that the user declares.
+    ///
+    /// # Errors
+    ///
+    /// Explains which ones are possible.
+    pub fn check_reference(&self, millivolts: u32) -> Result<(), String> {
+        let (low, high) = self.references_mv;
+        if (low..=high).contains(&millivolts) {
+            return Ok(());
+        }
+        let volts = |millivolts| f64::from(millivolts) / 1000.0;
+        Err(if low == high {
+            format!("The reference of this bridge is {} V", volts(low))
+        } else {
+            let (low, high) = (volts(low), volts(high));
+            format!("The reference must be between {low} V and {high} V")
+        })
+    }
+
+    fn resolution(&self) -> String {
+        format!("from {} to {}", self.raw.0, self.raw.1)
+    }
 }
 
 /// What a bridge can do on I2C. Every value was read in its kernel driver.
 #[derive(Debug, Eq, PartialEq)]
 pub struct I2cLimits {
-    /// Bus clock. No kernel interface can change it on these bridges.
-    pub clock_hz: u32,
+    pub clock: I2cClock,
     pub max_write: usize,
     pub max_read: usize,
     /// Bytes written before a read without releasing the bus.
     pub max_write_before_read: usize,
 }
 
+/// The clock of an I2C bus, in hertz. Interpres never changes it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum I2cClock {
+    Fixed(u32),
+    /// The administrator can choose it, and the kernel says which one it is.
+    Range {
+        lowest: u32,
+        highest: u32,
+    },
+}
+
+fn kilohertz(hz: u32) -> f64 {
+    f64::from(hz) / 1000.0
+}
+
+impl std::fmt::Display for I2cClock {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match *self {
+            Self::Fixed(hz) => write!(f, "{} kHz, fixed", kilohertz(hz)),
+            Self::Range { lowest, highest } => write!(
+                f,
+                "from {} to {} kHz, chosen by the administrator",
+                kilohertz(lowest),
+                kilohertz(highest)
+            ),
+        }
+    }
+}
+
 impl I2cLimits {
-    /// Checks a requested clock.
+    /// Checks a requested clock against the one that the bus has now, if it is known.
     ///
     /// # Errors
     ///
     /// Explains which clock the bridge has.
-    pub fn check_clock(&self, hz: u32) -> Result<(), String> {
-        if hz == self.clock_hz {
+    pub fn check_clock(&self, hz: u32, now: Option<u32>) -> Result<(), String> {
+        if now == Some(hz) {
             return Ok(());
         }
-        Err(format!(
-            "{} kHz is not available: the bridge is fixed at {} kHz",
-            f64::from(hz) / 1000.0,
-            self.clock_hz / 1000
-        ))
+        let wanted = format!("{} kHz is not available", kilohertz(hz));
+        Err(match (self.clock, now) {
+            (I2cClock::Fixed(fixed), _) => {
+                format!("{wanted}: the bridge is fixed at {} kHz", kilohertz(fixed))
+            }
+            (clock, Some(now)) => format!(
+                "{wanted}: the bus is at {} kHz, and the bridge goes {clock}",
+                kilohertz(now)
+            ),
+            (_, None) => format!("{wanted}: the kernel does not say the clock of the bus"),
+        })
     }
 
     /// Checks a transfer: a write, a read, or a write followed by a read.
@@ -245,11 +391,117 @@ impl SpiLimits {
     }
 }
 
+/// Such as `3.3 V or 5 V`.
+fn volts(millivolts: &[u32]) -> String {
+    let texts: Vec<_> = millivolts
+        .iter()
+        .map(|value| format!("{} V", f64::from(*value) / 1000.0))
+        .collect();
+    texts.join(" or ")
+}
+
 fn megahertz(hz: u32) -> String {
     format!("{} MHz", f64::from(hz) / 1e6)
 }
 
+/// A version of `bcdDevice`, such as 0.14.
+fn version(bcd: u16) -> String {
+    format!("{:x}.{:02x}", bcd >> 8, bcd & 0xff)
+}
+
 impl Bridge {
+    /// Checks the voltage of a circuit. The bridge may have no known ones.
+    ///
+    /// # Errors
+    ///
+    /// Explains which ones it supports.
+    pub fn check_voltage(&self, millivolts: u32) -> Result<(), String> {
+        let refused = self
+            .voltages_mv
+            .filter(|known| !known.contains(&millivolts));
+        refused.map_or(Ok(()), |known| {
+            Err(format!(
+                "This bridge does not support {} V, but only {}",
+                f64::from(millivolts) / 1000.0,
+                volts(known)
+            ))
+        })
+    }
+
+    /// Checks the version of the firmware, which is `None` if it could not be read.
+    ///
+    /// # Errors
+    ///
+    /// Says which version it needs.
+    pub fn check_firmware(&self, found: Option<u16>) -> Result<(), String> {
+        let Some(needed) = self.min_firmware else {
+            return Ok(());
+        };
+        let has = match found {
+            Some(found) if found >= needed => return Ok(()),
+            Some(found) => format!("it has {}", version(found)),
+            None => "its version could not be read".into(),
+        };
+        let needed = version(needed);
+        Err(format!("It needs firmware {needed} or newer, and {has}"))
+    }
+
+    /// Who keeps a GPIO line, if the user cannot have it.
+    #[must_use]
+    pub fn keeper(&self, line: u32) -> Option<&'static str> {
+        let kept = self.kept_lines.iter().find(|kept| kept.line == line)?;
+        Some(kept.used_by)
+    }
+
+    /// The driver without which it does not offer a protocol.
+    #[must_use]
+    pub fn needed_driver(&self, protocol: Protocol) -> Option<&'static str> {
+        let mut drivers = self.drivers.iter();
+        drivers.find(|(own, _)| *own == protocol).map(|own| own.1)
+    }
+
+    /// The facts that decide which results can be trusted, also when nobody knows them.
+    #[must_use]
+    pub fn facts(&self) -> Vec<(&'static str, String)> {
+        let has = |protocol| self.protocols.contains(&protocol);
+        let mut facts = Vec::new();
+        if self.protocols.iter().any(|protocol| protocol.drives()) {
+            let known = self.voltages_mv.map(volts);
+            facts.push((
+                "circuit voltage",
+                known.unwrap_or_else(|| "not known".into()),
+            ));
+        }
+        if let Some(adc) = &self.adc {
+            facts.push(("adc raw values", adc.resolution()));
+        }
+        if has(Protocol::Gpio) {
+            facts.push(("gpio edges", format!("not announced. {}", self.no_edges)));
+        }
+        for kept in self.kept_lines {
+            facts.push((
+                "gpio kept line",
+                format!("{}, by {}", kept.line, kept.used_by),
+            ));
+        }
+        if has(Protocol::Uart) {
+            let counted = match self.serial_errors {
+                Some(true) => "counted",
+                Some(false) => "not counted by its driver",
+                None => "not known if they are counted",
+            };
+            facts.push(("serial errors", counted.into()));
+        }
+        if let Some(needed) = self.min_firmware {
+            facts.push(("firmware", format!("{} or newer", version(needed))));
+        }
+        for (protocol, driver) in self.drivers {
+            let text = format!("{} only with `{driver}`", protocol.as_str());
+            facts.push(("kernel driver", text));
+        }
+        facts
+    }
+
     /// Limits that are not a number, from the PRD table (RF-02) and the drivers.
     #[must_use]
     pub fn other_limits(&self) -> Vec<(&'static str, &'static str)> {
@@ -375,7 +627,7 @@ impl Bridge {
         if let Some(i2c) = &self.i2c {
             limits.push(limit(
                 "i2c clock",
-                format!("{} kHz, fixed", i2c.clock_hz / 1000),
+                i2c.clock.to_string(),
                 LimitSource::Driver,
             ));
             for (name, bytes) in [
@@ -401,6 +653,9 @@ impl Bridge {
         for (name, value) in self.other_limits() {
             limits.push(limit(name, value.into(), LimitSource::Driver));
         }
+        for (name, value) in self.facts() {
+            limits.push(limit(name, value, LimitSource::Driver));
+        }
         for protocol in self.protocols {
             limits.push(limit(
                 &format!("{} effective speed", protocol.as_str()),
@@ -414,7 +669,7 @@ impl Bridge {
 
 /// From the patched modules of `kernel/ch347`, which nobody has loaded yet.
 const CH347_I2C: I2cLimits = I2cLimits {
-    clock_hz: 100_000,
+    clock: I2cClock::Fixed(100_000),
     max_write: 62,
     max_read: 63,
     max_write_before_read: 62,
@@ -429,7 +684,7 @@ const CH347_SPI: SpiLimits = SpiLimits {
 };
 
 /// Identifiers, whose sources are in `crates/SOURCES.md`.
-pub const BRIDGES: [Bridge; 17] = [
+pub const BRIDGES: [Bridge; 18] = [
     Bridge {
         name: "MCP2221",
         slug: "mcp2221",
@@ -437,15 +692,26 @@ pub const BRIDGES: [Bridge; 17] = [
         products: &[0x00dd],
         protocols: &[Protocol::I2c, Protocol::Gpio, Protocol::Adc, Protocol::Uart],
         i2c: Some(I2cLimits {
-            clock_hz: 400_000,
+            clock: I2cClock::Fixed(400_000),
             // The driver splits longer messages; `i2c-dev` accepts this much.
             max_write: 8192,
             max_read: 8192,
             max_write_before_read: 8192,
         }),
-        spi: None,
         no_answer: Some(Errno::NXIO),
-        no_answer_is_ambiguous: false,
+        adc: Some(AdcFacts {
+            raw: (0, 1023),
+            references_mv: (1000, 5500),
+            scale: AdcScale::KernelExcept(
+                1.0,
+                "the driver reports the same scale for the 1.024 V reference and for the USB \
+                 supply",
+            ),
+            reference: "internal and nominal",
+            first_pin: Some("GP1"),
+        }),
+        voltages_mv: Some(USUAL_MV),
+        ..UNKNOWN
     },
     Bridge {
         name: "CP2112",
@@ -454,14 +720,17 @@ pub const BRIDGES: [Bridge; 17] = [
         products: &[0xea90],
         protocols: &[Protocol::I2c, Protocol::Gpio],
         i2c: Some(I2cLimits {
-            clock_hz: 100_000,
+            clock: I2cClock::Fixed(100_000),
             max_write: 61,
             max_read: 512,
             max_write_before_read: 16,
         }),
-        spi: None,
         no_answer: Some(Errno::TIMEDOUT),
         no_answer_is_ambiguous: true,
+        voltages_mv: Some(USUAL_MV),
+        no_edges: "The CP2112 has no interrupts: its driver reads the lines every few \
+                   milliseconds, so short pulses would be lost and the times would be wrong",
+        ..UNKNOWN
     },
     Bridge {
         name: "FTDI serial",
@@ -469,10 +738,8 @@ pub const BRIDGES: [Bridge; 17] = [
         vendor: 0x0403,
         products: &[0x6001, 0x6010, 0x6011, 0x6014, 0x6015],
         protocols: &[Protocol::Uart],
-        i2c: None,
-        spi: None,
-        no_answer: None,
-        no_answer_is_ambiguous: false,
+        serial_errors: Some(true),
+        ..UNKNOWN
     },
     Bridge {
         name: "CP210x serial",
@@ -480,21 +747,26 @@ pub const BRIDGES: [Bridge; 17] = [
         vendor: 0x10c4,
         products: &[0xea60, 0xea61, 0xea63, 0xea70, 0xea71, 0xea7a, 0xea7b],
         protocols: &[Protocol::Uart],
-        i2c: None,
-        spi: None,
-        no_answer: None,
-        no_answer_is_ambiguous: false,
+        serial_errors: Some(false),
+        ..UNKNOWN
     },
     Bridge {
         name: "CH340 serial",
         slug: "ch340",
         vendor: 0x1a86,
-        products: &[0x5523, 0x7522, 0x7523, 0x55d3],
+        products: &[0x5523, 0x7522, 0x7523],
         protocols: &[Protocol::Uart],
-        i2c: None,
-        spi: None,
-        no_answer: None,
-        no_answer_is_ambiguous: false,
+        serial_errors: Some(false),
+        ..UNKNOWN
+    },
+    // A CH343, with the driver of every standard serial port.
+    Bridge {
+        name: "CH340 serial",
+        slug: "ch340",
+        vendor: 0x1a86,
+        products: &[0x55d3],
+        protocols: &[Protocol::Uart],
+        ..UNKNOWN
     },
     // Only the mode for programmers. As a serial port it has another identifier.
     Bridge {
@@ -503,7 +775,6 @@ pub const BRIDGES: [Bridge; 17] = [
         vendor: 0x1a86,
         products: &[0x5512],
         protocols: &[Protocol::Spi],
-        i2c: None,
         spi: Some(SpiLimits {
             // The driver also accepts mode 1, but moves the clock as in mode 0.
             modes: &[0],
@@ -515,8 +786,7 @@ pub const BRIDGES: [Bridge; 17] = [
             // byte out of its memory with 31.
             max_segment: 30,
         }),
-        no_answer: None,
-        no_answer_is_ambiguous: false,
+        ..UNKNOWN
     },
     // The chip chooses its mode with pins, and each mode has its identifier.
     Bridge {
@@ -528,7 +798,7 @@ pub const BRIDGES: [Bridge; 17] = [
         i2c: Some(CH347_I2C),
         spi: Some(CH347_SPI),
         no_answer: Some(Errno::NXIO),
-        no_answer_is_ambiguous: false,
+        ..UNKNOWN
     },
     Bridge {
         name: "CH347T mode 3",
@@ -537,9 +807,8 @@ pub const BRIDGES: [Bridge; 17] = [
         products: &[0x55dd],
         protocols: &[Protocol::I2c, Protocol::Gpio, Protocol::Uart],
         i2c: Some(CH347_I2C),
-        spi: None,
         no_answer: Some(Errno::NXIO),
-        no_answer_is_ambiguous: false,
+        ..UNKNOWN
     },
     Bridge {
         name: "MaxLinear serial",
@@ -549,10 +818,8 @@ pub const BRIDGES: [Bridge; 17] = [
             0x1400, 0x1401, 0x1402, 0x1403, 0x1410, 0x1411, 0x1412, 0x1414, 0x1420, 0x1422, 0x1424,
         ],
         protocols: &[Protocol::Uart],
-        i2c: None,
-        spi: None,
-        no_answer: None,
-        no_answer_is_ambiguous: false,
+        serial_errors: Some(false),
+        ..UNKNOWN
     },
     Bridge {
         name: "candleLight CAN",
@@ -560,10 +827,7 @@ pub const BRIDGES: [Bridge; 17] = [
         vendor: 0x1d50,
         products: &[0x606f],
         protocols: &[Protocol::Can],
-        i2c: None,
-        spi: None,
-        no_answer: None,
-        no_answer_is_ambiguous: false,
+        ..UNKNOWN
     },
     Bridge {
         name: "candleLight CAN",
@@ -571,10 +835,7 @@ pub const BRIDGES: [Bridge; 17] = [
         vendor: 0x1209,
         products: &[0x2323],
         protocols: &[Protocol::Can],
-        i2c: None,
-        spi: None,
-        no_answer: None,
-        no_answer_is_ambiguous: false,
+        ..UNKNOWN
     },
     Bridge {
         name: "CANnectivity CAN",
@@ -582,10 +843,7 @@ pub const BRIDGES: [Bridge; 17] = [
         vendor: 0x1209,
         products: &[0xca01],
         protocols: &[Protocol::Can],
-        i2c: None,
-        spi: None,
-        no_answer: None,
-        no_answer_is_ambiguous: false,
+        ..UNKNOWN
     },
     // The first two are identifiers of other products that the clones have until they
     // receive the firmware of sigrok, which has its own one. The identifier of the empty
@@ -596,10 +854,7 @@ pub const BRIDGES: [Bridge; 17] = [
         vendor: 0x0925,
         products: &[0x3881],
         protocols: &[Protocol::Logic],
-        i2c: None,
-        spi: None,
-        no_answer: None,
-        no_answer_is_ambiguous: false,
+        ..UNKNOWN
     },
     Bridge {
         name: "FX2 logic analyzer",
@@ -607,10 +862,7 @@ pub const BRIDGES: [Bridge; 17] = [
         vendor: 0x08a9,
         products: &[0x0014],
         protocols: &[Protocol::Logic],
-        i2c: None,
-        spi: None,
-        no_answer: None,
-        no_answer_is_ambiguous: false,
+        ..UNKNOWN
     },
     Bridge {
         name: "FX2 logic analyzer",
@@ -618,10 +870,7 @@ pub const BRIDGES: [Bridge; 17] = [
         vendor: 0x1d50,
         products: &[0x608c, 0x608d],
         protocols: &[Protocol::Logic],
-        i2c: None,
-        spi: None,
-        no_answer: None,
-        no_answer_is_ambiguous: false,
+        ..UNKNOWN
     },
     // Provisional. `op6-407` says which one is bought, and nobody has tried it.
     Bridge {
@@ -630,10 +879,7 @@ pub const BRIDGES: [Bridge; 17] = [
         vendor: 0x0471,
         products: &[0x0815],
         protocols: &[Protocol::Infrared],
-        i2c: None,
-        spi: None,
-        no_answer: None,
-        no_answer_is_ambiguous: false,
+        ..UNKNOWN
     },
     // Never the whole manufacturer: it also makes card readers and network adapters.
     Bridge {
@@ -642,32 +888,64 @@ pub const BRIDGES: [Bridge; 17] = [
         vendor: 0x0bda,
         products: &[0x2832, 0x2838],
         protocols: &[Protocol::Radio],
-        i2c: None,
-        spi: None,
-        no_answer: None,
-        no_answer_is_ambiguous: false,
+        ..UNKNOWN
     },
 ];
 
-/// A bridge for the tests of SPI, with an identifier reserved for testing.
+/// Bridges for the tests, with identifiers reserved for testing. The second one has every
+/// fact that no real bridge has yet.
 #[cfg(feature = "sim")]
-const SIMULATED: &[Bridge] = &[Bridge {
-    name: "Simulated SPI",
-    slug: "simulated",
-    vendor: 0x1209,
-    products: &[0x0001],
-    protocols: &[Protocol::Spi],
-    i2c: None,
-    spi: Some(SpiLimits {
-        modes: &[0, 3],
-        clock_hz: Some((100_000, 50_000_000)),
-        cs_high: false,
-        max_transfer: 4096,
-        max_segment: 4096,
-    }),
-    no_answer: None,
-    no_answer_is_ambiguous: false,
-}];
+const SIMULATED: &[Bridge] = &[
+    Bridge {
+        name: "Simulated SPI",
+        slug: "simulated",
+        vendor: 0x1209,
+        products: &[0x0001],
+        protocols: &[Protocol::Spi],
+        spi: Some(SpiLimits {
+            modes: &[0, 3],
+            clock_hz: Some((100_000, 50_000_000)),
+            cs_high: false,
+            max_transfer: 4096,
+            max_segment: 4096,
+        }),
+        voltages_mv: Some(USUAL_MV),
+        ..UNKNOWN
+    },
+    Bridge {
+        name: "Simulated board",
+        slug: "simboard",
+        vendor: 0x1209,
+        products: &[0x0002],
+        protocols: &[Protocol::I2c, Protocol::Gpio, Protocol::Adc, Protocol::Uart],
+        i2c: Some(I2cLimits {
+            clock: I2cClock::Range {
+                lowest: 50_000,
+                highest: 1_000_000,
+            },
+            max_write: 256,
+            max_read: 256,
+            max_write_before_read: 256,
+        }),
+        no_answer: Some(Errno::NXIO),
+        adc: Some(AdcFacts {
+            raw: (-2048, 2047),
+            references_mv: (3300, 3300),
+            scale: AdcScale::Kernel,
+            reference: "of the board",
+            first_pin: None,
+        }),
+        voltages_mv: Some(&[3300]),
+        serial_errors: Some(true),
+        kept_lines: &[KeptLine {
+            line: 1,
+            used_by: "the SPI bus of the bridge",
+        }],
+        min_firmware: Some(0x0014),
+        drivers: &[(Protocol::I2c, "simboard-i2c")],
+        ..UNKNOWN
+    },
+];
 #[cfg(not(feature = "sim"))]
 const SIMULATED: &[Bridge] = &[];
 
@@ -765,9 +1043,12 @@ mod tests {
         };
         let (mcp2221, cp2112) = (limits(0x00dd), limits(0xea90));
 
-        let error = mcp2221.check_clock(100_000).expect_err("it is fixed");
+        let fixed = Some(400_000);
+        let error = mcp2221
+            .check_clock(100_000, fixed)
+            .expect_err("it is fixed");
         assert!(error.contains("fixed at 400 kHz"), "{error}");
-        assert_eq!(mcp2221.check_clock(400_000), Ok(()));
+        assert_eq!(mcp2221.check_clock(400_000, fixed), Ok(()));
 
         for (write, read) in [(61, 0), (0, 512), (16, 512)] {
             assert_eq!(cp2112.check_transfer(write, read), Ok(()));
@@ -840,12 +1121,8 @@ mod tests {
             .chain(BRIDGES.iter().filter_map(|bridge| {
                 let i2c = bridge.i2c.as_ref()?;
                 Some(format!(
-                    "| {} | {} kHz | {} | {} | {} |",
-                    bridge.name,
-                    i2c.clock_hz / 1000,
-                    i2c.max_write,
-                    i2c.max_read,
-                    i2c.max_write_before_read
+                    "| {} | {} | {} | {} | {} |",
+                    bridge.name, i2c.clock, i2c.max_write, i2c.max_read, i2c.max_write_before_read
                 ))
             }))
             .chain(BRIDGES.iter().filter_map(|bridge| {
@@ -861,6 +1138,10 @@ mod tests {
             .chain(BRIDGES.iter().flat_map(|bridge| {
                 let limits = bridge.other_limits().into_iter();
                 limits.map(|(name, value)| format!("| {} | {name} | {value} |", bridge.name))
+            }))
+            .chain(BRIDGES.iter().flat_map(|bridge| {
+                let facts = bridge.facts().into_iter();
+                facts.map(|(name, value)| format!("| {} | {name} | {value} |", bridge.name))
             }))
             .collect()
     }
@@ -933,6 +1214,52 @@ mod tests {
         for product in [0x0129, 0x8153, 0x8179] {
             assert_eq!(find(0x0bda, product), None);
             assert!(!udev_rules().contains(&format!("\"{product:04x}\"")));
+        }
+    }
+
+    #[test]
+    fn a_variable_clock_is_the_one_that_the_kernel_says() {
+        let board = find(0x1209, 0x0002).expect("the simulated one");
+        let limits = board.i2c.as_ref().expect("it has I2C");
+        assert_eq!(limits.check_clock(100_000, Some(100_000)), Ok(()));
+        let error = limits.check_clock(400_000, Some(100_000));
+        let error = error.expect_err("the bus has another one");
+        assert!(error.contains("is at 100 kHz") && error.contains("from 50 to 1000 kHz"));
+        let error = limits.check_clock(100_000, None).expect_err("unknown");
+        assert!(error.contains("does not say"), "{error}");
+    }
+
+    #[test]
+    fn old_and_unreadable_firmware_is_refused() {
+        let board = find(0x1209, 0x0002).expect("the simulated one");
+        for found in [0x0014, 0x0015, 0x0100] {
+            assert_eq!(board.check_firmware(Some(found)), Ok(()));
+        }
+        let error = board.check_firmware(Some(0x0012)).expect_err("it is old");
+        assert_eq!(error, "It needs firmware 0.14 or newer, and it has 0.12");
+        assert!(board.check_firmware(None).is_err());
+        // The rest have no known minimum.
+        assert!(BRIDGES.iter().all(|b| b.check_firmware(None).is_ok()));
+    }
+
+    #[test]
+    fn the_facts_of_the_bridge_are_checked() {
+        let board = find(0x1209, 0x0002).expect("the simulated one");
+        assert_eq!(board.check_voltage(3300), Ok(()));
+        let error = board.check_voltage(5000).expect_err("it is only 3.3 V");
+        assert_eq!(error, "This bridge does not support 5 V, but only 3.3 V");
+        let adc = board.adc.as_ref().expect("it has an ADC");
+        assert!(adc.check_reference(3300).is_ok());
+        assert!(
+            adc.check_reference(5000)
+                .expect_err("fixed")
+                .contains("is 3.3 V")
+        );
+
+        let mcp2221 = find(0x04d8, 0x00dd).and_then(|b| b.adc.as_ref());
+        let mcp2221 = mcp2221.expect("it has an ADC");
+        for (reference, valid) in [(999, false), (1000, true), (5500, true), (5501, false)] {
+            assert_eq!(mcp2221.check_reference(reference).is_ok(), valid);
         }
     }
 

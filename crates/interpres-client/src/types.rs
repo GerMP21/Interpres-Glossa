@@ -1003,9 +1003,13 @@ pub struct AdcReading {
     /// Its number.
     pub channel: u32,
     /// What the converter gave.
-    pub raw: u32,
+    pub raw: i32,
+    /// The lowest value that it can give, which is negative if it measures both signs.
+    /// Older sessions do not have it.
+    #[serde(default)]
+    pub min_raw: i32,
     /// The highest value that it can give.
-    pub max_raw: u32,
+    pub max_raw: i32,
     /// Without a scale, `scale_mv` and `millivolts` mean nothing.
     pub scale_known: bool,
     /// Millivolts of each step.
@@ -1014,7 +1018,7 @@ pub struct AdcReading {
     pub millivolts: f64,
     /// What the voltage is compared with, for people.
     pub reference: String,
-    /// Whether it gave its highest value, so the real voltage can be higher.
+    /// Whether it is at an end of its range, so the real voltage can be beyond it.
     pub saturated: bool,
     /// What the user must know to understand the reading.
     pub notes: Vec<String>,

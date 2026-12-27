@@ -4,6 +4,7 @@
 //! The `modbus` commands.
 
 use std::{
+    collections::HashMap,
     fmt::Write as _,
     fs::File,
     io::{BufRead as _, BufReader},
@@ -291,6 +292,7 @@ pub async fn execute(
         json,
         first_ns: None,
         errors: ReceptionErrors::default(),
+        errors_available: false,
         frames: 0,
         silent: 0,
         lost: false,
@@ -316,7 +318,8 @@ pub async fn execute(
     client.acquire(bus).await?;
     let result = async {
         let settings = settings(*baud, *format);
-        let (_, mut stream) = client.modbus_monitor(bus, &settings).await?;
+        let (port, mut stream) = client.modbus_monitor(bus, &settings).await?;
+        viewer.errors_available = port.errors_available;
         eprintln!("Listening only. The port was opened without permission to send.");
         let result = until(*seconds, async || viewer.next(bus, &mut stream).await).await;
         viewer.end(now_ns());
@@ -335,6 +338,8 @@ struct Viewer {
     first_ns: Option<u64>,
     /// The last totals of the driver.
     errors: ReceptionErrors,
+    /// Whether a zero in them means that there were none.
+    errors_available: bool,
     frames: u64,
     /// Requests that nobody answered.
     silent: u64,
@@ -393,6 +398,7 @@ impl Viewer {
         let file = File::open(path).map_err(|error| error.to_string())?;
         let mut chosen = bus.map(str::to_owned);
         let mut end_ns = 0;
+        let mut available = HashMap::new();
         for line in BufReader::new(file).lines() {
             let line = line.map_err(|error| error.to_string())?;
             // A crash can cut the last line.
@@ -404,6 +410,10 @@ impl Viewer {
             let source = field(if kind == "loss" { "source" } else { "bus" });
             if kind == "data" && chosen.is_none() {
                 chosen = Some(source.into());
+            }
+            // It comes before the data that chooses the bus.
+            if let Some(state) = line["details"]["reception_errors"].as_str() {
+                available.insert(source.to_owned(), state == "available");
             }
             if source.is_empty() || chosen.as_deref() != Some(source) {
                 if kind == "data" && bus.is_none() {
@@ -439,6 +449,7 @@ impl Viewer {
         if self.first_ns.is_none() {
             return Err("it has no data of a serial port".into());
         }
+        self.errors_available = chosen.is_some_and(|bus| available.get(&bus) == Some(&true));
         self.end(end_ns);
         Ok(())
     }
@@ -447,12 +458,14 @@ impl Viewer {
         let events = self.decoder.advance(time_ns);
         self.show(&events);
         let (frames, invalid) = (self.frames, self.decoder.invalid());
+        let counted = self.errors_available || self.errors != ReceptionErrors::default();
         let json = json!({ "summary": {
             "frames": frames,
             "invalid": invalid,
             "without_response": self.silent,
             "bytes_lost": self.lost,
-            "reception_errors": self.errors,
+            "reception_errors": counted.then_some(self.errors),
+            "errors_available": self.errors_available,
         }});
         let mut text = format!(
             "\n{frames} frames, {invalid} groups of bytes without a valid frame, {} requests with \
@@ -461,6 +474,9 @@ impl Viewer {
         );
         if self.lost {
             text.push_str("Some bytes were lost.\n");
+        }
+        if !self.errors_available {
+            text.push_str("This bridge does not report reception errors, so there may be some.\n");
         }
         if self.first_ns.is_none() {
             text.push_str("Nothing arrived. Check the wiring and that the equipment is on.\n");

@@ -166,6 +166,97 @@ async fn volts_need_a_known_reference() {
     );
 }
 
+/// The simulated board, with its limits of 3.3 V, 12 bits with sign and a line for SPI.
+async fn board(firmware: &str) -> (Setup, Client) {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_board("1-2", firmware, Some("simboard-i2c"), 8);
+    let (chip, adc) = (GpioChip::new(4), AdcInput::default());
+    let adapters = adapters(&I2cBus::new(), &chip, &adc);
+    let (service, polkit) = serve_with_polkit(&bus, &sysfs, "", adapters).await;
+    let client = client(&bus).await;
+    let setup = Setup {
+        bus,
+        chip,
+        adc,
+        polkit,
+        _sysfs: sysfs,
+        _service: service,
+    };
+    (setup, client)
+}
+
+#[tokio::test]
+async fn a_voltage_that_the_bridge_does_not_support_is_refused() {
+    let (setup, client) = board("0014").await;
+    let gpio = "simboard-usb1-2/gpio";
+    client.acquire(gpio).await.expect("it is free");
+    client.declare_voltage(gpio, 3300).await.expect("supported");
+    let error = client.declare_voltage(gpio, 5000).await;
+    let error = error.expect_err("it would destroy it");
+    assert_eq!(error.code, ErrorCode::Unsupported);
+    assert!(error.message.contains("only 3.3 V"), "{error}");
+    // The circuit has 5 V, so what was declared before is not true either.
+    let error = client.gpio_set(gpio, 0, true).await.expect_err("unknown");
+    assert_eq!(error.code, ErrorCode::VoltageRequired);
+    assert!(setup.chip.outputs().is_empty() && setup.polkit.confirmations().is_empty());
+}
+
+#[tokio::test]
+async fn a_line_that_the_bridge_needs_is_refused() {
+    let (setup, client) = board("0014").await;
+    let gpio = "simboard-usb1-2/gpio";
+    client.acquire(gpio).await.expect("it is free");
+    client.declare_voltage(gpio, 3300).await.expect("supported");
+    let lines = client.gpio_lines(gpio).await.expect("it works");
+    let users: Vec<_> = lines.iter().map(|line| line.used_by.as_str()).collect();
+    assert_eq!(users, ["", "the SPI bus of the bridge", "", ""]);
+    let read = client.gpio_get(gpio, 1).await.map(|_| ());
+    let write = client.gpio_set(gpio, 1, true).await;
+    let edges = client.gpio_watch_edges(gpio, 1).await;
+    for refused in [read, write, edges] {
+        let error = refused.expect_err("it is not free");
+        assert_eq!(error.code, ErrorCode::Unsupported);
+        assert!(error.message.contains("SPI bus"), "{error}");
+    }
+    assert!(setup.chip.outputs().is_empty() && setup.polkit.confirmations().is_empty());
+    let records = setup.records();
+    assert!(!records.contains("gpio.get") && !records.contains("gpio.set"));
+    client.gpio_set(gpio, 0, true).await.expect("it is free");
+}
+
+#[tokio::test]
+async fn a_bridge_with_old_firmware_is_not_opened() {
+    let (_setup, client) = board("0012").await;
+    for bus in ["i2c", "gpio", "adc", "uart0"] {
+        let error = client.acquire(&format!("simboard-usb1-2/{bus}")).await;
+        let error = error.expect_err("it is old");
+        assert_eq!(error.code, ErrorCode::Unsupported);
+        assert!(error.message.contains("0.14") && error.message.contains("0.12"));
+        assert!(error.action.contains("firmware"), "{error}");
+    }
+}
+
+#[tokio::test]
+async fn the_converter_of_another_bridge_uses_its_own_facts() {
+    let (setup, client) = board("0014").await;
+    let adc = "simboard-usb1-2/adc";
+    client.acquire(adc).await.expect("it is free");
+    for (channel, raw) in [(0, 2048), (1, -100), (3, 1024)] {
+        setup.adc.set(channel, raw, Some(0.5));
+    }
+    assert_eq!(client.adc_channels(adc).await.expect("it lists"), [0, 1, 3]);
+    let reading = client.adc_read(adc, 1, None).await.expect("it reads");
+    assert_eq!((reading.min_raw, reading.max_raw), (-2048, 2047));
+    assert!((reading.millivolts + 50.0).abs() < 1e-9);
+    let reading = client.adc_read(adc, 3, Some(3300)).await;
+    assert!((reading.expect("it reads").millivolts - 1650.0).abs() < 1e-9);
+    let error = client.adc_read(adc, 0, None).await.expect_err("impossible");
+    assert!(error.message.contains("2048"), "{error}");
+    let error = client.adc_read(adc, 3, Some(5000)).await;
+    assert!(error.expect_err("fixed").message.contains("3.3 V"));
+}
+
 #[tokio::test]
 async fn a_loop_is_declared_and_nothing_is_read() {
     let setup = setup().await;

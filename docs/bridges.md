@@ -13,7 +13,8 @@ Interpres only uses the USB bridges, [logic analyzers](protocols/logic-analyzer.
 | CP2112 | 10c4:ea90 | i2c, gpio |
 | FTDI serial | 0403:6001, 0403:6010, 0403:6011, 0403:6014, 0403:6015 | uart |
 | CP210x serial | 10c4:ea60, 10c4:ea61, 10c4:ea63, 10c4:ea70, 10c4:ea71, 10c4:ea7a, 10c4:ea7b | uart |
-| CH340 serial | 1a86:5523, 1a86:7522, 1a86:7523, 1a86:55d3 | uart |
+| CH340 serial | 1a86:5523, 1a86:7522, 1a86:7523 | uart |
+| CH340 serial | 1a86:55d3 | uart |
 | CH341A | 1a86:5512 | spi |
 | CH347T mode 1 | 1a86:55db | spi, i2c, gpio, uart |
 | CH347T mode 3 | 1a86:55dd | i2c, gpio, uart |
@@ -35,10 +36,10 @@ Read in the kernel drivers `hid-mcp2221` and `hid-cp2112`, and in our module (`k
 
 | Model | Clock | Longest write | Longest read | Longest write before a read |
 |---|---|---|---|---|
-| MCP2221 | 400 kHz | 8192 | 8192 | 8192 |
-| CP2112 | 100 kHz | 61 | 512 | 16 |
-| CH347T mode 1 | 100 kHz | 62 | 63 | 62 |
-| CH347T mode 3 | 100 kHz | 62 | 63 | 62 |
+| MCP2221 | 400 kHz, fixed | 8192 | 8192 | 8192 |
+| CP2112 | 100 kHz, fixed | 61 | 512 | 16 |
+| CH347T mode 1 | 100 kHz, fixed | 62 | 63 | 62 |
+| CH347T mode 3 | 100 kHz, fixed | 62 | 63 | 62 |
 
 - The kernel offers no way to change these clocks. **An MCP2221 cannot talk to a device that only supports 100 kHz.**
 - A first-revision CP2112 cannot write and then read without releasing the bus.
@@ -82,6 +83,39 @@ Read in the kernel driver `spi-ch341` and in our module (`kernel/ch347`). Sizes 
 | eHome infrared | ir code | up to 1023 times and 1 s; nobody confirms that a device obeyed |
 | RTL-SDR | radio | only receives; its levels are relative and not calibrated |
 | RTL-SDR | radio driver | none of the kernel; `rtl_power` or `rtl_433` uses its USB directly |
+
+## What can be trusted
+
+These facts decide what Interpres accepts and how it shows a result. They are part of the program and no setting changes them, because a wrong one would give a wrong voltage or hide an error. **"Not known" means that we found no source for it.** [`SOURCES.md`](https://github.com/GerMP21/Interpres-Glossa/blob/main/crates/SOURCES.md) has the source of the others.
+
+| Model | Fact | Value |
+|---|---|---|
+| MCP2221 | circuit voltage | 3.3 V or 5 V |
+| MCP2221 | adc raw values | from 0 to 1023 |
+| MCP2221 | gpio edges | not announced. This bridge's driver has no interrupts, so it cannot announce edges |
+| MCP2221 | serial errors | not known if they are counted |
+| CP2112 | circuit voltage | 3.3 V or 5 V |
+| CP2112 | gpio edges | not announced. The CP2112 has no interrupts: its driver reads the lines every few milliseconds, so short pulses would be lost and the times would be wrong |
+| FTDI serial | circuit voltage | not known |
+| FTDI serial | serial errors | counted |
+| CP210x serial | circuit voltage | not known |
+| CP210x serial | serial errors | not counted by its driver |
+| CH340 serial | circuit voltage | not known |
+| CH340 serial | serial errors | not counted by its driver |
+| CH340 serial | serial errors | not known if they are counted |
+| CH341A | circuit voltage | not known |
+| CH347T mode 1 | circuit voltage | not known |
+| CH347T mode 1 | gpio edges | not announced. This bridge's driver has no interrupts, so it cannot announce edges |
+| CH347T mode 1 | serial errors | not known if they are counted |
+| CH347T mode 3 | circuit voltage | not known |
+| CH347T mode 3 | gpio edges | not announced. This bridge's driver has no interrupts, so it cannot announce edges |
+| CH347T mode 3 | serial errors | not known if they are counted |
+| MaxLinear serial | circuit voltage | not known |
+| MaxLinear serial | serial errors | not counted by its driver |
+
+- **Circuit voltage.** A voltage that is not in the list is refused. Where it is not known, Interpres accepts 3.3 V and 5 V with a warning, because it depends on the board: check it. The MCP2221 works with the voltage that its board gives it, so measure that too.
+- **Serial errors.** Many drivers answer that there were 0 errors without counting them. Interpres only says that there were none with a bridge that counts them. The CH340 with the identifier `1a86:55d3` is a CH343, which uses another driver.
+- A bridge can also need a certain driver of the kernel, a minimum version of its firmware, or some GPIO lines for itself. None of this table does yet.
 
 ## CH347
 

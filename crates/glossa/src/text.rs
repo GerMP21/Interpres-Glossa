@@ -362,10 +362,12 @@ pub fn voltage(check: Option<&VoltageCheck>) -> String {
     };
     let declared = level(check.declared_mv);
     if check.measured_mv == 0 {
-        return fill(
-            &gettext("{declared} declared, not measured"),
-            &[("declared", &declared)],
-        );
+        let text = if check.warning.is_empty() {
+            gettext("{declared} declared, not measured")
+        } else {
+            gettext("{declared} declared. It is not known if the bridge supports it.")
+        };
+        return fill(&text, &[("declared", &declared)]);
     }
     let measured = volts(check.measured_mv);
     let values = [("declared", &*declared), ("measured", &*measured)];

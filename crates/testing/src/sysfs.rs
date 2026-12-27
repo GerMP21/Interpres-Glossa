@@ -131,6 +131,37 @@ impl Sysfs {
         self.node("bus/iio/devices", &format!("{hid}/iio:device{number}"));
     }
 
+    /// Connects a serial cable with one port.
+    pub fn plug_cable(&self, port: &str, vendor: &str, product: &str, number: u32) {
+        let usb = self.plug(port, vendor, product, None);
+        let name = format!("ttyUSB{number}");
+        self.node("class/tty", &format!("{usb}/{port}:1.0/{name}/tty/{name}"));
+    }
+
+    /// Connects the simulated board, with a version of its firmware and the driver that has
+    /// its I2C bus, if any.
+    pub fn plug_board(&self, port: &str, firmware: &str, driver: Option<&str>, number: u32) {
+        let usb = self.plug(port, "1209", "0002", None);
+        self.write(&usb, "bcdDevice", firmware);
+        self.node("class/tty", &format!("{usb}/{port}:1.0/tty/ttyACM{number}"));
+        let functions = format!("{usb}/{port}:1.2");
+        let i2c = format!("{functions}/board-i2c.1.auto");
+        self.node(
+            "class/i2c-dev",
+            &format!("{i2c}/i2c-{number}/i2c-dev/i2c-{number}"),
+        );
+        self.node("bus/gpio/devices", &format!("{functions}/gpiochip{number}"));
+        self.node(
+            "bus/iio/devices",
+            &format!("{functions}/iio:device{number}"),
+        );
+        if let Some(driver) = driver {
+            let target = self.path().join("bus/platform/drivers").join(driver);
+            fs::create_dir_all(&target).expect("it is created");
+            symlink(target, self.path().join(i2c).join("driver")).expect("it is linked");
+        }
+    }
+
     /// Connects a candleLight adapter with one CAN interface.
     pub fn plug_can(&self, port: &str, serial: Option<&str>, number: u32) {
         let usb = self.plug(port, "1d50", "606f", serial);

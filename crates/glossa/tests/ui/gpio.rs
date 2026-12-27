@@ -18,6 +18,17 @@ pub const CASES: &[Case] = &[
     ("gpio_failed_release_is_not_hidden", ENGLISH, stuck),
     ("gpio_changes_are_logged", ENGLISH, watch),
     ("adc_explains_its_volts", ENGLISH, adc),
+    (
+        "adc_shows_the_channels_of_the_bridge",
+        ENGLISH,
+        other_bridge,
+    ),
+    (
+        "adc_translates_the_note_of_the_bridge",
+        SPANISH,
+        spanish_adc,
+    ),
+    ("gpio_does_not_offer_kept_lines", ENGLISH, kept),
     ("adc_measures_a_loop", ENGLISH, current_loop),
     ("adc_measures_a_loop_in_spanish", SPANISH, spanish_loop),
     ("i2c_measures_a_loop", ENGLISH, ads1115_loop),
@@ -168,6 +179,47 @@ fn adc() {
     user.expect("reference: 5.04 V");
     // Nobody looks, nobody reads.
     user.back();
+}
+
+fn open_board(bus: &str) -> (Equipment, GpioChip, User) {
+    let mut equipment = Equipment::new();
+    let driver = Some("simboard-i2c");
+    equipment.sysfs.plug_board("1-2", "0014", driver, 10);
+    let (chip, input) = (GpioChip::new(4), AdcInput::default());
+    for (channel, raw) in [(0, 1024), (1, -100), (2, 2047), (3, -2048)] {
+        input.set(channel, raw, Some(0.5));
+    }
+    equipment.start("", adapters(&I2cBus::new(), &chip, &input));
+    let user = User::start(&equipment, 360);
+    user.press(bus);
+    (equipment, chip, user)
+}
+
+fn other_bridge() {
+    let (_equipment, _, user) = open_board("Analog inputs");
+    user.expect("Channel 0: 0.512 V");
+    user.expect("Channel 1: -0.050 V");
+    user.expect("Raw -100, from -2048 to 2047");
+    user.expect("Channel 2: 1.024 V");
+    user.expect("⚠ At the maximum, so the real voltage may be higher.");
+    user.expect("Channel 3: -1.024 V");
+    user.expect("⚠ At the minimum, so the real voltage may be lower.");
+    assert!(!user.sees("GP1") && !user.sees("GP3"), "it is no MCP2221");
+    user.expect_usable();
+}
+
+fn spanish_adc() {
+    let (_equipment, _, _, user) = open("Entradas analógicas");
+    user.expect("El canal 0 es el número 1 de los pines configurados como analógicos");
+}
+
+fn kept() {
+    let (_equipment, chip, user) = open_board("GPIO");
+    user.expect("In use by the SPI bus of the bridge");
+    user.press("In use by the SPI bus of the bridge");
+    assert!(!user.button("High").is_sensitive());
+    assert!(chip.outputs().is_empty());
+    user.expect_usable();
 }
 
 fn operations(equipment: &Equipment) -> String {

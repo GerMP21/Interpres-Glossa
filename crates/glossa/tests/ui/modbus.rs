@@ -104,6 +104,7 @@ fn listens() {
     user.press("Listen");
     user.expect("Listening: sends nothing");
     user.expect("Nothing arrived yet.");
+    user.expect("does not report reception errors");
     assert!(is_locked(&user));
     line.send(&frame(&[1, 3, 0, 100, 0, 1]));
     line.send(&frame(&[1, 3, 2, 0x08, 0xfc]));

@@ -126,6 +126,8 @@ struct Context {
 struct Device<D> {
     worker: Arc<Worker<D>>,
     bridge: &'static bridges::Bridge,
+    /// The clock of an I2C bus now, if it is known.
+    clock_hz: Option<u32>,
     /// What will be recorded, without the operation.
     request: Request,
 }
@@ -325,6 +327,7 @@ impl Context {
         Ok(Device {
             worker,
             bridge: node.bridge(),
+            clock_hz: node.i2c_clock(),
             request: Request {
                 client: state.access.status(bus).client,
                 bus: bus.into(),
@@ -725,7 +728,7 @@ impl Service {
                 .map(|flag| (flag.name.clone(), flag.state.as_str().into()))
                 .collect(),
         };
-        let connected = equipment::describe(&registry.bridges());
+        let connected = equipment::describe(&registry.bridges(), &registry);
         operator.recorder_now(|recorder| {
             recorder.set_environment(environment);
             recorder.add_equipment(connected);
@@ -939,7 +942,7 @@ impl Service {
                 self.context.stop_work(bus).await;
             }
             let bridges: Vec<_> = changes.iter().map(|c| c.bridge.clone()).collect();
-            let connected = equipment::describe(&bridges);
+            let connected = equipment::describe(&bridges, &lock(&self.context.state).registry);
             let known = self.context.operator.recorder(move |recorder| {
                 recorder.add_equipment(connected);
                 Ok(())

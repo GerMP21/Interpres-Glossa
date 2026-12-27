@@ -17,14 +17,10 @@ use crate::{
     bus_page::BusPage,
     current_loop::{Source, panel},
     text::{fill, gettext},
-    widgets::{column, note, scrolled},
+    widgets::{column, scrolled},
 };
 
 const PERIOD: Duration = Duration::from_secs(1);
-/// No known bridge has more.
-const CHANNELS: u32 = 3;
-/// `ENOENT`, which the daemon gives for a channel that does not exist.
-const NO_CHANNEL: i32 = 2;
 
 struct View {
     page: glib::WeakRef<BusPage>,
@@ -55,10 +51,6 @@ pub fn view(page: &BusPage) -> gtk::Widget {
     options.add(&reference);
     content.append(&group);
     page.add_settings(&options);
-    content.append(&note(&gettext(
-        "Channels are numbered in the order of the pins configured as analog. If only GP3 is \
-         analog, it is channel 0.",
-    )));
     content.append(&panel(page, Source::Channels));
     let view = Rc::new(View {
         page: page.downgrade(),
@@ -144,12 +136,7 @@ impl View {
             .iter()
             .map(|(channel, _)| *channel)
             .collect();
-        let channels = if known.is_empty() {
-            (0..CHANNELS).collect()
-        } else {
-            known
-        };
-        let readings = read(&page, channels, self.reference_mv.get()).await;
+        let readings = read(&page, known, self.reference_mv.get()).await;
         if let Some(readings) = page.report(readings) {
             for reading in &readings {
                 self.show(reading);
@@ -195,49 +182,74 @@ pub fn describe(reading: &AdcReading) -> (String, String) {
     );
     let mut details = Vec::new();
     if reading.saturated {
-        details.push(gettext(
-            "⚠ At the maximum, so the real voltage may be higher.",
-        ));
+        details.push(if reading.raw == reading.max_raw {
+            gettext("⚠ At the maximum, so the real voltage may be higher.")
+        } else {
+            gettext("⚠ At the minimum, so the real voltage may be lower.")
+        });
     }
     if !reading.scale_known {
         details.push(gettext(
             "Measure the supply of the bridge and write it in the settings.",
         ));
     }
+    let raw = if reading.min_raw < 0 {
+        gettext("Raw {raw}, from {min} to {max}, reference: {reference}")
+    } else {
+        gettext("Raw {raw} of {max}, reference: {reference}")
+    };
     details.push(fill(
-        &gettext("Raw {raw} of {max}, reference: {reference}"),
+        &raw,
         &[
             ("raw", &reading.raw.to_string()),
+            ("min", &reading.min_raw.to_string()),
             ("max", &reading.max_raw.to_string()),
             ("reference", &reading.reference),
         ],
     ));
-    details.extend(reading.notes.iter().cloned());
+    details.extend(reading.notes.iter().map(|note| translated(note)));
     (title, details.join("\n"))
 }
 
+/// The note of a bridge whose channels only follow the order of its analog pins. The
+/// others stay as the daemon wrote them.
+fn translated(note: &str) -> String {
+    let parts = || {
+        let (channel, rest) = note.strip_prefix("Channel ")?.split_once(" is number ")?;
+        let middle = " of the pins configured as analog, in order from ";
+        let (number, first) = rest.strip_suffix('.')?.split_once(middle)?;
+        Some([("channel", channel), ("number", number), ("first", first)])
+    };
+    let Some(parts) = parts() else {
+        return note.to_owned();
+    };
+    let text = gettext(
+        "Channel {channel} is number {number} of the pins configured as analog, in order from \
+         {first}.",
+    );
+    fill(&text, &parts)
+}
+
+/// Reads some channels, or all the ones of the bridge if none is known yet.
 async fn read(
     page: &BusPage,
-    channels: Vec<u32>,
+    known: Vec<u32>,
     reference: Option<u32>,
 ) -> Result<Vec<AdcReading>, ApiError> {
     let lease = page.lease();
     lease.take().await?;
     let bus = lease.bus().to_owned();
     let read = |client: interpres_client::Client| async move {
-        let (mut readings, mut missing) = (Vec::new(), None);
+        let channels = if known.is_empty() {
+            client.adc_channels(&bus).await?
+        } else {
+            known
+        };
+        let mut readings = Vec::new();
         for channel in channels {
-            match client.adc_read(&bus, channel, reference).await {
-                Ok(reading) => readings.push(reading),
-                // The chip has fewer channels.
-                Err(error) if error.errno == Some(NO_CHANNEL) => missing = Some(error),
-                Err(error) => return Err(error),
-            }
+            readings.push(client.adc_read(&bus, channel, reference).await?);
         }
-        match missing {
-            Some(error) if readings.is_empty() => Err(error),
-            _ => Ok(readings),
-        }
+        Ok(readings)
     };
     lease.daemon().call(read).await
 }

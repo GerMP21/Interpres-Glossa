@@ -17,6 +17,9 @@ use interpres_testing::{Answer, Bus, Polkit, Sysfs, misread};
 use tokio::sync::mpsc::Sender;
 
 const UART: &str = "mcp2221-usb1-2/uart0";
+/// The only cable that is known to count errors, and one that is known not to.
+const FTDI: &str = "ftdi-usb1-3/uart0";
+const CP210X: &str = "cp210x-usb1-4/uart0";
 const SETTINGS: UartSettings = UartSettings {
     baud: 115_200,
     data_bits: 8,
@@ -36,6 +39,8 @@ async fn setup() -> Setup {
     let bus = Bus::start_for_current_user();
     let sysfs = Sysfs::new();
     sysfs.plug_mcp2221("1-2", None, 8);
+    sysfs.plug_cable("1-3", "0403", "6001", 3);
+    sysfs.plug_cable("1-4", "10c4", "ea60", 4);
     let line = SerialLine::new();
     let mut adapters = I2cBus::new().adapters();
     let port = line.clone();
@@ -192,8 +197,19 @@ async fn reception_errors_and_refused_speeds_are_shown() {
         ..SETTINGS
     };
     setup.line.set_errors(ReceptionErrors::default());
+    // The driver answers with zeros for the three, but only one of them counts.
+    for (bus, counts) in [(FTDI, true), (CP210X, false)] {
+        client.acquire(bus).await.expect("it is free");
+        let (port, _stream) = client.uart_monitor(bus, &slow).await.expect("it opens");
+        assert_eq!(port.errors_available, counts, "{bus}");
+        client.release(bus).await.expect("it is its own");
+    }
+    let records = setup.records().concat();
+    assert!(records.contains(r#""reception_errors":"available""#));
+    assert!(records.contains(r#""reception_errors":"unavailable""#));
     let (port, mut stream) = client.uart_monitor(UART, &slow).await.expect("it opens");
-    assert!(port.errors_available);
+    assert!(!port.errors_available, "nothing confirms it");
+    // An error that was counted is true, whoever counted it.
     let errors = ReceptionErrors {
         framing: 3,
         overrun: 1,
@@ -254,6 +270,34 @@ async fn the_speed_is_found_without_sending_anything() {
     assert_eq!(error.code, ErrorCode::Busy);
     let records = setup.records().concat();
     assert!(records.contains(r#""operation":"uart.detect""#));
+}
+
+#[tokio::test]
+async fn a_zero_is_evidence_only_if_somebody_counts() {
+    let setup = setup().await;
+    let binary: Vec<u8> = (0..200_u8).map(|n| n.wrapping_mul(37) | 0x80).collect();
+    transmit(&setup.line, &binary, 9600);
+    let client = client(&setup.bus).await;
+    for (bus, baud) in [(FTDI, 9600), (CP210X, 0), (UART, 0)] {
+        client.acquire(bus).await.expect("it is free");
+        let found = client.uart_detect(bus, &[4800, 9600, 19_200], 2).await;
+        assert_eq!(found.expect("it works").baud, baud, "{bus}");
+    }
+    // Text is evidence with any of them.
+    transmit(&setup.line, &b"level: 80 percent\r\n".repeat(6), 9600);
+    let found = client.uart_detect(CP210X, &[9600, 19_200], 10).await;
+    assert_eq!(found.expect("it works").baud, 9600);
+}
+
+#[tokio::test]
+async fn the_levels_of_a_cable_depend_on_its_board() {
+    let setup = setup().await;
+    let client = client(&setup.bus).await;
+    client.acquire(FTDI).await.expect("it is free");
+    let check = client.declare_voltage(FTDI, 5000).await.expect("accepted");
+    assert!(check.warning.contains("not known"), "{}", check.warning);
+    let check = client.declare_voltage(FTDI, RS232_MV).await;
+    assert_eq!(check.expect("accepted").warning, "");
 }
 
 #[tokio::test]

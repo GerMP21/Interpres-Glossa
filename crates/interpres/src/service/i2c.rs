@@ -48,7 +48,8 @@ impl I2c {
         let device = self
             .context
             .device(bus, &header, Protocol::I2c, move |node| open(node))?;
-        i2c::check(&read, device.bridge).map_err(|error| failures::unsupported(bus, error))?;
+        i2c::check(&read, device.bridge, device.clock_hz)
+            .map_err(|error| failures::unsupported(bus, error))?;
         let mut request = device.request;
         request.operation = "i2c.read".into();
         request.address = Some(read.address.into());
@@ -132,8 +133,8 @@ impl I2c {
             .context
             .device(bus, &header, Protocol::I2c, move |node| open(node))?;
         let bridge = device.bridge;
-        let plan =
-            i2c::plan(&transfer, bridge).map_err(|error| failures::unsupported(bus, error))?;
+        let plan = i2c::plan(&transfer, bridge, device.clock_hz)
+            .map_err(|error| failures::unsupported(bus, error))?;
         let mut request = device.request;
         request.address = Some(plan.address.into());
         request.written = hex(&plan.written);

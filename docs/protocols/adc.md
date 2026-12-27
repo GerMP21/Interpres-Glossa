@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 # ADC
 
-Only the MCP2221 has analog inputs: up to three, on GP1, GP2 and GP3, with 10 bits.
+Of the [bridges](../bridges.md) that Interpres knows, only the MCP2221 has analog inputs: up to three, on GP1, GP2 and GP3, with 10 bits. The examples of this page are with one.
 
 **Never apply more than the supply voltage of the chip to a pin, nor less than 0 V.** To measure a higher voltage, use a resistor divider.
 
@@ -17,7 +17,7 @@ $ interpres-cli adc read mcp2221-0001/adc 0
 Channel 0 is number 1 of the pins configured as analog, in order from GP1.
 ```
 
-The voltage is the raw value multiplied by the reference and divided by 1024. **Its accuracy is `unmeasured`:** the reference is nominal, and Interpres has not been compared with an instrument.
+The voltage is the raw value multiplied by the reference and divided by the steps of the converter, which are 1024 with 10 bits. **Its accuracy is `unmeasured`:** the reference is nominal, and Interpres has not been compared with an instrument.
 
 ## When there are no volts
 
@@ -35,6 +35,12 @@ $ interpres-cli adc read mcp2221-0001/adc 1 --reference 5.04
 3.598 V (raw 731 of 1023, reference 5.04 V, declared by the user)
 Channel 1 is number 2 of the pins configured as analog, in order from GP1.
 ```
+
+Only a reference that the bridge can have is accepted: from 1 V to 5.5 V in an MCP2221.
+
+## When the value is impossible
+
+Interpres knows which values the converter of each bridge can give. With another one, for example 3000 from a converter of 10 bits, the reading fails instead of giving a wrong voltage. Report it with the model of the bridge.
 
 ## Channels and pins
 

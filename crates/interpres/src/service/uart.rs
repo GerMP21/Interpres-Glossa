@@ -65,7 +65,8 @@ pub(super) fn device(
 ) -> Result<Device<Port>, ApiError> {
     let open = context.adapters.uart.clone();
     context.device(bus, header, Protocol::Uart, move |node| {
-        Port::new(open(node))
+        let counts_errors = node.bridge().serial_errors == Some(true);
+        Port::new(open(node), counts_errors)
     })
 }
 

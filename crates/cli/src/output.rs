@@ -174,8 +174,9 @@ struct Written {
 #[derive(Serialize)]
 struct Reading<'a> {
     channel: u32,
-    raw: u32,
-    max_raw: u32,
+    raw: i32,
+    min_raw: i32,
+    max_raw: i32,
     scale_mv: Option<f64>,
     millivolts: Option<f64>,
     reference: &'a str,
@@ -233,6 +234,7 @@ impl Report {
             Self::Adc(reading) => success(&Reading {
                 channel: reading.channel,
                 raw: reading.raw,
+                min_raw: reading.min_raw,
                 max_raw: reading.max_raw,
                 scale_mv: reading.scale_known.then_some(reading.scale_mv),
                 millivolts: reading.scale_known.then_some(reading.millivolts),

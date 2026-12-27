@@ -38,6 +38,24 @@ impl Adc {
         declared::declare_loop(&self.context, bus, request, settings, corrects).await
     }
 
+    /// Lists the channels of a bus that the caller acquired. None is read.
+    async fn channels(&self, #[zbus(header)] header: Header<'_>) -> Result<Vec<u32>, ApiError> {
+        let bus = self.bus.as_str();
+        let open = self.context.adapters.adc.clone();
+        let device = self
+            .context
+            .device(bus, &header, Protocol::Adc, move |node| open(node))?;
+        let mut request = device.request;
+        request.operation = "adc.channels".into();
+        self.context
+            .operator
+            .read(&device.worker, device.bridge, adc::LIMIT, request, |a| {
+                a.channels().map(adc::Channels)
+            })
+            .await
+            .map(|channels| channels.0)
+    }
+
     /// Reads a channel of a bus that the caller acquired. `reference_mv` is the
     /// reference that the user declares, or 0 for the one the kernel reports.
     async fn read(
@@ -48,14 +66,18 @@ impl Adc {
     ) -> Result<AdcReading, ApiError> {
         let bus = self.bus.as_str();
         let declared = (reference_mv != 0).then_some(reference_mv);
-        if declared.is_some_and(|value| !adc::REFERENCES_MV.contains(&value)) {
-            let message = "The reference must be between 1 V and 5.5 V";
-            return Err(failures::unsupported(bus, message));
-        }
         let open = self.context.adapters.adc.clone();
         let device = self
             .context
             .device(bus, &header, Protocol::Adc, move |node| open(node))?;
+        let Some(facts) = &device.bridge.adc else {
+            let message = "Nothing is known about the converter of this bridge";
+            return Err(failures::unsupported(bus, message));
+        };
+        if let Some(declared) = declared {
+            let checked = facts.check_reference(declared);
+            checked.map_err(|error| failures::unsupported(bus, error))?;
+        }
         let mut request = device.request;
         request.operation = "adc.read".into();
         request.parameters = json!({ "channel": channel });
@@ -66,7 +88,7 @@ impl Adc {
                 device.bridge,
                 adc::LIMIT,
                 request,
-                move |a| Ok(adc::convert(channel, a.sample(channel)?, declared)),
+                move |a| adc::convert(channel, a.sample(channel)?, declared, facts),
             )
             .await
     }

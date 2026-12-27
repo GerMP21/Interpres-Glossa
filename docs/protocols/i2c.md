@@ -12,6 +12,8 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 3. SDA and SCL need pull-up resistors to the supply, usually 4.7 kΩ. Many modules already have them.
 4. Power the device before scanning.
 
+The clock depends on the bridge, and Interpres never changes it: [400 kHz in an MCP2221 and 100 kHz in the others](../bridges.md#i2c-limits). In a bridge whose administrator can choose it, the one that counts is the one that the kernel says at that moment. A program that asks for another one gets an error, and nothing is sent.
+
 ## Scan
 
 ```console

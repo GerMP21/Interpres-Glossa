@@ -13,10 +13,11 @@ use zbus::{
 };
 
 use super::{Context, State, adc, flash, gpio, i2c, sender, spi, stream, uart};
-use crate::{access::Client, bridges::Protocol, failures};
-
-/// Voltages that a circuit can be declared to have.
-const VOLTAGES_MV: [u32; 2] = [3300, 5000];
+use crate::{
+    access::Client,
+    bridges::{Protocol, USUAL_MV},
+    failures,
+};
 
 struct Bus {
     context: Context,
@@ -82,11 +83,12 @@ impl Bus {
         #[zbus(header)] header: Header<'_>,
     ) -> Result<VoltageCheck, ApiError> {
         let bus = self.bus.as_str();
-        let serial = super::lock(&self.context.state)
+        let protocol = super::lock(&self.context.state)
             .registry
             .node(bus)
-            .is_some_and(|node| node.protocol() == Protocol::Uart);
-        if !VOLTAGES_MV.contains(&millivolts)
+            .map(|node| node.protocol());
+        let serial = protocol == Some(Protocol::Uart);
+        if !USUAL_MV.contains(&millivolts)
             && !(serial && [RS232_MV, RS485_MV].contains(&millivolts))
         {
             let message = "The voltage must be 3.3 V or 5 V";
@@ -97,6 +99,7 @@ impl Bus {
             .access
             .declare_voltage(bus, client, millivolts)?;
         self.context.changed.notify_one();
+        let bridge = node.bridge();
         let measure = Arc::clone(&self.context.adapters.target_voltage);
         let measured = tokio::task::spawn_blocking(move || measure(&node)).await;
         let measured_mv = measured.ok().flatten();
@@ -107,6 +110,16 @@ impl Bus {
                 f64::from(millivolts) / 1000.0,
                 f64::from(measured) / 1000.0
             ),
+            None if protocol.is_some_and(Protocol::drives)
+                && bridge.voltages_mv.is_none()
+                && USUAL_MV.contains(&millivolts) =>
+            {
+                format!(
+                    "It is not known whether this bridge supports {} V, because that depends on its \
+                 board. Check its levels before writing.",
+                    f64::from(millivolts) / 1000.0
+                )
+            }
             _ => String::new(),
         };
         Ok(VoltageCheck {

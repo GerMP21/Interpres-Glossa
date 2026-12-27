@@ -73,7 +73,13 @@ impl Registry {
         let enabled = self.is_enabled(model);
         let driven = nodes.iter().any(|node| node.protocol() != Protocol::Uart);
         let notice = model.experimental_limit(enabled, driven);
-        notice.into_iter().chain(model.limits()).collect()
+        let mut limits: Vec<_> = notice.into_iter().chain(model.limits()).collect();
+        if let Err(problem) = model.check_firmware(nodes[0].firmware()) {
+            for limit in limits.iter_mut().filter(|limit| limit.name == "firmware") {
+                limit.value = format!("{problem}. Its buses cannot be used");
+            }
+        }
+        limits
     }
 
     fn is_enabled(&self, model: &bridges::Bridge) -> bool {
@@ -363,6 +369,25 @@ mod tests {
             "i2c-8"
         );
         assert_eq!(registry.refresh(), [], "nothing changed");
+    }
+
+    #[test]
+    fn a_bridge_with_old_firmware_is_listed_with_both_versions() {
+        let sysfs = Sysfs::new();
+        sysfs.plug_board("1-2", "0012", Some("simboard-i2c"), 7);
+        sysfs.plug_board("1-3", "0014", None, 8);
+        let mut registry = Registry::new(sysfs.path());
+        registry.refresh();
+        let bridges = registry.bridges();
+        assert_eq!([bridges[0].buses.len(), bridges[1].buses.len()], [4, 3]);
+        let value = |bridge: &Bridge, name: &str| {
+            let limit = bridge.limits.iter().find(|limit| limit.name == name);
+            limit.expect("it has that limit").value.clone()
+        };
+        let old = value(&bridges[0], "firmware");
+        assert!(old.contains("0.12") && old.contains("0.14"), "{old}");
+        assert_eq!(value(&bridges[1], "firmware"), "0.14 or newer");
+        assert!(value(&bridges[1], "kernel driver").contains("simboard-i2c"));
     }
 
     #[test]

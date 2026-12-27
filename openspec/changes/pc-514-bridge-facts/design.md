@@ -15,7 +15,17 @@ See `proposal.md` for the reasons. `BRIDGES`, in `crates/interpres/src/bridges.r
 | Edges | Always refused, with a text chosen by `slug` |
 | Lines, firmware | Not considered |
 
-`cdc_acm` answers `TIOCGICOUNT` for every device, but it only counts what the firmware of the device tells it. So a zero proves nothing for the MCP2221 and the CH343 (`1a86:55d3`) either, until a source or the bench says it. The integration notes of the Pico board say that its firmware never tells it.
+Linux answers `TIOCGICOUNT` for every one of these serial ports, but that does not mean that somebody counts. Read in Linux 6.18:
+
+| Driver | Bridges | Framing, parity and overrun |
+|---|---|---|
+| `ftdi_sio` | FTDI | Counted |
+| `cp210x` | CP210x | Only with `INPCK`, which Interpres turns off |
+| `ch341` | CH340 | Never |
+| `xr_serial` | MaxLinear | Never |
+| `cdc_acm` | MCP2221, CH343 (`1a86:55d3`), CH347T | What the firmware of the device tells, which no source confirms |
+
+The Pico USB I/O Board is the example of what a new bridge can need. This was first written with its version 0.13, which was never released. Version 0.14 counts serial errors, keeps the I2C bus before a read, has 12 bits and announces edges, but only with its own kernel module, whose drivers have other names (`pico-i2c`, `pico-adc`, `pico-gpio`).
 
 ## Goals / Non-Goals
 
@@ -28,6 +38,8 @@ See `proposal.md` for the reasons. `BRIDGES`, in `crates/interpres/src/bridges.r
 **Non-Goals:**
 
 - Delivering edges. No bridge of the table can, so there is nothing to try it with; the change that adds the first one does it.
+- Changing the clock of I2C. In the board that has a variable one, only root can write it, and the daemon never is.
+- A notice for bridges that release the I2C bus before a read. It was in the first plan, for version 0.13 of the Pico board. No bridge needs it.
 - Reading or setting voltages such as 1.8 V.
 - A configuration file for the facts.
 
@@ -65,19 +77,21 @@ The voltages apply to the buses that the bridge drives itself. RS-232 and RS-485
 
 The daemon combines the table and the kernel: "available" needs both. If the state is not known, a counter that increases is still sent live, because an error that was seen is true. The detection receives no count for those bridges, and then only text is evidence, as with drivers without counters.
 
-### Lines, firmware and I2C
+### Lines, firmware, drivers and I2C
 
 - Kept lines have a number, a reason and, if they belong to a bus, which one. They are refused before the kernel sees the request, and appear in `Lines` as used.
 - The minimum firmware is compared with `bcdDevice` of USB. Older bridges are listed but not opened, because hiding them would look like a broken cable.
-- `keeps_bus` says whether a write and a read go without releasing the bus. If not, the limit shown as "longest write before a read" says it, and each read of that kind has a notice. Refusing it was rejected, since most sensors accept it.
+- The voltage that the bridge refuses also deletes the one that was declared before, because the user has just said that the circuit has another one.
+- A protocol can name the driver that it needs. The driver is the one in sysfs between the bus and the USB device. With another one the bus is not offered, because its facts would be wrong, and the limits of the bridge say which driver is missing. The other buses stay.
+- The clock is `Fixed` or a `Range`. In a range, the current one is read from the file `bus_frequency` of the adapter. A request with another clock is refused with the current one and the range. If the file cannot be read, the clock is not known: no session gets one, and no request can ask for one.
 
 ### How it is tested
 
-No bridge of the table has kept lines, a minimum firmware, 12 bits or sign. The `sim` feature gets one simulated bridge with all of them, and release builds reject it as today.
+No bridge of the table has kept lines, a minimum firmware, 12 bits, sign, needed drivers or a variable clock. The `sim` feature gets one simulated bridge with all of them, and release builds reject it as today.
 
 ## Risks / Trade-offs
 
-- [The MCP2221 and other `cdc_acm` bridges lose "no errors", and their detection of binary data] → It was never proven. The bench can confirm it with a wrong speed on purpose, and then the table changes.
+- [Every serial bridge but FTDI loses "no errors", and its detection of binary data] → For three drivers it was false, and for `cdc_acm` it was never proven. The bench can confirm it with a wrong speed on purpose, and then the table changes. Turning on `INPCK` could make the CP210x count, but it changes how the driver receives, so it needs the bench too.
 - [A mistake in the table refuses a valid voltage] → Only documented voltages are written. The error says which ones the bridge has.
 - [Facts that no current bridge uses are code without a real user] → They are small and tested with the simulated bridge. The Pico board, if accepted, needs all of them.
 - [The API changes its types] → Nothing was released. The daemon, the CLI and Glossa are installed together.
