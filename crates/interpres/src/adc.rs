@@ -147,6 +147,9 @@ pub fn convert(
             channel + 1
         ));
     }
+    if let Some(pin) = facts.pin(channel) {
+        notes.push(format!("Channel {channel} is {pin}."));
+    }
     // An impossible scale is the same as none.
     let reported = sample
         .scale
@@ -281,6 +284,7 @@ mod tests {
             scale: AdcScale::Ignored("the driver gives volts"),
             reference: "",
             first_pin: None,
+            channels: None,
         };
         let reading = super::convert(0, sample(2048, 0.8), None, &facts).expect("possible");
         assert!(!reading.scale_known && reading.notes[0].contains("the driver gives volts"));

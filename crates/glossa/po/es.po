@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: glossa\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 11:33-0300\n"
+"POT-Creation-Date: 2026-12-28 04:14-0300\n"
 "Language: es\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -77,10 +77,22 @@ msgstr "Valor crudo {raw} de {max}, referencia: {reference}"
 
 #: src/adc.rs
 #, rust-format
+msgid "{volts}, the nominal supply of the board"
+msgstr "{volts}, la alimentación nominal de la placa"
+
+#: src/adc.rs
+#, rust-format
+msgid "Channel {channel} is {pin}."
+msgstr "El canal {channel} es {pin}."
+
+#: src/adc.rs
+#, rust-format
 msgid ""
 "Channel {channel} is number {number} of the pins configured as analog, in "
 "order from {first}."
-msgstr "El canal {channel} es el número {number} de los pines configurados como analógicos, en orden desde {first}."
+msgstr ""
+"El canal {channel} es el número {number} de los pines configurados como "
+"analógicos, en orden desde {first}."
 
 #: src/ble.rs
 msgid "Any signal"
@@ -944,11 +956,10 @@ msgstr "Un bus está trabado. Desconectar el puente y volver a conectarlo."
 
 #: src/devices.rs
 msgid ""
-"Experimental. Its kernel module is not loaded, so it only has its serial "
-"port."
+"Experimental. Its kernel module is not loaded, so it only has serial ports."
 msgstr ""
-"Experimental. Su módulo del kernel no está cargado, así que solo tiene su "
-"puerto serie."
+"Experimental. Su módulo del kernel no está cargado, así que solo tiene "
+"puertos serie."
 
 #: src/devices.rs
 msgid ""
@@ -959,12 +970,22 @@ msgstr ""
 "sin otra herramienta."
 
 #: src/devices.rs
+#, rust-format
 msgid ""
-"Experimental, so only its serial port is on. To try the rest, turn on ch347 "
+"Experimental, so it is off. To try it, turn on {flag} in /etc/interpres/"
+"flags.toml."
+msgstr ""
+"Experimental, así que está desactivado. Para probarlo, activá {flag} en /etc/"
+"interpres/flags.toml."
+
+#: src/devices.rs
+#, rust-format
+msgid ""
+"Experimental, so only its serial port is on. To try the rest, turn on {flag} "
 "in /etc/interpres/flags.toml."
 msgstr ""
 "Experimental, así que solo está activo su puerto serie. Para probar el "
-"resto, activá ch347 en /etc/interpres/flags.toml."
+"resto, activá {flag} en /etc/interpres/flags.toml."
 
 #: src/devices.rs
 msgid "One of its functions is off. Choose by protocol to see why."
@@ -1004,6 +1025,22 @@ msgstr "Salida, nivel bajo"
 #: src/gpio.rs
 msgid "Output, high"
 msgstr "Salida, nivel alto"
+
+#: src/gpio.rs
+msgid "the I2C bus"
+msgstr "el bus I2C"
+
+#: src/gpio.rs
+msgid "the SPI bus"
+msgstr "el bus SPI"
+
+#: src/gpio.rs
+msgid "the serial ports"
+msgstr "los puertos serie"
+
+#: src/gpio.rs
+msgid "the Pico itself"
+msgstr "la propia Pico"
 
 #: src/gpio.rs
 msgid "Lines"
@@ -1762,6 +1799,11 @@ msgstr "Leyendo: transmite"
 #: src/modbus.rs
 msgid "Close the port to change these settings."
 msgstr "Cerrar el puerto para cambiar estos ajustes."
+
+#: src/modbus.rs src/uart.rs
+msgid "This bridge does not report reception errors, so there may be some."
+msgstr ""
+"Este puente no informa de errores de recepción, así que puede haberlos."
 
 #: src/modbus.rs
 #, rust-format
@@ -3945,6 +3987,22 @@ msgid "Medium. Its driver is experimental, and is not part of Linux."
 msgstr "Medio. Su controlador es experimental y no forma parte de Linux."
 
 #: src/settings.rs
+msgid "Raspberry Pi Pico"
+msgstr "Raspberry Pi Pico"
+
+#: src/settings.rs
+msgid "Gives I2C, SPI, GPIO, analog inputs and serial ports with one."
+msgstr "Ofrece I2C, SPI, GPIO, entradas analógicas y puertos serie con una."
+
+#: src/settings.rs
+msgid ""
+"Medium. It is experimental, its outputs stay on while the computer sleeps, "
+"and 5 V destroys it."
+msgstr ""
+"Medio. Es experimental, sus salidas siguen activas mientras la computadora "
+"está suspendida, y 5 V la destruyen."
+
+#: src/settings.rs
 msgid "Network access"
 msgstr "Acceso por red"
 
@@ -4975,11 +5033,6 @@ msgstr ""
 #: src/uart.rs
 msgid "Show when each line started to arrive"
 msgstr "Mostrar cuándo empezó a llegar cada línea"
-
-#: src/uart.rs
-msgid "This bridge does not report reception errors, so there may be some."
-msgstr ""
-"Este puente no informa de errores de recepción, así que puede haberlos."
 
 #: src/uart.rs
 msgid "Reception ended"

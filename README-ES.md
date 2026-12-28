@@ -130,7 +130,7 @@ Si tu placa tiene un chip de USB a serie, el cable alcanza para usar su **consol
 Funciona con los chips CP210x, CH340, FTDI y algunos de MaxLinear. `interpres-cli bridges` muestra la placa si conoce su chip.
 
 - **Un cable solo no da I2C, SPI, GPIO ni CAN.** Para eso hace falta un adaptador.
-- **Un Arduino Uno original y una Raspberry Pi Pico no aparecen**, porque tienen otro tipo de USB.
+- **Un Arduino Uno original, y una Raspberry Pi Pico con su propio programa, no aparecen**, porque tienen otro tipo de USB.
 - **Abrir el puerto puede reiniciar la placa.**
 
 [Todo lo que funciona con un cable USB](docs/guide/with-a-usb-cable.md)
@@ -154,7 +154,7 @@ Funciona con los chips CP210x, CH340, FTDI y algunos de MaxLinear. `interpres-cl
 | Bluetooth LE | El Bluetooth de la computadora | Simulado y en máquina virtual |
 | WiFi, UDP y TCP | La red de la computadora | Simulado |
 
-El CH347 y el infrarrojo son experimentales y vienen desactivados. Antes de comprar, lee [qué comprar](docs/guide/what-to-buy.md) y [qué da cada adaptador](docs/guide/with-each-adapter.md).
+El CH347, la [Raspberry Pi Pico](docs/pico.md) con su firmware y el infrarrojo son experimentales y vienen desactivados. Antes de comprar, lee [qué comprar](docs/guide/what-to-buy.md) y [qué da cada adaptador](docs/guide/with-each-adapter.md).
 
 ## Cómo se hace
 

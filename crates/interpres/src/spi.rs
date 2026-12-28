@@ -6,9 +6,16 @@
 //! SPI has no acknowledgment. Success only means that the bridge moved the bytes,
 //! never that a chip answered.
 
-use std::{io, time::Duration};
+use std::{
+    io,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
-use interpres_client::{LimitSource, SpiData, SpiTransferRequest};
+use interpres_client::{ApiError, ErrorCode, LimitSource, SpiData, SpiTransferRequest};
 use rustix::io::Errno;
 use serde_json::{Value, json};
 use spidev::{SpiModeFlags, Spidev, SpidevOptions, SpidevTransfer};
@@ -93,6 +100,46 @@ impl Adapter for KernelAdapter {
         device.transfer_multiple(&mut transfers)?;
         drop(transfers);
         Ok((received, applied.max_speed_hz.unwrap_or_default()))
+    }
+}
+
+/// A chip select of a bridge whose late answers can be taken as the next ones. Once a
+/// transfer ends without its answer, there are no more until it is connected again.
+pub struct Guarded {
+    adapter: Box<dyn Adapter>,
+    /// Shared by every chip select of the bridge.
+    lost: Arc<AtomicBool>,
+}
+
+impl Guarded {
+    #[must_use]
+    pub fn new(adapter: Box<dyn Adapter>, lost: Arc<AtomicBool>) -> Self {
+        Self { adapter, lost }
+    }
+}
+
+impl Adapter for Guarded {
+    fn transfer(
+        &mut self,
+        settings: &Settings,
+        data: &[u8],
+        permit: &WritePermit,
+    ) -> io::Result<(Vec<u8>, u32)> {
+        if self.lost.load(Ordering::Acquire) {
+            return Err(io::Error::other(ApiError::new(
+                ErrorCode::Degraded,
+                "An earlier SPI transfer ended without its answer, which could be taken as the \
+                 one of this transfer, so nothing was sent",
+                "Disconnect the bridge and connect it again. Its other buses still work.",
+            )));
+        }
+        let result = self.adapter.transfer(settings, data, permit);
+        if let Err(error) = &result
+            && Errno::from_io_error(error) == Some(Errno::TIMEDOUT)
+        {
+            self.lost.store(true, Ordering::Release);
+        }
+        result
     }
 }
 

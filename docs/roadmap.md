@@ -169,6 +169,11 @@ Nothing before waits for these changes.
 | 86 | [`pc-512-current-loop`](../openspec/changes/pc-512-current-loop/proposal.md) | Sensors of 4 to 20 mA, with the state of the loop | pc-013, pc-205, pc-210, pc-511 |
 | 87 | [`pc-513-lora-sensors`](../openspec/changes/pc-513-lora-sensors/proposal.md) | Telemetry of Meshtastic nodes, through a Heltec V3 | pc-102, pc-203, pc-210, pc-214, pc-509 |
 | 88 | [`pc-514-bridge-facts`](../openspec/changes/pc-514-bridge-facts/proposal.md) | ADC, voltages, serial errors and lines by the facts of each bridge, not of the MCP2221 | pc-007, pc-012, pc-013, pc-103, pc-205 |
+| 89 | [`pc-515-pico-bridge`](../openspec/changes/pc-515-pico-bridge/proposal.md) | A Raspberry Pi Pico with its own firmware as an experimental bridge: I2C, SPI, serial ports, ADC and GPIO | pc-006, pc-009, pc-012, pc-013, pc-102, pc-301, pc-304, pc-514, pc-900 |
+| 90 | [`pc-516-gpio-edges`](../openspec/changes/pc-516-gpio-edges/proposal.md) | GPIO edges with every loss counted, which closes RF-13 | pc-012, pc-101, pc-203, pc-214, pc-515 |
+| 91 | [`pc-517-pico-logic-analyzer`](../openspec/changes/pc-517-pico-logic-analyzer/proposal.md) | The logic analyzer of the Pico, with triggers | pc-306, pc-307, pc-309, pc-515 |
+| 92 | [`pc-518-one-wire`](../openspec/changes/pc-518-one-wire/proposal.md) | DS18B20 thermometers through 1-Wire | pc-010, pc-015, pc-210, pc-214, pc-515 |
+| 93 | [`pc-519-pwm-output`](../openspec/changes/pc-519-pwm-output/proposal.md) | PWM signals that stop with their client | pc-010, pc-012, pc-205, pc-214, pc-515 |
 
 Asked for by Germán on 2026-12-26, who also decided two things that day: Modbus TCP is read without listening first, since a network has no shared line, but with a confirmation for each device; and the LoRa board uses the firmware of Meshtastic. The second one needs a small program of ours under GPL-3.0, apart from the rest, which Germán has not confirmed yet.
 
@@ -231,6 +236,8 @@ Decided by Germán on 2026-12-25: VMs may run on this PC, one at a time (`pc-900
 Decided by Germán on 2026-12-25, later: the repository is public, with its whole history, after they found no conflict for the names in Uruguay. Packages, libraries and releases are still not published.
 
 Decided by Germán on 2026-12-27: the reader of LoRa is a separate program under GPL-3.0-only, in `helpers/`, with its own package ([ADR 0016](adr/0016-the-lora-reader-is-a-separate-gpl-program.md)).
+
+Decided by Germán on 2026-12-28: a Raspberry Pi Pico with the firmware [Pico USB I/O Board](https://github.com/GerMP21/pico-usb-io-board) is accepted as a bridge, as the only exception to not using a microcontroller board ([ADR 0017](adr/0017-one-microcontroller-board-is-a-bridge.md), `pc-515`). It is experimental and off by default until the bench. Recording its ADC without stopping is left out, because it needs to write in `/sys`.
 
 | Decision | Default in the proposals | Needed before |
 |---|---|---|

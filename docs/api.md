@@ -36,7 +36,7 @@ busctl --system call eco.interpres /eco/interpres eco.interpres.Daemon GetCapabi
 ```
 
 ```
-(qq)sa(sssssa(sss)a(sss))a(sssu)a(ss)a(ussuas) 1 0 "0.1.0-dev" 0 0 11 "usb_bridges" "on" "logic_analyzer" "on" "ble" "on" "ble_capture" "off" "ch347" "off" "net_api" "off" "can_listen" "off" "modbus_read" "off" "ir" "off" "radio_spectrum" "off" "radio_sensors" "off" 0
+(qq)sa(sssssa(sss)a(sss))a(sssu)a(ss)a(ussuas) 1 0 "0.1.0-dev" 0 0 12 "usb_bridges" "on" "logic_analyzer" "on" "ble" "on" "ble_capture" "off" "ch347" "off" "pico" "off" "net_api" "off" "can_listen" "off" "modbus_read" "off" "ir" "off" "radio_spectrum" "off" "radio_sensors" "off" 0
 ```
 
 In order: API version, program version, [bridges](#bridges) with their buses and limits, the [state of each bus](#using-a-bus), flags (name and state), and the last 20 [USB power problems](#usb-power). Here no bridge is connected.

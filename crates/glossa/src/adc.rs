@@ -204,16 +204,34 @@ pub fn describe(reading: &AdcReading) -> (String, String) {
             ("raw", &reading.raw.to_string()),
             ("min", &reading.min_raw.to_string()),
             ("max", &reading.max_raw.to_string()),
-            ("reference", &reading.reference),
+            ("reference", &reference(&reading.reference)),
         ],
     ));
     details.extend(reading.notes.iter().map(|note| translated(note)));
     (title, details.join("\n"))
 }
 
-/// The note of a bridge whose channels only follow the order of its analog pins. The
-/// others stay as the daemon wrote them.
+/// The reference as the daemon wrote it, except for the one of the Pico.
+fn reference(text: &str) -> String {
+    match text.strip_suffix(", the nominal supply of the board") {
+        Some(volts) => fill(
+            &gettext("{volts}, the nominal supply of the board"),
+            &[("volts", volts)],
+        ),
+        None => text.to_owned(),
+    }
+}
+
+/// The notes about the pin of a channel. The others stay as the daemon wrote them.
 fn translated(note: &str) -> String {
+    let pin = || {
+        let own = note.strip_prefix("Channel ")?.strip_suffix('.')?;
+        let (channel, pin) = own.split_once(" is ")?;
+        (!pin.contains(' ')).then_some([("channel", channel), ("pin", pin)])
+    };
+    if let Some(parts) = pin() {
+        return fill(&gettext("Channel {channel} is {pin}."), &parts);
+    }
     let parts = || {
         let (channel, rest) = note.strip_prefix("Channel ")?.split_once(" is number ")?;
         let middle = " of the pins configured as analog, in order from ";

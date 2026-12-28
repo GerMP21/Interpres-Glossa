@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 # ADC
 
-Of the [bridges](../bridges.md) that Interpres knows, only the MCP2221 has analog inputs: up to three, on GP1, GP2 and GP3, with 10 bits. The examples of this page are with one.
+Of the [bridges](../bridges.md) that Interpres knows, two have analog inputs. The MCP2221 has up to three, on GP1, GP2 and GP3, with 10 bits. The examples of this page are with one. The [Raspberry Pi Pico](../pico.md), which is experimental, has [three with 12 bits](#a-raspberry-pi-pico).
 
 **Never apply more than the supply voltage of the chip to a pin, nor less than 0 V.** To measure a higher voltage, use a resistor divider.
 
@@ -36,7 +36,11 @@ $ interpres-cli adc read mcp2221-0001/adc 1 --reference 5.04
 Channel 1 is number 2 of the pins configured as analog, in order from GP1.
 ```
 
-Only a reference that the bridge can have is accepted: from 1 V to 5.5 V in an MCP2221.
+Only a reference that the bridge can have is accepted: from 1 V to 5.5 V in an MCP2221, and only 3.3 V in a Pico.
+
+## A Raspberry Pi Pico
+
+Its channels 0, 1 and 2 are always GP26, GP27 and GP28, from 0 to 3.3 V. Its reference is its own supply, so the volts are as exact as those 3.3 V. Its channel 3 measures the board itself, and is not offered.
 
 ## When the value is impossible
 
@@ -44,7 +48,7 @@ Interpres knows which values the converter of each bridge can give. With another
 
 ## Channels and pins
 
-The kernel only creates channels for the pins that are configured as analog in the chip, and numbers them in order. **If only GP3 is analog, it is channel 0.** If no pin is, the bridge has no `adc` bus.
+In an MCP2221, the kernel only creates channels for the pins that are configured as analog in the chip, and numbers them in order. **If only GP3 is analog, it is channel 0.** If no pin is, the bridge has no `adc` bus.
 
 Interpres never changes the function of a pin. The configuration is stored in the chip, and Microchip's MCP2221 utility changes it.
 

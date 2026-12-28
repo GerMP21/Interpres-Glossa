@@ -50,7 +50,7 @@ impl Spi {
         #[zbus(connection)] connection: &Connection,
     ) -> Result<SpiData, ApiError> {
         let bus = self.bus.as_str();
-        let open = self.context.adapters.spi.clone();
+        let open = self.context.open_spi(bus);
         let device = self
             .context
             .device(bus, &header, Protocol::Spi, move |node| open(node))?;

@@ -7,7 +7,7 @@ use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use adw::{prelude::*, subclass::prelude::*};
 use gtk::glib;
-use interpres_client::{Bridge, BusState, FlagState};
+use interpres_client::{Bridge, Bus, BusState, FlagState};
 
 use crate::{
     daemon::{Daemon, Equipment, State},
@@ -167,6 +167,7 @@ impl Home {
             for bus in &bridge.buses {
                 for protocol in Protocol::all_of_bus(&bus.protocol) {
                     let row = self.bus_row(&bus.id, protocol);
+                    row.set_title(&title(bridge, bus, protocol));
                     group.add(&row);
                     rows.push((bus.id.clone(), row));
                 }
@@ -182,6 +183,18 @@ impl Home {
     fn bus_row(&self, bus: &str, protocol: Protocol) -> adw::ActionRow {
         let open = self.imp().open.borrow().clone().expect("it has started");
         bus_row(bus, protocol, &protocol.name(), &open)
+    }
+}
+
+/// The name of a bus, which says which one it is if the bridge has several like it.
+fn title(bridge: &Bridge, bus: &Bus, protocol: Protocol) -> String {
+    let name = protocol.name();
+    let alike = |other: &&Bus| other.protocol == bus.protocol;
+    match bus.id.rsplit_once('/') {
+        Some((_, own)) if bridge.buses.iter().filter(alike).count() > 1 => {
+            format!("{name} ({own})")
+        }
+        _ => name,
     }
 }
 
@@ -266,19 +279,30 @@ fn warning(equipment: &Equipment, bridge: &Bridge) -> Option<String> {
         .any(|limit| limit.name == "experimental")
     {
         let only_serial = bridge.buses.iter().all(|bus| bus.protocol == "uart");
-        return Some(match equipment.flag("ch347") {
+        // Its flag has the name with which the identifier starts.
+        let flag = bridge.id.split('-').next().unwrap_or_default();
+        return Some(match equipment.flag(flag) {
             Some(FlagState::On) if only_serial => gettext(
-                "Experimental. Its kernel module is not loaded, so it only has its serial port.",
+                "Experimental. Its kernel module is not loaded, so it only has serial ports.",
             ),
             Some(FlagState::On) => gettext(
                 "Experimental. Nobody has tested it on our bench: do not trust its results without another tool.",
             ),
-            _ => gettext(
-                "Experimental, so only its serial port is on. To try the rest, turn on ch347 in /etc/interpres/flags.toml.",
+            _ if bridge.buses.is_empty() => fill(
+                &gettext(
+                    "Experimental, so it is off. To try it, turn on {flag} in /etc/interpres/flags.toml.",
+                ),
+                &[("flag", flag)],
+            ),
+            _ => fill(
+                &gettext(
+                    "Experimental, so only its serial port is on. To try the rest, turn on {flag} in /etc/interpres/flags.toml.",
+                ),
+                &[("flag", flag)],
             ),
         });
     }
-    let off = |bus: &&interpres_client::Bus| {
+    let off = |bus: &&Bus| {
         let mut all = Protocol::all_of_bus(&bus.protocol).peekable();
         all.peek().is_none() || all.any(|own| equipment.flag(own.flag()) != Some(FlagState::On))
     };

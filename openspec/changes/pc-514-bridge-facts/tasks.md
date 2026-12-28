@@ -29,5 +29,5 @@
 ## 5. Together
 
 - [x] 5.1 Update the guide, both READMEs if they mention it, `docs/reference` and the wiki with `just reference` and `just wiki`; verify with `docs/check`, look at the changed pages, and give Germán the commands to publish it.
-- [ ] 5.2 Run `just check`, and leave the containers and the VM to GitHub; verify that they pass there.
+- [x] 5.2 Run `just check`, and leave the containers and the VM to GitHub; verify that they pass there.
 - [ ] 5.3 On the bench, send at a wrong speed to each serial bridge and look at its counters; verify with a session of each one, and write in the table which ones count.

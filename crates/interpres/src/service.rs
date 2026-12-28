@@ -36,7 +36,7 @@ use std::{
     fs::File,
     io,
     os::fd::OwnedFd,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError, atomic::AtomicBool},
     time::Duration,
 };
 
@@ -71,6 +71,7 @@ use crate::{
     operations::Operator,
     power::Ports,
     sessions::{self, Environment, Recorder, format::Request, index::Index},
+    spi as spi_engine,
     worker::Worker,
 };
 
@@ -88,6 +89,8 @@ struct State {
     access: Access,
     ports: Ports,
     warnings: Vec<PowerWarning>,
+    /// Bridges, and whether an SPI answer of each one may still arrive.
+    lost_answers: HashMap<String, Arc<AtomicBool>>,
 }
 
 type SharedState = Arc<Mutex<State>>;
@@ -299,6 +302,24 @@ impl Context {
         self.authorizer
             .permit_requests(connection, header, &label, bus, voltage, session)
             .await
+    }
+
+    /// How to open an SPI bus, whose bridge can have others.
+    fn open_spi(&self, bus: &str) -> impl Fn(&Node) -> Box<dyn spi_engine::Adapter> + 'static {
+        let open = self.adapters.spi.clone();
+        let bridge = bus.split('/').next().unwrap_or_default().to_owned();
+        let lost = lock(&self.state)
+            .lost_answers
+            .entry(bridge)
+            .or_default()
+            .clone();
+        move |node| {
+            let adapter = open(node);
+            if node.bridge().late_spi_answers {
+                return Box::new(spi_engine::Guarded::new(adapter, lost.clone()));
+            }
+            adapter
+        }
     }
 
     /// Finds the caller's bus and starts its thread if needed.
@@ -711,12 +732,12 @@ impl Service {
         #[cfg(feature = "modbus")]
         let read_modbus = is_on("modbus_read");
         let shared = is_on("net_api");
-        let mut registry = Registry::new(&hardware.sysfs);
-        if is_on("ch347") {
-            registry.enable("ch347");
-        }
-        if is_on("logic_analyzer") {
-            registry.enable("logic_analyzer");
+        let labels = hardware.adapters.gpio_label.clone();
+        let mut registry = Registry::new(&hardware.sysfs).with_labels(labels);
+        for flag in ["ch347", "pico", "logic_analyzer"] {
+            if is_on(flag) {
+                registry.enable(flag);
+            }
         }
         if enabled {
             registry.refresh();
@@ -739,6 +760,7 @@ impl Service {
             access: Access::default(),
             ports: Ports::new(&hardware.sysfs),
             warnings: Vec::new(),
+            lost_answers: HashMap::new(),
         }));
         let index = Index::new(operator.recorder_now(|r| Ok(r.root().to_owned()))?);
         // Its objects are added before the name is requested.
@@ -921,6 +943,11 @@ impl Service {
             let (changes, lost, warnings) = {
                 let mut state = lock(&self.context.state);
                 let changes = state.registry.refresh();
+                for change in &changes {
+                    if change.kind == ChangeKind::Disconnected {
+                        state.lost_answers.remove(&change.bridge.id);
+                    }
+                }
                 let gone: Vec<_> = changes
                     .iter()
                     .filter(|change| change.kind == ChangeKind::Disconnected)

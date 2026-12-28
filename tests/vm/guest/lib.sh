@@ -86,3 +86,46 @@ use_nodes() {
 stub_node() { basename "$(dirname "$(grep -l 'SMBus stub' /sys/bus/i2c/devices/i2c-*/name)")"; }
 lirc_node() { basename "$(readlink -f /sys/class/lirc/* | grep /virtual/ | head -n 1)"; }
 sim_chip() { cat /sys/kernel/config/gpio-sim/interpres/bank/chip_name; }
+
+# The emulated Raspberry Pi Pico, from tests/vm/build-pico or from the image of CI.
+pico=${CARGO_TARGET_DIR:-$root/target}/vm-pico
+[ -d "$pico" ] || pico=/opt/pico
+
+# Installs its rule and loads its module, or ends the case and says what is missing.
+pico_or_leave() {
+    local module=$pico/$(uname -r)/pico-io.ko driver
+    [ -e "$module" ] || {
+        echo "note: the module of the Pico is not compiled for $(uname -r), so it was not checked"
+        exit 0
+    }
+    for driver in vhci-hcd dln2 i2c-dln2 spi-dln2 gpio-dln2 dln2-adc cdc-acm spidev i2c-dev; do
+        modinfo "$driver" >/dev/null 2>&1 || {
+            echo "note: this kernel has no $driver, so the Pico was not checked"
+            exit 0
+        }
+    done
+    install -m 644 "$pico"/60-pico-usb-io-board.rules /usr/lib/udev/rules.d
+    udevadm control --reload
+    modprobe -a vhci-hcd dln2 i2c-dln2 spi-dln2 gpio-dln2 dln2-adc cdc-acm spidev i2c-dev
+    if ! grep -q ^pico_io /proc/modules; then
+        modinfo -F depends "$module" | tr ',' '\n' | xargs -r modprobe -a
+        insmod "$module"
+    fi
+}
+
+plug_pico() { systemd-run --quiet --collect --unit pico "$pico/emulator"; }
+unplug_pico() { systemctl stop pico; }
+pico_id() {
+    cli --json bridges | python3 -Ic '
+import json, sys
+print(next(own["id"] for own in json.load(sys.stdin)["result"] if own["id"].startswith("pico-")))'
+}
+# Whether the daemon shows these buses, in any order.
+has_buses() { [ "$(buses | xargs -n 1 | sort)" = "$(xargs -n 1 <<<"$1" | sort)" ]; }
+# The nodes of its buses.
+pico_nodes() {
+    local usb
+    usb=$(dirname "$(grep -l '^6170$' /sys/bus/usb/devices/*/idProduct)")
+    find "$usb/" -name dev -path '*:1.*' -printf '%h\n' | xargs -n 1 basename |
+        grep -E '^(i2c-|spidev|iio:|ttyACM)' | grep -v "$(basename "$usb"/*:1.9/tty/*)"
+}

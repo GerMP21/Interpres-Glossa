@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 # SPI
 
-Only the [CH341A](#ch341a) offers SPI for now, and **it has not been tested with real hardware yet**. The examples use the simulated bridge of the tests.
+The [CH341A](#ch341a) offers SPI and, as experimental ones, the [CH347T](../bridges.md#ch347) and the [Raspberry Pi Pico](../pico.md). **None has been tested with real hardware yet.** The examples use the simulated bridge of the tests.
 
 ## Wiring
 
@@ -40,6 +40,7 @@ ef 40 18
 - `--clock` is the highest clock in Hz. The answer separates the one that was requested and the one that the driver accepted. **The real one is `unmeasured`.**
 - `--cs-high` is for the few chips that are selected with a high level.
 - A bridge with several chip selects has one bus for each: `/spi` is the first one and `/spi-cs1` the next.
+- After a transfer without an answer, a [Pico](../pico.md) sends nothing more by SPI until it is connected again, because the answer could arrive later.
 - What the [bridge cannot do](../bridges.md) is rejected before CS is activated. A transfer that is too long is never split, because the chip would take the second part as another command.
 
 ## Copy a flash memory

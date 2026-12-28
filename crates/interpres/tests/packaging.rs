@@ -43,6 +43,7 @@ fn installed_flags_change_nothing() {
         "can_listen",
         "modbus_read",
         "ch347",
+        "pico",
         "net_api",
         "ble_capture",
     ] {

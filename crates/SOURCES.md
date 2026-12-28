@@ -63,6 +63,7 @@ What `interpres/src/bridges.rs` says besides the limits of the drivers. Without 
 |---|---|
 | MCP2221: 10 bits, and from 3.0 to 5.5 V | [Datasheet of the MCP2221A](https://www.farnell.com/datasheets/2182406.pdf), Microchip |
 | CP2112: its pins accept 3.3 V and 5 V, with a highest input of 5.8 V if its VIO is over 2.2 V | [Datasheet of the CP2112](https://mouser.com/pdfdocs/CP2112.pdf), Silicon Labs, revision 1.2 |
+| Pico USB I/O Board: clocks, modes, longest transfers, errors, 12 bits and its channels, 3.3 V, pins, slowest serial speed, serial errors, firmware 0.15, drivers and names | Its [`INTEGRATION.md`](https://github.com/GerMP21/pico-usb-io-board/blob/a287892/INTEGRATION.md), at the commit `a287892` of 2026-12-28. Nothing of its module was copied, and nobody has checked it with a real board |
 | Reason for the lack of edges | The drivers `hid-mcp2221` and `hid-cp2112`, and our module for the CH347 |
 
 ## USB identifiers

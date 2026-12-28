@@ -59,6 +59,14 @@ fn flag(name: &str) -> Flag {
             gettext("Gives I2C, SPI and GPIO with a CH347."),
             gettext("Medium. Its driver is experimental, and is not part of Linux."),
         ),
+        "pico" => (
+            gettext("Raspberry Pi Pico"),
+            gettext("Gives I2C, SPI, GPIO, analog inputs and serial ports with one."),
+            gettext(
+                "Medium. It is experimental, its outputs stay on while the computer sleeps, and \
+                 5 V destroys it.",
+            ),
+        ),
         "net_api" => (
             gettext("Network access"),
             gettext("Lets another computer look at the data, without changing anything."),

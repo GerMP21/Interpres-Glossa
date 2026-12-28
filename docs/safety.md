@@ -45,6 +45,7 @@ Interpres tells you what it observed. It does not certify that a machine is safe
 - **Every write is recorded before it is done**, with the time, the program, the bus and the data, and the applications cannot delete that record. If it cannot be recorded, it is not done.
 - A write to an address where I2C memories usually are has its own warning, since it can erase the configuration of the equipment.
 - After a timeout, the result of a write is unknown. Nothing is repeated.
+- **An output of a [Raspberry Pi Pico](pico.md#when-the-computer-sleeps) stays on while the computer sleeps.** The board has no isolation either, so it is not for machines.
 
 ## Listening to Modbus is not reading from Modbus
 

@@ -21,6 +21,7 @@ just alpine-package-test      # the packages of the phone, in Alpine with OpenRC
 - **One at a time, and never while something compiles.** It takes 1 GB and two processors, and refuses to start with less than 3 GB available.
 - The exit code is the one of the command, 124 on timeout and 125 if the VM failed before the end. `check-runner` proves it with a crash and a hang.
 - `build` compiles what the cases install. `build-tools` compiles `canplayer` and `btvirt`, which belong to other projects, are GPL and only run as separate programs here.
+- `build-pico` downloads and compiles the firmware of the Pico as a program of this computer, and its kernel module. `build` calls it. They belong to [another project](https://github.com/GerMP21/pico-usb-io-board), and only the VM uses them.
 - A case that could not check something says it with `note:`.
 
 ## Cases
@@ -38,6 +39,7 @@ just alpine-package-test      # the packages of the phone, in Alpine with OpenRC
 | `7-ble` | BlueZ: scan, read, notifications; the capture through its own service | Two radios of `btvirt` |
 | `8-mcp2221` | The driver `hid-mcp2221` and raw I2C transfers | The bridge, in `guest/mcp2221.py` |
 | `9-ch347` | The [modules](../../kernel/ch347/README.md) loaded and unloaded one hundred times | Nothing. There is no bridge, so they do no work |
+| `10-pico` | The driver `pico-io` and those of Linux for DLN2 and serial ports, over USB/IP: every bus of the board | The board: its own firmware, compiled for a computer, with simulated pins |
 
 The daemon refuses the simulated I2C, GPIO, infrared and CAN nodes, because they belong to no USB bridge, and `2-permissions` and `6-can` check that it does. For the other cases, `crates/interpres/examples/simulated-buses.rs` runs the same daemon with a copy of sysfs that says that they do. Release builds cannot contain it.
 

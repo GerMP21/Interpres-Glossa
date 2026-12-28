@@ -89,6 +89,12 @@ impl Node {
         {
             return Err(Refusal::OtherDriver(driver));
         }
+        if protocol == Protocol::Uart
+            && let Some(ports) = bridge.serial_ports
+            && !usb_interface(&sysfs).is_some_and(|own| ports.contains(&own))
+        {
+            return Err(Refusal::UnexpectedProtocol(bridge.name));
+        }
         let name = entry
             .file_name()
             .and_then(|name| name.to_str())
@@ -136,15 +142,38 @@ impl Node {
         read_id(&self.usb.join("bcdDevice")).ok()
     }
 
+    /// The name that the bridge gives to itself, if it can be read.
+    #[must_use]
+    pub fn product(&self) -> Option<String> {
+        let text = fs::read_to_string(self.usb.join("product")).ok()?;
+        Some(text.trim().into())
+    }
+
+    /// Number of its USB interface.
+    #[must_use]
+    pub fn interface(&self) -> Option<&str> {
+        usb_interface(&self.sysfs)
+    }
+
+    /// The adapter of an I2C bus is `i2c-9`, and its node is `i2c-9/i2c-dev/i2c-9`.
+    fn adapter(&self) -> Option<&Path> {
+        self.sysfs.parent()?.parent()
+    }
+
+    /// The name that the driver gives to the adapter of an I2C bus.
+    #[must_use]
+    pub fn adapter_name(&self) -> Option<String> {
+        let text = fs::read_to_string(self.adapter()?.join("name")).ok()?;
+        Some(text.trim().into())
+    }
+
     /// The clock that an I2C bus has now, if it is known.
     #[must_use]
     pub fn i2c_clock(&self) -> Option<u32> {
         match self.bridge.i2c.as_ref()?.clock {
             I2cClock::Fixed(hz) => Some(hz),
-            // The adapter is `i2c-9`, and the node is `i2c-9/i2c-dev/i2c-9`.
             I2cClock::Range { .. } => {
-                let adapter = self.sysfs.parent()?.parent()?;
-                let text = fs::read_to_string(adapter.join("bus_frequency")).ok()?;
+                let text = fs::read_to_string(self.adapter()?.join("bus_frequency")).ok()?;
                 text.trim().parse().ok()
             }
         }
@@ -194,6 +223,13 @@ fn has_driver(node: &Path, usb: &Path, driver: &str) -> bool {
         .take_while(|path| *path != usb)
         .filter_map(|path| fs::read_link(path.join("driver")).ok())
         .any(|link| link.file_name().is_some_and(|name| name == driver))
+}
+
+/// The number in a component such as `1-2:1.0`.
+fn usb_interface(node: &Path) -> Option<&str> {
+    node.components()
+        .filter_map(|part| part.as_os_str().to_str())
+        .find_map(|part| part.split_once(':')?.1.strip_prefix("1."))
 }
 
 fn read_id(path: &Path) -> io::Result<u16> {

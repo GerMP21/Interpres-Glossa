@@ -30,6 +30,12 @@ nice -n 19 cargo build "${flags[@]}" -p interpres -p interpres-cli -p interpres-
 
 [ -d "${CARGO_TARGET_DIR:-target}/vm-tools" ] || command -v btvirt >/dev/null || tests/vm/build-tools
 
+# In CI, the image has it.
+pico=$(realpath -m "${CARGO_TARGET_DIR:-target}")/vm-pico
+[ -d "$pico" ] || [ -d /opt/pico ] || tests/vm/build-pico
+[ ! -d "$pico" ] || [ ! -e "/usr/lib/modules/${VM_KERNEL:-$(uname -r)}/build/include/config/auto.conf" ] ||
+    tests/docker/build-pico-module "$pico" "${VM_KERNEL:-$(uname -r)}"
+
 # The modules of the CH347, for the kernels whose headers are installed.
 for headers in /usr/lib/modules/*/build; do
     kernel=$(basename "$(dirname "$headers")")

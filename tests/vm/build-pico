@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Leaves in target/vm-pico the emulator of the Raspberry Pi Pico board, its rule and the
+# source of its module. They are of another project, and tests/docker/Dockerfile has the
+# commit.
+
+set -euo pipefail
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+docker build --target pico-tools --tag interpres-vm-pico "$root/tests/docker"
+container=$(docker create interpres-vm-pico)
+trap 'docker rm "$container" >/dev/null' EXIT
+mkdir -p "$root/target"
+rm -rf "$root/target/vm-pico"
+docker cp "$container:/pico" "$root/target/vm-pico"
+ls -l "$root/target/vm-pico"

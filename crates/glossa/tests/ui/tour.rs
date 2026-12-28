@@ -43,6 +43,12 @@ pub const CASES: &[Case] = &[
     ("tour_pictures_network_es", SPANISH, || pictures(network)),
     ("tour_pictures_radio_en", ENGLISH, || pictures(radio)),
     ("tour_pictures_radio_es", SPANISH, || pictures(radio)),
+    ("tour_pictures_pico_en", ENGLISH, || {
+        pictures_of(&pico_bench(), pico)
+    }),
+    ("tour_pictures_pico_es", SPANISH, || {
+        pictures_of(&pico_bench(), pico)
+    }),
     ("tour_large_text_en", ENGLISH, large),
     ("tour_large_text_es", SPANISH, large),
     ("tour_high_contrast", ENGLISH, contrast),
@@ -453,13 +459,61 @@ fn hide_scrollbars() {
 }
 
 fn pictures(visit: fn(&Bench, &User, Look<'_>)) {
-    let bench = bench();
+    pictures_of(&bench(), visit);
+}
+
+/// Only a Raspberry Pi Pico, since its names would hide the ones of the others.
+fn pico_bench() -> Bench {
+    let mut equipment = Equipment::new();
+    equipment.sysfs.plug_pico("1-2", "0015", 0);
+    let drivers = ["pico-i2c", "dln2-spi", "pico-gpio", "pico-adc"];
+    equipment.sysfs.load_pico("1-2", drivers, 9);
+    equipment.sysfs.pico_i2c("1-2", "pico-i2c2-1-2", 10);
+    let input = AdcInput::default();
+    for channel in 0..4 {
+        input.set(channel, 1000 * i64::from(channel), Some(0.805_664_062));
+    }
+    let (i2c, chip) = (I2cBus::new(), GpioChip::new(29));
+    equipment.start("pico = true", adapters(&i2c, &chip, &input));
+    Bench {
+        equipment,
+        i2c,
+        input,
+        can: CanBus::new(),
+        line: SerialLine::new(),
+    }
+}
+
+/// Its notice, its pins and what it keeps for itself.
+fn pico(_: &Bench, user: &User, look: Look<'_>) {
+    let press = |text: &str| user.press(&gettext(text));
+    let in_use = |by: &str| gettext("In use by {program}").replace("{program}", &gettext(by));
+    user.expect("Pico USB I/O Board");
+    look("pico");
+    press("Details and limits");
+    user.expect("i2c second bus");
+    look("pico-limits");
+    press("Details and limits");
+    user.press("GPIO");
+    for by in ["the I2C bus", "the SPI bus", "the serial ports"] {
+        user.expect(&in_use(by));
+    }
+    look("pico-gpio");
+    user.back();
+    press("Analog inputs");
+    let pin = gettext("Channel {channel} is {pin}.");
+    user.expect(&pin.replace("{channel}", "2").replace("{pin}", "GP28"));
+    look("pico-adc");
+    user.back();
+}
+
+fn pictures_of(bench: &Bench, visit: fn(&Bench, &User, Look<'_>)) {
     let user = User::start(&bench.equipment, 360);
     hide_scrollbars();
     let language = gettext("Sessions").to_lowercase();
     let differences = RefCell::new(Vec::new());
     let compares = same_environment();
-    visit(&bench, &user, &|name| {
+    visit(bench, &user, &|name| {
         for width in [360, 1200] {
             user.resize(width);
             user.expect_usable();

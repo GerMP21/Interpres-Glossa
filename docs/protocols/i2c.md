@@ -12,7 +12,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 3. SDA and SCL need pull-up resistors to the supply, usually 4.7 kΩ. Many modules already have them.
 4. Power the device before scanning.
 
-The clock depends on the bridge, and Interpres never changes it: [400 kHz in an MCP2221 and 100 kHz in the others](../bridges.md#i2c-limits). In a bridge whose administrator can choose it, the one that counts is the one that the kernel says at that moment. A program that asks for another one gets an error, and nothing is sent.
+The clock depends on the bridge, and Interpres never changes it: [400 kHz in an MCP2221 and 100 kHz in the others](../bridges.md#i2c-limits), except the [Pico](../pico.md), whose administrator chooses it. In a bridge whose administrator can choose it, the one that counts is the one that the kernel says at that moment. A program that asks for another one gets an error, and nothing is sent.
 
 ## Scan
 
@@ -39,11 +39,13 @@ Scanning sends traffic to every address, and can change the state of some device
 | `!!` | The probe failed. The reason is shown below the table. |
 | `??` | Not tested, because the bus failed or took too long |
 
-**Scanning is not harmless.** It sends the address (quick write) or reads one byte. Interpres reads at 0x30-0x37 and 0x50-0x5F, where some memories could take a quick write as a real one. A CP2112 has no quick write, so it reads everywhere, and reading clears the state of some chips. Do not scan a circuit that you do not know if it controls something.
+**Scanning is not harmless.** It sends the address (quick write) or reads one byte. Interpres reads at 0x30-0x37 and 0x50-0x5F, where some memories could take a quick write as a real one. A CP2112 and a Pico have no quick write, so they read everywhere, and reading clears the state of some chips. Do not scan a circuit that you do not know if it controls something.
 
 An answer only proves that something is there. Many different chips share an address.
 
 If nothing answers on a CP2112, there may be no devices or the bus may be stuck: its driver reports both the same way.
+
+A [Pico](../pico.md) tells them apart: silence, a device that refused a byte, something that holds the bus, and another master that won it are four different errors. Interpres repeats none of them.
 
 ## Read
 
@@ -144,4 +146,4 @@ Wrote 1 byte to 0x76, register 0xf4. The device returned the same when read.
 
 **Interpres never repeats a write.** If the result is unknown, read the register before trying again.
 
-A program can also write and then read without releasing the bus, with [`Transfer`](../api.md#i2c). Neither bridge accepts longer combinations.
+A program can also write and then read without releasing the bus, with [`Transfer`](../api.md#i2c). No bridge accepts longer combinations.

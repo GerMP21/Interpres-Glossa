@@ -59,6 +59,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
   - [Interactive mode](cli-syntax.md)
   - [Scripts](scripts.md)
 - [Bridges](bridges.md)
+  - [Raspberry Pi Pico](pico.md)
 - [Permissions and writes](security.md)
 - [Errors](errors.md)
 

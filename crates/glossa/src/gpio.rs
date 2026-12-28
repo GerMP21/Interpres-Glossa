@@ -44,9 +44,23 @@ impl Known {
             Self::Input(true) => gettext("Input, high"),
             Self::Output(false) => gettext("Output, low"),
             Self::Output(true) => gettext("Output, high"),
-            Self::UsedBy(program) => fill(&gettext("In use by {program}"), &[("program", program)]),
+            Self::UsedBy(program) => fill(
+                &gettext("In use by {program}"),
+                &[("program", &keeper(program))],
+            ),
             Self::Failed(reason) => reason.clone(),
         }
+    }
+}
+
+/// Who keeps a line of a bridge. Another program keeps its own name.
+fn keeper(name: &str) -> String {
+    match name {
+        "the I2C bus" => gettext("the I2C bus"),
+        "the SPI bus" => gettext("the SPI bus"),
+        "the serial ports" => gettext("the serial ports"),
+        "the Pico itself" => gettext("the Pico itself"),
+        other => other.to_owned(),
     }
 }
 

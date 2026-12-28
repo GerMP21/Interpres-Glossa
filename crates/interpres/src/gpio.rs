@@ -55,6 +55,16 @@ pub trait Adapter: Send {
     fn release(&mut self, line: u32) -> io::Result<()>;
 }
 
+/// The label of a chip, which says who has its lines.
+///
+/// # Errors
+///
+/// Fails if the chip cannot be opened or belongs to another device now.
+pub fn label(node: &Node) -> io::Result<String> {
+    let chip = Chip::from_path(KernelAdapter::new(node).path()?).map_err(kernel_error)?;
+    Ok(chip.info().map_err(kernel_error)?.label)
+}
+
 /// A chip of this computer, already checked to belong to a bridge.
 pub struct KernelAdapter {
     node: Node,

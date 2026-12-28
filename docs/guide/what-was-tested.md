@@ -31,6 +31,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 | Modbus over the network | Yes, with a simulated device | No | No |
 | SPI, and copies of memories | Yes | No | No |
 | CH347 and its kernel module | Yes | It compiles, loads and installs, without a CH347 | No |
+| Raspberry Pi Pico | Yes | Yes, with its real module, and its firmware running on a computer with simulated pins | No |
 | Logic analyzer | Yes, with the simulated one of sigrok | No | No |
 | Radio spectrum | Yes | No | No. It was tried once with a generic receiver, see below |
 | Radio sensors | Yes | No | No. A real receiver heard none in our place, see below |

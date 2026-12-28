@@ -15,7 +15,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 | Type in that console | [Send text or bytes](../protocols/uart.md#send) | The same |
 | Keep a copy of a flash memory | [Read it twice and compare](../protocols/spi.md#copy-a-flash-memory) | An SPI programmer and a clip |
 | Turn on a relay, or read a button | [Use GPIO lines](../protocols/gpio.md) | A bridge with GPIO |
-| Measure a small voltage | [Read an analog input](../protocols/adc.md) | An MCP2221 |
+| Measure a small voltage | [Read an analog input](../protocols/adc.md) | An MCP2221, or a [Raspberry Pi Pico](../pico.md) |
 | Know whether a sensor of 4 to 20 mA, its cable or the PLC is wrong | [Measure its current](../protocols/current-loop.md) and what it means | An MCP2221, alone or with an ADS1115, a resistor, and a loop that can be stopped |
 | Know the faults of a machine | [Listen to CAN and J1939](../protocols/j1939.md) | An isolated CAN adapter |
 | Know who is on an ISOBUS and who does not answer | [List what was heard](../protocols/j1939.md#who-is-on-the-isobus) | The same |
@@ -30,7 +30,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 | Talk with a board of the network | [Exchange UDP and TCP messages](../protocols/network.md) | The network |
 | Repeat the code of a remote control | [Record it and send it](../protocols/infrared.md) | An infrared transceiver |
 
-Of these, **CAN, Modbus, infrared, the radio receiver and the CH347 adapter are off** in a new installation. [Turn on](../installation-pc.md#turn-on-what-is-off) the ones that you need.
+Of these, **CAN, Modbus, infrared, the radio receiver, and the CH347 and Raspberry Pi Pico adapters are off** in a new installation. [Turn on](../installation-pc.md#turn-on-what-is-off) the ones that you need.
 
 ## With what you obtained
 

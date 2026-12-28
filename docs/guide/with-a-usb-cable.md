@@ -31,7 +31,7 @@ Brands change the chip without notice, so check yours.
 ## Which ones do not appear
 
 - **An original Arduino Uno**, whose USB chip is of Arduino itself.
-- **Boards where the microcontroller has the USB**, such as a Raspberry Pi Pico, or an ESP32-S3 or ESP32-C3 connected by its own USB port. Some of these have a second connector with a chip of the table: use that one.
+- **Boards where the microcontroller has the USB**, such as a Raspberry Pi Pico with its own program, or an ESP32-S3 or ESP32-C3 connected by its own USB port. Some of these have a second connector with a chip of the table: use that one. A Pico can also become an [adapter](../pico.md), with a certain firmware.
 - **A phone, a printer, a disk or a camera.** They do not have a serial console on USB.
 
 Interpres ignores what it does not know, on purpose: that is how it never touches something internal. It says `No bridges connected`, and breaks nothing.

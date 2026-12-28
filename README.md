@@ -130,7 +130,7 @@ If your board has a USB to serial chip, the cable is enough to use its **serial 
 It works with the chips CP210x, CH340, FTDI and some of MaxLinear. `interpres-cli bridges` shows the board if its chip is known.
 
 - **A cable alone gives no I2C, SPI, GPIO or CAN.** Those need an adapter.
-- **An original Arduino Uno and a Raspberry Pi Pico do not appear**, because they have another type of USB.
+- **An original Arduino Uno, and a Raspberry Pi Pico with its own program, do not appear**, because they have another type of USB.
 - **Opening the port can restart the board.**
 
 [Everything that works with a USB cable](docs/guide/with-a-usb-cable.md)
@@ -154,7 +154,7 @@ It works with the chips CP210x, CH340, FTDI and some of MaxLinear. `interpres-cl
 | Bluetooth LE | The Bluetooth of the computer | Simulated and virtual machine |
 | WiFi, UDP and TCP | The network of the computer | Simulated |
 
-The CH347 and infrared are experimental, and off. Before you buy, read [what to buy](docs/guide/what-to-buy.md) and [what each adapter gives](docs/guide/with-each-adapter.md).
+The CH347, the [Raspberry Pi Pico](docs/pico.md) with its own firmware, and infrared are experimental, and off. Before you buy, read [what to buy](docs/guide/what-to-buy.md) and [what each adapter gives](docs/guide/with-each-adapter.md).
 
 ## How to
 

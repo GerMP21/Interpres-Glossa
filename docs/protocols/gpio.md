@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 # GPIO
 
-Lines are numbered from 0. In the MCP2221, line 0 is GP0. In the CP2112, line 0 is GPIO.0.
+Lines are numbered from 0. In the MCP2221, line 0 is GP0. In the CP2112, line 0 is GPIO.0. In a [Raspberry Pi Pico](../pico.md#pins), line 0 is GP0, which belongs to a serial port.
 
 ## Look
 
@@ -23,7 +23,7 @@ $ interpres-cli gpio get mcp2221-0001/gpio 0
 Line 0 is low.
 ```
 
-A line that the bridge needs for something else has its reason in **Used by**, and Interpres does not read or change it. No bridge of today has one.
+A line that the bridge needs for something else has its reason in **Used by**, and Interpres does not read or change it. Only the Pico has some: the pins of its I2C, SPI and serial ports, and two of the board.
 
 Reading never changes the direction of a line. A pin of the MCP2221 that has another function, such as the [ADC](adc.md), gives an error and is left as it is.
 
@@ -61,4 +61,4 @@ interpres-cli gpio watch mcp2221-0001/gpio 1 --every 50
 
 This reads the line every 50 ms and shows each change that it sees. **Shorter changes are lost.**
 
-Neither bridge can announce edges. The MCP2221 has no interrupts, and the driver of the CP2112 reads the lines every few milliseconds, so Interpres does not present that as edges. To measure pulses, use a logic analyzer.
+No bridge announces edges for now. The MCP2221 has no interrupts, and the driver of the CP2112 reads the lines every few milliseconds, so Interpres does not present that as edges. To measure pulses, use a logic analyzer.

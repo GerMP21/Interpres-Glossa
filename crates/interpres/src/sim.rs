@@ -209,6 +209,7 @@ pub fn adapters(i2c: &I2cBus, chip: &GpioChip, input: &AdcInput) -> Adapters {
         traffic: Arc::new(|| Err(Errno::NOENT.into())),
         i2c: Arc::new(move |node| i2c.adapter(node.bridge())),
         gpio: Arc::new(move |_| chip.adapter()),
+        gpio_label: Arc::new(|node| std::fs::read_to_string(node.sysfs().join("label"))),
         adc: Arc::new(move |_| Box::new(input.clone())),
         uart: Arc::new(|_| Box::new(NoSerial)),
         spi: Arc::new(|_| SpiBus::default().adapter()),

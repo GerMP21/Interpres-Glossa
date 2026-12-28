@@ -28,6 +28,7 @@ These are safety rules, not missing work. No setting changes them.
 - **It cannot tell you the voltage of a circuit** before you connect it. Use a multimeter.
 - **It cannot tell whether an adapter is isolated**, or whether it is RS-232 or TTL. Both look the same through USB.
 - **It does not announce edges of a GPIO line.** The known bridges cannot do it, so it reads the line periodically and says that short changes are lost.
+- **It cannot turn off the outputs of a [Raspberry Pi Pico](../pico.md#when-the-computer-sleeps)** while the computer sleeps. They stay as they were.
 - **SPI does not say whether a chip is there.** Only an answer that you recognize does.
 - **A radio spectrum has no exact levels.** They are relative, and no signal observed does not mean that nothing transmits. See [what the levels say](../protocols/radio.md#what-the-levels-say).
 - **Circuits of 1.8 V are not supported.** Interpres works with 3.3 V and 5 V.
@@ -46,7 +47,7 @@ These are outside the first version:
 - Look for Modbus devices on a network, or read Modbus over TLS or with RTU frames inside TCP.
 - 1-Wire, QSPI, JTAG, SWD, I2S, DMX512 and SDI-12.
 - Sensors of 0 to 20 mA or 0 to 10 V, HART, and giving the current of a [loop of 4 to 20 mA](../protocols/current-loop.md), which it only measures.
-- Count reception errors with a serial cable that is not FTDI. It says that they are unavailable.
+- Count reception errors with a serial cable that is not FTDI, nor a Raspberry Pi Pico. It says that they are unavailable.
 - I2C or SPI with an FT232H. Only its serial port works.
 - LoRa, voice and other radio. The [spectrum](../protocols/radio.md) only shows that something transmits. It also [reads known sensors](read-radio-sensors.md) of 433 and 915 MHz, but never the code of a remote control, a key or an alarm.
 - Windows, macOS, Android and iPhone.
