@@ -42,6 +42,7 @@ pub mod power;
 #[cfg(any(feature = "logic-analyzer", feature = "radio-spectrum"))]
 mod program;
 mod properties;
+pub mod pwm;
 #[cfg(feature = "radio-spectrum")]
 pub mod radio;
 #[cfg(feature = "net-api")]

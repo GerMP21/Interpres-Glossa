@@ -3588,3 +3588,104 @@ async fn edges_are_shown_with_what_was_lost() {
         stderr(&output)
     );
 }
+
+#[tokio::test]
+async fn signals_are_shown_before_and_stop_with_the_command() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_pico("1-2", "0015", 0);
+    let drivers = ["pico-i2c", "dln2-spi", "pico-gpio", "pico-adc"];
+    sysfs.load_pico("1-2", drivers, 9);
+    sysfs.pico_pwm("1-2", true);
+    let chip = interpres::sim::PwmChip::default();
+    let mut adapters = I2cBus::new().adapters();
+    let own = chip.clone();
+    adapters.pwm = Arc::new(move |_| Box::new(own.adapter()));
+    let _service = serve_flags(&bus, &sysfs, adapters, "pico = true").await;
+    let run = async |args: &[&str]| cli(bus.address(), args).await;
+    let pwm = "pico-e660/pwm";
+
+    let output = run(&[
+        "pwm",
+        "round",
+        pwm,
+        "0",
+        "--frequency",
+        "50",
+        "--duty",
+        "7.5",
+    ])
+    .await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(stdout(&output).contains("1.5 ms every 20 ms (50 Hz, 7.5 %)"));
+    assert!(stdout(&output).contains("nobody measured it"));
+
+    // Without an answer, nothing starts, and everything was shown.
+    let set = [
+        "pwm",
+        "set",
+        pwm,
+        "0",
+        "--period",
+        "20ms",
+        "--pulse",
+        "1.5ms",
+        "--voltage",
+        "3.3",
+        "--hold",
+        "0.2",
+    ];
+    let output = run(&set).await;
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    let text = stderr(&output);
+    assert!(text.contains("will make 1.5 ms every 20 ms"), "{text}");
+    assert!(text.contains("goes on while the computer sleeps"), "{text}");
+    assert!(chip.log().is_empty());
+
+    let output = run(&[&["--json"], &set[..], &["--yes"]].concat()).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let lines: Vec<Value> = stdout(&output)
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("each line is JSON"))
+        .collect();
+    assert_eq!(lines[0]["result"]["period_ns"], 20_000_000);
+    assert_eq!(lines[0]["result"]["state"], "on");
+    assert_eq!(lines[1]["result"]["state"], "off");
+    let once = ["set 0 1500000/20000000", "release 0"];
+    assert_eq!(chip.log(), once);
+    assert!(chip.on().is_empty());
+
+    for wrong in [
+        &["pwm", "set", pwm, "0", "--period", "20", "--pulse", "1ms"][..],
+        &["pwm", "set", pwm, "0", "--period", "20ms"],
+        &[
+            "pwm",
+            "set",
+            pwm,
+            "0",
+            "--period",
+            "20ms",
+            "--frequency",
+            "50",
+            "--duty",
+            "5",
+        ],
+    ] {
+        assert_eq!(run(wrong).await.status.code(), Some(2), "{wrong:?}");
+    }
+
+    // A script shows the real values before it starts, and leaves nothing on.
+    let file = bus.directory().join("servo.txt");
+    let script = "bus pwm\nvoltage 3.3\nround 0 20ms 1ms\nset 0 20ms 1.5ms\nwait 50ms\nrelease";
+    std::fs::write(&file, script).expect("it is written");
+    let path = file.to_str().expect("it is text").to_owned();
+    let output = run(&["script", "run", &path, "--yes"]).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stderr(&output);
+    assert!(
+        text.contains("The bridge makes 1.5 ms every 20 ms"),
+        "{text}"
+    );
+    assert!(text.contains("goes on while the computer sleeps"), "{text}");
+    assert_eq!(chip.log(), [once, once].concat());
+}

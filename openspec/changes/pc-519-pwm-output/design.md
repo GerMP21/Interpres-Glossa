@@ -61,6 +61,12 @@ With `rustix`, as in `infrared.rs` and `uart.rs`, from the definitions of `linux
 
 A fake chip for units and containers. In the VM, the emulator writes each change of its pins, so the test sees what the board was told, also after killing the client and the daemon.
 
+### When the service or the board leave
+
+The command that holds a signal or a GPIO output follows the bridges meanwhile, and ends with an error if its bridge or the service leave. The VM showed that it went on as if the signal were there.
+
+polkit asks once in each session, before the values of a later signal are known. So the confirmation of the client is the one that has the real values and the warning, for every signal.
+
 ## Risks / Trade-offs
 
 - [It moves a motor or a servo by surprise] → Permission, voltage, real values, a notice on every page and the end with its client. Machinery stays listen-only: the pages say that this is for the bench and not for a machine.

@@ -12,7 +12,10 @@ use interpres_decoders::{
     profiles::{self, Profile, Step},
 };
 
-use crate::syntax::{self, I2cTransfer, SpiTransfer, SyntaxError};
+use crate::{
+    pwm::{self, Wanted},
+    syntax::{self, I2cTransfer, SpiTransfer, SyntaxError},
+};
 
 /// Describes a word that starts a line.
 pub struct Entry {
@@ -42,7 +45,7 @@ const LONGEST_WATCH: Duration = Duration::from_secs(60);
 
 const VOLTAGE: &str = "Declare the circuit's voltage, which writes need";
 
-pub const COMMANDS: [Entry; 18] = [
+pub const COMMANDS: [Entry; 22] = [
     entry(
         "i2c",
         "[",
@@ -101,6 +104,20 @@ pub const COMMANDS: [Entry; 18] = [
         "Measure once with a DS18B20",
     ),
     entry("onewire", "voltage", "voltage 3.3|5", VOLTAGE),
+    entry(
+        "pwm",
+        "round",
+        "round CHANNEL PERIOD PULSE",
+        "Show the signal that the bridge would make, such as `round 0 20ms 1.5ms`",
+    ),
+    entry(
+        "pwm",
+        "set",
+        "set CHANNEL PERIOD PULSE",
+        "Make a signal until `release` or leaving the bus",
+    ),
+    entry("pwm", "release", "release", "Stop every signal"),
+    entry("pwm", "voltage", "voltage 3.3|5", VOLTAGE),
     entry("i2c", "voltage", "voltage 3.3|5", VOLTAGE),
     entry("gpio", "voltage", "voltage 3.3|5", VOLTAGE),
     entry(
@@ -143,6 +160,10 @@ pub enum Command {
     Search,
     /// The temperature of a DS18B20.
     Measure(Number),
+    /// The signal that a channel would make.
+    Round(u32, Wanted),
+    /// A signal in a channel.
+    Signal(u32, Wanted),
     /// Millivolts.
     Voltage(u32),
 }
@@ -190,7 +211,7 @@ impl Command {
         match self {
             Self::Transfer { transfer, .. } => !transfer.only_reads(),
             // Any byte may be a write for the chip.
-            Self::Set(..) | Self::Spi { .. } => true,
+            Self::Set(..) | Self::Signal(..) | Self::Spi { .. } => true,
             // In 1-Wire even reading sends commands.
             Self::Search | Self::Measure(_) => true,
             // A chip can also be asleep, which is only known when it is read.
@@ -221,7 +242,7 @@ pub fn parse(line: &str, protocol: Option<&str>) -> Result<Command, SyntaxError>
         return fail(start, format!("`{word}` is not a command"));
     }
     if !needed.iter().any(|own| Some(*own) == protocol) {
-        let article = if ["gpio", "onewire"].contains(&needed[0]) {
+        let article = if ["gpio", "onewire", "pwm"].contains(&needed[0]) {
             "a"
         } else {
             "an"
@@ -306,6 +327,25 @@ pub fn parse(line: &str, protocol: Option<&str>) -> Result<Command, SyntaxError>
             }
         }
         "list" => Command::List,
+        "round" | "set" if protocol == Some("pwm") => {
+            let channel = numeric(argument("The channel")?)?;
+            let mut time = |what: &str| {
+                let (position, word) = argument(what)?;
+                pwm::parse_time(word).map_err(|error| SyntaxError {
+                    position,
+                    message: format!("`{word}`: {error}"),
+                })
+            };
+            let wanted = Wanted {
+                period_ns: time("The period, such as `20ms`,")?,
+                pulse_ns: time("The pulse, such as `1.5ms`,")?,
+            };
+            if name == "set" {
+                Command::Signal(channel, wanted)
+            } else {
+                Command::Round(channel, wanted)
+            }
+        }
         "get" => Command::Get(numeric(argument("The line")?)?),
         "set" => {
             let line = numeric(argument("The line")?)?;

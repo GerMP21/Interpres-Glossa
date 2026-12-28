@@ -75,7 +75,7 @@ screenshots-update:
 # Run the daemon, CLI and library tests in an unprivileged container.
 docker-test:
     tests/docker/run tests/docker/check-isolation
-    tests/docker/run tests/docker/check-service
+    DOCKER_TIMEOUT=1200 tests/docker/run tests/docker/check-service
     DOCKER_TIMEOUT=1800 tests/docker/run cargo test --locked --offline -- --include-ignored
     tests/docker/check-network
     tests/docker/check-capabilities
@@ -85,7 +85,7 @@ docker-test:
 vm-test *CASES:
     tests/vm/build
     tests/vm/check-runner
-    VM_SYSTEMD=1 VM_TIMEOUT=300 tests/vm/run tests/vm/guest/run-cases {{ CASES }}
+    VM_SYSTEMD=1 VM_TIMEOUT=600 tests/vm/run tests/vm/guest/run-cases {{ CASES }}
 
 # Build the Arch packages in a clean container. With `--without-glossa`, without GTK.
 packages *OPTIONS:

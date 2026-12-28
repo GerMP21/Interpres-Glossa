@@ -32,7 +32,7 @@ use crate::{
     error_view::ErrorView,
     log::hex,
     sessions::{ask_text, in_page},
-    text::{self, fill, gettext, level, ngettext},
+    text::{self, fill, gettext, level, ngettext, signal},
     widgets::{
         CommandLine, action_button, announce_changes, ask, column, note, text_box, when_pressed,
     },
@@ -504,15 +504,30 @@ impl Editor {
 
     /// Lists the writes and asks for them.
     async fn accept(&self, plan: &Plan) -> bool {
-        let writes = plan.writes();
-        if writes.is_empty() {
+        if plan.writes().is_empty() {
             return true;
         }
+        // The signals that the bridge would really make, which must be seen before.
+        let own = plan.clone();
+        let look = move |client: interpres_client::Client| async move { own.look(&client).await };
+        let looked = self.daemon.call(look).await;
+        let Some(writes) = self.error.report(looked) else {
+            return false;
+        };
         let lines: Vec<_> = writes
             .iter()
             .map(|write| {
                 let voltage = level(write.voltage_mv);
-                format!("{}: {} · {} · {voltage}", write.line, write.text, write.bus)
+                let text = format!("{}: {} · {} · {voltage}", write.line, write.text, write.bus);
+                let Some(real) = &write.real else {
+                    return text;
+                };
+                let real = signal(real.period_ns, real.pulse_ns);
+                let about = gettext(
+                    "The bridge makes {signal}. It goes on while the computer sleeps, if the USB \
+                     port keeps its power.",
+                );
+                format!("{text}\n{}", fill(&about, &[("signal", &real)]))
             })
             .collect();
         let count = ngettext(
@@ -650,6 +665,14 @@ fn describe_answer(answer: &Answer) -> String {
                 text
             }
         }
+        Answer::Rounded(own) => fill(
+            &gettext("It would make {signal}"),
+            &[("signal", &signal(own.period_ns, own.pulse_ns))],
+        ),
+        Answer::Signal(own) => fill(
+            &gettext("On: {signal}"),
+            &[("signal", &signal(own.period_ns, own.pulse_ns))],
+        ),
         Answer::Voltage(check) if check.warning.is_empty() => gettext("Declared"),
         Answer::Voltage(check) => check.warning.clone(),
         Answer::Edges(watched) => {

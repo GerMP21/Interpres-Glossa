@@ -39,13 +39,13 @@ Interpres tells you what it observed. It does not certify that a machine is safe
 | Modbus, listening | **Only listen.** | The port is opened without permission to write. |
 | Modbus, reading on a serial line | **Sends requests** to read. It cannot write. | Only functions 01 to 04 exist. It listens first, refuses if somebody else speaks, and asks for a confirmation. |
 | Modbus, reading over the network | **Sends requests** to read. It cannot write. | Only functions 01 to 04 exist. It cannot listen first, so it asks for a confirmation for each device, and limits how often it asks. |
-| I2C, SPI, UART, GPIO | Can write. | Each write needs a declared voltage and a confirmation. **Do not use them on a machine in service.** |
+| I2C, SPI, UART, GPIO, 1-Wire, PWM | Can write. | Each write needs a declared voltage and a confirmation. **Do not use them on a machine in service.** |
 
 - Both CAN and Modbus are off in a new installation.
 - **Every write is recorded before it is done**, with the time, the program, the bus and the data, and the applications cannot delete that record. If it cannot be recorded, it is not done.
 - A write to an address where I2C memories usually are has its own warning, since it can erase the configuration of the equipment.
 - After a timeout, the result of a write is unknown. Nothing is repeated.
-- **An output of a [Raspberry Pi Pico](pico.md#when-the-computer-sleeps) stays on while the computer sleeps.** The board has no isolation either, so it is not for machines.
+- **An output or a [PWM signal](protocols/pwm.md) of a [Raspberry Pi Pico](pico.md#when-the-computer-sleeps) stays on while the computer sleeps.** A servo or a motor would go on moving. The board has no isolation either, so it is not for machines.
 
 ## Listening to Modbus is not reading from Modbus
 

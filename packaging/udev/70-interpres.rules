@@ -8,7 +8,7 @@
 # ModemManager must not probe serial ports, since that sends bytes to the circuit.
 
 ACTION=="remove", GOTO="interpres_end"
-SUBSYSTEM!="i2c-dev|gpio|iio|lirc|tty|spi|spidev|usb", GOTO="interpres_end"
+SUBSYSTEM!="i2c-dev|gpio|iio|lirc|pwm|tty|spi|spidev|usb", GOTO="interpres_end"
 
 # MCP2221 i2c
 SUBSYSTEM=="i2c-dev", KERNEL=="i2c-*", ATTRS{idVendor}=="04d8", ATTRS{idProduct}=="00dd", GROUP="interpres", MODE="0660"
@@ -168,6 +168,9 @@ SUBSYSTEM=="iio", KERNEL=="iio:device*", ATTRS{idVendor}=="1d50", ATTRS{idProduc
 
 # Pico USB I/O Board uart
 SUBSYSTEM=="tty", KERNEL=="ttyUSB*|ttyACM*", ATTRS{idVendor}=="1d50", ATTRS{idProduct}=="6170", GROUP="interpres", MODE="0660", ENV{ID_MM_PORT_IGNORE}="1"
+
+# Pico USB I/O Board pwm
+SUBSYSTEM=="pwm", KERNEL=="pwmchip*", ATTRS{idVendor}=="1d50", ATTRS{idProduct}=="6170", GROUP="interpres", MODE="0660"
 
 # CH341A: give its chip selects, and no other SPI device, to spidev
 ACTION=="add", SUBSYSTEM=="spi", DRIVER=="", \

@@ -2,25 +2,25 @@
 
 ## 1. The daemon
 
-- [ ] 1.1 Add the protocol, its udev rule and its facts, with the channels that share their period; verify that a chip without a node is not offered and says why, that the chips of the computer are never listed, and with the test of `docs/bridges.md`.
-- [ ] 1.2 Speak with the node; verify the size of the structure and the numbers of the requests against `linux/pwm.h`, and each error of the kernel with the fake chip.
-- [ ] 1.3 Add `Round`, `Set` and `Release`; verify without permission, without voltage, without a session, limits, shared periods, a pin in use as GPIO, a difference when reading back and a timeout. Update `docs/api.md`.
-- [ ] 1.4 Release with the bus, the client and the service; verify that no path stops a signal with a period of 0, and that two signals of one client are both released if one fails.
-- [ ] 1.5 Describe the operations in the published format; verify with `just session-format`.
+- [x] 1.1 Add the protocol, its udev rule and its facts, with the channels that share their period; verify that a chip without a node is not offered and says why, that the chips of the computer are never listed, and with the test of `docs/bridges.md`.
+- [x] 1.2 Speak with the node; verify the size of the structure and the numbers of the requests against `linux/pwm.h`, and each error of the kernel with the fake chip.
+- [x] 1.3 Add `Round`, `Set` and `Release`; verify without permission, without voltage, without a session, limits, shared periods, a pin in use as GPIO, a difference when reading back and a timeout. Update `docs/api.md`.
+- [x] 1.4 Release with the bus, the client and the service; verify that no path stops a signal with a period of 0, and that two signals of one client are both released if one fails.
+- [x] 1.5 Describe the operations in the published format; verify with `just session-format`.
 
 ## 2. Clients and report
 
-- [ ] 2.1 Add the commands, with both kinds of units, `--hold`, `--json` and scripts; verify that the confirmation has the real values and the warning, the equivalent command, and that Ctrl+C stops the signal. Write `docs/protocols/pwm.md` with `just reference`.
-- [ ] 2.2 Add the page of Glossa and the notice on every page, in both languages; verify that moving a control sends nothing, at 360 and 1200 pixels with new pictures, and update `docs/glossa.md`.
-- [ ] 2.3 Show the signals in the report in both languages; verify that nothing says measured.
+- [x] 2.1 Add the commands, with both kinds of units, `--hold`, `--json` and scripts; verify that the confirmation has the real values and the warning, the equivalent command, and that Ctrl+C stops the signal. Write `docs/protocols/pwm.md` with `just reference`.
+- [x] 2.2 Add the page of Glossa and the notice on every page, in both languages; verify that moving a control sends nothing, at 360 and 1200 pixels with new pictures, and update `docs/glossa.md`.
+- [x] 2.3 Show the signals in the report in both languages; verify that nothing says measured.
 
 ## 3. With the real drivers
 
-- [ ] 3.1 Add PWM to the case of the board; verify the servo signal, the shared period, and the end after killing the client and the daemon, with a kernel that has the node, and that an older one does not offer it.
+- [x] 3.1 Add PWM to the case of the board; verify the servo signal, the shared period, and the end after killing the client and the daemon, with a kernel that has the node. No kernel older than 6.17 is installed here, so its absence is verified with the fake `/sys` of 1.1, and the case checks it if it finds such a kernel.
 
 ## 4. Manual and wiki
 
-- [ ] 4.1 Update `docs/safety.md`, the page of the board, what it can do, what it cannot, what was tested and both READMEs, and run `just wiki`; verify with `docs/check`, and give Germán the commands to publish it.
+- [x] 4.1 Update `docs/safety.md`, the page of the board, what it can do, what it cannot, what was tested and both READMEs, and run `just wiki`; verify with `docs/check`, and give Germán the commands to publish it.
 
 ## 5. Together
 

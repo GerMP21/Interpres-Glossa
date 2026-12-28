@@ -445,7 +445,7 @@ impl Stand {
             let subject = widget.is::<SpectrumChart>()
                 || (widget.is_mapped()
                     && match &*widget.widget_name() {
-                        "chip-values" | "loop-values" => true,
+                        "chip-values" | "loop-values" | "heard-sensors" => true,
                         // They stay above the values, which matter more.
                         "loop-warnings" => !measured,
                         _ => false,
@@ -732,6 +732,10 @@ fn is_of_a_reached_group(widget: &gtk::Widget, reached: &[gtk::Widget]) -> bool 
 
 /// Puts zeros in the times, the dates and the durations.
 fn without_times(text: &str) -> String {
+    // The times of a PWM signal are what somebody asked for, and do not change.
+    if text.contains("Hz, ") && text.ends_with(" %)") {
+        return text.into();
+    }
     let words: Vec<_> = text.split_inclusive([' ', '\n']).collect();
     let mut steady = String::new();
     for (position, word) in words.iter().enumerate() {

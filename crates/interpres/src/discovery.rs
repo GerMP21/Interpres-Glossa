@@ -116,6 +116,15 @@ impl Registry {
                 limit.value = control.into();
             }
         }
+        let has_signals = nodes.iter().any(|node| node.protocol() == Protocol::Pwm);
+        if enabled && driven && !has_signals {
+            for limit in limits
+                .iter_mut()
+                .filter(|own| own.name == bridges::PWM_LIMIT)
+            {
+                limit.value = bridges::PWM_MISSING.into();
+            }
+        }
         if let Err(problem) = model.check_firmware(any.firmware()) {
             for limit in limits.iter_mut().filter(|limit| limit.name == "firmware") {
                 limit.value = format!("{problem}. Its buses cannot be used");
@@ -367,7 +376,8 @@ fn channel(node: &Node) -> String {
         | Protocol::Logic
         | Protocol::Infrared
         | Protocol::Radio
-        | Protocol::OneWire => String::new(),
+        | Protocol::OneWire
+        | Protocol::Pwm => String::new(),
     }
 }
 

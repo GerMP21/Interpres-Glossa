@@ -29,6 +29,7 @@ Commands:
   gpio          Read and control GPIO lines
   adc           Measure voltages
   onewire       Find 1-Wire devices and read DS18B20 thermometers
+  pwm           Make PWM signals, which stop when the command ends
   ir            Record codes of remote controls and send them
   uart          Listen and send on serial ports
   ble           Look for Bluetooth Low Energy devices and read them, without any way to write
@@ -992,6 +993,123 @@ Options:
 
       --voltage <VOLTAGE>
           Voltage of the circuit: 3.3 or 5
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli pwm
+
+```text
+Make PWM signals, which stop when the command ends
+
+Usage: interpres-cli pwm [OPTIONS] <COMMAND>
+
+Commands:
+  show   List the channels with their pins, and the signals of this program
+  round  Show the signal that the bridge would make, without making it
+  set    Make a signal, after a confirmation, until this command ends
+  help   Print this message or the help of the given subcommand(s)
+
+Options:
+      --json
+          Write the result as JSON
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli pwm show
+
+```text
+List the channels with their pins, and the signals of this program
+
+Usage: interpres-cli pwm show [OPTIONS] <BUS>
+
+Arguments:
+  <BUS>
+          Bus from `bridges`, such as `pico-e660/pwm`
+
+Options:
+      --json
+          Write the result as JSON
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli pwm round
+
+```text
+Show the signal that the bridge would make, without making it
+
+Usage: interpres-cli pwm round [OPTIONS] <--period <TIME>|--frequency <HERTZ>> <--pulse <TIME>|--duty <PERCENT>> <BUS> <CHANNEL>
+
+Arguments:
+  <BUS>
+          Bus from `bridges`, such as `pico-e660/pwm`
+
+  <CHANNEL>
+          Number of the channel, from 0
+
+Options:
+      --json
+          Write the result as JSON
+
+      --period <TIME>
+          Time between two pulses, such as `20ms`
+
+      --frequency <HERTZ>
+          Pulses in each second, such as `50`
+
+      --pulse <TIME>
+          Time that the pin is high in each period, such as `1.5ms`
+
+      --duty <PERCENT>
+          Part of the period that the pin is high, such as `7.5`
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli pwm set
+
+```text
+Make a signal, after a confirmation, until this command ends
+
+Usage: interpres-cli pwm set [OPTIONS] <--period <TIME>|--frequency <HERTZ>> <--pulse <TIME>|--duty <PERCENT>> <BUS> <CHANNEL>
+
+Arguments:
+  <BUS>
+          Bus from `bridges`, such as `pico-e660/pwm`
+
+  <CHANNEL>
+          Number of the channel, from 0
+
+Options:
+      --json
+          Write the result as JSON
+
+      --period <TIME>
+          Time between two pulses, such as `20ms`
+
+      --frequency <HERTZ>
+          Pulses in each second, such as `50`
+
+      --pulse <TIME>
+          Time that the pin is high in each period, such as `1.5ms`
+
+      --duty <PERCENT>
+          Part of the period that the pin is high, such as `7.5`
+
+      --voltage <VOLTAGE>
+          Voltage of the circuit: 3.3 or 5
+
+      --hold <SECONDS>
+          Seconds to keep it. Without this, until Ctrl+C
+
+      --yes
+          Accept the values that the bridge can make without asking
 
   -h, --help
           Print help

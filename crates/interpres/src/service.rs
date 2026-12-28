@@ -23,6 +23,7 @@ mod modbus;
 mod modbus_tcp;
 mod network;
 mod onewire;
+mod pwm;
 #[cfg(feature = "radio-spectrum")]
 mod radio;
 #[cfg(feature = "net-api")]
@@ -69,8 +70,9 @@ use crate::{
     hardware::{Adapters, Hardware},
     jobs::Jobs,
     live::Captures,
-    operations::Operator,
+    operations::{Operator, Recorded},
     power::Ports,
+    pwm as pwm_engine,
     sessions::{self, Environment, Recorder, format::Request, index::Index},
     spi as spi_engine,
     worker::Worker,
@@ -137,8 +139,38 @@ struct Device<D> {
 }
 
 impl Context {
-    /// Returns to input what a client left as output on a bus.
+    /// Returns to input what a client left as output on a bus, and stops its signals.
     async fn free_outputs(&self, bus: &str, client: &str) -> Result<(), ApiError> {
+        let protocol = {
+            let state = lock(&self.state);
+            state.registry.node(bus).map(Node::protocol)
+        };
+        match protocol {
+            Some(Protocol::Gpio) => {
+                let release =
+                    |a: &mut Box<dyn gpio_engine::Adapter>| gpio_engine::release_all(&mut **a);
+                let limit = gpio_engine::LIMIT;
+                self.undo(bus, client, "gpio.release", limit, release).await
+            }
+            Some(Protocol::Pwm) => {
+                let release =
+                    |a: &mut Box<dyn pwm_engine::Adapter>| pwm_engine::release_all(&mut **a);
+                let limit = pwm_engine::LIMIT;
+                self.undo(bus, client, "pwm.release", limit, release).await
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Undoes what a client did on a bus, if it operated it.
+    async fn undo<D: Send + 'static, T: Recorded + Send + 'static>(
+        &self,
+        bus: &str,
+        client: &str,
+        operation: &str,
+        limit: Duration,
+        release: impl FnOnce(&mut D) -> std::io::Result<T> + Send + 'static,
+    ) -> Result<(), ApiError> {
         let found = {
             let mut state = lock(&self.state);
             if !state.access.operated_by(client).iter().any(|b| b == bus) {
@@ -146,13 +178,7 @@ impl Context {
             }
             let label = state.access.status(bus).client;
             let start = |_: &Node| Err(std::io::Error::other("it was not operated"));
-            let node = state.registry.node(bus);
-            if node.is_none_or(|node| node.protocol() != Protocol::Gpio) {
-                return Ok(());
-            }
-            let found = state
-                .access
-                .worker::<Box<dyn gpio_engine::Adapter>>(bus, client, start)?;
+            let found = state.access.worker::<D>(bus, client, start)?;
             (found, label)
         };
         let ((worker, node), label) = found;
@@ -160,13 +186,11 @@ impl Context {
             client: label,
             bus: bus.into(),
             bridge: bus.split('/').next().unwrap_or_default().into(),
-            operation: "gpio.release".into(),
+            operation: operation.into(),
             ..Request::default()
         };
         self.operator
-            .make_safe(&worker, node.bridge(), gpio_engine::LIMIT, request, |a| {
-                gpio_engine::release_all(&mut **a)
-            })
+            .make_safe(&worker, node.bridge(), limit, request, release)
             .await
             .map(|_| ())
     }
@@ -983,7 +1007,8 @@ impl Service {
                 eprintln!("interpres: cannot publish a bus: {error}");
             }
             self.objects.announce().await;
-            for bus in lost.into_iter().filter(|bus| bus.ends_with("/gpio")) {
+            let outputs = |bus: &String| bus.ends_with("/gpio") || bus.ends_with("/pwm");
+            for bus in lost.into_iter().filter(outputs) {
                 let record = move |recorder: &mut Recorder| {
                     recorder.loss(Some(&bus), "output_state_unknown", None)
                 };

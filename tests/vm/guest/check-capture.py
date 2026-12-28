@@ -17,10 +17,12 @@ channels, what, number = sys.argv[1], sys.argv[2], int(sys.argv[3])
 text = sys.stdin.read()
 try:
     capture = json.loads(text)["result"]
-except (KeyError, ValueError):
-    sys.exit(f"it is not the result of a capture: {text}")
+except (KeyError, ValueError) as error:
+    sys.exit(f"it is not the result of a capture: {error!r} in {text!r}")
 if capture["samples"] != capture["requested"]:
-    sys.exit(f"it is not complete: {capture}")
+    print(f"it is not complete: {capture}")
+    # Only if Interpres says it too, the caller can repeat it.
+    sys.exit(1 if capture["complete"] or not capture["problem"] else 3)
 path = f"/var/lib/interpres/sessions/{capture['session']}/{capture['file']}"
 with zipfile.ZipFile(path) as file:
     parts = [name for name in file.namelist() if name.startswith("logic-1-")]

@@ -38,7 +38,9 @@ use crate::{
     i2c::{Adapter, Functions, Probe},
     infrared,
     jobs::lock,
-    onewire, spi,
+    onewire,
+    pwm::{self, Waveform},
+    spi,
     uart::{self, now_ns},
 };
 
@@ -218,6 +220,7 @@ pub fn adapters(i2c: &I2cBus, chip: &GpioChip, input: &AdcInput) -> Adapters {
         uart: Arc::new(|_| Box::new(NoSerial)),
         spi: Arc::new(|_| SpiBus::default().adapter()),
         onewire: Arc::new(|_| Box::new(OneWireLine::default())),
+        pwm: Arc::new(|_| Box::new(PwmChip::default().adapter())),
         can: Arc::new(|_| Box::new(CanBus::new())),
         wifi: Arc::new(|_| Vec::new()),
         target_voltage: Arc::new(|_| None),
@@ -902,6 +905,144 @@ impl onewire::Adapter for OneWireLine {
             .find(|(own, _)| written[1..9] == own[..]);
         let memory = called.map_or([0xff; 9], |(_, memory)| *memory);
         Ok(memory[..length].into())
+    }
+}
+
+/// The signals of a bridge, which rounds down to steps of 20 ns.
+#[derive(Clone, Default)]
+pub struct PwmChip(Arc<Mutex<PwmState>>);
+
+#[derive(Default)]
+struct PwmState {
+    on: BTreeMap<u32, Waveform>,
+    /// Pins that something else has.
+    taken: BTreeSet<u32>,
+    /// What the next signal fails with, and whether it is on anyway.
+    failure: Option<(Errno, bool)>,
+    /// The driver says that it makes something else.
+    wrong: bool,
+    release_fails: BTreeSet<u32>,
+    delay: Duration,
+    log: Vec<String>,
+}
+
+impl PwmChip {
+    /// Signals that are on at this moment.
+    #[must_use]
+    pub fn on(&self) -> Vec<(u32, Waveform)> {
+        let state = lock(&self.0);
+        state.on.iter().map(|(own, wave)| (*own, *wave)).collect()
+    }
+
+    /// Everything that changed a pin.
+    #[must_use]
+    pub fn log(&self) -> Vec<String> {
+        lock(&self.0).log.clone()
+    }
+
+    /// Another program takes the pin of a channel.
+    pub fn take(&self, channel: u32) {
+        lock(&self.0).taken.insert(channel);
+    }
+
+    /// The next signal fails, although it can be on.
+    pub fn fail(&self, errno: Errno, on: bool) {
+        lock(&self.0).failure = Some((errno, on));
+    }
+
+    /// From now on, the driver announces another pulse.
+    pub fn lie(&self) {
+        lock(&self.0).wrong = true;
+    }
+
+    /// The release of a channel fails once.
+    pub fn fail_release(&self, channel: u32) {
+        lock(&self.0).release_fails.insert(channel);
+    }
+
+    /// Starting a signal takes this long.
+    pub fn delay(&self, time: Duration) {
+        lock(&self.0).delay = time;
+    }
+
+    /// A program that opens it.
+    #[must_use]
+    pub fn adapter(&self) -> impl pwm::Adapter + use<> {
+        PwmAdapter {
+            chip: self.clone(),
+            kept: BTreeSet::new(),
+        }
+    }
+}
+
+struct PwmAdapter {
+    chip: PwmChip,
+    kept: BTreeSet<u32>,
+}
+
+impl pwm::Adapter for PwmAdapter {
+    fn round(&mut self, channel: u32, wanted: Waveform) -> io::Result<Waveform> {
+        if lock(&self.chip.0).taken.contains(&channel) {
+            return Err(Errno::BUSY.into());
+        }
+        Ok(Waveform {
+            period_ns: wanted.period_ns / 20 * 20,
+            pulse_ns: wanted.pulse_ns / 20 * 20,
+        })
+    }
+
+    fn set(&mut self, channel: u32, wanted: Waveform, _: &WritePermit) -> io::Result<()> {
+        let real = self.round(channel, wanted)?;
+        let mut state = lock(&self.chip.0);
+        let (pulse, period) = (real.pulse_ns, real.period_ns);
+        state.log.push(format!("set {channel} {pulse}/{period}"));
+        let delay = state.delay;
+        let failure = state.failure.take();
+        if failure.is_none_or(|(_, on)| on) {
+            state.on.insert(channel, real);
+            self.kept.insert(channel);
+        }
+        drop(state);
+        std::thread::sleep(delay);
+        failure.map_or(Ok(()), |(errno, _)| Err(errno.into()))
+    }
+
+    fn get(&mut self, channel: u32) -> io::Result<Waveform> {
+        let state = lock(&self.chip.0);
+        let mut real = *state.on.get(&channel).ok_or(Errno::INVAL)?;
+        if state.wrong {
+            real.pulse_ns += 20;
+        }
+        Ok(real)
+    }
+
+    fn kept(&self) -> Vec<u32> {
+        self.kept.iter().copied().collect()
+    }
+
+    fn release(&mut self, channel: u32) -> io::Result<()> {
+        let mut state = lock(&self.chip.0);
+        if !self.kept.contains(&channel) {
+            return Ok(());
+        }
+        if state.release_fails.remove(&channel) {
+            return Err(Errno::IO.into());
+        }
+        state.log.push(format!("release {channel}"));
+        state.on.remove(&channel);
+        self.kept.remove(&channel);
+        Ok(())
+    }
+}
+
+/// Like Linux, which frees every channel of a node that is closed.
+impl Drop for PwmAdapter {
+    fn drop(&mut self) {
+        let mut state = lock(&self.chip.0);
+        for channel in &self.kept {
+            state.log.push(format!("close {channel}"));
+            state.on.remove(channel);
+        }
     }
 }
 

@@ -1111,6 +1111,34 @@ pub struct IrCode {
     pub reason: String,
 }
 
+/// A channel of a bridge that makes signals, and what it makes for the caller.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct PwmChannel {
+    /// Its number.
+    pub channel: u32,
+    /// Its pin, such as `GP2`.
+    pub pin: String,
+    /// Other channels that can only have the same period.
+    pub shares_period_with: Vec<u32>,
+    /// Whether the caller has a signal in it.
+    pub on: bool,
+    /// The period that the driver announces, in nanoseconds, or 0. Nobody measured it.
+    pub period_ns: u64,
+    /// The time that the pin is high in each period, as announced, or 0.
+    pub pulse_ns: u64,
+}
+
+/// The signal that a bridge makes, as its driver announces it. Nobody measured it.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct PwmSignal {
+    /// Number of its channel.
+    pub channel: u32,
+    /// In nanoseconds.
+    pub period_ns: u64,
+    /// The time that the pin is high in each period, in nanoseconds.
+    pub pulse_ns: u64,
+}
+
 /// The state of a 1-Wire bus.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct OneWireStatus {

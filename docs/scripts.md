@@ -46,18 +46,20 @@ Glossa also saves and runs them, in **Scripts**.
 
 | Line | What it does |
 |---|---|
-| `bus i2c` | Takes the only connected bus of `i2c`, `gpio`, `adc`, `spi` or `onewire`, and leaves the current one |
+| `bus i2c` | Takes the only connected bus of `i2c`, `gpio`, `adc`, `spi`, `onewire` or `pwm`, and leaves the current one |
 | `bus mcp2221-0001/i2c` | Takes that bus |
 | `wait 100ms` | Waits. It can also be in seconds, such as `2s`, up to an hour. |
 | `expect 0x60` | Fails if the last answer is another one |
 | `allow-fail LINE` | Continues if the device fails |
 | `# text` | A comment, also after a line |
 
-The other lines are `[...]`, `memory [...]`, `checked [...]`, `chip`, `scan`, `list`, `get`, `set`, `watch`, `release`, `read` and `voltage`, as in the [interactive mode](cli-syntax.md). There are no variables or loops. For more than this, use the CLI with `--json` from a programming language.
+The other lines are `[...]`, `memory [...]`, `checked [...]`, `chip`, `scan`, `list`, `get`, `set`, `round`, `watch`, `release`, `read` and `voltage`, as in the [interactive mode](cli-syntax.md). There are no variables or loops. For more than this, use the CLI with `--json` from a programming language.
 
 If there are several buses of a protocol, choose one with `--bus mcp2221-0001/i2c`. Do not write paths such as `/dev/i2c-7`: their numbers change.
 
 `watch 6 7 rising 2s` counts the [edges](protocols/gpio.md#watch-every-edge) of the lines 6 and 7 during two seconds, up to `60s`. Without `rising` or `falling`, it counts both.
+
+In a `pwm` bus, `set 0 20ms 1.5ms` starts a [signal](protocols/pwm.md) with that period and that pulse. The confirmation of the script has the values that the bridge can really make.
 
 ## Compare
 

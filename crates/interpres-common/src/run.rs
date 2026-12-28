@@ -10,7 +10,7 @@ use crate::{ChipValues, commands::Command, edges::Totals, read_chip, syntax::I2c
 use interpres_client::{
     AdcReading, ApiError, Client, EdgeRecord, EdgesStarted, ErrorCode, GpioEdge, GpioLine, I2cData,
     I2cMessage, I2cReadRequest, I2cScan, I2cTransferRequest, OneWireSearch, OneWireTemperature,
-    SpiData, SpiTransferRequest, StreamRecord, VoltageCheck,
+    PwmSignal, SpiData, SpiTransferRequest, StreamRecord, VoltageCheck,
 };
 
 /// What a line gives.
@@ -33,8 +33,12 @@ pub enum Answer {
     OneWire(OneWireSearch),
     Temperature(OneWireTemperature),
     Voltage(VoltageCheck),
+    /// The signal that a channel would make.
+    Rounded(PwmSignal),
+    /// The signal that a channel makes, as its driver says.
+    Signal(PwmSignal),
     Edges(Watched),
-    /// Every output is an input again.
+    /// Every output is an input again, and every signal stopped.
     Released,
 }
 
@@ -146,6 +150,14 @@ pub async fn run_command(
         Command::Measure(number) => {
             let number = number.to_string();
             Answer::Temperature(client.onewire_measure(bus, &number).await?)
+        }
+        Command::Round(channel, wanted) => {
+            let (period, pulse) = (wanted.period_ns, wanted.pulse_ns);
+            Answer::Rounded(client.pwm_round(bus, *channel, period, pulse).await?)
+        }
+        Command::Signal(channel, wanted) => {
+            let (period, pulse) = (wanted.period_ns, wanted.pulse_ns);
+            Answer::Signal(client.pwm_set(bus, *channel, period, pulse).await?)
         }
         Command::Voltage(voltage) => Answer::Voltage(client.declare_voltage(bus, *voltage).await?),
     })

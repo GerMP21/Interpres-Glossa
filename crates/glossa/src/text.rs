@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use gettextrs::{bind_textdomain_codeset, bindtextdomain, textdomain};
 use interpres_client::{ApiError, ErrorCode, RS232_MV, RS485_MV, VoltageCheck};
-use interpres_common::report::Language;
+use interpres_common::{pwm, report::Language};
 
 const DOMAIN: &str = "glossa";
 const INSTALLED: &str = "/usr/share/locale";
@@ -195,13 +195,14 @@ pub enum Protocol {
     Spi,
     Logic,
     OneWire,
+    Pwm,
     Infrared,
     Radio,
     Sensors,
 }
 
 impl Protocol {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::I2c,
         Self::Uart,
         Self::Can,
@@ -211,6 +212,7 @@ impl Protocol {
         Self::Spi,
         Self::Logic,
         Self::OneWire,
+        Self::Pwm,
         Self::Infrared,
         Self::Radio,
         Self::Sensors,
@@ -241,6 +243,7 @@ impl Protocol {
             Self::Spi => Some("spi"),
             Self::Logic => Some("logic"),
             Self::OneWire => Some("onewire"),
+            Self::Pwm => Some("pwm"),
             Self::Infrared => Some("ir"),
             Self::Radio | Self::Sensors => Some("radio"),
         }
@@ -254,7 +257,7 @@ impl Protocol {
             Self::Modbus => "modbus_read",
             Self::Logic => "logic_analyzer",
             // Only that board has it.
-            Self::OneWire => "pico",
+            Self::OneWire | Self::Pwm => "pico",
             Self::Infrared => "ir",
             Self::Radio => "radio_spectrum",
             Self::Sensors => "radio_sensors",
@@ -274,6 +277,7 @@ impl Protocol {
             Self::Spi => "SPI".into(),
             Self::Logic => gettext("Logic analyzer"),
             Self::OneWire => "1-Wire".into(),
+            Self::Pwm => "PWM".into(),
             Self::Infrared => gettext("Infrared"),
             Self::Radio => gettext("Radio spectrum"),
             Self::Sensors => gettext("Radio sensors"),
@@ -292,6 +296,7 @@ impl Protocol {
             Self::Spi => gettext("Flash memories"),
             Self::Logic => gettext("See the signals of a circuit and decode them"),
             Self::OneWire => gettext("DS18B20 thermometers"),
+            Self::Pwm => gettext("Signals for servos, LEDs and motor drivers"),
             Self::Infrared => gettext("Buttons of remote controls"),
             Self::Radio => gettext("Which frequencies are in use here, only receiving"),
             Self::Sensors => gettext("Wireless thermometers, weather stations and tires"),
@@ -320,6 +325,9 @@ impl Protocol {
                 "Connect a logic analyzer of 8 or 16 channels with an FX2 chip. It needs sigrok-cli.",
             ),
             Self::OneWire => gettext("Connect a Raspberry Pi Pico with its firmware."),
+            Self::Pwm => gettext(
+                "Connect a Raspberry Pi Pico with its firmware. It needs Linux 6.17 or newer.",
+            ),
             Self::Infrared => gettext("Connect an eHome infrared transceiver."),
             Self::Radio => gettext("Connect an RTL-SDR receiver. It needs the package rtl-sdr."),
             Self::Sensors => {
@@ -340,6 +348,7 @@ impl Protocol {
             Self::Spi => "media-flash-symbolic",
             Self::Logic => "view-reveal-symbolic",
             Self::OneWire => "weather-few-clouds-symbolic",
+            Self::Pwm => "media-playlist-repeat-symbolic",
             Self::Infrared => "weather-clear-symbolic",
             Self::Radio => "network-cellular-signal-excellent-symbolic",
             Self::Sensors => "network-wireless-symbolic",
@@ -392,6 +401,20 @@ pub fn voltage(check: Option<&VoltageCheck>) -> String {
         );
         fill(&text, &values)
     }
+}
+
+/// A PWM signal in both ways: `1.5 ms every 20 ms (50 Hz, 7.5 %)`.
+#[must_use]
+pub fn signal(period_ns: u64, pulse_ns: u64) -> String {
+    fill(
+        &gettext("{pulse} every {period} ({frequency}, {duty})"),
+        &[
+            ("pulse", &pwm::time_text(pulse_ns)),
+            ("period", &pwm::time_text(period_ns)),
+            ("frequency", &pwm::frequency_text(period_ns)),
+            ("duty", &pwm::duty_text(period_ns, pulse_ns)),
+        ],
+    )
 }
 
 #[cfg(test)]

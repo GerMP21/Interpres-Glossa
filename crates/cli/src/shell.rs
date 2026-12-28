@@ -9,6 +9,7 @@ use interpres_client::{ApiError, Client, ErrorCode};
 use interpres_common::run_command;
 use interpres_common::{
     commands::{self, COMMANDS, Command, Entry, positions},
+    pwm::{SLEEP_WARNING, signal_text},
     syntax::SyntaxError,
 };
 use rustyline::{
@@ -299,6 +300,14 @@ impl Shell<'_> {
         let Action::Command(command) = action else {
             return Ok(Report::Nothing);
         };
+        if let Command::Signal(channel, wanted) = &command {
+            // The permission can be asked for from now on.
+            let (period, pulse) = (wanted.period_ns, wanted.pulse_ns);
+            let real = self.client.pwm_round(&current.bus, *channel, period, pulse);
+            let real = real.await?;
+            let real = signal_text(real.period_ns, real.pulse_ns);
+            eprintln!("Channel {channel} will make {real}. {SLEEP_WARNING}");
+        }
         let _agent = command.writes().then(Agent::start);
         let answer = run_command(self.client, &current.bus, &command, current.voltage).await?;
         if let Command::Voltage(voltage) = command {

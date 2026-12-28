@@ -27,7 +27,7 @@ Interpres only uses the USB bridges, [logic analyzers](protocols/logic-analyzer.
 | FX2 logic analyzer | 1d50:608c, 1d50:608d | logic |
 | eHome infrared | 0471:0815 | ir |
 | RTL-SDR | 0bda:2832, 0bda:2838 | radio |
-| Pico USB I/O Board | 1d50:6170 | i2c, spi, gpio, adc, uart, logic, onewire |
+| Pico USB I/O Board | 1d50:6170 | i2c, spi, gpio, adc, uart, logic, onewire, pwm |
 
 Being listed only means that the bridge is recognized. Each protocol works once its own change is implemented.
 
@@ -95,6 +95,7 @@ Read in the kernel driver `spi-ch341`, in our module (`kernel/ch347`) and in the
 | Pico USB I/O Board | spi more chips | only if the administrator turns them on; they take GP20, GP21 and GP22 from GPIO |
 | Pico USB I/O Board | gpio inputs | have a pull-down of about 50 kΩ, which loads the circuit |
 | Pico USB I/O Board | gpio outputs | stay on while the computer sleeps, if the USB port keeps its power |
+| Pico USB I/O Board | pwm signals | only with a kernel and a module that stop the signals when the program ends; they go on while the computer sleeps |
 
 ## What can be trusted
 
@@ -132,6 +133,9 @@ These facts decide what Interpres accepts and how it shows a result. They are pa
 | Pico USB I/O Board | gpio kept lines | 16, 17, 18, 19, by the SPI bus |
 | Pico USB I/O Board | gpio kept lines | 0, 1, 8, 9, 12, 13, 14, 15, by the serial ports |
 | Pico USB I/O Board | gpio kept lines | 23, 24, by the Pico itself |
+| Pico USB I/O Board | pwm channels | 0 is GP2, 1 is GP3, 2 is GP10 |
+| Pico USB I/O Board | pwm period of the channels | 0 and 1 can only have the same one |
+| Pico USB I/O Board | pwm period | from 20 ns to 167114250 ns |
 | Pico USB I/O Board | serial errors | counted |
 | Pico USB I/O Board | serial slowest speed | 96 baud |
 | Pico USB I/O Board | firmware | 0.15 or newer |
@@ -140,6 +144,7 @@ These facts decide what Interpres accepts and how it shows a result. They are pa
 | Pico USB I/O Board | kernel driver | gpio only with `pico-gpio` |
 | Pico USB I/O Board | kernel driver | adc only with `pico-adc` |
 | Pico USB I/O Board | kernel driver | onewire only with `pico-gpio` |
+| Pico USB I/O Board | kernel driver | pwm only with `pico-gpio` |
 
 - **Circuit voltage.** A voltage that is not in the list is refused. Where it is not known, Interpres accepts 3.3 V and 5 V with a warning, because it depends on the board: check it. The MCP2221 works with the voltage that its board gives it, so measure that too.
 - **Serial errors.** Many drivers answer that there were 0 errors without counting them. Interpres only says that there were none with a bridge that counts them. The CH340 with the identifier `1a86:55d3` is a CH343, which uses another driver.

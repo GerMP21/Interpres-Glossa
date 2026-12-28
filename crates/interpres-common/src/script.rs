@@ -15,7 +15,7 @@ use crate::{
 };
 
 /// Protocols that scripts can use.
-pub const PROTOCOLS: [&str; 5] = ["i2c", "gpio", "adc", "spi", "onewire"];
+pub const PROTOCOLS: [&str; 6] = ["i2c", "gpio", "adc", "spi", "onewire", "pwm"];
 /// Longest pause.
 const LONGEST_WAIT: Duration = Duration::from_secs(3600);
 

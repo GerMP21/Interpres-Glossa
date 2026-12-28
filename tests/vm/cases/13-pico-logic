@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# The logic analyzer of the Raspberry Pi Pico, with the daemon that is installed.
+
+source "$(dirname "${BASH_SOURCE[0]}")/../guest/lib.sh"
+# Whether a command writes a text, however it ends.
+says() {
+    local text=$1 output
+    shift
+    output=$("$@" 2>&1) || true
+    echo "$output"
+    grep -qiE -e "$text" <<<"$output"
+}
+pico_or_leave
+rm -rf /run/systemd/system/interpres.service.d
+systemctl daemon-reload
+rm -f /run/udev/rules.d/61-pico.rules
+flag pico
+again interpres
+until_true cli status
+plug_pico
+until_true eval 'cli bridges | grep -q "/logic"'
+board=$(pico_id)
+
+# Its logic analyzer, with the real sigrok-cli. Its pins are a counter: each sample is the
+# number of the previous one plus one.
+sigrok-cli --version | head -n 1
+#
+# The board does not wait for a busy computer, which then loses samples. Such a capture is
+# repeated only if Interpres says that it is not complete, and wrong samples never are.
+capture() {
+    local channels=$1 what=$2 number=$3 text code
+    shift 3
+    for _ in 1 2 3 4 5; do
+        text=$(cli --json logic capture "$board/logic" --voltage 3.3 --channels "$channels" "$@") || true
+        code=0
+        "$simulated/check-capture.py" "$channels" "$what" "$number" <<<"$text" || code=$?
+        [ "$code" -eq 3 ] || return "$code"
+        echo "note: this computer was too busy for a capture, which Interpres called incomplete"
+    done
+    return 1
+}
+low=0,1,2,3,4,5,6,7
+high=8,9,10,11,12,13,14,15
+for rate in 1M 10M 100M; do
+    capture "$low" first 0 --rate "$rate" --samples 221760
+    capture "$high" first 0 --rate "$rate" --samples 1001
+    capture "$low,$high" first 0 --rate "$rate" --samples 110880
+done
+# Channels 10 and 3 are high at 1032 for the first time, and channel 12 at 4096.
+capture "$low,$high" first 1032 --rate 1M --samples 1000 --trigger 10=high,3=high
+for before in 0 25 50; do
+    capture "$low,$high" before "$before" --rate 1M --samples 1000 \
+        --trigger 12=high --before "$before"
+done
+# What the board does not do is refused, and what it loses does not wait forever.
+says "25 MHz and 50 MHz" cli logic capture "$board/logic" --voltage 3.3 --rate 30M --samples 100
+says "at most 110880" cli logic capture "$board/logic" --voltage 3.3 --rate 1M --samples 200000
+says "only 3.3 V" cli logic capture "$board/logic" --voltage 5 --rate 1M --samples 100
+says "Nothing arrived" cli logic capture "$board/logic" --voltage 3.3 --rate 50k --samples 100
+# One that waits is stopped, and the next two are right.
+says "no way to know" cli logic capture "$board/logic" --voltage 3.3 --rate 1M \
+    --samples 100000 --trigger 14=high --before 99 --wait 1
+capture "$low" first 0 --rate 1M --samples 1000
+capture "$low" first 0 --rate 1M --samples 1000
+# Its I2C bus works meanwhile.
+(for _ in 1 2 3 4 5; do cli i2c read "$board/i2c" 0x50 --register 0x10 --length 2; done) >/dev/null &
+capture "$low" first 0 --rate 100k --samples 200000
+wait $!
+
+unplug_pico
+until_true has_buses ""

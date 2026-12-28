@@ -232,18 +232,26 @@ fn open_pico(behavior: &str, width: i32) -> (Equipment, User) {
 }
 
 fn choose(user: &User, title: &str, place: u32) {
-    let rows = user.widgets().into_iter();
-    let mut rows = rows.filter_map(|widget| widget.downcast::<adw::ComboRow>().ok());
-    let row = rows.find(|row| row.title() == title);
-    row.expect("it is shown").set_selected(place);
+    let find = |user: &User| {
+        let rows = user.widgets().into_iter();
+        let mut rows = rows.filter_map(|widget| widget.downcast::<adw::ComboRow>().ok());
+        rows.find(|row| row.title() == title)
+    };
+    user.until("the row is shown", |user| find(user).is_some());
+    find(user).expect("it is shown").set_selected(place);
     user.rest();
 }
 
 pub fn wait_for_levels(user: &User) {
-    let rows = user.widgets().into_iter();
-    let mut rows = rows.filter_map(|widget| widget.downcast::<adw::ExpanderRow>().ok());
-    let row = rows.find(|row| row.shows_enable_switch());
-    row.expect("it is shown").set_enable_expansion(true);
+    let find = |user: &User| {
+        let rows = user.widgets().into_iter();
+        let mut rows = rows.filter_map(|widget| widget.downcast::<adw::ExpanderRow>().ok());
+        rows.find(ExpanderRowExt::shows_enable_switch)
+    };
+    // The analyzer takes a moment to be prepared.
+    user.until("the trigger is shown", |user| find(user).is_some());
+    let row = find(user).expect("it is shown");
+    row.set_enable_expansion(true);
     user.wait(Duration::from_millis(400));
 }
 

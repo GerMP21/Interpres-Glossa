@@ -32,6 +32,7 @@ pub mod onewire;
 pub mod port;
 pub mod preferences;
 pub mod protocols;
+pub mod pwm;
 pub mod radio;
 pub mod registers;
 pub mod remote;

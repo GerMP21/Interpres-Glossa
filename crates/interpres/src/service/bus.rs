@@ -272,6 +272,12 @@ impl Objects {
                 let onewire = super::onewire::OneWire { context, bus };
                 server.at(path.as_str(), onewire).await?;
             }
+            Protocol::Pwm => {
+                let (context, bus) = (context.clone(), bus.clone());
+                server
+                    .at(path.as_str(), super::pwm::Pwm { context, bus })
+                    .await?;
+            }
             Protocol::Radio => {
                 #[cfg(feature = "radio-spectrum")]
                 {
@@ -350,6 +356,7 @@ impl Objects {
                     .remove::<super::onewire::OneWire, _>(path.as_str())
                     .await?
             }
+            Protocol::Pwm => server.remove::<super::pwm::Pwm, _>(path.as_str()).await?,
             #[cfg(feature = "can-listen")]
             Protocol::Can => server.remove::<super::can::Can, _>(path.as_str()).await?,
             #[cfg(not(feature = "can-listen"))]

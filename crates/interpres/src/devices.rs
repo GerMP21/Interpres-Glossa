@@ -30,6 +30,8 @@ pub enum Refusal {
     UnexpectedProtocol(&'static str),
     /// The kernel has another driver, or none, whose facts are not the known ones.
     OtherDriver(&'static str),
+    /// The kernel only offers it through files, and there nobody ends what a program starts.
+    NoNode,
     /// Its information could not be read. It may have been disconnected.
     Unreadable(String),
 }
@@ -46,6 +48,7 @@ impl fmt::Display for Refusal {
             }
             Self::UnexpectedProtocol(name) => write!(f, "{name} should not offer this bus"),
             Self::OtherDriver(driver) => write!(f, "it needs the kernel driver {driver}"),
+            Self::NoNode => write!(f, "the kernel gives no device node for it"),
             Self::Unreadable(error) => write!(f, "its information could not be read: {error}"),
         }
     }
@@ -105,6 +108,10 @@ impl Node {
         // Its driver only has the file if the firmware and the kernel have 1-Wire.
         if protocol == Protocol::OneWire && !sysfs.join(onewire::SWITCH).is_file() {
             return Err(Refusal::UnexpectedProtocol(bridge.name));
+        }
+        // Only the chips with a node stop their signals when the program ends.
+        if protocol == Protocol::Pwm && !sysfs.join("dev").is_file() {
+            return Err(Refusal::NoNode);
         }
         if let Some(driver) = bridge.needed_driver(protocol)
             && !has_driver(&sysfs, usb, driver)

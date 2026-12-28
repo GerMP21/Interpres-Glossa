@@ -27,6 +27,7 @@ use crate::{
     chip_notices, chip_words,
     onewire::celsius,
     package::{self, Contents},
+    pwm::signal_text,
     quantity_note,
     sensors::{key_text, value_text},
     session::{Line, Metadata, Outcome, Record, Request, Status, UsedBridge, is_request},
@@ -1708,6 +1709,9 @@ impl Writer<'_> {
         if let Some(millivolts) = request.voltage_mv {
             let _ = write!(text, " · {}", level(millivolts));
         }
+        if request.operation == "pwm.set" {
+            let _ = write!(text, " · {}", self.signal(&request.parameters));
+        }
         let mut html = escape(&text);
         if !request.written.is_empty() {
             let bytes = escape(&hexadecimal(&request.written));
@@ -1716,7 +1720,37 @@ impl Writer<'_> {
         html
     }
 
+    /// What was asked. The answer of the driver is in the result.
+    fn signal(&self, parameters: &Value) -> String {
+        let number = |name| parameters.get(name).and_then(Value::as_u64);
+        let (Some(channel), Some(period), Some(pulse)) =
+            (number("channel"), number("period_ns"), number("pulse_ns"))
+        else {
+            return String::new();
+        };
+        format!(
+            "{} {channel} · {} {}",
+            self.t("channel", "canal"),
+            self.t("requested", "pedido:"),
+            self.in_language(signal_text(period, pulse))
+        )
+    }
+
+    fn in_language(&self, signal: String) -> String {
+        signal.replace(" every ", self.t(" every ", " cada "))
+    }
+
     fn result(&self, outcome: &Outcome) -> String {
+        let number = |name| outcome.details.get(name).and_then(Value::as_u64);
+        if let (Status::Ok, Some(period), Some(pulse)) =
+            (&outcome.result, number("period_ns"), number("pulse_ns"))
+        {
+            return format!(
+                "{} {}",
+                self.t("Announced by the driver:", "Anunciado por el controlador:"),
+                escape(&self.in_language(signal_text(period, pulse)))
+            );
+        }
         match outcome.result {
             Status::Ok if outcome.read.is_empty() => self.t("Done", "Hecho").into(),
             Status::Ok => format!(

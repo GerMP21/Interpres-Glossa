@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use clap::{Subcommand, ValueEnum};
 use interpres_client::{
-    ApiError, Client, EdgeEvent, EdgeRecord, EdgesStarted, ErrorCode, GpioEdge, LiveStream,
-    StreamRecord,
+    ApiError, ChangeKind, Client, EdgeEvent, EdgeRecord, EdgesStarted, ErrorCode, GpioEdge,
+    LiveStream, StreamRecord, Watch,
 };
 use interpres_common::{Watched, edges::Totals, edges_ended};
 use jiff::{Timestamp, tz::TimeZone};
@@ -84,7 +84,7 @@ pub enum Level {
     Low,
 }
 
-fn seconds(text: &str) -> Result<Duration, String> {
+pub fn seconds(text: &str) -> Result<Duration, String> {
     let seconds: f64 = text.parse().map_err(|_| "it is not a number")?;
     Duration::try_from_secs_f64(seconds).map_err(|error| error.to_string())
 }
@@ -111,22 +111,12 @@ pub async fn execute(client: &Client, command: &Gpio, json: bool) -> Result<Repo
             declare(client, bus, *voltage).await?;
             let agent = Agent::start();
             let high = matches!(value, Level::High);
+            let changes = client.watch().await?;
             client.gpio_set(bus, *line, high).await?;
             drop(agent);
             let report = Report::GpioHeld { line: *line, high };
             output::print_now(&report, json);
-            let hold = async {
-                match hold {
-                    Some(time) => tokio::time::sleep(*time).await,
-                    None => std::future::pending().await,
-                }
-            };
-            tokio::select! {
-                () = hold => {}
-                _ = tokio::signal::ctrl_c() => {}
-            }
-            // The daemon would do it anyway, but this way a failure is shown.
-            client.release(bus).await?;
+            keep(client, bus, changes, *hold).await?;
             Ok(Report::GpioReleased { line: *line })
         }
         Gpio::Watch {
@@ -163,6 +153,48 @@ pub async fn execute(client: &Client, command: &Gpio, json: bool) -> Result<Repo
             Ok(Report::Nothing)
         }
     }
+}
+
+/// Waits for this time or, without it, for Ctrl+C, while an output or a signal is on. Then
+/// it releases the bus, which turns it off.
+///
+/// If the daemon or the bridge leave, it is not on any more and nothing should say that it
+/// is.
+pub async fn keep(
+    client: &Client,
+    bus: &str,
+    mut changes: Watch,
+    time: Option<Duration>,
+) -> Result<(), ApiError> {
+    let end = async {
+        match time {
+            Some(time) => tokio::time::sleep(time).await,
+            None => std::future::pending().await,
+        }
+    };
+    let own = bus.split('/').next().unwrap_or_default();
+    let left = async {
+        loop {
+            let change = changes.next().await?;
+            if change.kind == ChangeKind::Disconnected && change.bridge.id == own {
+                return Err::<(), _>(
+                    ApiError::new(
+                        ErrorCode::Disconnected,
+                        "The bridge was disconnected, so it makes nothing any more",
+                        "Connect it again.",
+                    )
+                    .on_bus(bus),
+                );
+            }
+        }
+    };
+    tokio::select! {
+        () = end => {}
+        _ = tokio::signal::ctrl_c() => {}
+        left = left => left?,
+    }
+    // The daemon would do it anyway, but this way a failure is shown.
+    client.release(bus).await
 }
 
 /// Shows every edge until Ctrl+C or the end of the time, and then what they add up to.

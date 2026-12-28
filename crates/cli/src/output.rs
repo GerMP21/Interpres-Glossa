@@ -9,7 +9,7 @@ use std::{
     path::Path,
 };
 
-use crate::{flash, logic, onewire, radio, sensors};
+use crate::{flash, logic, onewire, pwm, radio, sensors};
 use interpres_client::{
     AdcReading, ApiError, Bridge, BridgeChange, BusState, BusStatus, Capabilities, ChangeKind,
     EdgesStarted, ErrorCode, FlagState, GpioDirection, GpioLine, I2cData, I2cMethod, I2cScan,
@@ -18,7 +18,7 @@ use interpres_client::{
 };
 use interpres_client::{
     FlashDump, FlashIdentity, LogicCapture, LogicDevice, OneWireSearch, OneWireStatus,
-    OneWireTemperature, RadioReceiver, SensorsCapture, SpectrumCapture,
+    OneWireTemperature, PwmChannel, PwmSignal, RadioReceiver, SensorsCapture, SpectrumCapture,
 };
 use interpres_common::{
     Answer, ChipValues, SpiAnswer, Watched, chip_notices, clock_difference, quantity_note,
@@ -105,6 +105,8 @@ pub enum Report {
     },
     /// The edges of some lines, once they are not watched any more.
     Edges(Watched),
+    /// A signal that lasts until its bus is released.
+    PwmSignal(PwmSignal),
     /// An output that lasts as long as the command.
     GpioHeld {
         line: u32,
@@ -117,6 +119,13 @@ pub enum Report {
     OneWire(OneWireStatus),
     OneWireSearch(OneWireSearch),
     Temperature(OneWireTemperature),
+    PwmChannels(Vec<PwmChannel>),
+    PwmRounded(PwmSignal),
+    /// A signal that lasts as long as the command.
+    PwmHeld(PwmSignal),
+    PwmReleased {
+        channel: u32,
+    },
     IrDevice(IrDevice),
     IrCode {
         code: IrCode,
@@ -234,8 +243,20 @@ impl Report {
             Self::GpioHeld { line, high } => {
                 success(&json!({ "line": line, "high": high, "state": "output" }))
             }
+            Self::PwmSignal(signal) => success(signal),
             Self::GpioReleased { line } => success(&json!({ "line": line, "state": "input" })),
             Self::OneWire(status) => success(status),
+            Self::PwmChannels(channels) => success(channels),
+            Self::PwmRounded(signal) => success(signal),
+            Self::PwmHeld(signal) => success(&json!({
+                "channel": signal.channel,
+                "period_ns": signal.period_ns,
+                "pulse_ns": signal.pulse_ns,
+                "state": "on",
+            })),
+            Self::PwmReleased { channel } => {
+                success(&json!({ "channel": channel, "state": "off" }))
+            }
             Self::OneWireSearch(search) => success(search),
             Self::Temperature(temperature) => success(&json!({
                 "number": temperature.number,
@@ -351,6 +372,7 @@ impl Report {
                 "Line {line} is {}. It becomes an input when this command ends.\n",
                 level(*high)
             ),
+            Self::PwmSignal(signal) => pwm::signal_line(signal),
             Self::GpioReleased { line } => format!("Line {line} is an input again.\n"),
             Self::IrDevice(device) => ir_device_text(*device),
             Self::IrCode { code, file } => ir_code_text(code, file),
@@ -359,6 +381,12 @@ impl Report {
             }
             Self::Adc(reading) => adc_text(reading),
             Self::OneWire(status) => onewire::status_text(status),
+            Self::PwmChannels(channels) => pwm::channels_text(channels),
+            Self::PwmRounded(signal) => pwm::rounded_text(signal),
+            Self::PwmHeld(signal) => pwm::held_text(signal),
+            Self::PwmReleased { channel } => {
+                format!("Channel {channel} is off, and its pin is an input again.\n")
+            }
             Self::OneWireSearch(search) => onewire::search_text(search),
             Self::Temperature(temperature) => onewire::temperature_text(temperature),
             Self::I2cData(result) => bytes_text(&result.data),
@@ -424,6 +452,8 @@ impl From<Answer> for Report {
             }
             Answer::Edges(watched) => Self::Edges(watched),
             Answer::Released => Self::Nothing,
+            Answer::Rounded(signal) => Self::PwmRounded(signal),
+            Answer::Signal(signal) => Self::PwmSignal(signal),
         }
     }
 }

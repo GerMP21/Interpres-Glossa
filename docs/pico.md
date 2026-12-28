@@ -43,6 +43,7 @@ The numbers are the ones of the names `GP0` to `GP28`, not the ones of the posit
 | `uart7` | TX GP14, RX GP15 |
 | `adc`, channels 0, 1 and 2 | GP26, GP27 and GP28 |
 | `logic`, channels 0 to 15 | GP0 to GP15, also while other buses use them |
+| `pwm`, channels 0, 1 and 2, with Linux 6.17 or later | GP2, GP3 and GP10 |
 | `gpio` | GP2, GP3, GP6, GP7, GP10, GP11, GP20, GP21, GP22, GP25, GP26, GP27 and GP28 |
 
 - The numbers of the serial ports are the ones of USB, so they are not followed.
@@ -58,12 +59,13 @@ The numbers are the ones of the names `GP0` to `GP28`, not the ones of the posit
 - **If an SPI transfer ends without an answer, SPI stops** until you connect the board again: the answer could arrive later and look like the one of another transfer. The other buses continue.
 - **It announces the [edges](protocols/gpio.md#watch-every-edge) of its GPIO lines**, which the other adapters cannot do. If it has no room for some, it says that it happened, but not how many. This needs the version 0.15 of the module.
 - **It has a [1-Wire](protocols/one-wire.md) bus** in GP11, for DS18B20 thermometers. It is off, and needs a resistor of 4.7 kΩ to 3.3 V.
+- **It makes [PWM signals](protocols/pwm.md)** in GP2, GP3 and GP10, with Linux 6.17 or later. The first two always have the same period.
 - Channel 3 of the analog inputs is the supply of the board, not a pin, so it is not offered.
 - **It has a [logic analyzer](protocols/logic-analyzer.md#with-a-raspberry-pi-pico)** in GP0 to GP15, with triggers. It appears as a fifth serial port in Linux, and Interpres shows it as `logic`. It needs `sigrok-cli`, but not the module of the kernel.
 
 ## When the computer sleeps
 
-**An output stays as it was while the computer sleeps**, and can stay so after it shuts down, if the USB port keeps its power. Interpres makes its outputs inputs again when the program that uses them ends or the service stops, but it cannot do it if the computer sleeps, hangs or loses the cable. Before you sleep or shut down the computer, release the outputs. To be sure, disconnect the board.
+**An output stays as it was while the computer sleeps, and a PWM signal goes on**, and can stay so after it shuts down, if the USB port keeps its power. Interpres makes its outputs inputs again when the program that uses them ends or the service stops, but it cannot do it if the computer sleeps, hangs or loses the cable. Before you sleep or shut down the computer, release the outputs. To be sure, disconnect the board.
 
 ## What is off
 

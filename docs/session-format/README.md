@@ -189,6 +189,10 @@ Something that was done. It has the fields of a request and these:
 | `onewire.describe` | | `on`: whether the bus is on, `problem`: why it cannot be used, or empty |
 | `onewire.search` | | `devices`: list with `number`, as Linux writes it, `family`: number of the kind of device, `valid`: whether the CRC of its number is right, and `model`: empty if it is not a known one. Without any, no response was observed. |
 | `onewire.measure` | `number`: the one of the thermometer | `celsius`: temperature, `resolution_bits`: from 9 to 12, `may_be_initial`: whether it is exactly 85 °C, which is also what the thermometer has before its first measurement |
+| `pwm.describe` | | `channels`: list of `channel`, `pin`, `shares_period_with`: channels that always have the same period, `on`: whether this program has a signal in it, `period_ns` and `pulse_ns`: that signal, in nanoseconds, as its driver announces it |
+| `pwm.round` | `channel`, `period_ns`, `pulse_ns`: the signal that was asked for | `channel`, `period_ns`, `pulse_ns`: the one that the bridge would make. The pin does not change. |
+| `pwm.set` | `channel`, `period_ns`, `pulse_ns`: as in `pwm.round`, `real_period_ns` and `real_pulse_ns`: what the user saw before it was sent | `channel`, `period_ns`, `pulse_ns`: the signal that the driver announces. **Nobody measured it.** It ends with a `pwm.release`, with the bus or with the program. |
+| `pwm.release` | `channel`: missing if all of them were released with the bus | `channels`: list of the ones whose signal stopped |
 | `ir.describe` | | `receives`, `sends`, `sets_carrier`: whether it can send with another frequency than 38 kHz |
 | `ir.record` | `seconds`: most time to wait | `times_us`: microseconds of light and of darkness in turn, `carrier_hz`: frequency of the light, or 0 if it was not measured, `complete`: whether all of it arrived, `reason`: why not, or empty |
 | `ir.send` | `carrier_hz` | |

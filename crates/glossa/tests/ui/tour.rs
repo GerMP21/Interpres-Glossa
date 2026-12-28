@@ -18,7 +18,7 @@ use interpres::{
     hardware::Adapters,
     logic::Source,
     sessions::{Environment, Recorder},
-    sim::{AdcInput, CanBus, GpioChip, I2cBus, OneWireLine, SerialLine, SpiBus, adapters},
+    sim::{AdcInput, CanBus, GpioChip, I2cBus, OneWireLine, PwmChip, SerialLine, SpiBus, adapters},
 };
 use interpres_common::{
     chip_words, loop_state,
@@ -35,6 +35,10 @@ use crate::{
 pub const CASES: &[Case] = &[
     ("tour_pictures_en", ENGLISH, || pictures(bridges)),
     ("tour_pictures_es", SPANISH, || pictures(bridges)),
+    ("tour_pictures_work_en", ENGLISH, || pictures(work)),
+    ("tour_pictures_work_es", SPANISH, || pictures(work)),
+    ("tour_pictures_memory_en", ENGLISH, || pictures(memory)),
+    ("tour_pictures_memory_es", SPANISH, || pictures(memory)),
     ("tour_pictures_i2c_en", ENGLISH, || pictures(i2c)),
     ("tour_pictures_i2c_es", SPANISH, || pictures(i2c)),
     ("tour_pictures_loop_en", ENGLISH, || pictures(current_loop)),
@@ -161,6 +165,8 @@ fn bench() -> Bench {
 /// Visits every screen, in the language of the process.
 fn tour(bench: &Bench, user: &User, look: Look<'_>) {
     bridges(bench, user, look);
+    work(bench, user, look);
+    memory(bench, user, look);
     i2c(bench, user, look);
     current_loop(bench, user, look);
     network(bench, user, look);
@@ -229,7 +235,7 @@ fn i2c(bench: &Bench, user: &User, look: Look<'_>) {
     user.back();
 }
 
-/// What a bridge does, the sessions and the settings.
+/// What a bridge does.
 fn bridges(bench: &Bench, user: &User, look: Look<'_>) {
     let press = |text: &str| user.press(&gettext(text));
     let expect = |text: &str| user.expect(&gettext(text));
@@ -300,7 +306,17 @@ fn bridges(bench: &Bench, user: &User, look: Look<'_>) {
     look("modbus-question");
     press("Cancel");
     user.back();
+}
 
+/// A machine, the scripts, the sessions and the settings. The parts are apart because
+/// together they take long.
+fn work(bench: &Bench, user: &User, look: Look<'_>) {
+    let press = |text: &str| user.press(&gettext(text));
+    let expect = |text: &str| user.expect(&gettext(text));
+    let look = |name: &str| {
+        println!("at {name}");
+        look(name);
+    };
     press("CAN, J1939, ISOBUS");
     look("can-settings");
     press("Listen");
@@ -349,7 +365,15 @@ fn bridges(bench: &Bench, user: &User, look: Look<'_>) {
     press("CAN, J1939 and ISOBUS");
     look("settings-flag");
     user.back();
+}
 
+/// The memory of a board and the logic analyzer.
+fn memory(_: &Bench, user: &User, look: Look<'_>) {
+    let press = |text: &str| user.press(&gettext(text));
+    let look = |name: &str| {
+        println!("at {name}");
+        look(name);
+    };
     user.press("SPI");
     look("spi");
     press("Identify the memory");
@@ -475,6 +499,8 @@ fn pico_bench() -> Bench {
     equipment.sysfs.pico_i2c("1-2", "pico-i2c2-1-2", 10);
     equipment.sysfs.pico_edges("1-2", 0);
     equipment.sysfs.pico_onewire("1-2", Some(1));
+    equipment.sysfs.pico_pwm("1-2", true);
+    let pwm = PwmChip::default();
     let line = OneWireLine::default();
     line.thermometer([0x28, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x9e], 344);
     let input = AdcInput::default();
@@ -485,6 +511,7 @@ fn pico_bench() -> Bench {
     let adapters = Adapters {
         logic: crate::logic::board(&equipment, "board"),
         onewire: Arc::new(move |_| Box::new(line.clone())),
+        pwm: Arc::new(move |_| Box::new(pwm.adapter())),
         ..adapters(&i2c, &chip, &input)
     };
     equipment.start("pico = true", adapters);
@@ -551,6 +578,19 @@ fn pico(bench: &Bench, user: &User, look: Look<'_>) {
     press("Measure");
     user.expect("21.5000 °C");
     look("pico-onewire");
+    user.back();
+    user.press("PWM");
+    let shared = gettext("same period as channel {channel}").replace("{channel}", "1");
+    let channel = gettext("Channel {channel} · {pin}");
+    let channel = channel.replace("{channel}", "0").replace("{pin}", "GP2");
+    user.press(&format!("{channel} · {shared}"));
+    press("Apply");
+    user.press("3.3 V");
+    press("Turn on");
+    user.expect(&gettext("On: {signal}").replace("{signal}", "1.5 ms"));
+    look("pico-pwm");
+    press("Turn off");
+    user.expect(&gettext("Off"));
     user.back();
 }
 

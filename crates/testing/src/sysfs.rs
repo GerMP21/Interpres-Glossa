@@ -14,7 +14,7 @@ use tempfile::TempDir;
 
 const ROOT_HUB: &str = "devices/pci0000:00/0000:00:14.0/usb1";
 /// Every directory that lists nodes.
-const LISTS: [&str; 9] = [
+const LISTS: [&str; 10] = [
     "class/i2c-dev",
     "bus/gpio/devices",
     "bus/iio/devices",
@@ -24,6 +24,7 @@ const LISTS: [&str; 9] = [
     "class/spidev",
     "bus/usb/devices",
     "bus/w1/devices",
+    "class/pwm",
 ];
 
 pub struct Sysfs {
@@ -228,6 +229,16 @@ impl Sysfs {
         let name = master.map(|number| format!("w1_bus_master{number}"));
         self.write(&gpio, "onewire", if name.is_some() { "1" } else { "0" });
         self.write(&gpio, "onewire_master", &name.unwrap_or_default());
+    }
+
+    /// The signals of a Pico. Older kernels and modules give no node for them.
+    pub fn pico_pwm(&self, port: &str, node: bool) {
+        let gpio = format!("{ROOT_HUB}/{port}/{port}:1.0/dln2-gpio.1.auto");
+        let chip = format!("{gpio}/pwm/pwmchip0");
+        self.node("class/pwm", &chip);
+        if !node {
+            fs::remove_file(self.path().join(chip).join("dev")).expect("it had one");
+        }
     }
 
     /// Writes how many times a Pico lost edges, which older drivers do not say.

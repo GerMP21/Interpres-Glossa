@@ -695,3 +695,47 @@ fn edges_are_shown_with_what_was_lost_and_without_any_frequency() {
         assert!(!html.contains(" Hz") && !html.contains("kHz"));
     }
 }
+
+#[test]
+fn signals_are_requested_and_announced_but_never_measured() {
+    let (root, mut recorder) = setup("Servo");
+    let mut set = request("pwm.set", None, "");
+    set.bus = "pico-e660/pwm".into();
+    set.voltage_mv = Some(3300);
+    set.parameters = json!({
+        "channel": 0, "period_ns": 20_000_000, "pulse_ns": 1_500_000,
+        "real_period_ns": 19_999_960, "real_pulse_ns": 1_499_780,
+    });
+    let intent = recorder.intent(set).expect("it records");
+    let outcome = Outcome {
+        details: json!({ "channel": 0, "period_ns": 19_999_960, "pulse_ns": 1_499_780 }),
+        ..ok("")
+    };
+    recorder.result(intent, outcome).expect("it records");
+    let path = finish(&root, &mut recorder);
+    for (language, asked, answered) in [
+        (
+            Language::English,
+            "channel 0 · requested 1.5 ms every 20 ms (50 Hz, 7.5 %)",
+            "Announced by the driver: 1.49978 ms every 19.99996 ms",
+        ),
+        (
+            Language::Spanish,
+            "canal 0 · pedido: 1.5 ms cada 20 ms (50 Hz, 7.5 %)",
+            "Anunciado por el controlador: 1.49978 ms cada 19.99996 ms",
+        ),
+    ] {
+        let options = Options {
+            language,
+            ..options()
+        };
+        let html = generate(&path, &options).expect("it is generated");
+        keep(&format!("signals-{language:?}"), &html);
+        // In the summary and in the list.
+        assert_eq!(html.matches(asked).count(), 2, "{html}");
+        assert_eq!(html.matches(answered).count(), 2, "{html}");
+        for wrong in ["Measured: ", "easured by", "edido por"] {
+            assert!(!html.contains(wrong), "{html}");
+        }
+    }
+}

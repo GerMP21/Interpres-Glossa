@@ -278,10 +278,16 @@ fn warning(equipment: &Equipment, bridge: &Bridge) -> Option<String> {
         .iter()
         .any(|limit| limit.name == "experimental")
     {
-        let only_serial = bridge.buses.iter().all(|bus| bus.protocol == "uart");
+        // What works without the module of the kernel.
+        let mut others = bridge.buses.iter().filter(|bus| bus.protocol != "uart");
+        let only_serial = others.clone().all(|bus| bus.protocol == "logic");
+        let has_analyzer = others.next().is_some();
         // Its flag has the name with which the identifier starts.
         let flag = bridge.id.split('-').next().unwrap_or_default();
         return Some(match equipment.flag(flag) {
+            Some(FlagState::On) if only_serial && has_analyzer => gettext(
+                "Experimental. Its kernel module is not loaded, so it only has serial ports and the logic analyzer.",
+            ),
             Some(FlagState::On) if only_serial => gettext(
                 "Experimental. Its kernel module is not loaded, so it only has serial ports.",
             ),

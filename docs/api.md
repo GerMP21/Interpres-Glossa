@@ -214,6 +214,17 @@ The `eco.interpres.Adc` interface has three methods. `Channels` lists the number
 
 `Search` and `Measure` send commands, so they need a declared voltage and a confirmation, and they are recorded before being sent. Nothing is tried again after a failure.
 
+## PWM
+
+`eco.interpres.Pwm`, on the buses that end in `/pwm`. Every time is in nanoseconds.
+
+- `Describe` returns the channels, each with its `pin`, the ones that it `shares_period_with`, and whether the caller has it `on`, with its `period_ns` and its `pulse_ns`.
+- `Round` takes a channel, a period and a pulse, and returns the signal that the bridge would make. The pin does not change. **Show it to the user before `Set`, with the warning that the signal goes on while the computer sleeps.**
+- `Set` takes the same, needs a declared voltage and a confirmation, and is recorded before it is sent. It starts or changes the signal and returns what the driver announces. If it fails, the channel is released.
+- `Release` stops the signal of a channel. Its pin is an input again. Releasing the bus or leaving stops all of them.
+
+Channels that share their period only accept the same one, and the error names the other channel. A bus appears only if Linux gives `/dev/pwmchipN`, because with it the kernel stops the signals if the service dies.
+
 ## UART
 
 The `eco.interpres.Uart` interface operates [serial ports](protocols/uart.md) that the caller acquired.

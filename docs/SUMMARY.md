@@ -74,6 +74,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 - [Analog inputs](protocols/adc.md)
 - [Sensors of 4 to 20 mA](protocols/current-loop.md)
 - [1-Wire](protocols/one-wire.md)
+- [PWM](protocols/pwm.md)
 - [Infrared](protocols/infrared.md)
 - [CAN](protocols/can.md)
 - [J1939 and ISOBUS](protocols/j1939.md)

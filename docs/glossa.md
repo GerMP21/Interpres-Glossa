@@ -175,6 +175,18 @@ The value has the time when it was measured. If the next measurement fails, the 
 
 ![The 1-Wire page, with a thermometer and when it was measured](images/sessions-pico-onewire-360.png)
 
+## PWM
+
+With a [Raspberry Pi Pico](pico.md) and Linux 6.17 or later. Each channel has its period, its pulse and a slider for the part of the period that is high.
+
+1. Open a channel and write its period and its pulse, such as `20ms` and `1.5ms`, or move the slider. **Nothing changes in the circuit yet.**
+2. Press **Apply**. Glossa shows the values that the board can really make, and the warning that [the signal goes on while the computer sleeps](protocols/pwm.md#when-it-stops).
+3. Press **Turn on**.
+
+If you change something later, the page says that it is not applied until you press **Apply** again. While a signal is on, there is a notice on every page, with a button that turns off all of them.
+
+![The PWM page, with the signal of a servo in channel 0](images/sessions-pico-pwm-360.png)
+
 ## Infrared
 
 The first line says whether the device receives, sends or both. What it cannot do is not offered.

@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# The PWM signals of the Raspberry Pi Pico, through the node of the real kernel, with the
+# daemon that is installed. The board says what each pin does.
+
+source "$(dirname "${BASH_SOURCE[0]}")/../guest/lib.sh"
+# Whether a command writes a text, whatever its result.
+says() {
+    local text=$1 output
+    shift
+    output=$("$@" 2>&1) || true
+    echo "$output"
+    grep -qiE -e "$text" <<<"$output"
+}
+pico_or_leave
+rm -rf /run/systemd/system/interpres.service.d
+systemctl daemon-reload
+rm -f /run/udev/rules.d/61-pico.rules
+flag pico
+again interpres
+until_true cli status
+plug_pico
+until_true eval 'cli bridges | grep -q "/gpio"'
+board=$(pico_id)
+pwm=$board/pwm
+
+if ! ls /sys/class/pwm/pwmchip*/dev >/dev/null 2>&1; then
+    # Nobody would stop a signal, so there is none.
+    never eval 'buses | grep "/pwm"'
+    says "Linux 6.17" cli bridges
+    unplug_pico
+    echo "note: $(uname -r) gives no node of PWM, so only its absence was checked"
+    exit 0
+fi
+
+node=/dev/$(basename /sys/class/pwm/pwmchip*)
+until_true eval '[ "$(stat -c "%G %a" "$node")" = "interpres 660" ]'
+permit write
+# The last thing that the board said of a pin.
+pin() { journalctl --unit pico --boot --output cat | grep "PWM $1" | tail -n 1; }
+is_free() { [ "$(pin "$1")" = "PWM $1 free" ]; }
+
+# Looking changes nothing.
+says "^0  GP2, with the same period as channel 1: off" cli pwm show "$pwm"
+says "1\.49978 ms every 19\.99996 ms" cli pwm round "$pwm" 0 --period 20ms --pulse 1.5ms
+never eval 'pin GP2 | grep " ns of "'
+never cli pwm round "$pwm" 0 --period 1s --pulse 1ms
+never cli pwm set "$pwm" 0 --period 20ms --pulse 1.5ms --yes
+never cli pwm set "$pwm" 0 --period 20ms --pulse 1.5ms --voltage 5 --yes
+never eval 'pin GP2 | grep " ns of "'
+
+# The signal of a servo, which ends with its command.
+cli pwm set "$pwm" 0 --frequency 50 --duty 7.5 --voltage 3.3 --yes --hold 1 >/dev/null &
+until_true eval '[ "$(pin GP2)" = "PWM GP2 1499780 ns of 19999960" ]'
+# GPIO cannot take its pin, and nobody else its bus.
+never cli gpio get "$board/gpio" 2
+never cli pwm show "$pwm"
+wait $!
+until_true is_free GP2
+
+# Two channels with one counter.
+cat >/tmp/two.txt <<'SCRIPT'
+bus pwm
+voltage 3.3
+set 0 20ms 1.5ms
+set 1 1ms 0.5ms
+SCRIPT
+says "channel 0" cli script run /tmp/two.txt --yes
+until_true is_free GP2
+sed -i 's/set 1 .*/set 1 20ms 1ms/' /tmp/two.txt
+cli script run /tmp/two.txt --yes
+grep -q "PWM GP3 .* of 19999960" <<<"$(journalctl --unit pico --boot --output cat)"
+until_true is_free GP2
+until_true is_free GP3
+
+# Ctrl+C.
+cli pwm set "$pwm" 2 --period 1ms --pulse 0.5ms --voltage 3.3 --yes >/dev/null 2>&1 &
+until_true eval 'pin GP10 | grep " ns of "'
+pkill -INT -x interpres-cli
+wait $!
+until_true is_free GP10
+
+# A client that is killed.
+cli pwm set "$pwm" 2 --period 1ms --pulse 0.5ms --voltage 3.3 --yes >/dev/null 2>&1 &
+until_true eval 'pin GP10 | grep " ns of "'
+pkill -KILL -x interpres-cli
+until_true is_free GP10
+wait $! || true
+
+# The daemon, which nobody can stop before it dies. It does not start again meanwhile.
+cli pwm set "$pwm" 2 --period 1ms --pulse 0.5ms --voltage 3.3 --yes >/dev/null 2>&1 &
+until_true eval 'pin GP10 | grep " ns of "'
+mkdir -p /run/systemd/system/interpres.service.d
+printf '[Service]\nRestart=no\n' >/run/systemd/system/interpres.service.d/once.conf
+systemctl daemon-reload
+systemctl kill --signal KILL --kill-whom main interpres
+until_true is_free GP10
+never systemctl is-active interpres
+# The command does not go on as if the signal were there.
+code=0
+wait $! || code=$?
+same "$code" 3
+rm -rf /run/systemd/system/interpres.service.d
+systemctl daemon-reload
+again interpres
+until_true cli status
+# A period of 0 can leave a pin high, so it is never used.
+never eval 'journalctl --unit pico --boot --output cat | grep "PWM .* stays"'
+same "$(systemctl show --value --property AmbientCapabilities interpres)" cap_net_admin
+unplug_pico
+until_true has_buses ""

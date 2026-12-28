@@ -148,6 +148,7 @@ Funciona con los chips CP210x, CH340, FTDI y algunos de MaxLinear. `interpres-cl
 | CAN, J1939 e ISOBUS (desactivado) | Un adaptador aislado con firmware candleLight o CANnectivity | Simulado; CAN también en máquina virtual |
 | Modbus RTU (desactivado) | Un adaptador RS-485 aislado con uno de los chips serie | Simulado |
 | Termómetros DS18B20, por 1-Wire | Una [Raspberry Pi Pico](docs/pico.md) y una [resistencia](docs/guide/read-a-thermometer.md) | Simulado y en máquina virtual |
+| Señales PWM, para un servo o un LED | Una [Raspberry Pi Pico](docs/pico.md), y Linux 6.17 o posterior. [Nunca en una máquina](docs/protocols/pwm.md) | Simulado y en máquina virtual |
 | Señales en el tiempo | Un analizador lógico FX2 o una [Raspberry Pi Pico](docs/pico.md), y `sigrok-cli` | Simulado; con la Pico también en máquina virtual |
 | Modbus TCP (desactivado) | La red de la computadora | Simulado |
 | Espectro de radio (desactivado) | Un receptor RTL-SDR, y el paquete `rtl-sdr` | Simulado, y probado una vez con un receptor real |

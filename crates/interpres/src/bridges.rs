@@ -27,6 +27,8 @@ pub enum Protocol {
     /// A 1-Wire bus of a board, whose node is its GPIO device. The bus itself is not below
     /// the board in sysfs.
     OneWire,
+    /// Signals that repeat. Only with a node, whose signals end with the program.
+    Pwm,
 }
 
 impl Protocol {
@@ -36,11 +38,11 @@ impl Protocol {
     pub const fn drives(self) -> bool {
         matches!(
             self,
-            Self::I2c | Self::Gpio | Self::Spi | Self::Uart | Self::OneWire
+            Self::I2c | Self::Gpio | Self::Spi | Self::Uart | Self::OneWire | Self::Pwm
         )
     }
 
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::I2c,
         Self::Gpio,
         Self::Adc,
@@ -51,6 +53,7 @@ impl Protocol {
         Self::Infrared,
         Self::Radio,
         Self::OneWire,
+        Self::Pwm,
     ];
 
     /// Name used in the API.
@@ -67,6 +70,7 @@ impl Protocol {
             Self::Infrared => "ir",
             Self::Radio => "radio",
             Self::OneWire => "onewire",
+            Self::Pwm => "pwm",
         }
     }
 
@@ -82,6 +86,7 @@ impl Protocol {
             Self::Can => ("class/net", &["can"]),
             Self::Spi => ("class/spidev", &["spidev"]),
             Self::Infrared => ("class/lirc", &["lirc"]),
+            Self::Pwm => ("class/pwm", &["pwmchip"]),
             // The USB device itself, whose name starts with the number of its bus.
             Self::Logic | Self::Radio => (
                 "bus/usb/devices",
@@ -106,6 +111,7 @@ impl Protocol {
             Self::Spi => Some("spidev"),
             Self::Logic | Self::Radio => Some("usb"),
             Self::Infrared => Some("lirc"),
+            Self::Pwm => Some("pwm"),
             // The kernel gives it through a socket, and not a node.
             Self::Can | Self::OneWire => None,
         }
@@ -135,6 +141,7 @@ pub struct Bridge {
     pub serial_errors: Option<bool>,
     pub edges: Edges,
     pub analyzer: Option<Analyzer>,
+    pub pwm: Option<PwmFacts>,
     /// GPIO lines that nobody may use.
     pub kept_lines: &'static [KeptLines],
     /// Oldest version of its firmware that works, as in `bcdDevice`.
@@ -179,6 +186,34 @@ impl Edges {
             Self::Missing(_) => None,
             Self::Counted(file) => Some(file),
         }
+    }
+}
+
+/// The channels of a bridge that make signals.
+#[derive(Debug, Eq, PartialEq)]
+pub struct PwmFacts {
+    /// Their numbers, with their pins.
+    pub channels: &'static [(u32, &'static str)],
+    /// Channels with one counter, which can only have the same period.
+    pub same_period: &'static [&'static [u32]],
+    /// The shortest and the longest period, in nanoseconds.
+    pub period_ns: (u64, u64),
+}
+
+impl PwmFacts {
+    /// Its pin, if the bridge has it.
+    #[must_use]
+    pub fn pin(&self, channel: u32) -> Option<&'static str> {
+        let mut channels = self.channels.iter();
+        channels.find(|(own, _)| *own == channel).map(|own| own.1)
+    }
+
+    /// Other channels that can only have the same period.
+    pub fn shares(&self, channel: u32) -> impl Iterator<Item = u32> {
+        let groups = self.same_period.iter();
+        let own = groups.filter(move |group| group.contains(&channel));
+        own.flat_map(|group| group.iter().copied())
+            .filter(move |other| *other != channel)
     }
 }
 
@@ -247,6 +282,7 @@ const UNKNOWN: Bridge = Bridge {
     serial_errors: None,
     edges: Edges::Missing("This bridge's driver has no interrupts, so it cannot announce edges"),
     analyzer: None,
+    pwm: None,
     kept_lines: &[],
     min_firmware: None,
     drivers: &[],
@@ -260,6 +296,14 @@ const UNKNOWN: Bridge = Bridge {
     late_spi_answers: false,
     notes: &[],
 };
+
+/// The limit that says whether a bridge offers its signals.
+pub const PWM_LIMIT: &str = "pwm signals";
+
+/// What is missing if the kernel gives no node for them.
+pub const PWM_MISSING: &str = "not offered: it needs Linux 6.17 or newer, and the module `pico-io` \
+                               of 2026-12-28 or newer. Without them, a signal would go on after the \
+                               program ends";
 
 /// The voltages that a circuit can usually have.
 pub const USUAL_MV: &[u32] = &[3300, 5000];
@@ -616,6 +660,18 @@ impl Bridge {
             };
             facts.push(("gpio edges", edges));
         }
+        if let Some(pwm) = &self.pwm {
+            let pins = pwm.channels.iter();
+            let pins: Vec<_> = pins.map(|(own, pin)| format!("{own} is {pin}")).collect();
+            facts.push(("pwm channels", pins.join(", ")));
+            for group in pwm.same_period {
+                let group: Vec<_> = group.iter().map(u32::to_string).collect();
+                let text = format!("{} can only have the same one", group.join(" and "));
+                facts.push(("pwm period of the channels", text));
+            }
+            let (lowest, highest) = pwm.period_ns;
+            facts.push(("pwm period", format!("from {lowest} ns to {highest} ns")));
+        }
         for kept in self.kept_lines {
             let lines: Vec<_> = kept.lines.iter().map(u32::to_string).collect();
             let text = format!("{}, by {}", lines.join(", "), kept.used_by);
@@ -723,6 +779,13 @@ impl Bridge {
                 "1-wire",
                 "off until the administrator of the computer turns it on, since its pin is GPIO; \
                  the devices need their supply wire",
+            ));
+        }
+        if self.protocols.contains(&Protocol::Pwm) {
+            limits.push((
+                PWM_LIMIT,
+                "only with a kernel and a module that stop the signals when the program ends; \
+                 they go on while the computer sleeps",
             ));
         }
         if self.protocols.contains(&Protocol::Infrared) {
@@ -1093,6 +1156,7 @@ pub const BRIDGES: [Bridge; 19] = [
             Protocol::Uart,
             Protocol::Logic,
             Protocol::OneWire,
+            Protocol::Pwm,
         ],
         i2c: Some(I2cLimits {
             clock: I2cClock::Range {
@@ -1131,6 +1195,11 @@ pub const BRIDGES: [Bridge; 19] = [
             memory: 221_760,
             trigger_hz: 20_000_000,
         })),
+        pwm: Some(PwmFacts {
+            channels: &[(0, "GP2"), (1, "GP3"), (2, "GP10")],
+            same_period: &[&[0, 1]],
+            period_ns: (20, 167_114_250),
+        }),
         kept_lines: &[
             KeptLines {
                 lines: &[4, 5],
@@ -1157,6 +1226,7 @@ pub const BRIDGES: [Bridge; 19] = [
             (Protocol::Gpio, "pico-gpio"),
             (Protocol::Adc, "pico-adc"),
             (Protocol::OneWire, "pico-gpio"),
+            (Protocol::Pwm, "pico-gpio"),
         ],
         experiment: Some(Experiment {
             flag: "pico",
@@ -1294,7 +1364,7 @@ pub fn udev_rules() -> String {
 # ModemManager must not probe serial ports, since that sends bytes to the circuit.
 
 ACTION==\"remove\", GOTO=\"interpres_end\"
-SUBSYSTEM!=\"i2c-dev|gpio|iio|lirc|tty|spi|spidev|usb\", GOTO=\"interpres_end\"
+SUBSYSTEM!=\"i2c-dev|gpio|iio|lirc|pwm|tty|spi|spidev|usb\", GOTO=\"interpres_end\"
 ",
     );
     for bridge in &BRIDGES {

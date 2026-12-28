@@ -82,7 +82,11 @@ fn experimental() {
             true,
             "Experimental, so it is off. To try it, turn on pico in",
         ),
-        ("pico = true", false, "so it only has serial ports."),
+        (
+            "pico = true",
+            false,
+            "so it only has serial ports and the logic analyzer.",
+        ),
         ("pico = true", true, "do not trust its results"),
     ] {
         let mut equipment = Equipment::new();

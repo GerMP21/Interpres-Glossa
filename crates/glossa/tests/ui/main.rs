@@ -19,6 +19,7 @@ mod modbus;
 mod modbus_tcp;
 mod network;
 mod onewire;
+mod pwm;
 mod radio;
 mod remote;
 mod scripts;
@@ -77,6 +78,7 @@ fn cases() -> Vec<Case> {
         radio::CASES,
         network::CASES,
         onewire::CASES,
+        pwm::CASES,
         remote::CASES,
         log::CASES,
         tour::CASES,

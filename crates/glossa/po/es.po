@@ -4,14 +4,14 @@ msgid ""
 msgstr ""
 "Project-Id-Version: glossa\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-28 10:06-0300\n"
+"POT-Creation-Date: 2026-12-28 13:21-0300\n"
 "Language: es\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/adc.rs src/logic.rs
+#: src/adc.rs src/logic.rs src/pwm.rs
 msgid "Channels"
 msgstr "Canales"
 
@@ -956,6 +956,14 @@ msgstr "Un bus está trabado. Desconectar el puente y volver a conectarlo."
 
 #: src/devices.rs
 msgid ""
+"Experimental. Its kernel module is not loaded, so it only has serial ports "
+"and the logic analyzer."
+msgstr ""
+"Experimental. Su módulo del kernel no está cargado, así que solo tiene "
+"puertos serie y el analizador lógico."
+
+#: src/devices.rs
+msgid ""
 "Experimental. Its kernel module is not loaded, so it only has serial ports."
 msgstr ""
 "Experimental. Su módulo del kernel no está cargado, así que solo tiene "
@@ -1055,7 +1063,7 @@ msgstr "Línea {line}: bajada"
 msgid "Bus: {bus}"
 msgstr "Bus: {bus}"
 
-#: src/gpio.rs
+#: src/gpio.rs src/pwm.rs
 msgid "State unknown"
 msgstr "Estado desconocido"
 
@@ -2788,7 +2796,7 @@ msgstr "Esta compilación de Interpres no lo incluye."
 msgid "Not included"
 msgstr "No incluido"
 
-#: src/protocols.rs src/radio.rs src/settings.rs
+#: src/protocols.rs src/pwm.rs src/radio.rs src/settings.rs
 msgid "Off"
 msgstr "Desactivado"
 
@@ -2802,6 +2810,110 @@ msgstr ""
 "Está desactivado en la configuración, así que la conexión no tiene ningún "
 "problema. El administrador puede activar {flag} en /etc/interpres/flags.toml "
 "y reiniciar el servicio."
+
+#: src/pwm.rs
+msgid ""
+"Nothing changes in the circuit until you apply it. The signals stop when you "
+"leave the bus."
+msgstr ""
+"Nada cambia en el circuito hasta aplicarlo. Las señales se detienen al salir "
+"del bus."
+
+#: src/pwm.rs
+msgid ""
+"A pin gives 3.3 V and a few milliamperes. A motor needs a driver, and a "
+"servo needs its own supply, with its GND joined to the one of the board. "
+"This is for the bench: never use it on a machine."
+msgstr ""
+"Un pin da 3,3 V y unos pocos miliamperios. Un motor necesita un controlador, "
+"y un servo su propia alimentación, con su GND unido al de la placa. Esto es "
+"para el banco: nunca usarlo en una máquina."
+
+#: src/pwm.rs
+msgid "Period, such as 20ms"
+msgstr "Período, como 20ms"
+
+#: src/pwm.rs
+msgid "Pulse, such as 1.5ms"
+msgstr "Pulso, como 1.5ms"
+
+#: src/pwm.rs
+msgid "Apply"
+msgstr "Aplicar"
+
+#: src/pwm.rs
+msgid "Turn off"
+msgstr "Apagar"
+
+#: src/pwm.rs
+#, rust-format
+msgid "Pulse of channel {channel}, as a part of the period"
+msgstr "Pulso del canal {channel}, como parte del período"
+
+#: src/pwm.rs
+#, rust-format
+msgid "Apply to channel {channel}"
+msgstr "Aplicar al canal {channel}"
+
+#: src/pwm.rs
+#, rust-format
+msgid "Turn off channel {channel}"
+msgstr "Apagar el canal {channel}"
+
+#: src/pwm.rs src/scripts.rs
+#, rust-format
+msgid "On: {signal}"
+msgstr "Encendido: {signal}"
+
+#: src/pwm.rs
+msgid ""
+"Write two times with their unit, such as 20ms and 1.5ms. The pulse cannot be "
+"longer than the period."
+msgstr ""
+"Escribir dos tiempos con su unidad, como 20ms y 1.5ms. El pulso no puede ser "
+"más largo que el período."
+
+#: src/pwm.rs
+#, rust-format
+msgid "⚠ Not applied: {signal}"
+msgstr "⚠ Sin aplicar: {signal}"
+
+#: src/pwm.rs
+msgid "The bridge announces these values. Nobody measured them."
+msgstr "El puente anuncia estos valores. Nadie los midió."
+
+#: src/pwm.rs
+#, rust-format
+msgid "Channel {channel} · {pin}"
+msgstr "Canal {channel} · {pin}"
+
+#: src/pwm.rs
+#, rust-format
+msgid "same period as channel {channel}"
+msgstr "mismo período que el canal {channel}"
+
+#: src/pwm.rs
+#, rust-format
+msgid ""
+"Channel {channel} will make {signal}.\n"
+"\n"
+"It can move whatever is connected. It goes on while the computer sleeps, if "
+"the USB port keeps its power. It stops when you turn it off, leave the bus "
+"or close Glossa."
+msgstr ""
+"El canal {channel} hará {signal}.\n"
+"\n"
+"Puede mover lo que esté conectado. Sigue mientras la computadora está "
+"suspendida, si el puerto USB conserva su alimentación. Se detiene al "
+"apagarla, salir del bus o cerrar Glossa."
+
+#: src/pwm.rs
+msgid "Turn on this signal?"
+msgstr "¿Encender esta señal?"
+
+#: src/pwm.rs
+msgid "Turn on"
+msgstr "Encender"
 
 #: src/radio.rs
 msgid "Bluetooth is off"
@@ -3380,6 +3492,15 @@ msgstr "La secuencia llegó al final."
 
 #: src/scripts.rs
 #, rust-format
+msgid ""
+"The bridge makes {signal}. It goes on while the computer sleeps, if the USB "
+"port keeps its power."
+msgstr ""
+"El puente hace {signal}. Sigue mientras la computadora está suspendida, si "
+"el puerto USB conserva su alimentación."
+
+#: src/scripts.rs
+#, rust-format
 msgid "The script writes once:"
 msgid_plural "The script writes {n} times:"
 msgstr[0] "La secuencia escribe una vez:"
@@ -3474,6 +3595,11 @@ msgstr "No se observó respuesta"
 #, rust-format
 msgid "{value}, which may be a thermometer that did not measure"
 msgstr "{value}, que puede ser un termómetro que no midió"
+
+#: src/scripts.rs
+#, rust-format
+msgid "It would make {signal}"
+msgstr "Haría {signal}"
 
 #: src/scripts.rs
 msgid "Declared"
@@ -5166,6 +5292,10 @@ msgid "DS18B20 thermometers"
 msgstr "Termómetros DS18B20"
 
 #: src/text.rs
+msgid "Signals for servos, LEDs and motor drivers"
+msgstr "Señales para servos, LED y controladores de motores"
+
+#: src/text.rs
 msgid "Buttons of remote controls"
 msgstr "Botones de controles remotos"
 
@@ -5220,6 +5350,13 @@ msgid "Connect a Raspberry Pi Pico with its firmware."
 msgstr "Conectar una Raspberry Pi Pico con su firmware."
 
 #: src/text.rs
+msgid ""
+"Connect a Raspberry Pi Pico with its firmware. It needs Linux 6.17 or newer."
+msgstr ""
+"Conectar una Raspberry Pi Pico con su firmware. Necesita Linux 6.17 o "
+"posterior."
+
+#: src/text.rs
 msgid "Connect an eHome infrared transceiver."
 msgstr "Conectar un transceptor infrarrojo eHome."
 
@@ -5254,6 +5391,11 @@ msgid ""
 msgstr ""
 "{declared} declarada, pero el puente mide {measured}. Revisar el circuito "
 "antes de escribir."
+
+#: src/text.rs
+#, rust-format
+msgid "{pulse} every {period} ({frequency}, {duty})"
+msgstr "{pulse} cada {period} ({frequency}, {duty})"
 
 #: src/uart.rs
 msgid "Find the speed"

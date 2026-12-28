@@ -23,11 +23,11 @@ use crate::{
     FlashProgress, FlashSettings, GpioEdge, GpioLine, I2cData, I2cReadRequest, I2cScan,
     I2cTransferRequest, IrCode, IrDevice, LiveStream, LogicCapture, LogicCaptureRequest,
     LogicDevice, LogicProgress, ModbusData, ModbusDevice, ModbusRequest, NetworkPort,
-    OneWireSearch, OneWireStatus, OneWireTemperature, PowerWarning, RadioReceiver, RecordFilter,
-    SensorKey, SensorsCapture, SensorsRequest, SensorsStarted, SessionFilter, SessionInfo,
-    SessionNotes, SessionSummary, SharingPlace, SharingState, SpectrumCapture, SpectrumRequest,
-    SpectrumStarted, SpiData, SpiTransferRequest, UartDetection, UartPort, UartSettings, Version,
-    VoltageCheck, WifiNetwork, WifiScan, WifiStatus, bus_path,
+    OneWireSearch, OneWireStatus, OneWireTemperature, PowerWarning, PwmChannel, PwmSignal,
+    RadioReceiver, RecordFilter, SensorKey, SensorsCapture, SensorsRequest, SensorsStarted,
+    SessionFilter, SessionInfo, SessionNotes, SessionSummary, SharingPlace, SharingState,
+    SpectrumCapture, SpectrumRequest, SpectrumStarted, SpiData, SpiTransferRequest, UartDetection,
+    UartPort, UartSettings, Version, VoltageCheck, WifiNetwork, WifiScan, WifiStatus, bus_path,
 };
 
 /// Longer than any operation, whose limits the daemon enforces.
@@ -170,6 +170,14 @@ trait OneWire {
     fn describe(&self) -> zbus::Result<OneWireStatus>;
     fn search(&self) -> zbus::Result<OneWireSearch>;
     fn measure(&self, number: &str) -> zbus::Result<OneWireTemperature>;
+}
+
+#[proxy(interface = "eco.interpres.Pwm", default_service = "eco.interpres")]
+trait Pwm {
+    fn describe(&self) -> zbus::Result<Vec<PwmChannel>>;
+    fn round(&self, channel: u32, period_ns: u64, pulse_ns: u64) -> zbus::Result<PwmSignal>;
+    fn set(&self, channel: u32, period_ns: u64, pulse_ns: u64) -> zbus::Result<PwmSignal>;
+    fn release(&self, channel: u32) -> zbus::Result<()>;
 }
 
 #[proxy(interface = "eco.interpres.Uart", default_service = "eco.interpres")]
@@ -1413,6 +1421,74 @@ impl Client {
             CONFIRMATION_TIMEOUT,
             |device: OneWireProxy<'static>| async move { device.measure(number).await },
         )
+        .await
+    }
+
+    /// The channels of an acquired PWM bus, with the signals of this client.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the bridge is not there.
+    pub async fn pwm_describe(&self, bus: &str) -> Result<Vec<PwmChannel>, ApiError> {
+        self.on(bus, TIMEOUT, |device: PwmProxy<'static>| async move {
+            device.describe().await
+        })
+        .await
+    }
+
+    /// The signal that the bridge would make if this one is asked, in nanoseconds. Nothing
+    /// changes. Show it to the user before asking for it.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the bridge cannot make it, says which other channel prevents it, or that
+    /// something else has the pin.
+    pub async fn pwm_round(
+        &self,
+        bus: &str,
+        channel: u32,
+        period_ns: u64,
+        pulse_ns: u64,
+    ) -> Result<PwmSignal, ApiError> {
+        self.on(bus, TIMEOUT, |device: PwmProxy<'static>| async move {
+            device.round(channel, period_ns, pulse_ns).await
+        })
+        .await
+    }
+
+    /// Starts or changes a signal, until the channel or the bus is released, or the client
+    /// ends. It goes on while the computer sleeps. The user may have to confirm it.
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`Client::pwm_round`], and also if it is not allowed or the voltage was
+    /// not declared. After a failure the channel is off.
+    pub async fn pwm_set(
+        &self,
+        bus: &str,
+        channel: u32,
+        period_ns: u64,
+        pulse_ns: u64,
+    ) -> Result<PwmSignal, ApiError> {
+        self.on(
+            bus,
+            CONFIRMATION_TIMEOUT,
+            |device: PwmProxy<'static>| async move {
+                device.set(channel, period_ns, pulse_ns).await
+            },
+        )
+        .await
+    }
+
+    /// Stops a signal. Its pin is an input again.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the bridge does not answer. The signal may still be on.
+    pub async fn pwm_release(&self, bus: &str, channel: u32) -> Result<(), ApiError> {
+        self.on(bus, TIMEOUT, |device: PwmProxy<'static>| async move {
+            device.release(channel).await
+        })
         .await
     }
 
