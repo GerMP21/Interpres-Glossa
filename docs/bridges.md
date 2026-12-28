@@ -27,7 +27,7 @@ Interpres only uses the USB bridges, [logic analyzers](protocols/logic-analyzer.
 | FX2 logic analyzer | 1d50:608c, 1d50:608d | logic |
 | eHome infrared | 0471:0815 | ir |
 | RTL-SDR | 0bda:2832, 0bda:2838 | radio |
-| Pico USB I/O Board | 1d50:6170 | i2c, spi, gpio, adc, uart |
+| Pico USB I/O Board | 1d50:6170 | i2c, spi, gpio, adc, uart, logic |
 
 Being listed only means that the bridge is recognized. Each protocol works once its own change is implemented.
 
@@ -88,6 +88,8 @@ Read in the kernel driver `spi-ch341`, in our module (`kernel/ch347`) and in the
 | RTL-SDR | radio driver | none of the kernel; `rtl_power` or `rtl_433` uses its USB directly |
 | Pico USB I/O Board | i2c transfer | one message, or a write followed by a read |
 | Pico USB I/O Board | rs485 direction | only with its firmware for RS-485; with this one, use an adapter that changes it by itself |
+| Pico USB I/O Board | logic inputs | GP0 to GP15, also while other buses use them; more than 3.3 V destroys the board |
+| Pico USB I/O Board | logic driver | the one of its serial port, which sigrok uses |
 | Pico USB I/O Board | i2c second bus | only if the administrator turns it on; it takes GP6 and GP7 from GPIO |
 | Pico USB I/O Board | spi more chips | only if the administrator turns them on; they take GP20, GP21 and GP22 from GPIO |
 | Pico USB I/O Board | gpio inputs | have a pull-down of about 50 kΩ, which loads the circuit |

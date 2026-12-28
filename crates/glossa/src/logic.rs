@@ -9,16 +9,16 @@ use std::{
     io,
     rc::Rc,
     sync::{Arc, PoisonError, RwLock},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use adw::prelude::*;
 use gtk::{gio, glib};
 use interpres_client::{
-    ApiError, ErrorCode, LogicCapture, LogicCaptureRequest, LogicDevice, UartParity,
+    ApiError, ErrorCode, LogicCapture, LogicCaptureRequest, LogicDevice, LogicLevel, UartParity,
 };
 use interpres_common::{
-    capture::{Capture, Description, rate_text},
+    capture::{Capture, Description, MANY_RATES, rate_text},
     decode::{Decoded, Settings, decode},
 };
 use interpres_decoders::logic::{Annotation, ENOUGH_SAMPLES, Problem};
@@ -47,6 +47,13 @@ const TIMES: [u64; 7] = [1, 10, 100, 1000, 2000, 5000, 10_000];
 /// Enough for I2C at 100 kHz, and small.
 const USUAL_RATE: u64 = 1_000_000;
 const USUAL_TIME: usize = 3;
+/// How much of a capture can be from before its trigger, in percent.
+const BEFORE: [u8; 6] = [0, 10, 25, 50, 75, 90];
+/// How long to wait for a trigger, in seconds.
+const WAITS: [u32; 5] = [10, 30, 60, 600, 3600];
+const USUAL_WAIT: usize = 1;
+/// The slowest rate that is offered of an analyzer that makes many.
+const SLOWEST: u64 = 1000;
 const POLL: Duration = Duration::from_millis(200);
 /// Problems that have a row. The buttons go to all of them.
 const MOST_ROWS: usize = 50;
@@ -55,6 +62,89 @@ const MOST_ROWS: usize = 50;
 struct Open {
     file: Rc<File>,
     description: Description,
+}
+
+/// What a capture waits for, if the analyzer can do it.
+struct Trigger {
+    group: adw::PreferencesGroup,
+    row: adw::ExpanderRow,
+    before: adw::ComboRow,
+    wait: adw::ComboRow,
+    levels: RefCell<Vec<(String, adw::ComboRow)>>,
+}
+
+impl Trigger {
+    fn new() -> Self {
+        let row = adw::ExpanderRow::builder()
+            .title(gettext("Wait for some levels"))
+            .subtitle(gettext(
+                "The capture starts when all of them happen at once. They are levels, not \
+                 changes: if they are already there, it starts now.",
+            ))
+            .show_enable_switch(true)
+            .enable_expansion(false)
+            .build();
+        let before = combo(
+            &gettext("From before that moment"),
+            &BEFORE.map(|part| format!("{part} %")),
+        );
+        let waits = WAITS.map(|seconds| match seconds {
+            0..60 => format!("{seconds} s"),
+            60..3600 => format!("{} min", seconds / 60),
+            _ => format!("{} h", seconds / 3600),
+        });
+        let wait = combo(&gettext("Wait at most"), &waits);
+        wait.set_selected(u32::try_from(USUAL_WAIT).unwrap_or_default());
+        row.add_row(&before);
+        row.add_row(&wait);
+        let group = adw::PreferencesGroup::builder().visible(false).build();
+        group.add(&row);
+        Self {
+            group,
+            row,
+            before,
+            wait,
+            levels: RefCell::default(),
+        }
+    }
+
+    fn show(&self, device: &LogicDevice) {
+        for (_, row) in self.levels.take() {
+            self.row.remove(&row);
+        }
+        self.group.set_visible(device.triggers);
+        if !device.triggers {
+            self.row.set_enable_expansion(false);
+            return;
+        }
+        let choices = [gettext("Any"), gettext("Low"), gettext("High")];
+        let levels = device.channels.iter().map(|name| {
+            let title = fill(&gettext("Channel {name}"), &[("name", name)]);
+            let row = combo(&title, &choices);
+            self.row.add_row(&row);
+            (name.clone(), row)
+        });
+        self.levels.replace(levels.collect());
+    }
+
+    fn is_wanted(&self) -> bool {
+        self.group.is_visible() && self.row.enables_expansion()
+    }
+
+    /// The chosen levels.
+    fn levels(&self) -> Vec<LogicLevel> {
+        if !self.is_wanted() {
+            return Vec::new();
+        }
+        let levels = self.levels.borrow();
+        let chosen = levels.iter().filter(|(_, row)| row.selected() > 0);
+        chosen
+            .map(|(channel, row)| LogicLevel {
+                channel: channel.clone(),
+                high: row.selected() == 2,
+            })
+            .collect()
+    }
 }
 
 struct View {
@@ -67,6 +157,8 @@ struct View {
     size: gtk::Label,
     channels: gtk::FlowBox,
     checks: RefCell<Vec<(String, gtk::CheckButton)>>,
+    device: RefCell<LogicDevice>,
+    trigger: Trigger,
     rates: RefCell<Vec<u64>>,
     start: gtk::Button,
     working: gtk::Box,
@@ -95,6 +187,16 @@ struct View {
 /// The rates that can be chosen for an analyzer.
 #[must_use]
 pub fn rates(device: &LogicDevice) -> Vec<u64> {
+    if device.rates_hz.len() > MANY_RATES {
+        // One, two or five, and zeros.
+        let is_round = |rate: &u64| {
+            let zeros = rate.checked_ilog10().unwrap_or_default();
+            [1, 2, 5].contains(&(rate / 10_u64.pow(zeros)))
+                && rate.is_multiple_of(10_u64.pow(zeros))
+                && *rate >= SLOWEST
+        };
+        return device.rates_hz.iter().copied().filter(is_round).collect();
+    }
     if !device.rates_hz.is_empty() {
         return device.rates_hz.clone();
     }
@@ -192,8 +294,8 @@ impl View {
         let group = adw::PreferencesGroup::builder()
             .title(gettext("Capture"))
             .description(gettext(
-                "The analyzer only listens. Its inputs are for circuits of 3.3 V or 5 V: more than \
-                 that destroys it. Connect GND first.",
+                "The analyzer only listens. Too much voltage destroys it: an FX2 accepts 3.3 V \
+                 or 5 V, and a Raspberry Pi Pico only 3.3 V. Connect GND first.",
             ))
             .build();
         root.append(&group);
@@ -223,9 +325,11 @@ impl View {
             .build();
         channels.update_property(&[gtk::accessible::Property::Label(&gettext("Channels"))]);
         let start = action_button("media-record-symbolic", &gettext("Capture"));
+        let trigger = Trigger::new();
         for widget in [
             options.upcast_ref::<gtk::Widget>(),
             channels.upcast_ref(),
+            trigger.group.upcast_ref(),
             size.upcast_ref(),
             start.upcast_ref(),
         ] {
@@ -384,6 +488,8 @@ impl View {
             size,
             channels,
             checks: RefCell::default(),
+            device: RefCell::default(),
+            trigger,
             rates: RefCell::default(),
             start,
             working,
@@ -475,7 +581,7 @@ impl View {
         }
     }
 
-    async fn describe(&self) {
+    async fn describe(self: &Rc<Self>) {
         let Some(page) = self.page.upgrade() else {
             return;
         };
@@ -499,8 +605,16 @@ impl View {
             )));
             return;
         };
-        self.group
-            .set_description(Some(&format!("{} · {}", device.model, device.program)));
+        let mut about = format!("{} · {}", device.model, device.program);
+        if device.memory > 0 {
+            about += "\n";
+            about += &gettext(
+                "Its channels 0 to 15 are the pins GP0 to GP15, only for 3.3 V. It sends the \
+                 samples when the capture ends.",
+            );
+        }
+        self.group.set_description(Some(&about));
+        self.trigger.show(&device);
         let rates = rates(&device);
         let names: Vec<_> = rates.iter().map(|rate| rate_text(*rate)).collect();
         let names: Vec<_> = names.iter().map(String::as_str).collect();
@@ -514,10 +628,28 @@ impl View {
         for name in &device.channels {
             let check = check_button(name);
             check.set_active(true);
+            let view = Rc::downgrade(self);
+            check.connect_toggled(move |_| {
+                if let Some(view) = view.upgrade() {
+                    view.show_size();
+                }
+            });
             self.channels.append(&check);
             checks.push((name.clone(), check));
         }
         self.checks.replace(checks);
+        // The longest one that fits.
+        let most = device.most_samples(&[]).unwrap_or(u64::MAX);
+        let rate = self
+            .rates
+            .borrow()
+            .get(self.rate.selected() as usize)
+            .copied();
+        let fits = |time: &u64| rate.unwrap_or_default().saturating_mul(*time) / 1000 <= most;
+        let longest = TIMES.iter().rposition(fits).unwrap_or_default();
+        let time = u32::try_from(longest.min(USUAL_TIME)).unwrap_or_default();
+        self.time.set_selected(time);
+        self.device.replace(device);
         self.show_size();
     }
 
@@ -532,11 +664,21 @@ impl View {
             channels: wanted.map(|(name, _)| name.clone()).collect(),
             rate_hz,
             samples: rate_hz.saturating_mul(time) / 1000,
+            trigger: self.trigger.levels(),
+            before_percent: BEFORE
+                .get(place(&self.trigger.before))
+                .copied()
+                .unwrap_or_default(),
+            wait_seconds: WAITS
+                .get(place(&self.trigger.wait))
+                .copied()
+                .unwrap_or_default(),
         }
     }
 
     fn show_size(&self) {
-        let samples = self.request().samples;
+        let request = self.request();
+        let samples = request.samples;
         let mut text = fill(
             &gettext("Samples of each channel: {n}"),
             &[("n", &samples.to_string())],
@@ -546,6 +688,19 @@ impl View {
             text += "\n";
             text += &gettext("Glossa only shows the start of such a long capture.");
         }
+        let most = self.device.borrow().most_samples(&request.channels);
+        let too_many = most.filter(|most| samples > *most);
+        if let Some(most) = too_many {
+            text += "\n";
+            text += &fill(
+                &gettext(
+                    "They do not fit in the analyzer. With these channels, at most {most}: choose \
+                     less time or a lower rate.",
+                ),
+                &[("most", &most.to_string())],
+            );
+        }
+        self.start.set_sensitive(too_many.is_none());
         self.size.set_label(&text);
         self.size.set_visible(true);
     }
@@ -560,6 +715,12 @@ impl View {
         if request.channels.is_empty() {
             self.result
                 .set_label(&gettext("Choose at least one channel."));
+            self.result.set_visible(true);
+            return;
+        }
+        if self.trigger.is_wanted() && request.trigger.is_empty() {
+            self.result
+                .set_label(&gettext("Choose the level of at least one channel."));
             self.result.set_visible(true);
             return;
         }
@@ -582,6 +743,7 @@ impl View {
         let polling = {
             let (view, daemon, bus) = (Rc::downgrade(self), daemon.clone(), bus.clone());
             glib::spawn_future_local(async move {
+                let start = Instant::now();
                 loop {
                     glib::timeout_future(POLL).await;
                     let bus = bus.clone();
@@ -589,7 +751,14 @@ impl View {
                         daemon.call(|client| async move { client.logic_progress(&bus).await });
                     let Ok(progress) = asked.await else { continue };
                     let Some(view) = view.upgrade() else { return };
-                    if progress.requested > 0 {
+                    if progress.requested > 0 && progress.captured == 0 {
+                        // Not a percentage: nobody knows how much is left.
+                        view.bar.pulse();
+                        let text = gettext("Nothing arrived yet, after {n} s");
+                        let seconds = start.elapsed().as_secs().to_string();
+                        view.stage.set_label(&fill(&text, &[("n", &seconds)]));
+                        view.stage.set_visible(true);
+                    } else if progress.requested > 0 {
                         let part = progress.captured as f64 / progress.requested as f64;
                         view.bar.set_fraction(part);
                         let text = gettext("Captured: {done} of {all} samples");

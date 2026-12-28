@@ -861,6 +861,7 @@ async fn signals_are_captured_as_in_the_guide() {
             Ok(Source {
                 program: SIGROK.into(),
                 driver: driver.into(),
+                board: None,
             })
         }),
         ..Adapters::kernel()

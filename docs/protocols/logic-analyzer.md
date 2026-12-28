@@ -18,14 +18,14 @@ Interpres uses its hardware through drivers of the kernel, except this and the [
 
 ## What you need
 
-1. An analyzer of 8 or 16 channels with an FX2 chip. Many clones have it, sold as "24 MHz 8CH".
-2. `sigrok-cli` 0.7 and the firmware `sigrok-firmware-fx2lafw`, with the package manager of your distribution.
+1. An analyzer of 8 or 16 channels with an FX2 chip. Many clones have it, sold as "24 MHz 8CH". Or a [Raspberry Pi Pico](#with-a-raspberry-pi-pico) with its firmware.
+2. `sigrok-cli` 0.7. An FX2 also needs the firmware `sigrok-firmware-fx2lafw`, with the package manager of your distribution.
 
-The analyzer has no firmware of its own: sigrok gives it one each time that it is connected, and then its USB identifier changes. Interpres keeps the same name for it. One with an empty memory, `04b4:8613`, is not recognized, because many other boards have that identifier.
+An FX2 has no firmware of its own: sigrok gives it one each time that it is connected, and then its USB identifier changes. Interpres keeps the same name for it. One with an empty memory, `04b4:8613`, is not recognized, because many other boards have that identifier.
 
 ## Capture
 
-1. **Measure the voltage first.** The inputs are for circuits of 3.3 V or 5 V. More than that destroys the analyzer, and maybe the computer. RS-232, RS-485 and a CAN bus are not for its inputs.
+1. **Measure the voltage first.** The inputs of an FX2 are for circuits of 3.3 V or 5 V, and those of a Pico only for 3.3 V. More than that destroys the analyzer, and maybe the computer. RS-232, RS-485 and a CAN bus are not for its inputs.
 2. With the circuit off, connect GND to GND, and each channel to a signal.
 3. See what the analyzer has:
 
@@ -34,6 +34,7 @@ The analyzer has no firmware of its own: sigrok gives it one each time that it i
    Analyzer  simulated analyzer
    Channels  D0, D1, D2, D3, D4, D5, D6, D7
    Rates     20 kHz, 1 MHz, 24 MHz
+   Triggers  none
    Program   sigrok-cli 0.7.2
    ```
 
@@ -54,12 +55,39 @@ The capture is in the [session](../sessions.md). Close the session and export it
 |---|---|
 | Channels in the file | All of them, although only the chosen ones have a name |
 | Longest capture | 2,147,483,648 samples with 8 channels, and half with 16 |
-| Triggers | None: the capture starts at once |
+| Triggers | None with an FX2: the capture starts at once |
 | Analog channels | None |
+
+## With a Raspberry Pi Pico
+
+The [board](../pico.md) has an analyzer of 16 channels, `0` to `15`, which are its pins GP0 to GP15. It works while its other buses do, so it can show its own I2C: SDA is `4` and SCL is `5`. It is off until you turn on the board, and nobody has tried it with a real one.
+
+```bash
+interpres-cli logic capture pico-e660/logic --voltage 3.3 --rate 10M --samples 100000 --channels 4,5
+```
+
+- **Only 3.3 V.** 5 V destroys the board, unlike an FX2.
+- It captures to its own memory: 221,760 samples with the channels 0 to 7 or 8 to 15, and 110,880 with both groups. They arrive at the end, so meanwhile it shows the time and not a percentage.
+- From 50 Hz to 100 MHz, only the rates that divide 100 MHz exactly. For another one, Interpres says the closest.
+
+### Wait for some levels
+
+A trigger starts the capture when all the chosen channels have the chosen levels at once. This waits for the start of an I2C message, with 10% of the capture from before:
+
+```bash
+interpres-cli logic capture pico-e660/logic --voltage 3.3 --rate 1M --samples 10000 --channels 4,5 --trigger 4=low,5=high --before 10 --wait 60
+```
+
+- **It is a level, not an edge.** If the levels are already there, the capture starts at once.
+- The channels of the trigger must also be captured.
+- It works up to 20 MHz with one group of channels, and 10 MHz with both.
+- It waits 30 seconds, or what `--wait` says, up to one hour.
+
+**If nothing arrives, there is no way to know why.** The board says the same, nothing, when the levels did not happen and when it lost samples. Capture without a trigger: if that works, the levels did not happen.
 
 ## Incomplete captures
 
-An analyzer has almost no memory, so the computer must read it all the time. If it does not, the analyzer stops. Then the result says `INCOMPLETE` and how many samples are missing at the end, and `interpres-cli` ends with 5. **The samples in the file are the ones that arrived, without gaps:** nothing is added.
+An FX2 has almost no memory, so the computer must read it all the time. If it does not, the analyzer stops. Then the result says `INCOMPLETE` and how many samples are missing at the end, and `interpres-cli` ends with 5. **The samples in the file are the ones that arrived, without gaps:** nothing is added.
 
 To avoid it, use a lower rate, connect the analyzer to a port of the computer instead of a hub, and close what uses a lot of USB.
 

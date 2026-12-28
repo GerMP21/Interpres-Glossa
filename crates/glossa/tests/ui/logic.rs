@@ -17,7 +17,13 @@ use glossa::wave::{
     summary::{Shape, Summary, Window},
 };
 use gtk::gdk;
-use interpres::{hardware::Adapters, logic::Source, sim::I2cBus};
+use interpres::{
+    bridges::Analyzer,
+    devices::Node,
+    hardware::Adapters,
+    logic::{Board, Source},
+    sim::I2cBus,
+};
 use interpres_decoders::logic::{Annotation, Problem, What};
 use interpres_testing::{SIGROK, Signals};
 
@@ -33,6 +39,12 @@ pub const CASES: &[Case] = &[
     ("logic_moves_by_touch_mouse_and_keyboard", ENGLISH, hands),
     ("logic_long_captures_are_smooth", ENGLISH, long),
     ("logic_in_spanish", SPANISH, spanish),
+    ("logic_waits_for_a_trigger", ENGLISH, trigger),
+    (
+        "logic_waits_for_a_trigger_in_spanish",
+        SPANISH,
+        spanish_trigger,
+    ),
 ];
 
 /// Samples of a cycle of the clock.
@@ -46,6 +58,7 @@ fn open(driver: String, width: i32) -> (Equipment, User) {
             Ok(Source {
                 program: SIGROK.into(),
                 driver: driver.clone(),
+                board: None,
             })
         }),
         ..I2cBus::new().adapters()
@@ -85,6 +98,7 @@ fn whole() {
     user.expect("The analyzer only listens.");
     user.press("Prepare the analyzer");
     user.expect("Samples of each channel: 1000000");
+    assert!(!user.sees("Wait for some levels"), "an FX2 cannot do it");
     user.expect_usable();
     user.picture("logic-prepared-360");
     user.press("Capture");
@@ -182,6 +196,98 @@ fn spanish() {
     user.expect_no_overflow();
     user.expect_whole_actions();
     user.picture("logic-es-360");
+}
+
+type Find = Arc<dyn Fn(&Node) -> std::io::Result<Source> + Send + Sync>;
+
+/// The analyzer of a Pico, whose captures behave in a way that the fake program knows.
+pub fn board(equipment: &Equipment, behavior: &str) -> Find {
+    let driver = format!("{}-{behavior}", equipment.bus.directory().display());
+    Arc::new(move |node| {
+        let Some(Analyzer::Board(facts)) = node.bridge().analyzer else {
+            panic!("it is a board");
+        };
+        Ok(Source {
+            program: SIGROK.into(),
+            driver: driver.clone(),
+            board: Some(Board {
+                model: node.bridge().name,
+                facts,
+                present: "/".into(),
+            }),
+        })
+    })
+}
+
+fn open_pico(behavior: &str, width: i32) -> (Equipment, User) {
+    let mut equipment = Equipment::new();
+    equipment.sysfs.plug_pico("1-2", "0015", 0);
+    let adapters = Adapters {
+        logic: board(&equipment, behavior),
+        ..I2cBus::new().adapters()
+    };
+    equipment.start("logic_analyzer = true\npico = true\n", adapters);
+    let user = User::start(&equipment, width);
+    (equipment, user)
+}
+
+fn choose(user: &User, title: &str, place: u32) {
+    let rows = user.widgets().into_iter();
+    let mut rows = rows.filter_map(|widget| widget.downcast::<adw::ComboRow>().ok());
+    let row = rows.find(|row| row.title() == title);
+    row.expect("it is shown").set_selected(place);
+    user.rest();
+}
+
+pub fn wait_for_levels(user: &User) {
+    let rows = user.widgets().into_iter();
+    let mut rows = rows.filter_map(|widget| widget.downcast::<adw::ExpanderRow>().ok());
+    let row = rows.find(|row| row.shows_enable_switch());
+    row.expect("it is shown").set_enable_expansion(true);
+    user.wait(Duration::from_millis(400));
+}
+
+fn trigger() {
+    let (_equipment, user) = open_pico("board-hang", 360);
+    user.press("Logic analyzer");
+    user.press("Prepare the analyzer");
+    user.expect("only for 3.3 V");
+    // The usual rate, with the longest time that fits.
+    user.expect("Samples of each channel: 100000");
+    choose(&user, "Time", 3);
+    user.expect("With these channels, at most 110880");
+    assert!(!user.button("Capture").is_sensitive());
+    choose(&user, "Time", 2);
+    wait_for_levels(&user);
+    user.press("Capture");
+    user.expect("Choose the level of at least one channel.");
+    choose(&user, "Channel 4", 1);
+    choose(&user, "From before that moment", 2);
+    user.expect_usable();
+    user.picture("logic-trigger-360");
+    user.resize(1200);
+    user.picture("logic-trigger-1200");
+    user.press("Capture");
+    user.press("3.3 V");
+    user.expect("Nothing arrived yet, after 1 s");
+    assert!(!user.sees("Captured: 0"));
+    user.picture("logic-waiting-1200");
+    user.press("Stop the capture");
+    user.expect("It was stopped");
+}
+
+fn spanish_trigger() {
+    let (_equipment, user) = open_pico("board", 360);
+    user.press("Analizador lógico");
+    user.press("Preparar el analizador");
+    wait_for_levels(&user);
+    choose(&user, "Canal 4", 2);
+    user.expect_usable();
+    user.picture("logic-disparo-360");
+    user.press("Capturar");
+    user.press("3.3 V");
+    user.expect("captura-1.sr de la sesión");
+    assert!(!user.sees("INCOMPLETA"));
 }
 
 /// A part of the application with some samples.

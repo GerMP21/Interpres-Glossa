@@ -36,6 +36,13 @@ if [ -d "${CARGO_TARGET_DIR:-$root/target}/vm-tools" ]; then
     install -m 755 "${CARGO_TARGET_DIR:-$root/target}/vm-tools"/* /usr/local/bin
 fi
 
+# The program of the logic analyzers, if this computer does not have it.
+pico=$(realpath -m "${CARGO_TARGET_DIR:-$root/target}")/vm-pico
+if [ ! -e /usr/bin/sigrok-cli ] && [ -d "$pico/sigrok" ]; then
+    install -m 755 "$pico/sigrok/bin/sigrok-cli" /usr/bin
+    cp --update=none "$pico"/sigrok/lib/* /usr/lib
+fi
+
 systemd-sysusers interpres.conf
 useradd --no-create-home --uid 4242 technician
 systemctl daemon-reload

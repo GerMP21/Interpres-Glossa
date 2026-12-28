@@ -5,7 +5,7 @@
 //! permission to write.
 
 use interpres_client::{
-    ApiError, ErrorCode, LogicCapture, LogicCaptureRequest, LogicDevice, LogicProgress,
+    ApiError, ErrorCode, LogicCapture, LogicCaptureRequest, LogicDevice, LogicLevel, LogicProgress,
 };
 use serde_json::json;
 use zbus::{interface, message::Header};
@@ -13,6 +13,7 @@ use zbus::{interface, message::Header};
 use super::{Context, lock, sender};
 use crate::{
     access::unknown,
+    devices::Node,
     failures,
     jobs::Running,
     logic::{self, Source},
@@ -24,12 +25,16 @@ pub struct Logic {
     pub bus: String,
 }
 
-/// Keeps an analyzer in the list while it changes its identifier.
+/// Keeps an analyzer in the list while it changes its identifier. The one of a board does
+/// not change it.
 struct Held<'a>(&'a Logic);
 
 impl<'a> Held<'a> {
     fn new(logic: &'a Logic) -> Self {
-        lock(&logic.context.state).registry.hold(&logic.bus);
+        let registry = &mut lock(&logic.context.state).registry;
+        if registry.node(&logic.bus).is_some_and(Node::is_usb_analyzer) {
+            registry.hold(&logic.bus);
+        }
         Self(logic)
     }
 }
@@ -107,19 +112,35 @@ impl Logic {
         let _held = Held::new(self);
         let device = self.device().await?;
         let plan = logic::plan(&request, &device);
+        let board = self.source()?.board;
+        let plan = plan.and_then(|plan| match &board {
+            Some(board) => logic::check_board(&plan, board).map(|()| plan),
+            None => Ok(plan),
+        });
         let plan = plan.map_err(|error| failures::unsupported(bus, error))?;
         let channels: Vec<_> = plan.description.channels.iter().map(|c| &c.1).collect();
+        let mut parameters = json!({
+            "rate_hz": plan.description.rate_hz,
+            "samples": plan.samples,
+            "channels": channels,
+        });
+        if let Some(trigger) = &plan.trigger {
+            let level = |own: &LogicLevel| {
+                let level = if own.high { "high" } else { "low" };
+                json!({ "channel": own.channel, "level": level })
+            };
+            let levels: Vec<_> = trigger.levels.iter().map(level).collect();
+            parameters["trigger"] = json!(levels);
+            parameters["before_percent"] = trigger.before_percent.into();
+            parameters["wait_s"] = trigger.wait_seconds.into();
+        }
         let record = Request {
             client,
             bus: bus.into(),
             bridge: bus.split('/').next().unwrap_or_default().into(),
             operation: "logic.capture".into(),
             voltage_mv: Some(voltage),
-            parameters: json!({
-                "rate_hz": plan.description.rate_hz,
-                "samples": plan.samples,
-                "channels": channels,
-            }),
+            parameters,
             ..Request::default()
         };
         let mut result = LogicCapture {

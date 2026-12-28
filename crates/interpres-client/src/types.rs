@@ -368,6 +368,30 @@ pub struct LogicDevice {
     pub step_hz: u64,
     /// The program that uses it, with its version.
     pub program: String,
+    /// Bytes of samples that fit in the analyzer, which only sends them at the end. A
+    /// sample takes one for each group of eight channels that the capture uses. It is 0 if
+    /// they are sent during the capture.
+    pub memory: u64,
+    /// Whether a capture can wait for some levels.
+    pub triggers: bool,
+}
+
+impl LogicDevice {
+    /// The most samples that fit with some channels, if its memory limits them.
+    #[must_use]
+    pub fn most_samples(&self, channels: &[String]) -> Option<u64> {
+        let wanted = |(place, name)| {
+            let is_wanted = channels.is_empty() || channels.contains(name);
+            is_wanted.then_some(place / 8)
+        };
+        let groups: std::collections::BTreeSet<usize> = self
+            .channels
+            .iter()
+            .enumerate()
+            .filter_map(wanted)
+            .collect();
+        (self.memory > 0).then(|| self.memory / groups.len().max(1) as u64)
+    }
 }
 
 /// What a radio receiver has. It cannot transmit.
@@ -864,6 +888,22 @@ pub struct LogicCaptureRequest {
     pub rate_hz: u64,
     /// How many samples to take.
     pub samples: u64,
+    /// The levels that start the capture, all of them at once, or empty to start now. They
+    /// are levels and not edges: if they are already there, it starts at once.
+    pub trigger: Vec<LogicLevel>,
+    /// Percentage of the samples from before the trigger, up to 99.
+    pub before_percent: u8,
+    /// Seconds to wait for the trigger, up to 3600, or 0 for 30.
+    pub wait_seconds: u32,
+}
+
+/// A level of a channel.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct LogicLevel {
+    /// Name from [`LogicDevice`].
+    pub channel: String,
+    /// Whether it is a high level.
+    pub high: bool,
 }
 
 /// How far a capture is, in samples.

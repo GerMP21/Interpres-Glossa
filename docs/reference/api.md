@@ -133,8 +133,8 @@ The object of each bus, such as `/eco/interpres/Bus/mcp2221_2d0001_2fi2c`
 
 | | Name | Receives | Returns |
 |---|---|---|---|
-| method | `Describe` |  | `(sasatttts)` |
-| method | `Capture` | request `(astt)` | `(sstasttsss)` |
+| method | `Describe` |  | `(sasattttstb)` |
+| method | `Capture` | request `(astta(sb)yu)` | `(sstasttsss)` |
 | method | `GetProgress` |  | `(tt)` |
 | method | `Stop` |  |  |
 

@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Captures of a logic analyzer. The kernel has no driver for it, so `sigrok-cli` opens
-//! its USB device, in another process, and its failures do not reach the daemon.
+//! its USB device, or the serial port of a board, in another process, and its failures do
+//! not reach the daemon.
 //!
 //! The samples come through a pipe, which lets the daemon count them. `sigrok-cli`
 //! says that everything went well even when it writes no file.
 
 use std::{
+    borrow::Cow,
+    collections::HashSet,
     fs::{self, File},
     io::{self, Read, Seek as _},
     path::PathBuf,
@@ -17,12 +20,16 @@ use std::{
     time::{Duration, Instant},
 };
 
-use interpres_client::{ApiError, ErrorCode, LogicCaptureRequest, LogicDevice, LogicProgress};
-use interpres_common::capture::{Capture, Description, Writer, parse_rate, rate_text};
+use interpres_client::{
+    ApiError, ErrorCode, LogicCaptureRequest, LogicDevice, LogicLevel, LogicProgress,
+};
+use interpres_common::capture::{
+    Capture, Description, MANY_RATES, Writer, parse_rate, rate_text, rates_text,
+};
 use sha2::{Digest, Sha256};
 
 use crate::{
-    bridges::Protocol,
+    bridges::{Analyzer, BoardAnalyzer, Protocol},
     devices::Node,
     jobs::Running,
     program::{self, MAX_TEXT, Process, collect, read_soon},
@@ -37,6 +44,15 @@ const TESTED: &str = "sigrok-cli 0.7.";
 const MAX_BYTES: u64 = 2 << 30;
 /// Loading the firmware takes some seconds.
 const START: Duration = Duration::from_secs(20);
+/// What a board needs apart from the time of the capture, as its documentation says.
+const BOARD_START: Duration = Duration::from_secs(5);
+/// Bytes of each sample that the driver of a board sends, whatever its channels are.
+const BOARD_UNIT: usize = 4;
+/// The driver only asks for groups of this many samples. With another number, it leaves out
+/// the first ones.
+const BOARD_STEP: u64 = 4;
+const USUAL_WAIT: u32 = 30;
+const LONGEST_WAIT: u32 = 3600;
 const PIECE: usize = 64 * 1024;
 /// Pieces that wait for the disk: 16 MiB.
 const QUEUE: usize = 256;
@@ -45,16 +61,44 @@ const QUEUE: usize = 256;
 pub struct Source {
     pub program: PathBuf,
     pub driver: String,
+    /// Missing if it is a USB device of its own.
+    pub board: Option<Board>,
+}
+
+/// The analyzer of a board.
+#[derive(Clone, Debug)]
+pub struct Board {
+    /// Its name for people.
+    pub model: &'static str,
+    pub facts: &'static BoardAnalyzer,
+    /// Directory that exists while it is connected.
+    pub present: PathBuf,
 }
 
 impl Source {
-    /// The analyzer that is now at a USB port. Its number and its identifier change
-    /// when it receives its firmware.
+    /// The analyzer of a node.
     ///
     /// # Errors
     ///
     /// Fails if it is not there.
-    pub fn usb(node: &Node) -> io::Result<Self> {
+    pub fn of(node: &Node) -> io::Result<Self> {
+        match node.bridge().analyzer {
+            Some(Analyzer::Board(facts)) => Ok(Self {
+                program: PROGRAM.into(),
+                driver: format!("ols:conn={}", node.path()?.display()),
+                board: Some(Board {
+                    model: node.bridge().name,
+                    facts,
+                    present: node.sysfs().into(),
+                }),
+            }),
+            _ => Self::usb(node),
+        }
+    }
+
+    /// The analyzer that is now at a USB port. Its number and its identifier change
+    /// when it receives its firmware.
+    fn usb(node: &Node) -> io::Result<Self> {
         let read = |name: &str| fs::read_to_string(node.usb().join(name));
         let number = |name: &str| {
             let text = read(name)?;
@@ -67,6 +111,7 @@ impl Source {
         Ok(Self {
             program: PROGRAM.into(),
             driver: format!("fx2lafw:conn={bus}.{device}"),
+            board: None,
         })
     }
 
@@ -81,11 +126,12 @@ fn failed(message: impl Into<String>, action: &str) -> ApiError {
 
 fn not_started(source: &Source, error: &io::Error) -> ApiError {
     if error.kind() == io::ErrorKind::NotFound {
-        return ApiError::new(
-            ErrorCode::Unsupported,
-            format!("{} is not installed", source.program.display()),
-            "Install `sigrok-cli` and the firmware `sigrok-firmware-fx2lafw`.",
-        );
+        let action = match source.board {
+            Some(_) => "Install `sigrok-cli`.",
+            None => "Install `sigrok-cli` and the firmware `sigrok-firmware-fx2lafw`.",
+        };
+        let message = format!("{} is not installed", source.program.display());
+        return ApiError::new(ErrorCode::Unsupported, message, action);
     }
     let mut result = failed(
         format!("`sigrok-cli` did not start: {error}"),
@@ -123,21 +169,26 @@ fn ask(source: &Source, arguments: &[&str]) -> Result<String, ApiError> {
     drop(process);
     if !good {
         let errors = errors.join().unwrap_or_default();
-        return Err(refused(&errors));
+        return Err(refused(source, &errors));
     }
     Ok(String::from_utf8_lossy(&text).into_owned())
 }
 
 /// Explains what `sigrok-cli` printed when it failed.
-fn refused(errors: &str) -> ApiError {
+fn refused(source: &Source, errors: &str) -> ApiError {
     let said = said(errors);
     if errors.contains("No devices found") {
-        return ApiError::new(
-            ErrorCode::NoResponse,
-            format!("sigrok did not find the analyzer{said}"),
-            "Connect it again. If it repeats, check that its firmware is installed, in the \
-             package `sigrok-firmware-fx2lafw`.",
-        );
+        let action = match source.board {
+            Some(_) => {
+                "Close any other program that uses its port. If it repeats, connect the board again."
+            }
+            None => {
+                "Connect it again. If it repeats, check that its firmware is installed, in the \
+                 package `sigrok-firmware-fx2lafw`."
+            }
+        };
+        let message = format!("sigrok did not find the analyzer{said}");
+        return ApiError::new(ErrorCode::NoResponse, message, action);
     }
     failed(
         format!("`sigrok-cli` failed{said}"),
@@ -168,6 +219,9 @@ pub fn describe(source: &Source) -> Result<LogicDevice, ApiError> {
             format!("Install a version {}x.", TESTED.replace("sigrok-cli ", "")),
         ));
     }
+    if let Some(board) = &source.board {
+        return Ok(describe_board(board, version));
+    }
     let text = ask(source, &["--driver", &source.driver, "--show"])?;
     let mut device = parse_device(&text).ok_or_else(|| {
         failed(
@@ -177,6 +231,22 @@ pub fn describe(source: &Source) -> Result<LogicDevice, ApiError> {
     })?;
     device.program = version.into();
     Ok(device)
+}
+
+/// Its driver announces rates that the board does not have, so this comes from the table.
+fn describe_board(board: &Board, program: &str) -> LogicDevice {
+    let rates_hz = board.facts.rates();
+    LogicDevice {
+        model: board.model.into(),
+        channels: (0..board.facts.channels).map(|n| n.to_string()).collect(),
+        lowest_hz: rates_hz.first().copied().unwrap_or_default(),
+        highest_hz: rates_hz.last().copied().unwrap_or_default(),
+        rates_hz,
+        step_hz: 0,
+        program: program.into(),
+        memory: board.facts.memory,
+        triggers: true,
+    }
 }
 
 fn parse_device(text: &str) -> Option<LogicDevice> {
@@ -218,6 +288,55 @@ fn parse_device(text: &str) -> Option<LogicDevice> {
 pub struct Plan {
     pub description: Description,
     pub samples: u64,
+    pub trigger: Option<Trigger>,
+}
+
+/// What a capture waits for.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Trigger {
+    pub levels: Vec<LogicLevel>,
+    pub before_percent: u8,
+    pub wait_seconds: u32,
+}
+
+impl Trigger {
+    /// Checks what a request asks for, among the channels that it captures.
+    fn new(request: &LogicCaptureRequest, channels: &[(usize, String)]) -> Result<Self, String> {
+        for (place, LogicLevel { channel, .. }) in request.trigger.iter().enumerate() {
+            if !channels.iter().any(|(_, name)| name == channel) {
+                return Err(format!(
+                    "The trigger uses channel {channel}, which is not captured"
+                ));
+            }
+            let mut before = request.trigger[..place].iter();
+            if before.any(|other| other.channel == *channel) {
+                return Err(format!("The trigger has channel {channel} more than once"));
+            }
+        }
+        if request.before_percent > 99 {
+            return Err("At most 99% can be from before the trigger".into());
+        }
+        if request.wait_seconds > LONGEST_WAIT {
+            return Err(format!(
+                "A capture waits for its trigger {LONGEST_WAIT} s at most"
+            ));
+        }
+        Ok(Self {
+            levels: request.trigger.clone(),
+            before_percent: request.before_percent,
+            wait_seconds: match request.wait_seconds {
+                0 => USUAL_WAIT,
+                seconds => seconds,
+            },
+        })
+    }
+
+    /// As `sigrok-cli` receives it.
+    fn argument(&self) -> String {
+        let level = |own: &LogicLevel| format!("{}={}", own.channel, u8::from(own.high));
+        let levels: Vec<_> = self.levels.iter().map(level).collect();
+        levels.join(",")
+    }
 }
 
 impl Plan {
@@ -246,9 +365,14 @@ pub fn plan(request: &LogicCaptureRequest, device: &LogicDevice) -> Result<Plan,
         device.rates_hz.contains(&rate)
     };
     if !offered || rate == 0 {
+        let has = match closest(rate, &device.rates_hz) {
+            Some(closest) if device.rates_hz.len() > MANY_RATES => {
+                format!("The closest that it has: {closest}")
+            }
+            _ => format!("The analyzer has {}", rates_text(device)),
+        };
         return Err(format!(
-            "{rate} samples per second are not available. The analyzer has {}",
-            rates_text(device)
+            "{rate} samples per second are not available. {has}"
         ));
     }
     let mut channels = Vec::new();
@@ -272,6 +396,20 @@ pub fn plan(request: &LogicCaptureRequest, device: &LogicDevice) -> Result<Plan,
     if !(1..=most).contains(&request.samples) {
         return Err(format!("A capture has from 1 to {most} samples"));
     }
+    let fit = device.most_samples(&request.channels);
+    if let Some(fit) = fit.filter(|fit| request.samples > *fit) {
+        return Err(format!(
+            "{} samples do not fit in the analyzer: with these channels, at most {fit}",
+            request.samples
+        ));
+    }
+    let trigger = if request.trigger.is_empty() {
+        None
+    } else if device.triggers {
+        Some(Trigger::new(request, &channels)?)
+    } else {
+        return Err("This analyzer cannot wait for a trigger".into());
+    };
     Ok(Plan {
         description: Description {
             rate_hz: rate,
@@ -279,22 +417,37 @@ pub fn plan(request: &LogicCaptureRequest, device: &LogicDevice) -> Result<Plan,
             channels,
         },
         samples: request.samples,
+        trigger,
     })
 }
 
-/// The rates of an analyzer, for people.
-#[must_use]
-pub fn rates_text(device: &LogicDevice) -> String {
-    if device.rates_hz.is_empty() {
-        return format!(
-            "from {} to {}, in steps of {}",
-            rate_text(device.lowest_hz),
-            rate_text(device.highest_hz),
-            rate_text(device.step_hz)
-        );
+/// The rates of a list at each side of another one.
+fn closest(rate: u64, rates: &[u64]) -> Option<String> {
+    let below = rates.iter().copied().filter(|own| *own < rate).max();
+    let above = rates.iter().copied().filter(|own| *own > rate).min();
+    let found: Vec<_> = below.into_iter().chain(above).map(rate_text).collect();
+    (!found.is_empty()).then(|| found.join(" and "))
+}
+
+/// Checks what only the analyzer of a board limits.
+///
+/// # Errors
+///
+/// Explains the limit.
+pub fn check_board(plan: &Plan, board: &Board) -> Result<(), String> {
+    if plan.trigger.is_none() {
+        return Ok(());
     }
-    let rates: Vec<_> = device.rates_hz.iter().map(|hz| rate_text(*hz)).collect();
-    rates.join(", ")
+    let channels = plan.description.channels.iter();
+    let groups: HashSet<_> = channels.map(|(bit, _)| bit / 8).collect();
+    let most = board.facts.trigger_hz / groups.len().max(1) as u64;
+    if plan.description.rate_hz > most {
+        return Err(format!(
+            "With a trigger and these channels, the analyzer takes at most {} samples per second",
+            rate_text(most).trim_end_matches("Hz")
+        ));
+    }
+    Ok(())
 }
 
 /// What a capture obtained.
@@ -367,6 +520,46 @@ fn write(mut writer: Writer, pieces: &Receiver<Vec<u8>>) -> io::Result<u64> {
     writer.finish()
 }
 
+/// The analyzer of a board says nothing when it fails, so its silence has two meanings.
+fn nothing(plan: &Plan) -> ApiError {
+    let (message, action) = match &plan.trigger {
+        Some(trigger) => (
+            format!(
+                "Nothing arrived in {} s: the levels did not happen, or the capture failed, and \
+                 there is no way to know which one",
+                trigger.wait_seconds
+            ),
+            "Capture without a trigger to see whether the analyzer works, or wait longer.",
+        ),
+        None => (
+            "Nothing arrived: the analyzer lost samples, or does not answer".into(),
+            "Try a lower rate. If it repeats, connect the board again.",
+        ),
+    };
+    ApiError::new(ErrorCode::NoResponse, message, action)
+}
+
+/// Leaves out the bytes of each sample that no channel of the analyzer uses.
+struct Shrink {
+    unit: usize,
+    /// Bytes that arrived before.
+    place: usize,
+}
+
+impl Shrink {
+    fn new(unit: usize) -> Self {
+        Self { unit, place: 0 }
+    }
+
+    fn add(&mut self, bytes: &[u8]) -> Cow<'static, [u8]> {
+        let start = self.place;
+        self.place = (start + bytes.len()) % BOARD_UNIT;
+        let numbered = (start..).zip(bytes);
+        let own = numbered.filter(|(place, _)| place % BOARD_UNIT < self.unit);
+        own.map(|(_, byte)| *byte).collect::<Vec<_>>().into()
+    }
+}
+
 /// Returns whether the user stopped it.
 fn read_samples(
     source: &Source,
@@ -379,14 +572,37 @@ fn read_samples(
     let mut command = source.command();
     command.args(["--driver", &source.driver, "--channels", &names.join(",")]);
     let rate = plan.description.rate_hz;
-    command.args(["--config", &format!("samplerate={rate}")]);
-    command.args(["--samples", &plan.samples.to_string()]);
+    let mut config = format!("samplerate={rate}");
+    let mut asked = plan.samples;
+    if let Some(trigger) = &plan.trigger {
+        command.args(["--triggers", &trigger.argument()]);
+        config.push_str(&format!(":captureratio={}", trigger.before_percent));
+        // It can give one less.
+        asked += BOARD_STEP;
+    }
+    if let Some(board) = &source.board {
+        let groups = plan.description.channels.iter().map(|(bit, _)| bit / 8);
+        let groups = groups.collect::<HashSet<_>>().len().max(1) as u64;
+        let most = board.facts.memory / groups;
+        asked = asked.next_multiple_of(BOARD_STEP).min(most);
+    }
+    command.args(["--config", &config]);
+    command.args(["--samples", &asked.to_string()]);
     command.args(["--output-format", "binary", "--output-file", "/dev/stdout"]);
     let (mut process, mut output, errors) =
         Process::start(command).map_err(|error| not_started(source, &error))?;
     let errors = thread::spawn(move || collect(errors));
 
-    let limit = Instant::now() + START + plan.duration() * 2;
+    let limit = Instant::now()
+        + match (&source.board, &plan.trigger) {
+            (None, _) => START + plan.duration() * 2,
+            (Some(_), trigger) => {
+                let wait = trigger.as_ref().map_or(0, |own| own.wait_seconds);
+                BOARD_START + plan.duration() + Duration::from_secs(wait.into())
+            }
+        };
+    let unit = plan.description.unit;
+    let mut shrink = source.board.as_ref().map(|_| Shrink::new(unit));
     let mut missing = plan.bytes();
     let mut buffer = vec![0; PIECE];
     let end = loop {
@@ -402,6 +618,10 @@ fn read_samples(
             Ok(None) => {}
             Ok(Some([])) => break None,
             Ok(Some(bytes)) => {
+                let bytes = match &mut shrink {
+                    Some(shrink) => shrink.add(bytes),
+                    None => Cow::Borrowed(bytes),
+                };
                 let length = missing.min(bytes.len() as u64) as usize;
                 missing -= length as u64;
                 let captured = (plan.bytes() - missing) / plan.description.unit as u64;
@@ -413,7 +633,21 @@ fn read_samples(
             }
             Err(error) => break Some(format!("Its samples could not be read: {error}")),
         }
+        if let Some(board) = &source.board
+            && !board.present.exists()
+        {
+            drop(process);
+            return Err(ApiError::new(
+                ErrorCode::Disconnected,
+                "The board was disconnected",
+                "Connect it and capture again.",
+            ));
+        }
         if Instant::now() > limit {
+            if source.board.is_some() && missing == plan.bytes() {
+                drop(process);
+                return Err(nothing(plan));
+            }
             break Some("The analyzer stopped giving samples".into());
         }
     };
@@ -425,7 +659,10 @@ fn read_samples(
         return Err(ApiError::new(ErrorCode::Timeout, end, action));
     }
     if !good {
-        return Err(refused(&errors));
+        return Err(refused(source, &errors));
+    }
+    if source.board.is_some() && missing == plan.bytes() {
+        return Err(nothing(plan));
     }
     Err(ApiError::new(
         ErrorCode::Internal,
@@ -452,6 +689,123 @@ mod tests {
             rate_hz,
             samples,
             channels: channels.iter().map(|name| (*name).into()).collect(),
+            ..LogicCaptureRequest::default()
+        }
+    }
+
+    /// The analyzer of the Pico, which is the only one in the table.
+    fn board() -> Board {
+        let mut bridges = crate::bridges::BRIDGES.iter();
+        let found = bridges.find_map(|bridge| match bridge.analyzer {
+            Some(Analyzer::Board(facts)) => Some((bridge.name, facts)),
+            _ => None,
+        });
+        let (model, facts) = found.expect("there is one");
+        Board {
+            model,
+            facts,
+            present: "/".into(),
+        }
+    }
+
+    fn check(request: &LogicCaptureRequest) -> Result<Plan, String> {
+        let board = board();
+        let plan = plan(request, &describe_board(&board, "x"))?;
+        check_board(&plan, &board).map(|()| plan)
+    }
+
+    fn low(channel: &str) -> LogicLevel {
+        LogicLevel {
+            channel: channel.into(),
+            high: false,
+        }
+    }
+
+    #[test]
+    fn a_board_only_has_the_rates_that_it_makes_exactly() {
+        let device = describe_board(&board(), "x");
+        assert_eq!(device.channels.len(), 16);
+        assert_eq!((device.lowest_hz, device.highest_hz), (50, 100 * 1_000_000));
+        for rate in [50, 100, 1_000_000, 12_500_000, 20_000_000, 50_000_000] {
+            assert!(check(&request(rate, 1, &["0"])).is_ok(), "{rate}");
+        }
+        for (rate, near) in [
+            (30_000_000, "25 MHz and 50 MHz"),
+            (200_000_000, "100 MHz"),
+            (49, "50 Hz"),
+        ] {
+            let error = check(&request(rate, 1, &["0"])).expect_err("it would be rounded");
+            assert!(error.ends_with(&format!("it has: {near}")), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_board_has_a_memory_for_each_group_of_channels() {
+        let (one, both): (&[_], &[_]) = (&["8", "15"], &["7", "8"]);
+        for (channels, most) in [(one, 221_760), (both, 110_880), (&[], 110_880)] {
+            assert!(check(&request(1_000_000, most, channels)).is_ok());
+            let error = check(&request(1_000_000, most + 1, channels)).expect_err("too long");
+            assert!(error.ends_with(&format!("at most {most}")), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_trigger_has_its_own_limits() {
+        let with = |rate, channels: &[&str], trigger: Vec<LogicLevel>| LogicCaptureRequest {
+            trigger,
+            ..request(rate, 1000, channels)
+        };
+        let good = check(&with(20_000_000, &["0", "4"], vec![low("4")])).expect("it can");
+        let trigger = good.trigger.expect("it waits");
+        assert_eq!(trigger.argument(), "4=0");
+        assert_eq!((trigger.before_percent, trigger.wait_seconds), (0, 30));
+        assert!(check(&with(10_000_000, &["0", "15"], vec![low("0"), low("15")])).is_ok());
+        for (request, reason) in [
+            (with(25_000_000, &["0"], vec![low("0")]), "at most 20 M"),
+            (
+                with(20_000_000, &["0", "8"], vec![low("0")]),
+                "at most 10 M",
+            ),
+            (with(1_000_000, &["0"], vec![low("4")]), "is not captured"),
+            (with(1_000_000, &[], vec![low("x")]), "is not captured"),
+            (
+                with(1_000_000, &["0"], vec![low("0"), low("0")]),
+                "more than once",
+            ),
+            (
+                LogicCaptureRequest {
+                    before_percent: 100,
+                    ..with(1_000_000, &["0"], vec![low("0")])
+                },
+                "At most 99%",
+            ),
+            (
+                LogicCaptureRequest {
+                    wait_seconds: 3601,
+                    ..with(1_000_000, &["0"], vec![low("0")])
+                },
+                "3600 s at most",
+            ),
+        ] {
+            let error = check(&request).expect_err(reason);
+            assert!(error.contains(reason), "{error}");
+        }
+        let fx2 = parse_device(LIST).expect("it is valid");
+        let error = plan(&with(1_000_000, &["D0"], vec![low("D0")]), &fx2);
+        assert!(error.expect_err("it has none").contains("cannot wait"));
+    }
+
+    #[test]
+    fn samples_cut_anywhere_lose_nothing() {
+        let sent: Vec<u8> = (0..40).collect();
+        let kept: Vec<u8> = (0..40).filter(|n| n % 4 < 2).collect();
+        for size in 1..10 {
+            let mut shrink = Shrink::new(2);
+            let got: Vec<_> = sent
+                .chunks(size)
+                .flat_map(|piece| shrink.add(piece).into_owned())
+                .collect();
+            assert_eq!(got, kept, "{size}");
         }
     }
 

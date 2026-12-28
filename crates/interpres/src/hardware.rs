@@ -80,7 +80,7 @@ impl Adapters {
             #[cfg(feature = "infrared")]
             infrared: Arc::new(|node| Box::new(infrared::KernelAdapter::new(node))),
             #[cfg(feature = "logic-analyzer")]
-            logic: Arc::new(logic::Source::usb),
+            logic: Arc::new(logic::Source::of),
             #[cfg(feature = "radio-spectrum")]
             radio: Arc::new(radio::Source::usb),
             #[cfg(feature = "ble-capture")]

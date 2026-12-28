@@ -244,6 +244,7 @@ async fn measure(client: &Client, arguments: &Arguments) -> Result<Vec<Value>, A
                 channels: Vec::new(),
                 rate_hz: *rate,
                 samples: *samples,
+                ..LogicCaptureRequest::default()
             };
             let start = Instant::now();
             let capture = client.logic_capture(bus, &request).await?;

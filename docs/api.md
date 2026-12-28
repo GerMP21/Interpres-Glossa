@@ -137,12 +137,16 @@ The `eco.interpres.Logic` interface operates [logic analyzers](protocols/logic-a
 
 | Method | Arguments | Result |
 |---|---|---|
-| `Describe` | None | Model; names of its channels; rates in Hz, empty if it has a range; lowest rate, highest rate and step (0 with a list); and the program that uses it. The first time it takes some seconds, because the analyzer receives its firmware. |
-| `Capture` | Names of the channels (empty for all), rate in Hz and number of samples | When it ends: session, file, rate, channels, samples that were requested, samples in the file, SHA-256, and what went wrong and what to do, or empty |
+| `Describe` | None | Model; names of its channels; rates in Hz, empty if it has a range; lowest rate, highest rate and step (0 with a list); the program that uses it; bytes that fit in its memory, or 0 if it sends them during the capture; and whether it has triggers. The first time it takes some seconds, because the analyzer receives its firmware. |
+| `Capture` | Names of the channels (empty for all), rate in Hz, number of samples, trigger (list of channel and whether it is high, or empty), percentage from before it and seconds to wait, or 0 for 30 | When it ends: session, file, rate, channels, samples that were requested, samples in the file, SHA-256, and what went wrong and what to do, or empty |
 | `GetProgress` | None | Samples that were requested and that arrived. Both 0 if there is no capture. |
 | `Stop` | None | Nothing, once the capture is recorded |
 
-`Capture` needs a declared voltage, since a higher one destroys the analyzer. **An incomplete capture is a result, not an error:** compare both numbers of samples. It is an error only if nothing arrived. During a capture the session cannot be closed. Releasing the bus or leaving D-Bus stops it.
+`Capture` needs a declared voltage, since a higher one destroys the analyzer. **An incomplete capture is a result, not an error:** compare both numbers of samples. It is an error only if nothing arrived.
+
+An analyzer with a memory sends nothing until it ends, so `GetProgress` stays at 0. A sample takes a byte for each group of eight channels, so it fits fewer samples with channels of both groups. **A trigger is a level, not an edge:** if it is already there, the capture starts at once. If nothing arrives in time, the error is `no_response`, and nobody can know whether the levels did not happen or the capture failed.
+
+During a capture the session cannot be closed. Releasing the bus or leaving D-Bus stops it.
 
 ## Radio
 

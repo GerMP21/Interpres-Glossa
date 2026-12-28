@@ -101,7 +101,11 @@ impl Registry {
         let Found { any, nodes } = found;
         let model = any.bridge();
         let enabled = self.is_enabled(model);
-        let driven = nodes.iter().any(|node| node.protocol() != Protocol::Uart);
+        let needs_module = |node: &Node| {
+            // The analyzer of a board is one of its serial ports.
+            !matches!(node.protocol(), Protocol::Uart | Protocol::Logic) || node.is_usb_analyzer()
+        };
+        let driven = nodes.iter().any(needs_module);
         let notice = model.experimental_limit(enabled, driven);
         let mut limits: Vec<_> = notice.into_iter().chain(model.limits()).collect();
         if let Some((end, control)) = model.rs485_firmware
@@ -169,9 +173,10 @@ impl Registry {
                 usb: node.usb().into(),
                 // The number of an analyzer changes with its firmware, and it is the
                 // same device.
-                number: match node.protocol() {
-                    Protocol::Logic => String::new(),
-                    _ => number,
+                number: if node.is_usb_analyzer() {
+                    String::new()
+                } else {
+                    number
                 },
             };
             let bridge = found.entry(connection).or_insert_with(|| Found {
@@ -261,7 +266,7 @@ impl Registry {
                 let slug = any.bridge().slug;
                 let port = format!("usb{}", port(any));
                 // Only some of the identifiers of an analyzer have one.
-                let is_logic = any.protocol() == Protocol::Logic;
+                let is_logic = any.is_usb_analyzer();
                 let serial = if is_logic {
                     None
                 } else {

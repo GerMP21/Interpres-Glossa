@@ -66,14 +66,14 @@ pub use types::{
     ExportedSession, FlagState, FlagStatus, FlashComparison, FlashDump, FlashDumpRequest,
     FlashIdentity, FlashProgress, FlashSettings, GpioDirection, GpioEdge, GpioLine, I2cData,
     I2cMessage, I2cMethod, I2cProbeFailure, I2cReadRequest, I2cScan, I2cTransferRequest, IrCode,
-    IrDevice, Limit, LimitSource, LogicCapture, LogicCaptureRequest, LogicDevice, LogicProgress,
-    ModbusData, ModbusDevice, ModbusRequest, NetworkPort, PowerWarning, RS232_MV, RS485_MV,
-    RadioReceiver, RadioState, RecordFilter, SensorKey, SensorSummary, SensorValue, SensorsCapture,
-    SensorsRequest, SensorsStarted, SessionFilter, SessionInfo, SessionNotes, SessionState,
-    SessionSummary, SfdpState, SharingGuest, SharingPlace, SharingState, SpectrumCapture,
-    SpectrumPeak, SpectrumRequest, SpectrumStarted, SpiData, SpiTransferRequest, TimeSource,
-    UartCandidate, UartDetection, UartParity, UartPort, UartSettings, Version, VoltageCheck,
-    WifiNetwork, WifiScan, WifiStatus,
+    IrDevice, Limit, LimitSource, LogicCapture, LogicCaptureRequest, LogicDevice, LogicLevel,
+    LogicProgress, ModbusData, ModbusDevice, ModbusRequest, NetworkPort, PowerWarning, RS232_MV,
+    RS485_MV, RadioReceiver, RadioState, RecordFilter, SensorKey, SensorSummary, SensorValue,
+    SensorsCapture, SensorsRequest, SensorsStarted, SessionFilter, SessionInfo, SessionNotes,
+    SessionState, SessionSummary, SfdpState, SharingGuest, SharingPlace, SharingState,
+    SpectrumCapture, SpectrumPeak, SpectrumRequest, SpectrumStarted, SpiData, SpiTransferRequest,
+    TimeSource, UartCandidate, UartDetection, UartParity, UartPort, UartSettings, Version,
+    VoltageCheck, WifiNetwork, WifiScan, WifiStatus,
 };
 
 /// D-Bus name of the daemon.

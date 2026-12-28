@@ -483,6 +483,19 @@ Options:
       --samples <SAMPLES>
           How many samples of each channel
 
+      --trigger <TRIGGER>
+          Levels that start the capture, all at once, such as 4=low,5=high. They are not edges: if they are already there, it starts now. An FX2 cannot do it
+
+      --before <PERCENT>
+          How much of the capture is from before the trigger, in percent
+
+          [default: 0]
+
+      --wait <SECONDS>
+          How many seconds to wait for the trigger
+
+          [default: 30]
+
   -h, --help
           Print help
 ```

@@ -29,6 +29,7 @@ These are safety rules, not missing work. No setting changes them.
 - **It cannot tell whether an adapter is isolated**, or whether it is RS-232 or TTL. Both look the same through USB.
 - **Only a [Raspberry Pi Pico](../pico.md) announces the edges of a GPIO line.** With the others, it reads the line periodically and says that short changes are lost. With the Pico, the times are when they reached the computer, so it measures no frequency and no pulse.
 - **It cannot turn off the outputs of a [Raspberry Pi Pico](../pico.md#when-the-computer-sleeps)** while the computer sleeps. They stay as they were.
+- **A trigger of the logic analyzer is a level, not an edge**, and only the Raspberry Pi Pico has them. If nothing arrives, it cannot say whether it did not happen or the capture failed.
 - **SPI does not say whether a chip is there.** Only an answer that you recognize does.
 - **A radio spectrum has no exact levels.** They are relative, and no signal observed does not mean that nothing transmits. See [what the levels say](../protocols/radio.md#what-the-levels-say).
 - **Circuits of 1.8 V are not supported.** Interpres works with 3.3 V and 5 V.

@@ -31,7 +31,7 @@ flag pico
 again interpres
 until_true cli status
 board=$(pico_id)
-all="$board/adc $board/gpio $board/i2c $board/spi $board/uart1 $board/uart3 $board/uart5 $board/uart7"
+all="$board/adc $board/gpio $board/i2c $board/logic $board/spi $board/uart1 $board/uart3 $board/uart5 $board/uart7"
 until_true has_buses "$all"
 never eval 'cli bridges | grep "module is not loaded"'
 
@@ -120,6 +120,43 @@ for port in uart1 uart3 uart5 uart7; do
 done
 says framing cli uart send "$board/uart1" hello --baud 300 --voltage 3.3
 never cli uart monitor "$board/uart1" --baud 75
+
+# Its logic analyzer, with the real sigrok-cli. Its pins are a counter: each sample is the
+# number of the previous one plus one.
+sigrok-cli --version | head -n 1
+capture() {
+    local channels=$1 what=$2 number=$3
+    shift 3
+    cli --json logic capture "$board/logic" --voltage 3.3 --channels "$channels" "$@" |
+        "$simulated/check-capture.py" "$channels" "$what" "$number"
+}
+low=0,1,2,3,4,5,6,7
+high=8,9,10,11,12,13,14,15
+for rate in 1M 10M 100M; do
+    capture "$low" first 0 --rate "$rate" --samples 221760
+    capture "$high" first 0 --rate "$rate" --samples 1001
+    capture "$low,$high" first 0 --rate "$rate" --samples 110880
+done
+# Channels 10 and 3 are high at 1032 for the first time, and channel 12 at 4096.
+capture "$low,$high" first 1032 --rate 1M --samples 1000 --trigger 10=high,3=high
+for before in 0 25 50; do
+    capture "$low,$high" before "$before" --rate 1M --samples 1000 \
+        --trigger 12=high --before "$before"
+done
+# What the board does not do is refused, and what it loses does not wait forever.
+says "25 MHz and 50 MHz" cli logic capture "$board/logic" --voltage 3.3 --rate 30M --samples 100
+says "at most 110880" cli logic capture "$board/logic" --voltage 3.3 --rate 1M --samples 200000
+says "only 3.3 V" cli logic capture "$board/logic" --voltage 5 --rate 1M --samples 100
+says "Nothing arrived" cli logic capture "$board/logic" --voltage 3.3 --rate 50k --samples 100
+# One that waits is stopped, and the next two are right.
+says "no way to know" cli logic capture "$board/logic" --voltage 3.3 --rate 1M \
+    --samples 100000 --trigger 14=high --before 99 --wait 1
+capture "$low" first 0 --rate 1M --samples 1000
+capture "$low" first 0 --rate 1M --samples 1000
+# Its I2C bus works meanwhile.
+(for _ in 1 2 3 4 5; do cli i2c read "$board/i2c" 0x50 --register 0x10 --length 2; done) >/dev/null &
+capture "$low" first 0 --rate 100k --samples 200000
+wait $!
 
 # What the administrator turns on, after connecting it again.
 unplug_pico

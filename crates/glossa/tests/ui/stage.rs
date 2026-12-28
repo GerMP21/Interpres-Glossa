@@ -321,13 +321,13 @@ impl Stand {
 
     /// A button, even if it is off.
     pub fn button(&self, text: &str) -> gtk::Button {
-        let label = self
-            .widgets()
-            .into_iter()
-            .find(|widget| text_of(widget).is_some_and(|own| own == text));
-        let label = label.unwrap_or_else(|| panic!("no button {text}"));
-        let button = label.ancestor(gtk::Button::static_type());
-        button.and_downcast().expect("it is in a button")
+        // A title can have the same text.
+        let widgets = self.widgets().into_iter();
+        let mut buttons = widgets
+            .filter(|widget| text_of(widget).is_some_and(|own| own == text))
+            .filter_map(|label| label.ancestor(gtk::Button::static_type()).and_downcast());
+        let button = buttons.next();
+        button.unwrap_or_else(|| panic!("no button {text}"))
     }
 
     /// The settings of a bus in a narrow window, which are in a sheet.

@@ -15,6 +15,7 @@ use std::{
 };
 
 use flate2::{Compression, Crc, read::DeflateDecoder, write::DeflateEncoder};
+use interpres_client::LogicDevice;
 
 /// Bytes of samples in each part of a file that is written here.
 const PART: usize = 1 << 20;
@@ -24,6 +25,8 @@ const MAX_SAMPLES: u64 = 1 << 32;
 const MAX_PART: u64 = 1 << 30;
 const MAX_METADATA: u64 = 64 * 1024;
 const MAX_DIRECTORY: u64 = 16 << 20;
+/// More rates than these are not written one by one.
+pub const MANY_RATES: usize = 24;
 /// A comment can follow the end of a ZIP file.
 const MAX_END: u64 = 22 + 65_535;
 
@@ -125,6 +128,21 @@ pub fn rate_text(hz: u64) -> String {
     let fits = |(_, size): &&(&str, u64)| hz >= *size && hz.is_multiple_of(*size);
     let (unit, size) = RATE_UNITS.iter().find(fits).unwrap_or(&("Hz", 1));
     format!("{} {unit}", hz / size)
+}
+
+/// The rates of an analyzer, for people. One that makes many of them is summed up.
+#[must_use]
+pub fn rates_text(device: &LogicDevice) -> String {
+    let (low, high) = (rate_text(device.lowest_hz), rate_text(device.highest_hz));
+    if device.rates_hz.is_empty() {
+        let step = rate_text(device.step_hz);
+        return format!("from {low} to {high}, in steps of {step}");
+    }
+    if device.rates_hz.len() > MANY_RATES {
+        return format!("from {low} to {high}, only the ones that divide {high} exactly");
+    }
+    let rates: Vec<_> = device.rates_hz.iter().map(|hz| rate_text(*hz)).collect();
+    rates.join(", ")
 }
 
 /// Reads a rate such as `1 MHz`, `1.5 MHz` or `20000`.

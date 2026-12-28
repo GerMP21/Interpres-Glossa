@@ -138,6 +138,7 @@ fn bench() -> Bench {
             Ok(Source {
                 program: SIGROK.into(),
                 driver: driver.clone(),
+                board: None,
             })
         }),
         ..adapters(&i2c, &chip, &input)
@@ -477,7 +478,11 @@ fn pico_bench() -> Bench {
         input.set(channel, 1000 * i64::from(channel), Some(0.805_664_062));
     }
     let (i2c, chip) = (I2cBus::new(), GpioChip::new(29));
-    equipment.start("pico = true", adapters(&i2c, &chip, &input));
+    let adapters = Adapters {
+        logic: crate::logic::board(&equipment, "board"),
+        ..adapters(&i2c, &chip, &input)
+    };
+    equipment.start("pico = true", adapters);
     Bench {
         equipment,
         i2c,
@@ -523,6 +528,12 @@ fn pico(bench: &Bench, user: &User, look: Look<'_>) {
     let pin = gettext("Channel {channel} is {pin}.");
     user.expect(&pin.replace("{channel}", "2").replace("{pin}", "GP28"));
     look("pico-adc");
+    user.back();
+    press("Logic analyzer");
+    press("Prepare the analyzer");
+    user.expect(&gettext("Wait for some levels"));
+    crate::logic::wait_for_levels(user);
+    look("pico-trigger");
     user.back();
 }
 

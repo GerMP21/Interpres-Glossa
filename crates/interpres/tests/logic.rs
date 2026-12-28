@@ -10,12 +10,14 @@ use std::{
     path::PathBuf,
     process::Command,
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use common::{client, serve};
 use interpres::{hardware::Adapters, logic::Source};
-use interpres_client::{ApiError, Client, ErrorCode, LogicCapture, LogicCaptureRequest};
+use interpres_client::{
+    ApiError, Client, ErrorCode, LogicCapture, LogicCaptureRequest, LogicLevel,
+};
 use interpres_common::capture::{Capture, Description, Writer};
 use interpres_testing::{Bus, SIGROK, Sysfs};
 use serde_json::Value;
@@ -32,7 +34,11 @@ struct Setup {
 }
 
 fn adapters(program: PathBuf, driver: String) -> Adapters {
-    let source = Source { program, driver };
+    let source = Source {
+        program,
+        driver,
+        board: None,
+    };
     Adapters {
         logic: Arc::new(move |_| Ok(source.clone())),
         ..Adapters::kernel()
@@ -96,6 +102,7 @@ fn request(samples: u64) -> LogicCaptureRequest {
         channels: vec!["D0".into(), "D6".into()],
         rate_hz: MHZ,
         samples,
+        ..LogicCaptureRequest::default()
     }
 }
 
@@ -369,6 +376,167 @@ async fn a_capture_cut_by_a_crash_keeps_its_samples() {
         "{text}"
     );
     assert!(!text.contains(r#""source":"captura-1.sr""#));
+}
+
+const BOARD: &str = "pico-e660/logic";
+
+/// The analyzer of a board, and the file with what `sigrok-cli` was asked.
+async fn board(behavior: &str) -> (Setup, Client, PathBuf) {
+    use interpres::{bridges::Analyzer, logic::Board};
+
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    let usb = sysfs.path().join(sysfs.plug_pico("1-2", "0015", 0));
+    let start = bus.directory().display().to_string();
+    let driver = format!("{start}-{behavior}");
+    let source = driver.clone();
+    let adapters = Adapters {
+        logic: Arc::new(move |node| {
+            let Some(Analyzer::Board(facts)) = node.bridge().analyzer else {
+                panic!("it is a board");
+            };
+            Ok(Source {
+                program: SIGROK.into(),
+                driver: source.clone(),
+                board: Some(Board {
+                    model: node.bridge().name,
+                    facts,
+                    present: usb.clone(),
+                }),
+            })
+        }),
+        ..Adapters::kernel()
+    };
+    let service = serve(&bus, &sysfs, "pico = true", adapters).await;
+    let client = client(&bus).await;
+    client.acquire(BOARD).await.expect("it is free");
+    client.declare_voltage(BOARD, 3300).await.expect("valid");
+    let setup = Setup {
+        bus,
+        sysfs,
+        service,
+        driver,
+    };
+    (setup, client, format!("{start}.asked").into())
+}
+
+fn wanted(samples: u64) -> LogicCaptureRequest {
+    LogicCaptureRequest {
+        channels: vec!["4".into(), "9".into()],
+        rate_hz: 10 * MHZ,
+        samples,
+        ..LogicCaptureRequest::default()
+    }
+}
+
+fn triggered(wait_seconds: u32) -> LogicCaptureRequest {
+    LogicCaptureRequest {
+        trigger: vec![
+            LogicLevel {
+                channel: "4".into(),
+                high: false,
+            },
+            LogicLevel {
+                channel: "9".into(),
+                high: true,
+            },
+        ],
+        before_percent: 25,
+        wait_seconds,
+        ..wanted(101)
+    }
+}
+
+#[tokio::test]
+async fn the_analyzer_of_a_board_gives_the_same_files() {
+    let (setup, client, asked) = board("board").await;
+    let device = client.logic_describe(BOARD).await.expect("it answers");
+    assert_eq!(device.model, "Pico USB I/O Board");
+    assert!(device.triggers && device.memory == 221_760);
+    assert!(!device.rates_hz.contains(&(200 * MHZ)));
+    // Its pins do not accept 5 V, unlike the ones of an FX2.
+    assert!(client.declare_voltage(BOARD, 5000).await.is_err());
+    client.declare_voltage(BOARD, 3300).await.expect("valid");
+
+    let capture = client.logic_capture(BOARD, &wanted(101)).await;
+    let capture = capture.expect("it works");
+    assert!(capture.is_complete(), "{capture:?}");
+    let (description, data) = samples(setup.file(&capture));
+    assert_eq!(description.unit, 2);
+    assert_eq!(description.channels, [(4, "4".into()), (9, "9".into())]);
+    assert_eq!(data, b"AB".repeat(101));
+    let parameters = &setup.records()[0]["parameters"];
+    assert!(parameters.get("trigger").is_none(), "{parameters}");
+
+    let capture = client.logic_capture(BOARD, &triggered(0)).await;
+    assert!(capture.expect("it works").is_complete());
+    let parameters = &setup.records()[1]["parameters"];
+    assert_eq!(
+        parameters["trigger"],
+        serde_json::json!([{ "channel": "4", "level": "low" }, { "channel": "9", "level": "high" }])
+    );
+    assert_eq!(parameters["before_percent"], 25);
+    assert_eq!(parameters["wait_s"], 30);
+    let asked = fs::read_to_string(asked).expect("it was used");
+    let asked: Vec<_> = asked.lines().collect();
+    // The driver takes groups of 4 samples.
+    assert!(asked[0].contains("--config samplerate=10000000 --samples 104 "));
+    assert!(asked[1].contains("--triggers 4=0,9=1 --config samplerate=10000000:captureratio=25 "));
+
+    // It goes at once, although the analyzer of a USB device can be away for a moment.
+    setup.sysfs.unplug("1-2");
+    setup.service.send(()).await.expect("it runs");
+    until(async || client.bridges().await.expect("it answers").is_empty()).await;
+}
+
+#[tokio::test]
+async fn silence_of_a_board_never_lasts_forever() {
+    let (setup, client, _) = board("board-hang").await;
+    let start = Instant::now();
+    let error = client.logic_capture(BOARD, &triggered(1)).await;
+    let error = error.expect_err("nothing arrives");
+    assert_eq!(error.code, ErrorCode::NoResponse);
+    assert!(
+        error.message.contains("no way to know which one"),
+        "{error}"
+    );
+    assert!((6..12).contains(&start.elapsed().as_secs()));
+    assert_eq!(setup.processes(), 0);
+    let details = &setup.records()[0]["details"];
+    assert_eq!(details["complete"], false);
+
+    // Stopping it while it waits is not a failure of the analyzer.
+    let long = triggered(3600);
+    let capture = client.logic_capture(BOARD, &long);
+    let stop = async {
+        until(async || {
+            let progress = client.logic_progress(BOARD).await.expect("it answers");
+            progress.requested == 101 && setup.processes() > 0
+        })
+        .await;
+        client.logic_stop(BOARD).await.expect("it is its own");
+    };
+    let (capture, ()) = tokio::join!(capture, stop);
+    let capture = capture.expect("it is an answer");
+    assert_eq!((capture.samples, capture.file.as_str()), (0, ""));
+    assert_eq!(capture.problem, "It was stopped");
+    assert_eq!(setup.processes(), 0);
+}
+
+#[tokio::test]
+async fn a_board_that_ends_without_all_of_it_is_not_a_success() {
+    let (_setup, client, _) = board("board-empty").await;
+    let error = client.logic_capture(BOARD, &wanted(100)).await;
+    let error = error.expect_err("there is nothing");
+    assert_eq!(error.code, ErrorCode::NoResponse);
+    assert!(error.message.contains("lost samples, or does not answer"));
+
+    let (setup, client, _) = board("board-short").await;
+    let capture = client.logic_capture(BOARD, &wanted(400)).await;
+    let capture = capture.expect("some arrived");
+    assert_eq!(capture.samples, 100);
+    assert!(!capture.is_complete() && !capture.problem.is_empty());
+    assert_eq!(samples(setup.file(&capture)).1.len(), 200);
 }
 
 /// With the real `sigrok-cli` and the signals that it generates without hardware.

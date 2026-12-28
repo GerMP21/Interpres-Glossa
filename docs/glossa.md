@@ -75,9 +75,10 @@ It sends the bytes that you write and shows what arrives. With **Then read** it 
 
 It records when each line of a circuit is high or low, shows the signals, decodes them and measures times. The [guide of the analyzer](protocols/logic-analyzer.md) says which ones work and how to choose the rate.
 
-1. Connect the GND of the analyzer first, and then its channels. Its inputs are for 3.3 V or 5 V.
-2. Press **Prepare the analyzer**. The first time after connecting it, it receives its firmware, which takes some seconds.
+1. Connect the GND of the analyzer first, and then its channels. Its inputs are for 3.3 V or 5 V, and only for 3.3 V in a Raspberry Pi Pico.
+2. Press **Prepare the analyzer**. The first time after connecting it, an FX2 receives its firmware, which takes some seconds.
 3. Choose the samples per second, the time and the channels, and press **Capture**. Glossa asks for the voltage of the circuit. You can stop the capture, and what arrived stays.
+   With a Raspberry Pi Pico, **Wait for some levels** starts it only when the chosen channels have the [chosen levels](protocols/logic-analyzer.md#wait-for-some-levels). Nothing arrives until it ends, so Glossa shows the time and not a percentage.
 4. The signals appear when the capture ends. A filled part means that the signal changes more often than what fits there, even once: zoom in to see it.
 
 | To | By touch | Mouse | Keyboard, on the signals |

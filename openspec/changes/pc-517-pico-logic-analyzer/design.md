@@ -50,6 +50,10 @@ After stopping it, the board can still be capturing. The next use starts with th
 
 Progress: while nothing arrives, the clients show the time and not a percentage of 0.
 
+### What the driver was seen to do
+
+It sends four bytes for each sample, also with 16 channels, so the two that no channel uses are left out. It asks for groups of four samples, and with another number it leaves out the first ones, not the last ones. So the daemon asks for more and cuts the end.
+
 ### How it is tested
 
 A fake `sigrok-cli`, as today, that also hangs, gives fewer samples and ends well with none. In the VM, the emulator of `pc-515` gives a known counter in its pins, so every sample can be compared.

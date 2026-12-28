@@ -4,7 +4,11 @@
 
 # Answers like `sigrok-cli` with an analyzer of 8 channels. D0 has a signal of 1 kHz if
 # it is captured at 1 MHz, and D6 is always high. The driver chooses how it fails.
+#
+# With `-board` in the driver, it is the analyzer of a board: each sample has 4 bytes, `AB`
+# and two zeros. It leaves what it was asked in a file next to the driver's name.
 
+all=$*
 driver=none
 samples=0
 while [ $# -gt 0 ]; do
@@ -16,7 +20,7 @@ while [ $# -gt 0 ]; do
         --show) show=1 ;;
         --driver) driver=$2; shift ;;
         --samples) samples=$2; shift ;;
-        --channels | --config | --output-format | --output-file) shift ;;
+        --channels | --config | --triggers | --output-format | --output-file) shift ;;
         *)
             echo "Unknown option $1" >&2
             exit 1
@@ -48,6 +52,15 @@ signal() {
     yes "$low$high" | tr -d '\n' | head -c "$1"
 }
 case $driver in
+    *-board*)
+        echo "$all" >>"${driver%-board*}.asked"
+        case $driver in
+            *-board-hang) while :; do sleep 0.05; done ;;
+            *-board-empty) exit 0 ;;
+            *-board-short) samples=$((samples / 4)) ;;
+        esac
+        yes 'AB@@' | tr -d '\n' | tr @ '\0' | head -c $((samples * 4))
+        ;;
     # The samples of a file, and then the signal.
     x-file:*)
         { cat "${driver#x-file:}"; signal "$samples"; } 2>/dev/null | head -c "$samples"

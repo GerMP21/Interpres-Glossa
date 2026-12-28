@@ -34,6 +34,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 | CH347 and its kernel module | Yes | It compiles, loads and installs, without a CH347 | No |
 | Raspberry Pi Pico | Yes | Yes, with its real module, and its firmware running on a computer with simulated pins | No |
 | Logic analyzer | Yes, with the simulated one of sigrok | No | No |
+| Logic analyzer of the Pico, with triggers | Yes | Yes, with the real `sigrok-cli`, and every sample compared | No |
 | Radio spectrum | Yes | No | No. It was tried once with a generic receiver, see below |
 | Radio sensors | Yes | No | No. A real receiver heard none in our place, see below |
 | Bluetooth LE | Yes | Yes | No |

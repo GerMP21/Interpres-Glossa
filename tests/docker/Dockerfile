@@ -56,6 +56,11 @@ RUN tar -xf pico.tar.gz && tar -xf tinyusb.tar.gz && mv pico-usb-io-board-* boar
     && install -D board/tests/host/emulator /pico/emulator \
     && cp -r board/linux/pico-io /pico/source && cp board/linux/*.rules /pico
 
+# The program that uses its logic analyzer, with its libraries, for a computer without it.
+RUN pacman -S --noconfirm --needed sigrok-cli && pacman -Scc --noconfirm \
+    && mkdir -p /pico/sigrok/bin /pico/sigrok/lib && cp /usr/bin/sigrok-cli /pico/sigrok/bin \
+    && ldd /usr/bin/sigrok-cli | grep -oE '/[^ ]+' | xargs -I{} cp -L {} /pico/sigrok/lib
+
 # Its module, for the kernel of the VM in CI.
 FROM pico-tools AS pico-module
 COPY build-pico-module /usr/local/bin/

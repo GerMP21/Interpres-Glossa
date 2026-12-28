@@ -17,7 +17,8 @@ pub enum Protocol {
     Uart,
     Can,
     Spi,
-    /// A logic analyzer, which has no driver in the kernel.
+    /// A logic analyzer. Most of them have no driver in the kernel, so their node is the
+    /// USB device. The one of a board is a serial port of it.
     Logic,
     /// A receiver or an emitter of infrared codes.
     Infrared,
@@ -123,6 +124,7 @@ pub struct Bridge {
     /// counters that always stay at zero.
     pub serial_errors: Option<bool>,
     pub edges: Edges,
+    pub analyzer: Option<Analyzer>,
     /// GPIO lines that nobody may use.
     pub kept_lines: &'static [KeptLines],
     /// Oldest version of its firmware that works, as in `bcdDevice`.
@@ -170,6 +172,44 @@ impl Edges {
     }
 }
 
+/// How `sigrok-cli` reaches a logic analyzer.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Analyzer {
+    /// Directly through USB, with a firmware that it gives to it.
+    Fx2,
+    /// Through a serial port that is not for the circuit.
+    Board(&'static BoardAnalyzer),
+}
+
+/// An analyzer that captures to its own memory, and sends it at the end. Its driver says
+/// that it can do more, and then waits forever.
+#[derive(Debug, Eq, PartialEq)]
+pub struct BoardAnalyzer {
+    /// USB interface of its port.
+    pub interface: &'static str,
+    /// Its channels, as `sigrok-cli` calls them, are the numbers from 0.
+    pub channels: usize,
+    /// Its rates are this one divided by an integer.
+    pub clock_hz: u64,
+    pub lowest_hz: u64,
+    /// Bytes that fit. A sample takes one for each group of eight channels.
+    pub memory: u64,
+    /// The highest rate with a trigger, divided by the groups of channels.
+    pub trigger_hz: u64,
+}
+
+impl BoardAnalyzer {
+    /// The rates that it makes exactly.
+    #[must_use]
+    pub fn rates(&self) -> Vec<u64> {
+        let dividers = 1..=self.clock_hz / self.lowest_hz;
+        let exact = dividers.filter(|divider| self.clock_hz.is_multiple_of(*divider));
+        let mut rates: Vec<_> = exact.map(|divider| self.clock_hz / divider).collect();
+        rates.reverse();
+        rates
+    }
+}
+
 /// A bridge that is off until somebody turns on its flag.
 #[derive(Debug, Eq, PartialEq)]
 pub struct Experiment {
@@ -196,6 +236,7 @@ const UNKNOWN: Bridge = Bridge {
     voltages_mv: None,
     serial_errors: None,
     edges: Edges::Missing("This bridge's driver has no interrupts, so it cannot announce edges"),
+    analyzer: None,
     kept_lines: &[],
     min_firmware: None,
     drivers: &[],
@@ -637,14 +678,19 @@ impl Bridge {
             ));
         }
         if self.protocols.contains(&Protocol::Logic) {
-            limits.push((
-                "logic inputs",
-                "a circuit of 3.3 V or 5 V; more than that destroys the analyzer",
-            ));
-            limits.push((
-                "logic driver",
-                "none in the kernel; sigrok uses its USB directly",
-            ));
+            let (inputs, driver) = match self.analyzer {
+                Some(Analyzer::Board(_)) => (
+                    "GP0 to GP15, also while other buses use them; more than 3.3 V destroys the \
+                     board",
+                    "the one of its serial port, which sigrok uses",
+                ),
+                _ => (
+                    "a circuit of 3.3 V or 5 V; more than that destroys the analyzer",
+                    "none in the kernel; sigrok uses its USB directly",
+                ),
+            };
+            limits.push(("logic inputs", inputs));
+            limits.push(("logic driver", driver));
         }
         if self.protocols.contains(&Protocol::Radio) {
             limits.push((
@@ -706,7 +752,7 @@ impl Bridge {
             let serial = if experiment.keeps_serial {
                 "its serial port"
             } else {
-                "its serial ports"
+                "its serial ports and its logic analyzer"
             };
             format!(
                 "its kernel module is not loaded, so it only has {serial}; see {}",
@@ -977,6 +1023,7 @@ pub const BRIDGES: [Bridge; 19] = [
         vendor: 0x0925,
         products: &[0x3881],
         protocols: &[Protocol::Logic],
+        analyzer: Some(Analyzer::Fx2),
         ..UNKNOWN
     },
     Bridge {
@@ -985,6 +1032,7 @@ pub const BRIDGES: [Bridge; 19] = [
         vendor: 0x08a9,
         products: &[0x0014],
         protocols: &[Protocol::Logic],
+        analyzer: Some(Analyzer::Fx2),
         ..UNKNOWN
     },
     Bridge {
@@ -993,6 +1041,7 @@ pub const BRIDGES: [Bridge; 19] = [
         vendor: 0x1d50,
         products: &[0x608c, 0x608d],
         protocols: &[Protocol::Logic],
+        analyzer: Some(Analyzer::Fx2),
         ..UNKNOWN
     },
     // Provisional. `op6-407` says which one is bought, and nobody has tried it.
@@ -1025,6 +1074,7 @@ pub const BRIDGES: [Bridge; 19] = [
             Protocol::Gpio,
             Protocol::Adc,
             Protocol::Uart,
+            Protocol::Logic,
         ],
         i2c: Some(I2cLimits {
             clock: I2cClock::Range {
@@ -1055,6 +1105,14 @@ pub const BRIDGES: [Bridge; 19] = [
         voltages_mv: Some(&[3300]),
         serial_errors: Some(true),
         edges: Edges::Counted("edges_lost"),
+        analyzer: Some(Analyzer::Board(&BoardAnalyzer {
+            interface: "9",
+            channels: 16,
+            clock_hz: 100_000_000,
+            lowest_hz: 50,
+            memory: 221_760,
+            trigger_hz: 20_000_000,
+        })),
         kept_lines: &[
             KeptLines {
                 lines: &[4, 5],
@@ -1225,6 +1283,10 @@ SUBSYSTEM!=\"i2c-dev|gpio|iio|lirc|tty|spi|spidev|usb\", GOTO=\"interpres_end\"
             let Some(subsystem) = protocol.udev_subsystem() else {
                 continue;
             };
+            // It is one more of its serial ports, which have a rule.
+            if *protocol == Protocol::Logic && matches!(bridge.analyzer, Some(Analyzer::Board(_))) {
+                continue;
+            }
             let (_, prefixes) = protocol.sysfs();
             let kernel: Vec<_> = prefixes.iter().map(|name| format!("{name}*")).collect();
             let kernel = match protocol {

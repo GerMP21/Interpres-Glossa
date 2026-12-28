@@ -23,7 +23,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 | Know what a PLC asks and who answers | [Listen to Modbus RTU](../protocols/modbus.md#listen) | An isolated RS-485 adapter |
 | Read the registers of a Modbus device | [Ask for them, with precautions](../protocols/modbus.md#read) | The same |
 | Read a PLC, a meter or an inverter that is on the network | [Ask for its registers with Modbus TCP](../protocols/modbus.md#read-over-the-network) | The network |
-| See a signal in time | [Capture it and decode I2C, SPI or UART](../protocols/logic-analyzer.md) | An FX2 logic analyzer |
+| See a signal in time | [Capture it and decode I2C, SPI or UART](../protocols/logic-analyzer.md) | An FX2 logic analyzer, or a [Raspberry Pi Pico](../pico.md), which can also wait for some levels |
 | Know whether a remote control transmits, or what interferes | [Measure the levels of a range of frequencies](../protocols/radio.md) | An RTL-SDR receiver |
 | Read a wireless thermometer, a weather station or a tire | [Show the sensors of 433 or 915 MHz, and keep the ones that you choose](read-radio-sensors.md) | An RTL-SDR receiver |
 | Read a Bluetooth sensor | [Find it, read it and receive notifications](../protocols/ble.md) | The Bluetooth of the computer |

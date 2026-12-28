@@ -15,7 +15,7 @@ A Raspberry Pi Pico is a small board that becomes an adapter with the firmware [
 
 1. Buy a **Raspberry Pi Pico** or Pico H, with the chip RP2040. A Pico 2 has another chip, and this firmware is not for it.
 2. Put the firmware in it, version 0.15 or later: hold its button BOOTSEL while you connect it, and copy the file `.uf2` to the drive that appears. [Its instructions](https://github.com/GerMP21/pico-usb-io-board#install) have each step.
-3. Install its [udev rule and its module of the kernel](https://github.com/GerMP21/pico-usb-io-board#use-from-linux), `pico-io`. Interpres does not include them. Without the module there are only serial ports.
+3. Install its [udev rule and its module of the kernel](https://github.com/GerMP21/pico-usb-io-board#use-from-linux), `pico-io`. Interpres does not include them. Without the module there are only serial ports and the logic analyzer.
 4. Write `pico = true` in `/etc/interpres/flags.toml`, and restart the service:
 
    ```bash
@@ -41,6 +41,7 @@ The numbers are the ones of the names `GP0` to `GP28`, not the ones of the posit
 | `uart5` | TX GP12, RX GP13 |
 | `uart7` | TX GP14, RX GP15 |
 | `adc`, channels 0, 1 and 2 | GP26, GP27 and GP28 |
+| `logic`, channels 0 to 15 | GP0 to GP15, also while other buses use them |
 | `gpio` | GP2, GP3, GP6, GP7, GP10, GP11, GP20, GP21, GP22, GP25, GP26, GP27 and GP28 |
 
 - The numbers of the serial ports are the ones of USB, so they are not followed.
@@ -56,7 +57,7 @@ The numbers are the ones of the names `GP0` to `GP28`, not the ones of the posit
 - **If an SPI transfer ends without an answer, SPI stops** until you connect the board again: the answer could arrive later and look like the one of another transfer. The other buses continue.
 - **It announces the [edges](protocols/gpio.md#watch-every-edge) of its GPIO lines**, which the other adapters cannot do. If it has no room for some, it says that it happened, but not how many. This needs the version 0.15 of the module.
 - Channel 3 of the analog inputs is the supply of the board, not a pin, so it is not offered.
-- Its logic analyzer appears as a fifth serial port in Linux. Interpres does not show it as a serial port.
+- **It has a [logic analyzer](protocols/logic-analyzer.md#with-a-raspberry-pi-pico)** in GP0 to GP15, with triggers. It appears as a fifth serial port in Linux, and Interpres shows it as `logic`. It needs `sigrok-cli`, but not the module of the kernel.
 
 ## When the computer sleeps
 

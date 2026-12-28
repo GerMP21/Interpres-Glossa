@@ -18,7 +18,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 | CH341A | [SPI and flash memories](../protocols/spi.md) | **Some drive 5 V.** [Measure it](../protocols/spi.md#ch341a) without a chip first |
 | CH347T mode 1 | SPI, I2C, GPIO and serial | [Experimental](../bridges.md#ch347), off, and needs a kernel module |
 | CH347T mode 3 | I2C, GPIO and serial | The same, and without SPI |
-| Pico USB I/O Board | A Raspberry Pi Pico with that firmware: I2C, SPI, GPIO, analog inputs and serial | [Experimental](../pico.md), off, and also needs a kernel module. **Only 3.3 V** |
+| Pico USB I/O Board | A Raspberry Pi Pico with that firmware: I2C, SPI, GPIO, analog inputs, serial and a [logic analyzer](../protocols/logic-analyzer.md#with-a-raspberry-pi-pico) | [Experimental](../pico.md), off, and also needs a kernel module. **Only 3.3 V** |
 | candleLight CAN | [CAN](../protocols/can.md), [J1939 and ISOBUS](../protocols/j1939.md), only listening | Off. Its firmware must announce listen-only mode |
 | CANnectivity CAN | The same | The same |
 | FX2 logic analyzer | [Signals in time](../protocols/logic-analyzer.md) | Needs `sigrok-cli`. Only 3.3 V or 5 V |

@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: glossa\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-28 05:06-0300\n"
+"POT-Creation-Date: 2026-12-28 06:45-0300\n"
 "Language: es\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -1006,7 +1006,10 @@ msgid ""
 "The times are when each edge reached the computer, so they do not give a "
 "frequency or the length of a pulse. If the board lost the last ones, it did "
 "not say so."
-msgstr "Las horas son las de llegada de cada flanco a la computadora, así que no dan una frecuencia ni el largo de un pulso. Si la placa perdió los últimos, no lo avisó."
+msgstr ""
+"Las horas son las de llegada de cada flanco a la computadora, así que no dan "
+"una frecuencia ni el largo de un pulso. Si la placa perdió los últimos, no "
+"lo avisó."
 
 #: src/edges.rs
 #, rust-format
@@ -1096,7 +1099,9 @@ msgstr "Flancos"
 msgid ""
 "Every change of the lines that you choose above, in the order of the board. "
 "They are inputs meanwhile."
-msgstr "Cada cambio de las líneas que elijas arriba, en el orden de la placa. Mientras tanto son entradas."
+msgstr ""
+"Cada cambio de las líneas que elijas arriba, en el orden de la placa. "
+"Mientras tanto son entradas."
 
 #: src/gpio.rs
 msgid "Both"
@@ -1174,11 +1179,11 @@ msgstr "Ninguna. Abre una línea de arriba y elígela."
 msgid "Reading line {line} every 50 ms. Shorter changes are lost."
 msgstr "Leyendo la línea {line} cada 50 ms. Los cambios más cortos se pierden."
 
-#: src/gpio.rs
+#: src/gpio.rs src/logic.rs
 msgid "Low"
 msgstr "Bajo"
 
-#: src/gpio.rs
+#: src/gpio.rs src/logic.rs
 msgid "High"
 msgstr "Alto"
 
@@ -1525,6 +1530,33 @@ msgid "The oldest rows are not here any more. The session has them."
 msgstr "Las filas más viejas ya no están aquí. La sesión las tiene."
 
 #: src/logic.rs
+msgid "Wait for some levels"
+msgstr "Esperar unos niveles"
+
+#: src/logic.rs
+msgid ""
+"The capture starts when all of them happen at once. They are levels, not "
+"changes: if they are already there, it starts now."
+msgstr "La captura empieza cuando se dan todos a la vez. Son niveles, no cambios: si ya están, empieza enseguida."
+
+#: src/logic.rs
+msgid "From before that moment"
+msgstr "De antes de ese momento"
+
+#: src/logic.rs
+msgid "Wait at most"
+msgstr "Esperar como mucho"
+
+#: src/logic.rs
+msgid "Any"
+msgstr "Cualquiera"
+
+#: src/logic.rs
+#, rust-format
+msgid "Channel {name}"
+msgstr "Canal {name}"
+
+#: src/logic.rs
 #, rust-format
 msgid ""
 "INCOMPLETE: it ends after {time}, and {n} samples are missing. The ones that "
@@ -1579,11 +1611,9 @@ msgstr "Capturar"
 
 #: src/logic.rs
 msgid ""
-"The analyzer only listens. Its inputs are for circuits of 3.3 V or 5 V: more "
-"than that destroys it. Connect GND first."
-msgstr ""
-"El analizador solo escucha. Sus entradas son para circuitos de 3.3 V o 5 V: "
-"con más se destruye. Conecta GND primero."
+"The analyzer only listens. Too much voltage destroys it: an FX2 accepts 3.3 "
+"V or 5 V, and a Raspberry Pi Pico only 3.3 V. Connect GND first."
+msgstr "El analizador solo escucha. Demasiada tensión lo destruye: un FX2 acepta 3.3 V o 5 V, y una Raspberry Pi Pico solo 3.3 V. Conecta GND primero."
 
 #: src/logic.rs
 msgid "Prepare the analyzer"
@@ -1688,6 +1718,12 @@ msgstr ""
 "instalados."
 
 #: src/logic.rs
+msgid ""
+"Its channels 0 to 15 are the pins GP0 to GP15, only for 3.3 V. It sends the "
+"samples when the capture ends."
+msgstr "Sus canales 0 a 15 son los pines GP0 a GP15, solo para 3.3 V. Envía las muestras cuando termina la captura."
+
+#: src/logic.rs
 #, rust-format
 msgid "Samples of each channel: {n}"
 msgstr "Muestras de cada canal: {n}"
@@ -1697,8 +1733,24 @@ msgid "Glossa only shows the start of such a long capture."
 msgstr "Glossa solo muestra el principio de una captura tan larga."
 
 #: src/logic.rs
+#, rust-format
+msgid ""
+"They do not fit in the analyzer. With these channels, at most {most}: choose "
+"less time or a lower rate."
+msgstr "No caben en el analizador. Con estos canales, como mucho {most}: elige menos tiempo o una frecuencia menor."
+
+#: src/logic.rs
 msgid "Choose at least one channel."
 msgstr "Elige al menos un canal."
+
+#: src/logic.rs
+msgid "Choose the level of at least one channel."
+msgstr "Elige el nivel de al menos un canal."
+
+#: src/logic.rs
+#, rust-format
+msgid "Nothing arrived yet, after {n} s"
+msgstr "Todavía no llegó nada, después de {n} s"
 
 #: src/logic.rs
 #, rust-format
@@ -3334,7 +3386,9 @@ msgstr "Declarado"
 msgid ""
 "Edges: {n} · lost by Linux: {lost} · times that the bridge lost some: "
 "{times}. If it lost the last ones, it did not say so."
-msgstr "Flancos: {n} · perdidos por Linux: {lost} · veces que el puente perdió algunos: {times}. Si perdió los últimos, no lo avisó."
+msgstr ""
+"Flancos: {n} · perdidos por Linux: {lost} · veces que el puente perdió "
+"algunos: {times}. Si perdió los últimos, no lo avisó."
 
 #: src/scripts.rs
 msgid "Every output is an input again"

@@ -147,7 +147,7 @@ It works with the chips CP210x, CH340, FTDI and some of MaxLinear. `interpres-cl
 | SPI, and copies of flash memories | CH341A. Some drive 5 V: [measure it first](docs/protocols/spi.md#ch341a) | Simulated |
 | CAN, J1939 and ISOBUS (off) | An isolated adapter with candleLight or CANnectivity firmware | Simulated; CAN also in a virtual machine |
 | Modbus RTU (off) | An isolated RS-485 adapter with one of the serial chips | Simulated |
-| Signals in time | An FX2 logic analyzer, and `sigrok-cli` | Simulated |
+| Signals in time | An FX2 logic analyzer or a [Raspberry Pi Pico](docs/pico.md), and `sigrok-cli` | Simulated; with the Pico also in a virtual machine |
 | Modbus TCP (off) | The network of the computer | Simulated |
 | Radio spectrum (off) | An RTL-SDR receiver, and the package `rtl-sdr` | Simulated, and tried once with a real receiver |
 | Radio sensors of 433 and 915 MHz (off) | The same receiver, and also the package `rtl_433` | Simulated. A real receiver heard none yet |
