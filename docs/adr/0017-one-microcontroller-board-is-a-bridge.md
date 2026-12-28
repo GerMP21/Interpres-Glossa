@@ -7,7 +7,7 @@
 
 ## Context
 
-Interpres works with USB bridges that already exist, and the project makes no board of its own. A Raspberry Pi Pico with the firmware [Pico USB I/O Board](https://github.com/GerMP21/pico-usb-io-board) gives I2C, SPI, GPIO, analog inputs and four serial ports through drivers of the kernel, and costs less than any other adapter with SPI. Germán maintains that firmware.
+Interpres works with USB bridges that already exist, and the project makes no board of its own. A Raspberry Pi Pico with the firmware [Pico USB I/O Board](https://github.com/GerMP21/pico-io-bridge) gives I2C, SPI, GPIO, analog inputs and four serial ports through drivers of the kernel, and costs less than any other adapter with SPI. Germán maintains that firmware.
 
 ## Decision
 

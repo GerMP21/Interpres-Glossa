@@ -2,7 +2,7 @@
 
 ## Why
 
-A Raspberry Pi Pico with the firmware [Pico USB I/O Board](https://github.com/GerMP21/pico-usb-io-board) gives I2C, SPI, four serial ports, GPIO and an ADC through one cheap board and drivers of the kernel. Germán wants to use one, and Interpres does not know it.
+A Raspberry Pi Pico with the firmware [Pico USB I/O Board](https://github.com/GerMP21/pico-io-bridge) gives I2C, SPI, four serial ports, GPIO and an ADC through one cheap board and drivers of the kernel. Germán wants to use one, and Interpres does not know it.
 
 ## What Changes
 

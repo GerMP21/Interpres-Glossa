@@ -1231,7 +1231,7 @@ pub const BRIDGES: [Bridge; 19] = [
         experiment: Some(Experiment {
             flag: "pico",
             keeps_serial: false,
-            module: "https://github.com/GerMP21/pico-usb-io-board",
+            module: "https://github.com/GerMP21/pico-io-bridge",
         }),
         i2c_buses: &[("pico-i2c-", ""), ("pico-i2c2-", "2")],
         i2c_errors: &[

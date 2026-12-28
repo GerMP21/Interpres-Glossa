@@ -237,7 +237,7 @@ Decided by Germán on 2026-12-25, later: the repository is public, with its whol
 
 Decided by Germán on 2026-12-27: the reader of LoRa is a separate program under GPL-3.0-only, in `helpers/`, with its own package ([ADR 0016](adr/0016-the-lora-reader-is-a-separate-gpl-program.md)).
 
-Decided by Germán on 2026-12-28: a Raspberry Pi Pico with the firmware [Pico USB I/O Board](https://github.com/GerMP21/pico-usb-io-board) is accepted as a bridge, as the only exception to not using a microcontroller board ([ADR 0017](adr/0017-one-microcontroller-board-is-a-bridge.md), `pc-515`). It is experimental and off by default until the bench. Recording its ADC without stopping is left out, because it needs to write in `/sys`.
+Decided by Germán on 2026-12-28: a Raspberry Pi Pico with the firmware [Pico USB I/O Board](https://github.com/GerMP21/pico-io-bridge) is accepted as a bridge, as the only exception to not using a microcontroller board ([ADR 0017](adr/0017-one-microcontroller-board-is-a-bridge.md), `pc-515`). It is experimental and off by default until the bench. Recording its ADC without stopping is left out, because it needs to write in `/sys`.
 
 | Decision | Default in the proposals | Needed before |
 |---|---|---|

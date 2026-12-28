@@ -33,7 +33,7 @@ Being listed only means that the bridge is recognized. Each protocol works once 
 
 ## I2C limits
 
-Read in the kernel drivers `hid-mcp2221` and `hid-cp2112`, in our module (`kernel/ch347`) for the CH347T, and in the [document of the Pico board](https://github.com/GerMP21/pico-usb-io-board/blob/main/INTEGRATION.md). The last column applies to a write followed by a read without releasing the bus. Sizes are in bytes.
+Read in the kernel drivers `hid-mcp2221` and `hid-cp2112`, in our module (`kernel/ch347`) for the CH347T, and in the [document of the Pico board](https://github.com/GerMP21/pico-io-bridge/blob/main/INTEGRATION.md). The last column applies to a write followed by a read without releasing the bus. Sizes are in bytes.
 
 | Model | Clock | Longest write | Longest read | Longest write before a read |
 |---|---|---|---|---|

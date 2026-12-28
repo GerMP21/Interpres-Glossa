@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Raspberry Pi Pico
 
-A Raspberry Pi Pico is a small board that becomes an adapter with the firmware [Pico USB I/O Board](https://github.com/GerMP21/pico-usb-io-board). It gives two I2C buses, SPI with up to four chips, four serial ports, three analog inputs and thirteen GPIO lines.
+A Raspberry Pi Pico is a small board that becomes an adapter with the firmware [Pico USB I/O Board](https://github.com/GerMP21/pico-io-bridge). Its project is called Pico IO Bridge, but the computer and Interpres show the name of the board. It gives two I2C buses, SPI with up to four chips, four serial ports, three analog inputs and thirteen GPIO lines.
 
 **It is experimental, and off in a new installation. Nobody has used one with Interpres yet**, and its firmware has not been tried in a real Pico either. Do not trust its results without another tool.
 
@@ -14,8 +14,8 @@ A Raspberry Pi Pico is a small board that becomes an adapter with the firmware [
 ## Prepare it
 
 1. Buy a **Raspberry Pi Pico** or Pico H, with the chip RP2040. A Pico 2 has another chip, and this firmware is not for it.
-2. Put the firmware in it, version 0.15 or later: hold its button BOOTSEL while you connect it, and copy the file `.uf2` to the drive that appears. [Its instructions](https://github.com/GerMP21/pico-usb-io-board#install) have each step.
-3. Install its [udev rule and its module of the kernel](https://github.com/GerMP21/pico-usb-io-board#use-from-linux), `pico-io`. Interpres does not include them. Without the module there are only serial ports and the logic analyzer.
+2. Put the firmware in it, version 0.15 or later: hold its button BOOTSEL while you connect it, and copy the file `.uf2` to the drive that appears. [Its instructions](https://github.com/GerMP21/pico-io-bridge#install) have each step.
+3. Install its [udev rule and its module of the kernel](https://github.com/GerMP21/pico-io-bridge#use-from-linux), `pico-io`. Interpres does not include them. Without the module there are only serial ports and the logic analyzer.
 4. Write `pico = true` in `/etc/interpres/flags.toml`, and restart the service:
 
    ```bash

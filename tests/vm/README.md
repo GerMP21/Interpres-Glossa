@@ -21,7 +21,7 @@ just alpine-package-test      # the packages of the phone, in Alpine with OpenRC
 - **One at a time, and never while something compiles.** It takes 1 GB and two processors, and refuses to start with less than 3 GB available.
 - The exit code is the one of the command, 124 on timeout and 125 if the VM failed before the end. `check-runner` proves it with a crash and a hang.
 - `build` compiles what the cases install. `build-tools` compiles `canplayer` and `btvirt`, which belong to other projects, are GPL and only run as separate programs here.
-- `build-pico` downloads and compiles the firmware of the Pico as a program of this computer, and its kernel module. `build` calls it. They belong to [another project](https://github.com/GerMP21/pico-usb-io-board), and only the VM uses them.
+- `build-pico` downloads and compiles the firmware of the Pico as a program of this computer, and its kernel module. `build` calls it. They belong to [another project](https://github.com/GerMP21/pico-io-bridge), and only the VM uses them.
 - A case that could not check something says it with `note:`.
 
 ## Cases
