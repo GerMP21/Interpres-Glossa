@@ -22,11 +22,12 @@ use crate::{
     EdgesStarted, ErrorCode, ExportedSession, FlashDump, FlashDumpRequest, FlashIdentity,
     FlashProgress, FlashSettings, GpioEdge, GpioLine, I2cData, I2cReadRequest, I2cScan,
     I2cTransferRequest, IrCode, IrDevice, LiveStream, LogicCapture, LogicCaptureRequest,
-    LogicDevice, LogicProgress, ModbusData, ModbusDevice, ModbusRequest, NetworkPort, PowerWarning,
-    RadioReceiver, RecordFilter, SensorKey, SensorsCapture, SensorsRequest, SensorsStarted,
-    SessionFilter, SessionInfo, SessionNotes, SessionSummary, SharingPlace, SharingState,
-    SpectrumCapture, SpectrumRequest, SpectrumStarted, SpiData, SpiTransferRequest, UartDetection,
-    UartPort, UartSettings, Version, VoltageCheck, WifiNetwork, WifiScan, WifiStatus, bus_path,
+    LogicDevice, LogicProgress, ModbusData, ModbusDevice, ModbusRequest, NetworkPort,
+    OneWireSearch, OneWireStatus, OneWireTemperature, PowerWarning, RadioReceiver, RecordFilter,
+    SensorKey, SensorsCapture, SensorsRequest, SensorsStarted, SessionFilter, SessionInfo,
+    SessionNotes, SessionSummary, SharingPlace, SharingState, SpectrumCapture, SpectrumRequest,
+    SpectrumStarted, SpiData, SpiTransferRequest, UartDetection, UartPort, UartSettings, Version,
+    VoltageCheck, WifiNetwork, WifiScan, WifiStatus, bus_path,
 };
 
 /// Longer than any operation, whose limits the daemon enforces.
@@ -162,6 +163,13 @@ trait Infrared {
     fn describe(&self) -> zbus::Result<IrDevice>;
     fn record(&self, seconds: u32) -> zbus::Result<IrCode>;
     fn send(&self, code: &IrCode) -> zbus::Result<()>;
+}
+
+#[proxy(interface = "eco.interpres.OneWire", default_service = "eco.interpres")]
+trait OneWire {
+    fn describe(&self) -> zbus::Result<OneWireStatus>;
+    fn search(&self) -> zbus::Result<OneWireSearch>;
+    fn measure(&self, number: &str) -> zbus::Result<OneWireTemperature>;
 }
 
 #[proxy(interface = "eco.interpres.Uart", default_service = "eco.interpres")]
@@ -1357,6 +1365,53 @@ impl Client {
             bus,
             CONFIRMATION_TIMEOUT,
             |device: InfraredProxy<'static>| async move { device.send(code).await },
+        )
+        .await
+    }
+
+    /// Whether an acquired 1-Wire bus is on. Nothing is sent.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the bridge is not there.
+    pub async fn onewire_describe(&self, bus: &str) -> Result<OneWireStatus, ApiError> {
+        self.on(bus, TIMEOUT, |device: OneWireProxy<'static>| async move {
+            device.describe().await
+        })
+        .await
+    }
+
+    /// Asks every device of an acquired 1-Wire bus for its number, which sends commands.
+    /// The user may have to confirm it.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it is not allowed, the voltage was not declared or the bus is off.
+    pub async fn onewire_search(&self, bus: &str) -> Result<OneWireSearch, ApiError> {
+        self.on(
+            bus,
+            CONFIRMATION_TIMEOUT,
+            |device: OneWireProxy<'static>| async move { device.search().await },
+        )
+        .await
+    }
+
+    /// Measures once with a DS18B20, which sends commands and takes almost a second. The
+    /// user may have to confirm it.
+    ///
+    /// # Errors
+    ///
+    /// Fails like a search, and also if the thermometer does not answer or its answer is
+    /// doubtful.
+    pub async fn onewire_measure(
+        &self,
+        bus: &str,
+        number: &str,
+    ) -> Result<OneWireTemperature, ApiError> {
+        self.on(
+            bus,
+            CONFIRMATION_TIMEOUT,
+            |device: OneWireProxy<'static>| async move { device.measure(number).await },
         )
         .await
     }

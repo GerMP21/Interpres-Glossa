@@ -14,7 +14,10 @@ use std::{
 
 use rustix::fs::{OFlags, major, minor};
 
-use crate::bridges::{self, Analyzer, Bridge, I2cClock, Protocol};
+use crate::{
+    bridges::{self, Analyzer, Bridge, I2cClock, Protocol},
+    onewire,
+};
 
 /// Why a node cannot be used.
 #[derive(Debug, Eq, PartialEq)]
@@ -98,6 +101,10 @@ impl Node {
             if !right {
                 return Err(Refusal::UnexpectedProtocol(bridge.name));
             }
+        }
+        // Its driver only has the file if the firmware and the kernel have 1-Wire.
+        if protocol == Protocol::OneWire && !sysfs.join(onewire::SWITCH).is_file() {
+            return Err(Refusal::UnexpectedProtocol(bridge.name));
         }
         if let Some(driver) = bridge.needed_driver(protocol)
             && !has_driver(&sysfs, usb, driver)
@@ -286,7 +293,20 @@ fn list(sysfs: &Path, protocol: Protocol, listed_by: Protocol, nodes: &mut Vec<N
         let known = name
             .to_str()
             .is_some_and(|name| prefixes.iter().any(|prefix| name.starts_with(prefix)));
-        if known && let Ok(node) = Node::check(protocol, &entry.path()) {
+        if !known {
+            continue;
+        }
+        let path = if protocol == Protocol::OneWire {
+            let chip = fs::canonicalize(entry.path()).ok();
+            chip.as_deref().and_then(Path::parent).map(Path::to_owned)
+        } else {
+            Some(entry.path())
+        };
+        // Two chips can be inside the same device.
+        if let Some(path) = path
+            && let Ok(node) = Node::check(protocol, &path)
+            && !nodes.contains(&node)
+        {
             nodes.push(node);
         }
     }
@@ -383,6 +403,36 @@ mod tests {
         assert!(Node::check(Protocol::Logic, &entry("bus/usb/devices/1-2")).is_err());
         assert!(Node::check(Protocol::Logic, &entry("class/tty/ttyACM0")).is_err());
         assert!(Node::check(Protocol::Logic, &entry("bus/usb/devices/1-3:1.0")).is_err());
+    }
+
+    #[test]
+    fn only_the_board_has_a_1_wire_bus() {
+        let tree = Sysfs::new();
+        tree.plug_pico("1-2", "0015", 0);
+        tree.load_pico("1-2", ["pico-i2c", "dln2-spi", "pico-gpio", "pico-adc"], 9);
+        let of = || {
+            let nodes = scan(tree.path());
+            let nodes = nodes.into_iter();
+            let nodes = nodes.filter(|node| node.protocol() == Protocol::OneWire);
+            nodes.collect::<Vec<_>>()
+        };
+        assert_eq!(of(), [], "its driver has no 1-Wire");
+        tree.pico_onewire("1-2", None);
+        // Some kernels show two chips in the same device.
+        tree.pico_gpio("1-2", "other", 10);
+        let nodes = of();
+        assert_eq!(nodes.len(), 1);
+        assert_eq!(nodes[0].name(), "dln2-gpio.1.auto");
+        // One of the computer, and an adapter that is not a known bridge.
+        tree.plug("1-3", "04fa", "2490", None);
+        for path in [
+            "devices/w1_bus_master1",
+            "devices/pci0000:00/0000:00:14.0/usb1/1-3/w1_bus_master2",
+        ] {
+            let entry = tree.node("bus/w1/devices", path);
+            assert!(Node::check(Protocol::OneWire, &entry).is_err());
+        }
+        assert_eq!(of().len(), 1);
     }
 
     #[test]

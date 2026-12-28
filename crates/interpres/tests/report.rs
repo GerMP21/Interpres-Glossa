@@ -615,6 +615,51 @@ fn loops_are_calculated_again_and_corrections_are_visible() {
 }
 
 #[test]
+fn temperatures_are_shown_and_a_doubtful_one_is_said() {
+    let (root, mut recorder) = setup("Cold room");
+    let number = "28-0403020164ff";
+    for (celsius, doubtful) in [(-10.125, false), (85.0, true)] {
+        let mut measure = request("onewire.measure", None, "5528ff6401020304b244");
+        measure.bus = "pico-e660/onewire".into();
+        measure.voltage_mv = Some(3300);
+        measure.parameters = json!({ "number": number });
+        let intent = recorder.intent(measure).expect("it records");
+        let details = json!({
+            "celsius": celsius,
+            "resolution_bits": 12,
+            "may_be_initial": doubtful,
+        });
+        let outcome = Outcome {
+            details,
+            ..ok("5eff4b467fff0c106a")
+        };
+        recorder.result(intent, outcome).expect("it records");
+    }
+    let path = finish(&root, &mut recorder);
+    for (language, doubt) in [
+        (
+            Language::English,
+            "also has this value when it did not measure",
+        ),
+        (
+            Language::Spanish,
+            "también tiene este valor cuando no midió",
+        ),
+    ] {
+        let options = Options {
+            language,
+            ..options()
+        };
+        let html = generate(&path, &options).expect("it is generated");
+        keep(&format!("temperatures-{language:?}"), &html);
+        assert!(html.contains(&format!("DS18B20 {number}")), "{html}");
+        assert!(html.contains("-10.1250 °C</td>"), "{html}");
+        assert_eq!(html.matches("85.0000 °C (").count(), 1, "{html}");
+        assert_eq!(html.matches(doubt).count(), 1, "{html}");
+    }
+}
+
+#[test]
 fn edges_are_shown_with_what_was_lost_and_without_any_frequency() {
     let (_root, package) = sample("edges");
     for (language, expected) in [

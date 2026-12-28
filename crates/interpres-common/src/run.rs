@@ -9,8 +9,8 @@ use crate::{ChipValues, commands::Command, edges::Totals, read_chip, syntax::I2c
 
 use interpres_client::{
     AdcReading, ApiError, Client, EdgeRecord, EdgesStarted, ErrorCode, GpioEdge, GpioLine, I2cData,
-    I2cMessage, I2cReadRequest, I2cScan, I2cTransferRequest, SpiData, SpiTransferRequest,
-    StreamRecord, VoltageCheck,
+    I2cMessage, I2cReadRequest, I2cScan, I2cTransferRequest, OneWireSearch, OneWireTemperature,
+    SpiData, SpiTransferRequest, StreamRecord, VoltageCheck,
 };
 
 /// What a line gives.
@@ -30,6 +30,8 @@ pub enum Answer {
         high: bool,
     },
     Adc(AdcReading),
+    OneWire(OneWireSearch),
+    Temperature(OneWireTemperature),
     Voltage(VoltageCheck),
     Edges(Watched),
     /// Every output is an input again.
@@ -139,6 +141,11 @@ pub async fn run_command(
         }
         Command::Read(channel, reference) => {
             Answer::Adc(client.adc_read(bus, *channel, *reference).await?)
+        }
+        Command::Search => Answer::OneWire(client.onewire_search(bus).await?),
+        Command::Measure(number) => {
+            let number = number.to_string();
+            Answer::Temperature(client.onewire_measure(bus, &number).await?)
         }
         Command::Voltage(voltage) => Answer::Voltage(client.declare_voltage(bus, *voltage).await?),
     })

@@ -9,6 +9,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 |---|---|---|
 | Know which I2C chips a board has | [Scan the bus, read and write registers](../protocols/i2c.md) | A bridge with I2C |
 | Read a BME280 or SHT31 sensor | [Show temperature, humidity and, with the first one, pressure](../chip-profiles.md) | A bridge with I2C |
+| Know a temperature with a DS18B20 | [Find it and measure](read-a-thermometer.md) | A [Raspberry Pi Pico](../pico.md) and a resistor |
 | Know the current of a circuit, or a small voltage | [Read an INA219 or an ADS1115](../protocols/i2c.md#a-current-with-an-ina219) with units | A bridge with I2C, and the module |
 | See whether the clock of a board works | [Read a DS3231](../chip-profiles.md) and compare it with the computer | A bridge with I2C |
 | See what a router or a board says when it starts | [Listen to a serial port, and find its speed](../protocols/uart.md) | A serial adapter, or [only a cable](with-a-usb-cable.md) |

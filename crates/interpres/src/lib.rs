@@ -36,6 +36,7 @@ pub mod modbus;
 #[cfg(feature = "modbus")]
 pub mod modbus_tcp;
 pub mod network;
+pub mod onewire;
 pub mod operations;
 pub mod power;
 #[cfg(any(feature = "logic-analyzer", feature = "radio-spectrum"))]

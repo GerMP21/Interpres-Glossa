@@ -34,7 +34,7 @@ Every P0 and P1 requirement of the PRD of 2026-12-23, with what proves it today 
 | RF-19 BLE (P0) | Bench | `services_are_listed_and_only_what_is_readable_is_read`, `notifications_keep_their_order_and_reach_the_session` | A real device |
 | RF-20 WiFi (P1) | Tested | `networks_with_the_same_name_are_separate_and_units_too`, `the_real_connection_is_the_same_after_a_scan` | The phone's radio |
 | RF-21 UDP and TCP (P1) | Tested | `datagrams_are_whole_in_order_and_with_their_source`, `messages_reach_another_computer_and_return` | |
-| RF-24 Logic analyzer (P1) | Bench | `a_known_signal_is_captured`, `sigrok_captures_and_opens_the_file`, `known_messages_are_found` | A real FX2 |
+| RF-24 Logic analyzer (P1) | Bench | `a_known_signal_is_captured`, `sigrok_captures_and_opens_the_file`, `known_messages_are_found`, `a_trigger_has_its_own_limits` | A real FX2 |
 | RF-30 Exact errors (P0) | Tested | `known_kernel_errors_have_their_own_code`, `a_time_limit_never_promises_an_outcome` | |
 | RF-31 Everything is recorded (P0) | Tested | `the_intent_is_on_the_disk_before_the_write_happens`, `every_attempt_is_logged_once_with_its_result` | |
 | RF-32 No values from incomplete data (P0) | Tested | `a_corrupted_response_has_no_registers`, `a_capture_that_starts_midway_shows_nothing_false`, `missing_or_empty_data_gives_no_values` | |

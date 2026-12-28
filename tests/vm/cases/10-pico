@@ -31,7 +31,7 @@ flag pico
 again interpres
 until_true cli status
 board=$(pico_id)
-all="$board/adc $board/gpio $board/i2c $board/logic $board/spi $board/uart1 $board/uart3 $board/uart5 $board/uart7"
+all="$board/adc $board/gpio $board/i2c $board/logic $board/onewire $board/spi $board/uart1 $board/uart3 $board/uart5 $board/uart7"
 until_true has_buses "$all"
 never eval 'cli bridges | grep "module is not loaded"'
 

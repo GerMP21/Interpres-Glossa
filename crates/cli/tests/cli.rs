@@ -19,8 +19,8 @@ use interpres::{
     service::Service,
     sessions::Recorder,
     sim::{
-        AdcInput, AirTraffic, CanBus, Flash, GpioChip, I2cBus, InfraredDevice, SerialLine, SpiBus,
-        adapters,
+        AdcInput, AirTraffic, CanBus, Flash, GpioChip, I2cBus, InfraredDevice, OneWireLine,
+        SerialLine, SpiBus, adapters,
     },
 };
 use interpres_client::ReceptionErrors;
@@ -3379,6 +3379,99 @@ async fn only_another_computer_of_the_chosen_network_can_look() {
     let refused: Value =
         serde_json::from_str(&ask(&outsider, &["look", &code]).await).expect("JSON");
     assert_eq!(refused["error"]["code"], "disconnected");
+}
+
+#[tokio::test]
+async fn thermometers_are_found_and_doubts_are_said() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_pico("1-2", "0015", 0);
+    sysfs.load_pico("1-2", ["pico-i2c", "dln2-spi", "pico-gpio", "pico-adc"], 9);
+    sysfs.pico_onewire("1-2", Some(1));
+    let line = OneWireLine::default();
+    let mut adapters = I2cBus::new().adapters();
+    let own = line.clone();
+    adapters.onewire = Arc::new(move |_| Box::new(own.clone()));
+    let _service = serve_flags(&bus, &sysfs, adapters, "pico = true").await;
+    let run = async |arguments: &[&str]| {
+        let output = cli(bus.address(), &[&["onewire"], arguments].concat()).await;
+        let text = [stdout(&output), stderr(&output)].map(String::from);
+        let [text, error] = text;
+        (output.status.code(), text, error)
+    };
+    let name = "pico-e660/onewire";
+    let number = "28-0403020164ff";
+
+    line.turn(false);
+    let (code, text, _) = run(&["show", name]).await;
+    assert_eq!(code, Some(0));
+    assert!(
+        text.contains("its pin is GPIO") && text.contains("sudo tee /sys/"),
+        "{text}"
+    );
+    line.turn(true);
+    let (_, text, _) = run(&["show", name]).await;
+    assert_eq!(text, "The 1-Wire bus is on.\n");
+
+    let search = ["search", name, "--voltage", "3.3"];
+    let (code, text, _) = run(&search).await;
+    assert_eq!(code, Some(0));
+    assert!(text.starts_with("No response observed."), "{text}");
+    // Without a voltage nothing is sent.
+    let (code, _, error) = run(&["search", name]).await;
+    assert_ne!(code, Some(0));
+    assert!(error.contains("voltage"), "{error}");
+    assert_eq!(line.log(), ["search"]);
+
+    let device = [0x28, 0xff, 0x64, 0x01, 0x02, 0x03, 0x04, 0xb2];
+    line.thermometer(device, -162);
+    let (_, text, _) = run(&search).await;
+    assert_eq!(text, "28-0403020164ff  DS18B20\n");
+    let read = ["read", name, number, "--voltage", "3.3"];
+    let (code, text, _) = run(&read).await;
+    assert_eq!(code, Some(0));
+    assert_eq!(text, "-10.1250 °C (12 bits)\n");
+    line.thermometer(device, 85 * 16);
+    let (_, text, _) = run(&read).await;
+    assert!(
+        text.contains("85.0000 °C") && text.contains("did not measure"),
+        "{text}"
+    );
+    let (_, text, _) = run(&[&read[..], &["--json"]].concat()).await;
+    let answer: Value = serde_json::from_str(&text).expect("it is JSON");
+    let answer = &answer["result"];
+    assert_eq!(
+        (&answer["celsius"], &answer["may_be_initial"]),
+        (&json!(85.0), &json!(true))
+    );
+
+    // Another kind of device is refused before anything is sent.
+    let sent = line.log().len();
+    let other = ["read", name, "10-0403020164ff", "--voltage", "3.3"];
+    assert_ne!(run(&other).await.0, Some(0));
+    assert_eq!(line.log().len(), sent);
+
+    // A script does not accept a value that may not be a measurement.
+    let file = bus.directory().join("thermometer.txt");
+    let path = file.to_str().expect("it is text").to_owned();
+    let text = "bus onewire\nvoltage 3.3\nsearch\nmeasure 28-0403020164ff\nexpect 80..90";
+    std::fs::write(&file, text).expect("it is written");
+    let output = cli(bus.address(), &["script", "run", &path, "--yes"]).await;
+    assert_ne!(output.status.code(), Some(0));
+    let all = format!("{}{}", stdout(&output), stderr(&output));
+    assert!(
+        all.contains("may be a thermometer that did not measure"),
+        "{all}"
+    );
+    line.thermometer(device, 344);
+    std::fs::write(&file, text.replace("80..90", "20..25")).expect("it is written");
+    let output = cli(bus.address(), &["script", "run", &path, "--yes"]).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+
+    line.leave_after(0);
+    let (code, _, error) = run(&read).await;
+    assert_eq!(code, Some(5));
+    assert!(error.contains("No response observed"), "{error}");
 }
 
 /// Changes a line all the time, and says what happened until it is dropped.

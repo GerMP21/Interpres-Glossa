@@ -224,6 +224,8 @@ pub fn is_request(operation: &str) -> bool {
         "flash.identify",
         "flash.dump",
         "ble.subscribe",
+        "onewire.search",
+        "onewire.measure",
     ]
     .contains(&operation)
 }

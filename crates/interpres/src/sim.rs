@@ -15,8 +15,8 @@ use std::{
 };
 
 use interpres_client::{
-    GpioDirection, GpioEdge, GpioLine, IrCode, IrDevice, ReceptionErrors, TimeSource, UartPort,
-    UartSettings,
+    GpioDirection, GpioEdge, GpioLine, IrCode, IrDevice, OneWireStatus, ReceptionErrors,
+    TimeSource, UartPort, UartSettings,
 };
 use interpres_decoders::can::parse_candump;
 use rustix::{
@@ -38,7 +38,7 @@ use crate::{
     i2c::{Adapter, Functions, Probe},
     infrared,
     jobs::lock,
-    spi,
+    onewire, spi,
     uart::{self, now_ns},
 };
 
@@ -217,6 +217,7 @@ pub fn adapters(i2c: &I2cBus, chip: &GpioChip, input: &AdcInput) -> Adapters {
         adc: Arc::new(move |_| Box::new(input.clone())),
         uart: Arc::new(|_| Box::new(NoSerial)),
         spi: Arc::new(|_| SpiBus::default().adapter()),
+        onewire: Arc::new(|_| Box::new(OneWireLine::default())),
         can: Arc::new(|_| Box::new(CanBus::new())),
         wifi: Arc::new(|_| Vec::new()),
         target_voltage: Arc::new(|_| None),
@@ -809,6 +810,98 @@ impl adc::Adapter for AdcInput {
     fn sample(&mut self, channel: u32) -> io::Result<Sample> {
         let channels = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         Ok(*channels.get(&channel).ok_or(Errno::NOENT)?)
+    }
+}
+
+/// A 1-Wire line with DS18B20 thermometers and other devices.
+#[derive(Clone, Default)]
+pub struct OneWireLine(Arc<Mutex<OneWireState>>);
+
+#[derive(Default)]
+struct OneWireState {
+    off: bool,
+    problem: String,
+    /// The answer of each device, by its number.
+    devices: BTreeMap<[u8; 8], [u8; 9]>,
+    /// Exchanges until every device leaves.
+    left: Option<usize>,
+    log: Vec<String>,
+}
+
+impl OneWireLine {
+    /// Connects a device that answers these bytes.
+    pub fn add(&self, number: [u8; 8], memory: [u8; 9]) {
+        lock(&self.0).devices.insert(number, memory);
+    }
+
+    /// Connects a DS18B20 of 12 bits with this temperature, in sixteenths of a degree.
+    pub fn thermometer(&self, number: [u8; 8], sixteenths: i16) {
+        let [low, high] = sixteenths.to_le_bytes();
+        let mut memory = [low, high, 0x4b, 0x46, 0x7f, 0xff, 0x0c, 0x10, 0];
+        memory[8] = interpres_decoders::onewire::crc(&memory[..8]);
+        self.add(number, memory);
+    }
+
+    /// Everybody leaves after this many exchanges.
+    pub fn leave_after(&self, exchanges: usize) {
+        lock(&self.0).left = Some(exchanges);
+    }
+
+    pub fn turn(&self, on: bool) {
+        lock(&self.0).off = !on;
+    }
+
+    /// The kernel does not let programs use it.
+    pub fn refuse(&self, problem: &str) {
+        lock(&self.0).problem = problem.into();
+    }
+
+    /// Everything that was sent.
+    #[must_use]
+    pub fn log(&self) -> Vec<String> {
+        lock(&self.0).log.clone()
+    }
+}
+
+impl onewire::Adapter for OneWireLine {
+    fn status(&mut self) -> io::Result<OneWireStatus> {
+        let state = lock(&self.0);
+        Ok(OneWireStatus {
+            on: !state.off,
+            switch: "/sys/simulated/onewire".into(),
+            problem: state.problem.clone(),
+        })
+    }
+
+    fn search(&mut self, _: &WritePermit) -> io::Result<Vec<[u8; 8]>> {
+        let mut state = lock(&self.0);
+        state.log.push("search".into());
+        Ok(state.devices.keys().copied().collect())
+    }
+
+    fn exchange(&mut self, written: &[u8], length: usize, _: &WritePermit) -> io::Result<Vec<u8>> {
+        let mut state = lock(&self.0);
+        let bytes: Vec<_> = written.iter().map(|byte| format!("{byte:02x}")).collect();
+        state
+            .log
+            .push(format!("reset {} r:{length}", bytes.concat()));
+        if let Some(left) = &mut state.left {
+            if *left == 0 {
+                state.devices.clear();
+            } else {
+                *left -= 1;
+            }
+        }
+        if state.devices.is_empty() {
+            return Err(onewire::no_answer());
+        }
+        // Without the one that was called, the line stays high.
+        let called = state
+            .devices
+            .iter()
+            .find(|(own, _)| written[1..9] == own[..]);
+        let memory = called.map_or([0xff; 9], |(_, memory)| *memory);
+        Ok(memory[..length].into())
     }
 }
 

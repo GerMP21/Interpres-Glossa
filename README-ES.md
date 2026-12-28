@@ -147,6 +147,7 @@ Funciona con los chips CP210x, CH340, FTDI y algunos de MaxLinear. `interpres-cl
 | SPI y copias de memorias flash | CH341A. Algunos entregan 5 V: [mídelo primero](docs/protocols/spi.md#ch341a) | Simulado |
 | CAN, J1939 e ISOBUS (desactivado) | Un adaptador aislado con firmware candleLight o CANnectivity | Simulado; CAN también en máquina virtual |
 | Modbus RTU (desactivado) | Un adaptador RS-485 aislado con uno de los chips serie | Simulado |
+| Termómetros DS18B20, por 1-Wire | Una [Raspberry Pi Pico](docs/pico.md) y una [resistencia](docs/guide/read-a-thermometer.md) | Simulado y en máquina virtual |
 | Señales en el tiempo | Un analizador lógico FX2 o una [Raspberry Pi Pico](docs/pico.md), y `sigrok-cli` | Simulado; con la Pico también en máquina virtual |
 | Modbus TCP (desactivado) | La red de la computadora | Simulado |
 | Espectro de radio (desactivado) | Un receptor RTL-SDR, y el paquete `rtl-sdr` | Simulado, y probado una vez con un receptor real |
@@ -251,7 +252,7 @@ Tres cosas dependen de ti: el voltaje, el aislamiento del adaptador y la autoriz
 - Medir el voltaje de un circuito antes de que lo conectes.
 - Trabajar con circuitos de 1,8 V.
 - Decir qué pieza está rota. Muestra lo que se observó, y la conclusión es tuya.
-- CAN FD, OBD-II, LIN, 1-Wire, JTAG ni SWD, por ahora.
+- CAN FD, OBD-II, LIN, JTAG ni SWD, por ahora.
 - Funcionar en Windows, macOS, Android o iPhone.
 
 [La lista completa, y por qué](docs/guide/what-it-cannot-do.md)

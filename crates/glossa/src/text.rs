@@ -194,13 +194,14 @@ pub enum Protocol {
     Modbus,
     Spi,
     Logic,
+    OneWire,
     Infrared,
     Radio,
     Sensors,
 }
 
 impl Protocol {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::I2c,
         Self::Uart,
         Self::Can,
@@ -209,6 +210,7 @@ impl Protocol {
         Self::Adc,
         Self::Spi,
         Self::Logic,
+        Self::OneWire,
         Self::Infrared,
         Self::Radio,
         Self::Sensors,
@@ -238,6 +240,7 @@ impl Protocol {
             Self::Can => Some("can"),
             Self::Spi => Some("spi"),
             Self::Logic => Some("logic"),
+            Self::OneWire => Some("onewire"),
             Self::Infrared => Some("ir"),
             Self::Radio | Self::Sensors => Some("radio"),
         }
@@ -250,6 +253,8 @@ impl Protocol {
             Self::Can => "can_listen",
             Self::Modbus => "modbus_read",
             Self::Logic => "logic_analyzer",
+            // Only that board has it.
+            Self::OneWire => "pico",
             Self::Infrared => "ir",
             Self::Radio => "radio_spectrum",
             Self::Sensors => "radio_sensors",
@@ -268,6 +273,7 @@ impl Protocol {
             Self::Modbus => "Modbus RTU".into(),
             Self::Spi => "SPI".into(),
             Self::Logic => gettext("Logic analyzer"),
+            Self::OneWire => "1-Wire".into(),
             Self::Infrared => gettext("Infrared"),
             Self::Radio => gettext("Radio spectrum"),
             Self::Sensors => gettext("Radio sensors"),
@@ -285,6 +291,7 @@ impl Protocol {
             Self::Modbus => gettext("Meters, inverters and PLCs over RS-485"),
             Self::Spi => gettext("Flash memories"),
             Self::Logic => gettext("See the signals of a circuit and decode them"),
+            Self::OneWire => gettext("DS18B20 thermometers"),
             Self::Infrared => gettext("Buttons of remote controls"),
             Self::Radio => gettext("Which frequencies are in use here, only receiving"),
             Self::Sensors => gettext("Wireless thermometers, weather stations and tires"),
@@ -312,6 +319,7 @@ impl Protocol {
             Self::Logic => gettext(
                 "Connect a logic analyzer of 8 or 16 channels with an FX2 chip. It needs sigrok-cli.",
             ),
+            Self::OneWire => gettext("Connect a Raspberry Pi Pico with its firmware."),
             Self::Infrared => gettext("Connect an eHome infrared transceiver."),
             Self::Radio => gettext("Connect an RTL-SDR receiver. It needs the package rtl-sdr."),
             Self::Sensors => {
@@ -331,6 +339,7 @@ impl Protocol {
             Self::Modbus => "network-server-symbolic",
             Self::Spi => "media-flash-symbolic",
             Self::Logic => "view-reveal-symbolic",
+            Self::OneWire => "weather-few-clouds-symbolic",
             Self::Infrared => "weather-clear-symbolic",
             Self::Radio => "network-cellular-signal-excellent-symbolic",
             Self::Sensors => "network-wireless-symbolic",

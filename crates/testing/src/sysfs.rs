@@ -14,7 +14,7 @@ use tempfile::TempDir;
 
 const ROOT_HUB: &str = "devices/pci0000:00/0000:00:14.0/usb1";
 /// Every directory that lists nodes.
-const LISTS: [&str; 8] = [
+const LISTS: [&str; 9] = [
     "class/i2c-dev",
     "bus/gpio/devices",
     "bus/iio/devices",
@@ -23,6 +23,7 @@ const LISTS: [&str; 8] = [
     "class/net",
     "class/spidev",
     "bus/usb/devices",
+    "bus/w1/devices",
 ];
 
 pub struct Sysfs {
@@ -219,6 +220,14 @@ impl Sysfs {
             self.label_gpio(&chip, label);
         }
         self.node("bus/gpio/devices", &chip);
+    }
+
+    /// The 1-Wire bus of a Pico, which can be off or have a number.
+    pub fn pico_onewire(&self, port: &str, master: Option<u32>) {
+        let gpio = format!("{ROOT_HUB}/{port}/{port}:1.0/dln2-gpio.1.auto");
+        let name = master.map(|number| format!("w1_bus_master{number}"));
+        self.write(&gpio, "onewire", if name.is_some() { "1" } else { "0" });
+        self.write(&gpio, "onewire_master", &name.unwrap_or_default());
     }
 
     /// Writes how many times a Pico lost edges, which older drivers do not say.

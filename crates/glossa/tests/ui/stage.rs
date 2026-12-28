@@ -554,6 +554,9 @@ impl Stand {
     pub fn tab_through(&self) -> Vec<gtk::Widget> {
         // There is no focus in a window that has not been drawn yet.
         self.rest();
+        self.until("the window takes the focus", |user| {
+            user.window.child_focus(gtk::DirectionType::TabForward)
+        });
         gtk::prelude::GtkWindowExt::set_focus(&self.window, gtk::Widget::NONE);
         let mut reached: Vec<gtk::Widget> = Vec::new();
         let mut left = Vec::new();
@@ -734,6 +737,9 @@ fn without_times(text: &str) -> String {
     for (position, word) in words.iter().enumerate() {
         let digits = word.bytes().filter(u8::is_ascii_digit).count();
         let letters = word.chars().any(char::is_alphabetic);
+        // The number of a 1-Wire device can have only digits.
+        let is_device = matches!(word.trim_end().split_once('-'), Some((own, number))
+            if own.len() == 2 && number.len() == 12);
         let is_time = digits >= 4 && word.contains(':')
             || digits >= 8 && word.contains('-')
             || digits >= 6 && word.matches('/').count() == 2;
@@ -744,7 +750,7 @@ fn without_times(text: &str) -> String {
         let is_number = word.trim_end().parse::<f64>().is_ok();
         if is_number && matches!(unit, Some("s" | "ms")) {
             steady += "0 ";
-        } else if is_time && !letters {
+        } else if is_time && !letters && !is_device {
             steady += &word.replace(|c: char| c.is_ascii_digit(), "0");
         } else {
             steady += word;

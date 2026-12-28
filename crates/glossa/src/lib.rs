@@ -28,6 +28,7 @@ pub mod modbus;
 pub mod modbus_tcp;
 pub mod names;
 pub mod network;
+pub mod onewire;
 pub mod port;
 pub mod preferences;
 pub mod protocols;

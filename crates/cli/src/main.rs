@@ -20,6 +20,7 @@ mod modbus;
 mod modbus_tcp;
 mod network;
 mod notice;
+mod onewire;
 mod output;
 mod package;
 mod profile;
@@ -87,6 +88,9 @@ enum Command {
     /// Measure voltages.
     #[command(subcommand)]
     Adc(adc::Adc),
+    /// Find 1-Wire devices and read DS18B20 thermometers.
+    #[command(subcommand, name = "onewire")]
+    OneWire(onewire::OneWire),
     /// Record codes of remote controls and send them.
     #[command(subcommand)]
     Ir(infrared::Ir),
@@ -226,6 +230,7 @@ async fn execute(command: &Command, json: bool) -> Result<Report, ApiError> {
         Command::Gpio(command) => return gpio::execute(&client, command, json).await,
         Command::Interactive { bus } => return shell::run(&client, bus.as_deref(), json).await,
         Command::Ir(command) => return infrared::execute(&client, command).await,
+        Command::OneWire(command) => return onewire::execute(&client, command).await,
         Command::Adc(command) => return adc::execute(&client, command).await,
         Command::Uart(command) => return uart::execute(&client, command, json).await,
         Command::Ble(command) => return ble::execute(&client, command, json).await,

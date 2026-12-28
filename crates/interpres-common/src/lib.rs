@@ -14,6 +14,7 @@ mod current_loop;
 pub mod decode;
 pub mod edges;
 pub mod infrared;
+pub mod onewire;
 pub mod package;
 pub mod qr;
 pub mod report;

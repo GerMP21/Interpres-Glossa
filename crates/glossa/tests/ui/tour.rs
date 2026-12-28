@@ -18,7 +18,7 @@ use interpres::{
     hardware::Adapters,
     logic::Source,
     sessions::{Environment, Recorder},
-    sim::{AdcInput, CanBus, GpioChip, I2cBus, SerialLine, SpiBus, adapters},
+    sim::{AdcInput, CanBus, GpioChip, I2cBus, OneWireLine, SerialLine, SpiBus, adapters},
 };
 use interpres_common::{
     chip_words, loop_state,
@@ -263,8 +263,9 @@ fn bridges(bench: &Bench, user: &User, look: Look<'_>) {
     user.open_settings();
     look("uart-open-settings");
     user.close_settings();
+    // What is sent before the port is open would be lost.
+    bench.line.greet(b"U-Boot 2024.01\r\nHit any key\r\n");
     press("Listen");
-    bench.line.send(b"U-Boot 2024.01\r\nHit any key\r\n");
     user.until("it arrives", |user| {
         user.widgets()
             .iter()
@@ -473,6 +474,9 @@ fn pico_bench() -> Bench {
     equipment.sysfs.load_pico("1-2", drivers, 9);
     equipment.sysfs.pico_i2c("1-2", "pico-i2c2-1-2", 10);
     equipment.sysfs.pico_edges("1-2", 0);
+    equipment.sysfs.pico_onewire("1-2", Some(1));
+    let line = OneWireLine::default();
+    line.thermometer([0x28, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x9e], 344);
     let input = AdcInput::default();
     for channel in 0..4 {
         input.set(channel, 1000 * i64::from(channel), Some(0.805_664_062));
@@ -480,6 +484,7 @@ fn pico_bench() -> Bench {
     let (i2c, chip) = (I2cBus::new(), GpioChip::new(29));
     let adapters = Adapters {
         logic: crate::logic::board(&equipment, "board"),
+        onewire: Arc::new(move |_| Box::new(line.clone())),
         ..adapters(&i2c, &chip, &input)
     };
     equipment.start("pico = true", adapters);
@@ -534,6 +539,18 @@ fn pico(bench: &Bench, user: &User, look: Look<'_>) {
     user.expect(&gettext("Wait for some levels"));
     crate::logic::wait_for_levels(user);
     look("pico-trigger");
+    user.back();
+    user.press("1-Wire");
+    let search = gettext("Look for devices");
+    user.until("the bus is known", |user| {
+        user.button(&search).is_sensitive()
+    });
+    user.press(&search);
+    user.press("3.3 V");
+    user.expect("28-060504030201");
+    press("Measure");
+    user.expect("21.5000 °C");
+    look("pico-onewire");
     user.back();
 }
 

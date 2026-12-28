@@ -12,6 +12,7 @@ use std::{
 
 use crate::{
     commands::Command,
+    onewire::celsius,
     script::{Action, Expected, PROTOCOLS, Script, Step},
 };
 
@@ -338,6 +339,20 @@ fn compare(expected: &Expected, answer: &Answer) -> Result<(), ApiError> {
                 (false, _) => "a reading without a known reference".into(),
             };
             (known && (*low..=*high).contains(&volts), expected, received)
+        }
+        (Expected::Degrees(low, high), Answer::Temperature(own)) => {
+            let received = celsius(own.celsius, own.resolution_bits);
+            let (known, received) = if own.may_be_initial {
+                let text = format!("{received}, which may be a thermometer that did not measure");
+                (false, text)
+            } else {
+                (true, received)
+            };
+            (
+                known && (*low..=*high).contains(&own.celsius),
+                format!("{low} °C to {high} °C"),
+                received,
+            )
         }
         _ => (false, "another kind of answer".into(), "this one".into()),
     };

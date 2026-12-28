@@ -24,6 +24,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 # How do I
 
 - [Find an I2C sensor](guide/find-an-i2c-sensor.md)
+- [Read a DS18B20 thermometer](guide/read-a-thermometer.md)
 - [Read a serial console](guide/read-a-serial-console.md)
 - [Copy a flash memory](guide/copy-a-flash-memory.md)
 - [Listen to CAN](guide/listen-to-can.md)
@@ -72,6 +73,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 - [GPIO](protocols/gpio.md)
 - [Analog inputs](protocols/adc.md)
 - [Sensors of 4 to 20 mA](protocols/current-loop.md)
+- [1-Wire](protocols/one-wire.md)
 - [Infrared](protocols/infrared.md)
 - [CAN](protocols/can.md)
 - [J1939 and ISOBUS](protocols/j1939.md)

@@ -14,7 +14,11 @@ import sys
 import zipfile
 
 channels, what, number = sys.argv[1], sys.argv[2], int(sys.argv[3])
-capture = json.load(sys.stdin)["result"]
+text = sys.stdin.read()
+try:
+    capture = json.loads(text)["result"]
+except (KeyError, ValueError):
+    sys.exit(f"it is not the result of a capture: {text}")
 if capture["samples"] != capture["requested"]:
     sys.exit(f"it is not complete: {capture}")
 path = f"/var/lib/interpres/sessions/{capture['session']}/{capture['file']}"

@@ -147,6 +147,7 @@ It works with the chips CP210x, CH340, FTDI and some of MaxLinear. `interpres-cl
 | SPI, and copies of flash memories | CH341A. Some drive 5 V: [measure it first](docs/protocols/spi.md#ch341a) | Simulated |
 | CAN, J1939 and ISOBUS (off) | An isolated adapter with candleLight or CANnectivity firmware | Simulated; CAN also in a virtual machine |
 | Modbus RTU (off) | An isolated RS-485 adapter with one of the serial chips | Simulated |
+| DS18B20 thermometers, through 1-Wire | A [Raspberry Pi Pico](docs/pico.md) and a [resistor](docs/guide/read-a-thermometer.md) | Simulated and virtual machine |
 | Signals in time | An FX2 logic analyzer or a [Raspberry Pi Pico](docs/pico.md), and `sigrok-cli` | Simulated; with the Pico also in a virtual machine |
 | Modbus TCP (off) | The network of the computer | Simulated |
 | Radio spectrum (off) | An RTL-SDR receiver, and the package `rtl-sdr` | Simulated, and tried once with a real receiver |
@@ -251,7 +252,7 @@ Three things depend on you: the voltage, the isolation of the adapter and the au
 - Measure the voltage of a circuit before you connect it.
 - Work with circuits of 1.8 V.
 - Say which part is broken. It shows what was observed, and the conclusion is yours.
-- CAN FD, OBD-II, LIN, 1-Wire, JTAG or SWD, for now.
+- CAN FD, OBD-II, LIN, JTAG or SWD, for now.
 - Work on Windows, macOS, Android or iPhone.
 
 [The complete list, and why](docs/guide/what-it-cannot-do.md)

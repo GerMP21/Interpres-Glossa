@@ -7,7 +7,10 @@
 use std::time::Duration;
 
 use interpres_client::GpioEdge;
-use interpres_decoders::profiles::{self, Profile, Step};
+use interpres_decoders::{
+    onewire::{DS18B20, Number},
+    profiles::{self, Profile, Step},
+};
 
 use crate::syntax::{self, I2cTransfer, SpiTransfer, SyntaxError};
 
@@ -39,7 +42,7 @@ const LONGEST_WATCH: Duration = Duration::from_secs(60);
 
 const VOLTAGE: &str = "Declare the circuit's voltage, which writes need";
 
-pub const COMMANDS: [Entry; 15] = [
+pub const COMMANDS: [Entry; 18] = [
     entry(
         "i2c",
         "[",
@@ -85,6 +88,19 @@ pub const COMMANDS: [Entry; 15] = [
         "read CHANNEL [VOLTS]",
         "Measure a channel, with the reference that you measured",
     ),
+    entry(
+        "onewire",
+        "search",
+        "search",
+        "Look for devices. This sends commands to the bus",
+    ),
+    entry(
+        "onewire",
+        "measure",
+        "measure NUMBER",
+        "Measure once with a DS18B20",
+    ),
+    entry("onewire", "voltage", "voltage 3.3|5", VOLTAGE),
     entry("i2c", "voltage", "voltage 3.3|5", VOLTAGE),
     entry("gpio", "voltage", "voltage 3.3|5", VOLTAGE),
     entry(
@@ -123,6 +139,10 @@ pub enum Command {
     Release,
     /// A channel, and its reference in millivolts.
     Read(u32, Option<u32>),
+    /// The devices of a 1-Wire bus.
+    Search,
+    /// The temperature of a DS18B20.
+    Measure(Number),
     /// Millivolts.
     Voltage(u32),
 }
@@ -171,6 +191,8 @@ impl Command {
             Self::Transfer { transfer, .. } => !transfer.only_reads(),
             // Any byte may be a write for the chip.
             Self::Set(..) | Self::Spi { .. } => true,
+            // In 1-Wire even reading sends commands.
+            Self::Search | Self::Measure(_) => true,
             // A chip can also be asleep, which is only known when it is read.
             Self::Chip(chip) => chip.profile().is_ok_and(|(profile, settings)| {
                 let steps = (profile.steps)(&settings);
@@ -199,7 +221,11 @@ pub fn parse(line: &str, protocol: Option<&str>) -> Result<Command, SyntaxError>
         return fail(start, format!("`{word}` is not a command"));
     }
     if !needed.iter().any(|own| Some(*own) == protocol) {
-        let article = if needed[0] == "gpio" { "a" } else { "an" };
+        let article = if ["gpio", "onewire"].contains(&needed[0]) {
+            "a"
+        } else {
+            "an"
+        };
         let needed = needed.join(" or ");
         return fail(start, format!("`{name}` needs {article} {needed} bus"));
     }
@@ -266,6 +292,18 @@ pub fn parse(line: &str, protocol: Option<&str>) -> Result<Command, SyntaxError>
                 return fail(place, error);
             }
             Command::Chip(chip)
+        }
+        "search" => Command::Search,
+        "measure" => {
+            let (position, word) = argument("The number of the thermometer")?;
+            match word.parse::<Number>() {
+                Ok(number) if number.family() == DS18B20 => Command::Measure(number),
+                Ok(_) => {
+                    let message = "Only a DS18B20 can be read, whose number starts with `28-`";
+                    return fail(position, message.into());
+                }
+                Err(error) => return fail(position, format!("`{word}`: {error}")),
+            }
         }
         "list" => Command::List,
         "get" => Command::Get(numeric(argument("The line")?)?),

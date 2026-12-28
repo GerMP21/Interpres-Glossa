@@ -46,7 +46,7 @@ Glossa also saves and runs them, in **Scripts**.
 
 | Line | What it does |
 |---|---|
-| `bus i2c` | Takes the only connected bus of `i2c`, `gpio`, `adc` or `spi`, and leaves the current one |
+| `bus i2c` | Takes the only connected bus of `i2c`, `gpio`, `adc`, `spi` or `onewire`, and leaves the current one |
 | `bus mcp2221-0001/i2c` | Takes that bus |
 | `wait 100ms` | Waits. It can also be in seconds, such as `2s`, up to an hour. |
 | `expect 0x60` | Fails if the last answer is another one |
@@ -66,6 +66,7 @@ If there are several buses of a protocol, choose one with `--bus mcp2221-0001/i2
 | A read of N bytes | Those N bytes: `expect 0x60 0x01` |
 | `get` | `expect high` or `expect low` |
 | `read`, in volts | Both ends of the range: `expect 0.5..0.8` |
+| `measure`, in degrees | The same: `expect -15..-5` |
 
 ```script
 bus gpio
@@ -77,7 +78,7 @@ read 0
 expect 0.5..0.8
 ```
 
-A voltage without a known reference, or at the end of the scale, is never the expected one.
+A voltage without a known reference, or at the end of the scale, is never the expected one. Neither is a [doubtful 85 °C](protocols/one-wire.md#when-there-is-no-temperature).
 
 ## Failures
 

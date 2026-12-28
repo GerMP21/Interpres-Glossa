@@ -21,5 +21,6 @@ Decisions taken by Germán. The PRD and the MVP specification are Spanish PDFs i
 | [0015](0015-modbus-tcp-asks-instead-of-listening.md) | Modbus over the network asks instead of listening first | 2026-12-26 |
 | [0016](0016-the-lora-reader-is-a-separate-gpl-program.md) | The LoRa reader is a separate GPL program | 2026-12-27 |
 | [0017](0017-one-microcontroller-board-is-a-bridge.md) | One microcontroller board is a bridge | 2026-12-28 |
+| [0018](0018-1-wire-goes-through-netlink.md) | 1-Wire goes through netlink | 2026-12-28 |
 
 To add one, copy the structure of an existing record and use the next number. Do not rewrite an accepted record: add a new one that replaces it.

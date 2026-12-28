@@ -1111,6 +1111,53 @@ pub struct IrCode {
     pub reason: String,
 }
 
+/// The state of a 1-Wire bus.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct OneWireStatus {
+    /// Whether the bridge uses its pin for 1-Wire. If not, it is GPIO.
+    pub on: bool,
+    /// File where the administrator of the computer writes `1` to turn it on.
+    pub switch: String,
+    /// Why it cannot be used although it is on, for people, or empty.
+    pub problem: String,
+}
+
+/// A device that answered in a 1-Wire bus.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct OneWireDevice {
+    /// Its number as Linux writes it, such as `28-0403020164ff`.
+    pub number: String,
+    /// The kind of device, which is also at the start of the number.
+    pub family: u8,
+    /// Whether the CRC of the number is right.
+    pub valid: bool,
+    /// Its model, which can be read, or empty if the family is not a known one.
+    pub model: String,
+}
+
+/// What a search found in a 1-Wire bus.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct OneWireSearch {
+    /// Without any, no response was observed. That does not say why.
+    pub devices: Vec<OneWireDevice>,
+}
+
+/// What a DS18B20 measured.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, Type)]
+pub struct OneWireTemperature {
+    /// The number of the thermometer.
+    pub number: String,
+    /// Degrees Celsius.
+    pub celsius: f64,
+    /// Bits that it measures with, from 9 to 12.
+    pub resolution_bits: u8,
+    /// Whether it is exactly 85 °C, which is also what the thermometer has before its
+    /// first measurement.
+    pub may_be_initial: bool,
+    /// The nine bytes of its answer.
+    pub memory: Vec<u8>,
+}
+
 /// What `DeclareVoltage` takes for lines with RS-232 levels, whose real voltage is
 /// anywhere from 3 V to 15 V with both signs.
 pub const RS232_MV: u32 = 12_000;

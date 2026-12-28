@@ -362,9 +362,12 @@ fn channel(node: &Node) -> String {
                 .find(|(start, _)| name.starts_with(start))
                 .map_or_else(String::new, |(_, end)| (*end).into())
         }
-        Protocol::Gpio | Protocol::Adc | Protocol::Logic | Protocol::Infrared | Protocol::Radio => {
-            String::new()
-        }
+        Protocol::Gpio
+        | Protocol::Adc
+        | Protocol::Logic
+        | Protocol::Infrared
+        | Protocol::Radio
+        | Protocol::OneWire => String::new(),
     }
 }
 

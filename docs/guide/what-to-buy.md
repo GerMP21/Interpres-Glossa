@@ -20,6 +20,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 | Measure a current or a small voltage | A module with an **INA219** or an **ADS1115**, besides the MCP2221 | Say which shunt resistor it has. Its [limits](../protocols/i2c.md#a-voltage-with-an-ads1115) are low |
 | Measure a sensor of 4 to 20 mA | A resistor of **100 Ω, 1 % or better**, and an **ADS1115**, besides the MCP2221 | Be used [out of service](../protocols/current-loop.md#before-you-connect-it). For equipment in service, an isolated module with Modbus |
 | Know a temperature and a humidity | A module with a **BME280** or an **SHT31**, besides the MCP2221 | Say that it is a BME280. Many are a BMP280, without humidity |
+| Know a temperature with a long cable | A **DS18B20** of a known seller, with its three wires, a resistor of 4.7 kΩ, and a [Raspberry Pi Pico](../pico.md) | Be used with its supply wire. Many are copies, whose accuracy nobody knows |
 | Read consoles of routers and boards | A USB to serial adapter with **FTDI**, **CP210x** or **CH340** | Have 3.3 V signals, not only a 3.3 V supply. To find an unknown speed, FTDI is better, because it counts errors. |
 | Read a scale or an old PLC | A USB to **RS-232** adapter with one of those chips | Be RS-232. A TTL one is destroyed |
 | Listen to Modbus | A USB to **RS-485** adapter with one of those chips | Be isolated, and change the direction by itself |

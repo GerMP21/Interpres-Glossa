@@ -9,7 +9,7 @@ use std::{
     path::Path,
 };
 
-use crate::{flash, logic, radio, sensors};
+use crate::{flash, logic, onewire, radio, sensors};
 use interpres_client::{
     AdcReading, ApiError, Bridge, BridgeChange, BusState, BusStatus, Capabilities, ChangeKind,
     EdgesStarted, ErrorCode, FlagState, GpioDirection, GpioLine, I2cData, I2cMethod, I2cScan,
@@ -17,8 +17,8 @@ use interpres_client::{
     Version,
 };
 use interpres_client::{
-    FlashDump, FlashIdentity, LogicCapture, LogicDevice, RadioReceiver, SensorsCapture,
-    SpectrumCapture,
+    FlashDump, FlashIdentity, LogicCapture, LogicDevice, OneWireSearch, OneWireStatus,
+    OneWireTemperature, RadioReceiver, SensorsCapture, SpectrumCapture,
 };
 use interpres_common::{
     Answer, ChipValues, SpiAnswer, Watched, chip_notices, clock_difference, quantity_note,
@@ -114,6 +114,9 @@ pub enum Report {
         line: u32,
     },
     Adc(AdcReading),
+    OneWire(OneWireStatus),
+    OneWireSearch(OneWireSearch),
+    Temperature(OneWireTemperature),
     IrDevice(IrDevice),
     IrCode {
         code: IrCode,
@@ -232,6 +235,15 @@ impl Report {
                 success(&json!({ "line": line, "high": high, "state": "output" }))
             }
             Self::GpioReleased { line } => success(&json!({ "line": line, "state": "input" })),
+            Self::OneWire(status) => success(status),
+            Self::OneWireSearch(search) => success(search),
+            Self::Temperature(temperature) => success(&json!({
+                "number": temperature.number,
+                "celsius": temperature.celsius,
+                "resolution_bits": temperature.resolution_bits,
+                "may_be_initial": temperature.may_be_initial,
+                "memory": hex(&temperature.memory),
+            })),
             Self::IrDevice(device) => success(device),
             Self::IrCode { code, file } => success(&json!({ "code": code, "file": file })),
             Self::IrSent => success(&json!({ "state": "sent" })),
@@ -346,6 +358,9 @@ impl Report {
                 "Sent once. Nobody can know from here whether a device obeyed.\n".into()
             }
             Self::Adc(reading) => adc_text(reading),
+            Self::OneWire(status) => onewire::status_text(status),
+            Self::OneWireSearch(search) => onewire::search_text(search),
+            Self::Temperature(temperature) => onewire::temperature_text(temperature),
             Self::I2cData(result) => bytes_text(&result.data),
             Self::I2cWrite {
                 address,
@@ -399,6 +414,8 @@ impl From<Answer> for Report {
             Answer::Lines(lines) => Self::GpioLines(lines),
             Answer::Level { line, high } => Self::GpioLevel { line, high },
             Answer::Adc(reading) => Self::Adc(reading),
+            Answer::OneWire(search) => Self::OneWireSearch(search),
+            Answer::Temperature(temperature) => Self::Temperature(temperature),
             Answer::Voltage(check) => {
                 if !check.warning.is_empty() {
                     eprintln!("warning: {}", check.warning);

@@ -204,6 +204,16 @@ The `eco.interpres.Adc` interface has three methods. `Channels` lists the number
 - `Record` takes the seconds to wait, from 1 to 30, and returns the first code: `times_us`, microseconds of light and of darkness in turn, `carrier_hz`, 0 if it was not measured, and `complete` with its `reason`. If nothing arrives, the error is `NoResponse`. It sends nothing.
 - `Send` takes a code like that one and sends it once, after a confirmation. It needs no voltage. It rejects an incomplete code, more than 1023 times or 1 s, and a carrier out of 20 to 60 kHz. With `carrier_hz` 0 it uses 38 kHz.
 
+## 1-Wire
+
+`eco.interpres.OneWire`, on the buses that end in `/onewire`.
+
+- `Describe` says whether the bus is `on`, the file `switch` where the administrator turns it on, and the `problem` that prevents its use, if any. It sends nothing to the bus.
+- `Search` returns the `devices` that answered, each with its `number`, its `family`, whether the CRC of its number is `valid`, and its `model` if it can be read. An empty list means that no response was observed. If the search cannot end, for example because a device leaves in the middle, it is an error and not a shorter list.
+- `Measure` takes the number of a DS18B20, such as `28-0403020164ff`, and returns its temperature in `celsius`, its `resolution_bits`, whether the value `may_be_initial`, and the 9 bytes of its `memory`. It takes almost a second. A doubtful answer is an error, never a temperature.
+
+`Search` and `Measure` send commands, so they need a declared voltage and a confirmation, and they are recorded before being sent. Nothing is tried again after a failure.
+
 ## UART
 
 The `eco.interpres.Uart` interface operates [serial ports](protocols/uart.md) that the caller acquired.

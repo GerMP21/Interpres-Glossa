@@ -18,6 +18,7 @@ use std::{
 use adw::prelude::*;
 use gtk::glib;
 use interpres_client::{ApiError, ErrorCode};
+use interpres_common::onewire::celsius;
 use interpres_common::script::{self, Action, PROTOCOLS, Script};
 use interpres_common::{
     Answer, command,
@@ -628,6 +629,26 @@ fn describe_answer(answer: &Answer) -> String {
         Answer::Adc(reading) => {
             let (title, details) = adc::describe(reading);
             format!("{title}\n{details}")
+        }
+        Answer::OneWire(search) => {
+            let numbers = search.devices.iter().map(|own| own.number.as_str());
+            let numbers: Vec<_> = numbers.collect();
+            if numbers.is_empty() {
+                gettext("No response observed")
+            } else {
+                numbers.join(", ")
+            }
+        }
+        Answer::Temperature(own) => {
+            let text = celsius(own.celsius, own.resolution_bits);
+            if own.may_be_initial {
+                fill(
+                    &gettext("{value}, which may be a thermometer that did not measure"),
+                    &[("value", &text)],
+                )
+            } else {
+                text
+            }
         }
         Answer::Voltage(check) if check.warning.is_empty() => gettext("Declared"),
         Answer::Voltage(check) => check.warning.clone(),

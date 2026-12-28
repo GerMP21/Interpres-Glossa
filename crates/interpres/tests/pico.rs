@@ -253,12 +253,11 @@ fn session(setup: &Setup, id: &str, file: &str) -> String {
 /// The last operation with a name.
 fn operation(setup: &Setup, id: &str, name: &str) -> serde_json::Value {
     let text = session(setup, id, "transacciones.jsonl");
-    let lines = text
+    let mut lines = text
         .lines()
         .map(|line| serde_json::from_str(line).expect("valid"));
     lines
-        .filter(|line: &serde_json::Value| line["operation"] == name)
-        .next_back()
+        .rfind(|line: &serde_json::Value| line["operation"] == name)
         .unwrap_or_default()
 }
 
@@ -357,7 +356,7 @@ async fn what_cannot_be_watched_is_refused() {
     ready(&client, GPIO).await;
     let refused = async |lines: &[u32]| {
         let result = client.gpio_watch_edges(GPIO, lines, GpioEdge::Both).await;
-        let error = result.err().expect("it is refused");
+        let error = result.expect_err("it is refused");
         assert_eq!(error.code, ErrorCode::Unsupported, "{error}");
         format!("{error}")
     };

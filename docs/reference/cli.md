@@ -28,6 +28,7 @@ Commands:
   radio         Measure radio frequencies and read radio sensors, without any way to transmit
   gpio          Read and control GPIO lines
   adc           Measure voltages
+  onewire       Find 1-Wire devices and read DS18B20 thermometers
   ir            Record codes of remote controls and send them
   uart          Listen and send on serial ports
   ble           Look for Bluetooth Low Energy devices and read them, without any way to write
@@ -904,6 +905,93 @@ Options:
 
       --reference <VOLTS>
           Reference in volts that you measured, if the bridge does not report it
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli onewire
+
+```text
+Find 1-Wire devices and read DS18B20 thermometers
+
+Usage: interpres-cli onewire [OPTIONS] <COMMAND>
+
+Commands:
+  show    Say whether the bus is on, and how to turn it on. Nothing is sent
+  search  Look for devices once, after a confirmation
+  read    Measure once with a DS18B20, after a confirmation
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+      --json
+          Write the result as JSON
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli onewire show
+
+```text
+Say whether the bus is on, and how to turn it on. Nothing is sent
+
+Usage: interpres-cli onewire show [OPTIONS] <BUS>
+
+Arguments:
+  <BUS>
+          Bus from `bridges`, such as `pico-e660/onewire`
+
+Options:
+      --json
+          Write the result as JSON
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli onewire search
+
+```text
+Look for devices once, after a confirmation
+
+Usage: interpres-cli onewire search [OPTIONS] <BUS>
+
+Arguments:
+  <BUS>
+          Bus from `bridges`, such as `pico-e660/onewire`
+
+Options:
+      --json
+          Write the result as JSON
+
+      --voltage <VOLTAGE>
+          Voltage of the circuit: 3.3 or 5
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli onewire read
+
+```text
+Measure once with a DS18B20, after a confirmation
+
+Usage: interpres-cli onewire read [OPTIONS] <BUS> <NUMBER>
+
+Arguments:
+  <BUS>
+          Bus from `bridges`, such as `pico-e660/onewire`
+
+  <NUMBER>
+          Number from `onewire search`, such as `28-0403020164ff`
+
+Options:
+      --json
+          Write the result as JSON
+
+      --voltage <VOLTAGE>
+          Voltage of the circuit: 3.3 or 5
 
   -h, --help
           Print help

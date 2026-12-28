@@ -27,7 +27,7 @@ Interpres only uses the USB bridges, [logic analyzers](protocols/logic-analyzer.
 | FX2 logic analyzer | 1d50:608c, 1d50:608d | logic |
 | eHome infrared | 0471:0815 | ir |
 | RTL-SDR | 0bda:2832, 0bda:2838 | radio |
-| Pico USB I/O Board | 1d50:6170 | i2c, spi, gpio, adc, uart, logic |
+| Pico USB I/O Board | 1d50:6170 | i2c, spi, gpio, adc, uart, logic, onewire |
 
 Being listed only means that the bridge is recognized. Each protocol works once its own change is implemented.
 
@@ -90,6 +90,7 @@ Read in the kernel driver `spi-ch341`, in our module (`kernel/ch347`) and in the
 | Pico USB I/O Board | rs485 direction | only with its firmware for RS-485; with this one, use an adapter that changes it by itself |
 | Pico USB I/O Board | logic inputs | GP0 to GP15, also while other buses use them; more than 3.3 V destroys the board |
 | Pico USB I/O Board | logic driver | the one of its serial port, which sigrok uses |
+| Pico USB I/O Board | 1-wire | off until the administrator of the computer turns it on, since its pin is GPIO; the devices need their supply wire |
 | Pico USB I/O Board | i2c second bus | only if the administrator turns it on; it takes GP6 and GP7 from GPIO |
 | Pico USB I/O Board | spi more chips | only if the administrator turns them on; they take GP20, GP21 and GP22 from GPIO |
 | Pico USB I/O Board | gpio inputs | have a pull-down of about 50 kΩ, which loads the circuit |
@@ -138,6 +139,7 @@ These facts decide what Interpres accepts and how it shows a result. They are pa
 | Pico USB I/O Board | kernel driver | spi only with `dln2-spi` |
 | Pico USB I/O Board | kernel driver | gpio only with `pico-gpio` |
 | Pico USB I/O Board | kernel driver | adc only with `pico-adc` |
+| Pico USB I/O Board | kernel driver | onewire only with `pico-gpio` |
 
 - **Circuit voltage.** A voltage that is not in the list is refused. Where it is not known, Interpres accepts 3.3 V and 5 V with a warning, because it depends on the board: check it. The MCP2221 works with the voltage that its board gives it, so measure that too.
 - **Serial errors.** Many drivers answer that there were 0 errors without counting them. Interpres only says that there were none with a bridge that counts them. The CH340 with the identifier `1a86:55d3` is a CH343, which uses another driver.

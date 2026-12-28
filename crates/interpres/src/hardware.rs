@@ -23,7 +23,7 @@ use crate::infrared;
 use crate::logic;
 #[cfg(feature = "radio-spectrum")]
 use crate::radio;
-use crate::{adc, devices::Node, discovery::Label, gpio, i2c, spi, uart, wifi};
+use crate::{adc, devices::Node, discovery::Label, gpio, i2c, onewire, spi, uart, wifi};
 
 /// Multicast group where udev announces devices, once their permissions are set.
 const UDEV_GROUP: u32 = 2;
@@ -45,6 +45,7 @@ pub struct Adapters {
     pub adc: Open<dyn adc::Adapter>,
     pub uart: Open<dyn uart::Adapter>,
     pub spi: Open<dyn spi::Adapter>,
+    pub onewire: Open<dyn onewire::Adapter>,
     #[cfg(feature = "can-listen")]
     pub can: Open<dyn can::Interface>,
     #[cfg(feature = "infrared")]
@@ -75,6 +76,7 @@ impl Adapters {
             adc: Arc::new(|node| Box::new(adc::KernelAdapter::new(node))),
             uart: Arc::new(|node| Box::new(uart::KernelAdapter::new(node))),
             spi: Arc::new(|node| Box::new(spi::KernelAdapter::new(node))),
+            onewire: Arc::new(|node| Box::new(onewire::KernelAdapter::new(node))),
             #[cfg(feature = "can-listen")]
             can: Arc::new(|node| Box::new(can::KernelInterface::new(node))),
             #[cfg(feature = "infrared")]

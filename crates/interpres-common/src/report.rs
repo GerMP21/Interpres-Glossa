@@ -25,6 +25,7 @@ use serde_json::Value;
 
 use crate::{
     chip_notices, chip_words,
+    onewire::celsius,
     package::{self, Contents},
     quantity_note,
     sensors::{key_text, value_text},
@@ -382,6 +383,19 @@ impl Collected {
                 };
                 let note = if reading.saturated { "saturated" } else { "" };
                 vec![one(name, value, note)]
+            }
+            "onewire.measure" => {
+                let details = &outcome.details;
+                let value = details.get("celsius").and_then(Value::as_f64);
+                let bits = details.get("resolution_bits").and_then(Value::as_u64);
+                let (Some(value), Some(bits)) = (value, bits) else {
+                    return Vec::new();
+                };
+                let initial = details.get("may_be_initial").and_then(Value::as_bool);
+                let note = if initial == Some(true) { "initial" } else { "" };
+                let number = request.parameters["number"].as_str().unwrap_or_default();
+                let bits = u8::try_from(bits).unwrap_or(u8::MAX);
+                vec![one(format!("DS18B20 {number}"), celsius(value, bits), note)]
             }
             "gpio.get" => {
                 let line = outcome.details.get("line").and_then(Value::as_u64);
@@ -1562,6 +1576,10 @@ impl Writer<'_> {
                     " (fin de escala: puede ser mayor)",
                 ),
                 "raw" => self.t(" (raw)", " (sin interpretar)"),
+                "initial" => self.t(
+                    " (doubtful: the thermometer also has this value when it did not measure)",
+                    " (dudoso: el termómetro también tiene este valor cuando no midió)",
+                ),
                 "rejected" => self.t(
                     " (no value: the bytes are damaged, or are not of this chip)",
                     " (sin valor: los bytes están dañados, o no son de este chip)",

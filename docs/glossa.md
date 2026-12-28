@@ -164,6 +164,17 @@ The first line of the result is the [state](protocols/current-loop.md#what-the-s
 
 ![A normal loop in a narrow window, with its state, its current, its value and where they come from](images/sessions-loop-normal-360.png)
 
+## 1-Wire
+
+With a [Raspberry Pi Pico](pico.md) whose bus is on. If it is off, the page says how the administrator turns it on.
+
+1. Press **Look for devices**. It sends commands, so it asks for the voltage and for your password.
+2. Press **Measure** next to a DS18B20.
+
+The value has the time when it was measured. If the next measurement fails, the old one stays with its time, and the failure is below it. A value of exactly 85 °C has a warning, because [it may not be the temperature](protocols/one-wire.md#when-there-is-no-temperature).
+
+![The 1-Wire page, with a thermometer and when it was measured](images/sessions-pico-onewire-360.png)
+
 ## Infrared
 
 The first line says whether the device receives, sends or both. What it cannot do is not offered.

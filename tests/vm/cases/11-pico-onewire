@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# The 1-Wire bus of the Raspberry Pi Pico of the case before, through the socket of the
+# real kernel, with the daemon that is installed.
+
+source "$(dirname "${BASH_SOURCE[0]}")/../guest/lib.sh"
+# Whether a command writes a text, however it ends.
+says() {
+    local text=$1 output
+    shift
+    output=$("$@" 2>&1) || true
+    echo "$output"
+    grep -qiE -e "$text" <<<"$output"
+}
+pico_or_leave
+rm -rf /run/systemd/system/interpres.service.d
+systemctl daemon-reload
+rm -f /run/udev/rules.d/61-pico.rules
+flag pico
+again interpres
+until_true cli status
+plug_pico
+until_true eval 'cli bridges | grep -q "/onewire"'
+board=$(pico_id)
+permit write
+
+# 1-Wire is off, and its pin is GPIO.
+says "is off, and its pin is GPIO" cli onewire show "$board/onewire"
+never cli onewire search "$board/onewire" --voltage 3.3
+
+# The administrator turns it on, after connecting it again.
+unplug_pico
+until_true has_buses ""
+mkdir -p /run/udev/rules.d
+cat >/run/udev/rules.d/61-pico.rules <<'RULE'
+ACTION=="bind", SUBSYSTEM=="platform", DRIVER=="pico-gpio", ATTR{onewire}="1"
+RULE
+udevadm control --reload
+plug_pico
+until_true eval 'cli bridges | grep -q "/onewire"'
+# The bus is there before the rule turns it on.
+until_true eval 'cli onewire show "$board/onewire" 2>&1 | grep "bus is on"'
+
+# 1-Wire: two thermometers. The board says each reset, so nothing is tried twice.
+resets() { journalctl --unit pico --boot --output cat | grep -c '1-Wire reset' || true; }
+says "bus is on" cli onewire show "$board/onewire"
+never cli onewire search "$board/onewire" --voltage 5
+found=$(cli onewire search "$board/onewire" --voltage 3.3)
+echo "$found"
+grep -E '^28-060504030201  DS18B20$' <<<"$found"
+grep -E '^28-0403020164ff  DS18B20$' <<<"$found"
+# Linux does not know them, so it neither speaks to them nor lets other programs do it.
+never grep '^w1_therm ' /proc/modules
+same "$(find /sys/bus/w1/devices/ -name '28-*' | wc -l)" 0
+says '^21\.5000 °C \(12 bits\)$' cli onewire read "$board/onewire" 28-060504030201 --voltage 3.3
+sleep 1
+before=$(resets)
+says '^-10\.1250 °C \(12 bits\)$' cli onewire read "$board/onewire" 28-0403020164ff --voltage 3.3
+sleep 1
+same "$(resets)" $((before + 2))
+# One that is not there: nobody answers its number.
+says "No response observed" cli onewire read "$board/onewire" 28-000000000001 --voltage 3.3
+never cli gpio get "$board/gpio" 11
+same "$(systemctl show --value --property AmbientCapabilities interpres)" cap_net_admin
+# The command of the kernel to search would leave the bus locked: turning it off, or
+# disconnecting the board, would never end.
+timeout 5 bash -c 'echo 0 >"$(echo /sys/bus/usb/devices/*/*/onewire)"'
+says "is off, and its pin is GPIO" cli onewire show "$board/onewire"
+unplug_pico
+until_true has_buses ""

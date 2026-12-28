@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: glossa\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-28 06:45-0300\n"
+"POT-Creation-Date: 2026-12-28 10:06-0300\n"
 "Language: es\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -127,7 +127,7 @@ msgstr "La señal más débil que se muestra"
 msgid "Stop looking"
 msgstr "Detener la búsqueda"
 
-#: src/ble.rs
+#: src/ble.rs src/onewire.rs
 msgid "Look for devices"
 msgstr "Buscar dispositivos"
 
@@ -147,7 +147,7 @@ msgstr "Se muestran {shown} de {n} dispositivos oídos"
 msgid "The filter hides all of them."
 msgstr "El filtro los oculta a todos."
 
-#: src/ble.rs
+#: src/ble.rs src/onewire.rs
 msgid "Looking for devices…"
 msgstr "Buscando dispositivos…"
 
@@ -1537,7 +1537,9 @@ msgstr "Esperar unos niveles"
 msgid ""
 "The capture starts when all of them happen at once. They are levels, not "
 "changes: if they are already there, it starts now."
-msgstr "La captura empieza cuando se dan todos a la vez. Son niveles, no cambios: si ya están, empieza enseguida."
+msgstr ""
+"La captura empieza cuando se dan todos a la vez. Son niveles, no cambios: si "
+"ya están, empieza enseguida."
 
 #: src/logic.rs
 msgid "From before that moment"
@@ -1613,7 +1615,9 @@ msgstr "Capturar"
 msgid ""
 "The analyzer only listens. Too much voltage destroys it: an FX2 accepts 3.3 "
 "V or 5 V, and a Raspberry Pi Pico only 3.3 V. Connect GND first."
-msgstr "El analizador solo escucha. Demasiada tensión lo destruye: un FX2 acepta 3.3 V o 5 V, y una Raspberry Pi Pico solo 3.3 V. Conecta GND primero."
+msgstr ""
+"El analizador solo escucha. Demasiada tensión lo destruye: un FX2 acepta 3.3 "
+"V o 5 V, y una Raspberry Pi Pico solo 3.3 V. Conecta GND primero."
 
 #: src/logic.rs
 msgid "Prepare the analyzer"
@@ -1721,7 +1725,9 @@ msgstr ""
 msgid ""
 "Its channels 0 to 15 are the pins GP0 to GP15, only for 3.3 V. It sends the "
 "samples when the capture ends."
-msgstr "Sus canales 0 a 15 son los pines GP0 a GP15, solo para 3.3 V. Envía las muestras cuando termina la captura."
+msgstr ""
+"Sus canales 0 a 15 son los pines GP0 a GP15, solo para 3.3 V. Envía las "
+"muestras cuando termina la captura."
 
 #: src/logic.rs
 #, rust-format
@@ -1737,7 +1743,9 @@ msgstr "Glossa solo muestra el principio de una captura tan larga."
 msgid ""
 "They do not fit in the analyzer. With these channels, at most {most}: choose "
 "less time or a lower rate."
-msgstr "No caben en el analizador. Con estos canales, como mucho {most}: elige menos tiempo o una frecuencia menor."
+msgstr ""
+"No caben en el analizador. Con estos canales, como mucho {most}: elige menos "
+"tiempo o una frecuencia menor."
 
 #: src/logic.rs
 msgid "Choose at least one channel."
@@ -2652,6 +2660,87 @@ msgstr "cerró la conexión"
 msgid "the connection failed: {reason}"
 msgstr "la conexión falló: {reason}"
 
+#: src/onewire.rs
+msgid ""
+"In 1-Wire even reading sends commands to the bus, so Glossa asks for "
+"permission. If something fails, it is not tried again. Connect the supply "
+"wire of each device, and a resistor of 4.7 kΩ between the line and 3.3 V."
+msgstr ""
+"En 1-Wire hasta leer envía comandos al bus, así que Glossa pide permiso. Si "
+"algo falla, no se vuelve a intentar. Conectar el cable de alimentación de "
+"cada dispositivo, y una resistencia de 4,7 kΩ entre la línea y 3,3 V."
+
+#: src/onewire.rs
+msgid "⚠ Its number arrived damaged. Look for devices again."
+msgstr "⚠ Su número llegó dañado. Buscar dispositivos otra vez."
+
+#: src/onewire.rs
+#, rust-format
+msgid "Family {family}, which Interpres does not read"
+msgstr "Familia {family}, que Interpres no lee"
+
+#: src/onewire.rs
+#, rust-format
+msgid "Measured at {time}, with {bits} bits"
+msgstr "Medido a las {time}, con {bits} bits"
+
+#: src/onewire.rs
+msgid ""
+"⚠ It may not be the temperature: a thermometer also has 85 °C when it did "
+"not measure, for example because it lost its supply."
+msgstr ""
+"⚠ Puede no ser la temperatura: un termómetro también tiene 85 °C cuando no "
+"midió, por ejemplo porque perdió la alimentación."
+
+#: src/onewire.rs
+#, rust-format
+msgid ""
+"1-Wire is off in this board. The administrator of the computer can turn it "
+"on until the board is disconnected, and then its pin stops being GPIO:\n"
+"{command}\n"
+"Close this page and open it again after that."
+msgstr ""
+"1-Wire está desactivado en esta placa. El administrador de la computadora "
+"puede activarlo hasta que se desconecte la placa, y entonces su pin deja de "
+"ser GPIO:\n"
+"{command}\n"
+"Después, cerrar esta página y abrirla otra vez."
+
+#: src/onewire.rs
+msgid "The kernel of this computer does not let programs use 1-Wire."
+msgstr "El kernel de esta computadora no deja que los programas usen 1-Wire."
+
+#: src/onewire.rs
+msgid ""
+"No response observed. Check the resistor, the supply of the devices, and "
+"that the line is not shorted."
+msgstr ""
+"No se observó respuesta. Revisar la resistencia, la alimentación de los "
+"dispositivos y que la línea no esté en corto."
+
+#: src/onewire.rs
+#, rust-format
+msgid "⚠ It did not answer the search at {time}."
+msgstr "⚠ No respondió a la búsqueda de las {time}."
+
+#: src/onewire.rs
+msgid "Measuring…"
+msgstr "Midiendo…"
+
+#: src/onewire.rs
+#, rust-format
+msgid "⚠ There was no measurement at {time}."
+msgstr "⚠ No hubo medición a las {time}."
+
+#: src/onewire.rs
+msgid "Measure"
+msgstr "Medir"
+
+#: src/onewire.rs
+#, rust-format
+msgid "Measure with {number}"
+msgstr "Medir con {number}"
+
 #: src/port.rs
 msgid "Another…"
 msgstr "Otra…"
@@ -3376,6 +3465,15 @@ msgid "{n} line described"
 msgid_plural "{n} lines described"
 msgstr[0] "{n} línea descrita"
 msgstr[1] "{n} líneas descritas"
+
+#: src/scripts.rs src/text.rs
+msgid "No response observed"
+msgstr "No se observó respuesta"
+
+#: src/scripts.rs
+#, rust-format
+msgid "{value}, which may be a thermometer that did not measure"
+msgstr "{value}, que puede ser un termómetro que no midió"
 
 #: src/scripts.rs
 msgid "Declared"
@@ -4931,10 +5029,6 @@ msgid "Nothing was sent. The details say what the limit is."
 msgstr "No se envió nada. Los detalles dicen cuál es el límite."
 
 #: src/text.rs
-msgid "No response observed"
-msgstr "No se observó respuesta"
-
-#: src/text.rs
 msgid ""
 "Check the address, the power and the wiring. The device is not necessarily "
 "faulty."
@@ -5068,6 +5162,10 @@ msgid "See the signals of a circuit and decode them"
 msgstr "Ver las señales de un circuito y decodificarlas"
 
 #: src/text.rs
+msgid "DS18B20 thermometers"
+msgstr "Termómetros DS18B20"
+
+#: src/text.rs
 msgid "Buttons of remote controls"
 msgstr "Botones de controles remotos"
 
@@ -5116,6 +5214,10 @@ msgid ""
 msgstr ""
 "Conecta un analizador lógico de 8 o 16 canales con un chip FX2. Necesita "
 "sigrok-cli."
+
+#: src/text.rs
+msgid "Connect a Raspberry Pi Pico with its firmware."
+msgstr "Conectar una Raspberry Pi Pico con su firmware."
 
 #: src/text.rs
 msgid "Connect an eHome infrared transceiver."

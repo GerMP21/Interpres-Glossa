@@ -36,6 +36,7 @@ The numbers are the ones of the names `GP0` to `GP28`, not the ones of the posit
 | `i2c2`, off | SDA GP6, SCL GP7 |
 | `spi` | MISO GP16, CS GP17, CLK GP18, MOSI GP19 |
 | `spi-cs1`, `spi-cs2`, `spi-cs3`, off | CS GP20, GP21, GP22, with the other three wires of `spi` |
+| `onewire`, off | GP11 |
 | `uart1` | TX GP0, RX GP1 |
 | `uart3` | TX GP8, RX GP9 |
 | `uart5` | TX GP12, RX GP13 |
@@ -56,6 +57,7 @@ The numbers are the ones of the names `GP0` to `GP28`, not the ones of the posit
 - Serial speeds under 96 baud are refused, because the board would use another one without any error.
 - **If an SPI transfer ends without an answer, SPI stops** until you connect the board again: the answer could arrive later and look like the one of another transfer. The other buses continue.
 - **It announces the [edges](protocols/gpio.md#watch-every-edge) of its GPIO lines**, which the other adapters cannot do. If it has no room for some, it says that it happened, but not how many. This needs the version 0.15 of the module.
+- **It has a [1-Wire](protocols/one-wire.md) bus** in GP11, for DS18B20 thermometers. It is off, and needs a resistor of 4.7 kΩ to 3.3 V.
 - Channel 3 of the analog inputs is the supply of the board, not a pin, so it is not offered.
 - **It has a [logic analyzer](protocols/logic-analyzer.md#with-a-raspberry-pi-pico)** in GP0 to GP15, with triggers. It appears as a fifth serial port in Linux, and Interpres shows it as `logic`. It needs `sigrok-cli`, but not the module of the kernel.
 
@@ -72,6 +74,8 @@ The administrator can turn on more buses, and they take pins from GPIO. The daem
 ACTION=="bind", SUBSYSTEM=="platform", DRIVER=="pico-i2c", ATTR{second_bus}="1"
 # Two more SPI chips, in GP20 and GP21
 ACTION=="bind", SUBSYSTEM=="platform", DRIVER=="dln2-spi", ATTR{extra_chip_selects}="1-2"
+# 1-Wire, in GP11
+ACTION=="bind", SUBSYSTEM=="platform", DRIVER=="pico-gpio", ATTR{onewire}="1"
 ```
 
 Then run `sudo udevadm control --reload` and connect the board again.

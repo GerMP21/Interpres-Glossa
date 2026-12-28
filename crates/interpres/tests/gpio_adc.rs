@@ -136,7 +136,7 @@ async fn pins_with_other_functions_and_edges_are_refused() {
     client.acquire("cp2112-usb1-3/gpio").await.expect("free");
     for (bus, reason) in [(GPIO, "no interrupts"), ("cp2112-usb1-3/gpio", "every few")] {
         let error = client.gpio_watch_edges(bus, &[0], GpioEdge::Both).await;
-        let error = error.err().expect("no edges");
+        let error = error.expect_err("no edges");
         assert_eq!(error.code, ErrorCode::Unsupported);
         assert!(error.message.contains(reason), "{error}");
         assert!(error.action.contains("periodically"));

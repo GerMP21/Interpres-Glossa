@@ -21,7 +21,7 @@ use crate::{
     error_view::ErrorView,
     gpio, i2c, infrared,
     lease::Lease,
-    logic, modbus, sensors, spectrum, spi,
+    logic, modbus, onewire, sensors, spectrum, spi,
     text::{self, Protocol, fill, gettext},
     uart,
 };
@@ -123,6 +123,7 @@ impl BusPage {
                 | Protocol::Modbus
                 | Protocol::Spi
                 | Protocol::Logic
+                | Protocol::OneWire
         );
         own.circuit.set_visible(writes);
         own.lease
@@ -155,6 +156,7 @@ impl BusPage {
             Protocol::Uart => uart::view(&page),
             Protocol::Spi => spi::view(&page),
             Protocol::Logic => logic::view(&page),
+            Protocol::OneWire => onewire::view(&page),
             Protocol::Infrared => infrared::view(&page),
             Protocol::Radio => spectrum::view(&page),
             Protocol::Sensors => sensors::view(&page),

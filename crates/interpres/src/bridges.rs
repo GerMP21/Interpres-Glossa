@@ -24,6 +24,9 @@ pub enum Protocol {
     Infrared,
     /// A radio receiver, whose driver of the kernel is only for television.
     Radio,
+    /// A 1-Wire bus of a board, whose node is its GPIO device. The bus itself is not below
+    /// the board in sysfs.
+    OneWire,
 }
 
 impl Protocol {
@@ -31,10 +34,13 @@ impl Protocol {
     /// analyzer only listens, and `other_limits` says what its inputs accept.
     #[must_use]
     pub const fn drives(self) -> bool {
-        matches!(self, Self::I2c | Self::Gpio | Self::Spi | Self::Uart)
+        matches!(
+            self,
+            Self::I2c | Self::Gpio | Self::Spi | Self::Uart | Self::OneWire
+        )
     }
 
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::I2c,
         Self::Gpio,
         Self::Adc,
@@ -44,6 +50,7 @@ impl Protocol {
         Self::Logic,
         Self::Infrared,
         Self::Radio,
+        Self::OneWire,
     ];
 
     /// Name used in the API.
@@ -59,6 +66,7 @@ impl Protocol {
             Self::Logic => "logic",
             Self::Infrared => "ir",
             Self::Radio => "radio",
+            Self::OneWire => "onewire",
         }
     }
 
@@ -67,7 +75,8 @@ impl Protocol {
     pub fn sysfs(self) -> (&'static str, &'static [&'static str]) {
         match self {
             Self::I2c => ("class/i2c-dev", &["i2c-"]),
-            Self::Gpio => ("bus/gpio/devices", &["gpiochip"]),
+            // Its chips are inside the device that has the switch of 1-Wire.
+            Self::Gpio | Self::OneWire => ("bus/gpio/devices", &["gpiochip"]),
             Self::Adc => ("bus/iio/devices", &["iio:device"]),
             Self::Uart => ("class/tty", &["ttyUSB", "ttyACM"]),
             Self::Can => ("class/net", &["can"]),
@@ -87,7 +96,7 @@ impl Protocol {
         matches!(self, Self::Logic | Self::Radio)
     }
 
-    /// Udev subsystem of the device node. CAN interfaces have none.
+    /// Udev subsystem of the device node. CAN interfaces and 1-Wire buses have none.
     fn udev_subsystem(self) -> Option<&'static str> {
         match self {
             Self::I2c => Some("i2c-dev"),
@@ -97,7 +106,8 @@ impl Protocol {
             Self::Spi => Some("spidev"),
             Self::Logic | Self::Radio => Some("usb"),
             Self::Infrared => Some("lirc"),
-            Self::Can => None,
+            // The kernel gives it through a socket, and not a node.
+            Self::Can | Self::OneWire => None,
         }
     }
 }
@@ -708,6 +718,13 @@ impl Bridge {
                 "listen-only, and only if the firmware announces it",
             ));
         }
+        if self.protocols.contains(&Protocol::OneWire) {
+            limits.push((
+                "1-wire",
+                "off until the administrator of the computer turns it on, since its pin is GPIO; \
+                 the devices need their supply wire",
+            ));
+        }
         if self.protocols.contains(&Protocol::Infrared) {
             limits.push((
                 "ir code",
@@ -1075,6 +1092,7 @@ pub const BRIDGES: [Bridge; 19] = [
             Protocol::Adc,
             Protocol::Uart,
             Protocol::Logic,
+            Protocol::OneWire,
         ],
         i2c: Some(I2cLimits {
             clock: I2cClock::Range {
@@ -1138,6 +1156,7 @@ pub const BRIDGES: [Bridge; 19] = [
             (Protocol::Spi, "dln2-spi"),
             (Protocol::Gpio, "pico-gpio"),
             (Protocol::Adc, "pico-adc"),
+            (Protocol::OneWire, "pico-gpio"),
         ],
         experiment: Some(Experiment {
             flag: "pico",

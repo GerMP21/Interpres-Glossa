@@ -22,6 +22,7 @@ mod modbus;
 #[cfg(feature = "modbus")]
 mod modbus_tcp;
 mod network;
+mod onewire;
 #[cfg(feature = "radio-spectrum")]
 mod radio;
 #[cfg(feature = "net-api")]
