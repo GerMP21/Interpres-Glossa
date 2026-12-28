@@ -3,11 +3,14 @@
 
 //! Runs one line of the short syntax, for every client in the same way.
 
-use crate::{ChipValues, commands::Command, read_chip, syntax::I2cTransfer};
+use std::time::Duration;
+
+use crate::{ChipValues, commands::Command, edges::Totals, read_chip, syntax::I2cTransfer};
 
 use interpres_client::{
-    AdcReading, ApiError, Client, ErrorCode, GpioLine, I2cData, I2cMessage, I2cReadRequest,
-    I2cScan, I2cTransferRequest, SpiData, SpiTransferRequest, VoltageCheck,
+    AdcReading, ApiError, Client, EdgeRecord, EdgesStarted, ErrorCode, GpioEdge, GpioLine, I2cData,
+    I2cMessage, I2cReadRequest, I2cScan, I2cTransferRequest, SpiData, SpiTransferRequest,
+    StreamRecord, VoltageCheck,
 };
 
 /// What a line gives.
@@ -28,8 +31,19 @@ pub enum Answer {
     },
     Adc(AdcReading),
     Voltage(VoltageCheck),
+    Edges(Watched),
     /// Every output is an input again.
     Released,
+}
+
+/// What some lines gave while they were watched.
+#[derive(Clone, Debug)]
+pub struct Watched {
+    /// Where every edge is.
+    pub started: EdgesStarted,
+    pub totals: Totals,
+    /// Edges that this program was too slow to receive. The session has them.
+    pub not_received: u64,
 }
 
 /// What an SPI transfer received, and which part of it was asked for.
@@ -112,6 +126,9 @@ pub async fn run_command(
                 high: *high,
             }
         }
+        Command::Watch(lines, edge, time) => {
+            Answer::Edges(watch(client, bus, lines, *edge, *time).await?)
+        }
         Command::Release => {
             client.release(bus).await?;
             client.acquire(bus).await?;
@@ -125,6 +142,59 @@ pub async fn run_command(
         }
         Command::Voltage(voltage) => Answer::Voltage(client.declare_voltage(bus, *voltage).await?),
     })
+}
+
+/// Counts the edges of some lines during a time.
+async fn watch(
+    client: &Client,
+    bus: &str,
+    lines: &[u32],
+    edge: GpioEdge,
+    time: Duration,
+) -> Result<Watched, ApiError> {
+    let (started, mut stream) = client.gpio_watch_edges(bus, lines, edge).await?;
+    let mut watched = Watched {
+        started,
+        totals: Totals::of(lines),
+        not_received: 0,
+    };
+    let end = tokio::time::sleep(time);
+    tokio::pin!(end);
+    let mut stopped = false;
+    loop {
+        let record = tokio::select! {
+            record = stream.next() => record?,
+            () = &mut end, if !stopped => {
+                stopped = true;
+                client.gpio_stop_edges(bus).await?;
+                continue;
+            }
+        };
+        match record {
+            Some(StreamRecord::Data { data, .. }) => {
+                if let Some(record) = EdgeRecord::decode(&data) {
+                    watched.totals.add(&record);
+                }
+            }
+            Some(StreamRecord::Loss(losses)) => watched.not_received = losses.client,
+            Some(StreamRecord::End { reason }) if !stopped => {
+                return Err(edges_ended(bus, &reason));
+            }
+            Some(_) => {}
+            None => return Ok(watched),
+        }
+    }
+}
+
+/// The watching ended by itself.
+#[must_use]
+pub fn edges_ended(bus: &str, reason: &str) -> ApiError {
+    ApiError::new(
+        ErrorCode::Disconnected,
+        format!("The watching ended: {reason}"),
+        "Check the cable. What arrived is in the session.",
+    )
+    .on_bus(bus)
 }
 
 async fn run_transfer(

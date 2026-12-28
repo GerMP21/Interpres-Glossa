@@ -122,8 +122,7 @@ pub struct Bridge {
     /// Whether somebody counts its serial errors, with our settings. A driver can give
     /// counters that always stay at zero.
     pub serial_errors: Option<bool>,
-    /// Why it does not announce the edges of its GPIO lines.
-    pub no_edges: &'static str,
+    pub edges: Edges,
     /// GPIO lines that nobody may use.
     pub kept_lines: &'static [KeptLines],
     /// Oldest version of its firmware that works, as in `bcdDevice`.
@@ -151,6 +150,26 @@ pub struct Bridge {
     pub notes: &'static [(&'static str, &'static str)],
 }
 
+/// Whether a bridge announces the edges of its GPIO lines. One that does it must say
+/// where it counts the ones that it loses.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Edges {
+    /// It does not, and why.
+    Missing(&'static str),
+    /// The file, next to its GPIO chip, with how many times it had no room for some.
+    Counted(&'static str),
+}
+
+impl Edges {
+    #[must_use]
+    pub fn counter(self) -> Option<&'static str> {
+        match self {
+            Self::Missing(_) => None,
+            Self::Counted(file) => Some(file),
+        }
+    }
+}
+
 /// A bridge that is off until somebody turns on its flag.
 #[derive(Debug, Eq, PartialEq)]
 pub struct Experiment {
@@ -176,7 +195,7 @@ const UNKNOWN: Bridge = Bridge {
     adc: None,
     voltages_mv: None,
     serial_errors: None,
-    no_edges: "This bridge's driver has no interrupts, so it cannot announce edges",
+    edges: Edges::Missing("This bridge's driver has no interrupts, so it cannot announce edges"),
     kept_lines: &[],
     min_firmware: None,
     drivers: &[],
@@ -538,7 +557,13 @@ impl Bridge {
             }
         }
         if has(Protocol::Gpio) {
-            facts.push(("gpio edges", format!("not announced. {}", self.no_edges)));
+            let edges = match self.edges {
+                Edges::Missing(reason) => format!("not announced. {reason}"),
+                Edges::Counted(_) => "announced, in order, and the bridge says when it lost \
+                                      some with the next one that arrives"
+                    .into(),
+            };
+            facts.push(("gpio edges", edges));
         }
         for kept in self.kept_lines {
             let lines: Vec<_> = kept.lines.iter().map(u32::to_string).collect();
@@ -822,8 +847,10 @@ pub const BRIDGES: [Bridge; 19] = [
         no_answer: Some(Errno::TIMEDOUT),
         no_answer_is_ambiguous: true,
         voltages_mv: Some(USUAL_MV),
-        no_edges: "The CP2112 has no interrupts: its driver reads the lines every few \
-                   milliseconds, so short pulses would be lost and the times would be wrong",
+        edges: Edges::Missing(
+            "The CP2112 has no interrupts: its driver reads the lines every few milliseconds, so \
+             short pulses would be lost and the times would be wrong",
+        ),
         ..UNKNOWN
     },
     Bridge {
@@ -1027,8 +1054,7 @@ pub const BRIDGES: [Bridge; 19] = [
         }),
         voltages_mv: Some(&[3300]),
         serial_errors: Some(true),
-        // `pc-516` will offer them.
-        no_edges: "Interpres does not read the edges of this board yet",
+        edges: Edges::Counted("edges_lost"),
         kept_lines: &[
             KeptLines {
                 lines: &[4, 5],

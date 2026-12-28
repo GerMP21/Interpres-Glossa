@@ -174,9 +174,17 @@ The `eco.interpres.Gpio` interface operates [GPIO](protocols/gpio.md) buses that
 | `Lines` | None | Number, name, direction (`input` or `output`) and user of each line |
 | `Get` | Line | Whether it is high |
 | `Set` | Line and whether it must be high | Nothing. The line is an output until the caller releases the bus or leaves D-Bus. It is a write, so it needs a voltage and a confirmation. |
-| `WatchEdges` | Line | Always `unsupported`, with the reason: no known bridge can announce edges |
+| `CheckEdges` | None | Nothing if the bridge announces edges, or `unsupported` with the reason. It does not need the bus. |
+| `WatchEdges` | Lines, up to 64, and which edges: `rising`, `falling` or `both` | The session and the name of its file, and the [socket](stream.md) with every edge. The lines are inputs meanwhile. |
+| `StopEdges` | None | Nothing, once everything is recorded. The outputs of the caller stay. |
 
 A line that the bridge needs for something else appears as used, with who has it, and `Get`, `Set` and `WatchEdges` answer `unsupported`.
+
+- `WatchEdges` also answers `unsupported` for a line that is an output of the caller, since watching would release it, and for a bridge that cannot say that it lost some edges. Read a line periodically with `Get` instead, and never call those changes edges.
+- **There are three losses, and none is hidden:** the edges that Linux dropped, how many times the bridge had no room, without how many edges, and what a slow client did not receive.
+- **A bridge says that it lost some only with the next edge.** Say that the last ones may be missing.
+- The times are when each edge reached the computer. **Never calculate a frequency or the length of a pulse with them.**
+- Releasing the bus or leaving D-Bus also stops it. Meanwhile the session cannot be closed.
 
 If an output cannot be returned to input, `Release` fails with the reason, but the bus is released.
 
@@ -301,7 +309,7 @@ The `StateChanged` signal has the same state, and never a code. It ends when the
 
 ## Live data
 
-`Subscribe`, of the `eco.interpres.Stream` interface of serial and CAN buses, returns a socket with what some client captures there. [Live data](stream.md) describes its format.
+`Subscribe`, of the `eco.interpres.Stream` interface of serial, CAN, radio and GPIO buses, returns a socket with what some client captures there. [Live data](stream.md) describes its format.
 
 ## Sessions
 

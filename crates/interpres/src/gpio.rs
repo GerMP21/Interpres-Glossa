@@ -3,17 +3,28 @@
 
 //! GPIO lines. An output belongs to a client and returns to input after it.
 
-use std::{collections::BTreeMap, io, path::PathBuf, time::Duration};
+use std::{
+    collections::BTreeMap,
+    io,
+    path::PathBuf,
+    sync::{Arc, Weak},
+    time::Duration,
+};
 
 use gpiocdev::{
     Chip, Request,
-    line::{Direction, Value},
+    line::{Direction, EdgeDetection, EdgeKind, EventClock, Value},
 };
-use interpres_client::{GpioDirection, GpioLine};
+use interpres_client::{GpioDirection, GpioEdge, GpioLine};
 use rustix::io::Errno;
 use serde_json::json;
 
-use crate::{authorization::WritePermit, devices::Node, operations::Recorded};
+use crate::{
+    authorization::WritePermit,
+    devices::Node,
+    edges::{self, Edge},
+    operations::Recorded,
+};
 
 /// Limit of an operation. The MCP2221 driver waits up to 4 s for its bridge.
 pub const LIMIT: Duration = Duration::from_secs(10);
@@ -53,6 +64,17 @@ pub trait Adapter: Send {
     ///
     /// Passes on the kernel's error. The line may still be an output.
     fn release(&mut self, line: u32) -> io::Result<()>;
+
+    /// Watches the edges of some lines, which become inputs. One request has all of them,
+    /// so their order is the one of the kernel.
+    ///
+    /// # Errors
+    ///
+    /// Passes on the kernel's error. `EBUSY` means that something else has a line.
+    fn watch(&mut self, lines: &[u32], edge: GpioEdge) -> io::Result<Box<dyn edges::Source>>;
+
+    /// Lines that are being watched.
+    fn watched(&self) -> Vec<u32>;
 }
 
 /// The label of a chip, which says who has its lines.
@@ -69,6 +91,39 @@ pub fn label(node: &Node) -> io::Result<String> {
 pub struct KernelAdapter {
     node: Node,
     outputs: BTreeMap<u32, Request>,
+    /// The lines that are watched, while they are.
+    watched: (Vec<u32>, Weak<Request>),
+}
+
+/// Edges read at once.
+const BATCH: usize = 256;
+
+struct KernelSource {
+    request: Arc<Request>,
+    buffer: Vec<u64>,
+}
+
+impl edges::Source for KernelSource {
+    fn read(&mut self, limit: Duration) -> io::Result<Vec<Edge>> {
+        let request = &self.request;
+        if !request.wait_edge_event(limit).map_err(kernel_error)? {
+            return Ok(Vec::new());
+        }
+        let words = request.read_edge_events_into_slice(&mut self.buffer);
+        let words = words.map_err(kernel_error)?;
+        let events = self.buffer[..words].chunks_exact(request.edge_event_u64_size());
+        events
+            .map(|event| {
+                let event = request.edge_event_from_slice(event).map_err(kernel_error)?;
+                Ok(Edge {
+                    line: event.offset,
+                    rising: event.kind == EdgeKind::Rising,
+                    time_ns: event.timestamp_ns,
+                    number: event.line_seqno,
+                })
+            })
+            .collect()
+    }
 }
 
 impl KernelAdapter {
@@ -77,6 +132,7 @@ impl KernelAdapter {
         Self {
             node: node.clone(),
             outputs: BTreeMap::new(),
+            watched: (Vec::new(), Weak::new()),
         }
     }
 
@@ -118,6 +174,11 @@ impl Adapter for KernelAdapter {
 
     fn get(&mut self, line: u32) -> io::Result<bool> {
         if let Some(request) = self.outputs.get(&line) {
+            return request.value(line).map(Into::into).map_err(kernel_error);
+        }
+        if self.watched.0.contains(&line)
+            && let Some(request) = self.watched.1.upgrade()
+        {
             return request.value(line).map(Into::into).map_err(kernel_error);
         }
         let request = Request::builder()
@@ -163,6 +224,35 @@ impl Adapter for KernelAdapter {
         self.outputs.remove(&line);
         Ok(())
     }
+
+    fn watch(&mut self, lines: &[u32], edge: GpioEdge) -> io::Result<Box<dyn edges::Source>> {
+        let edge = match edge {
+            GpioEdge::Rising => EdgeDetection::RisingEdge,
+            GpioEdge::Falling => EdgeDetection::FallingEdge,
+            GpioEdge::Both => EdgeDetection::BothEdges,
+        };
+        let request = Request::builder()
+            .on_chip(self.path()?)
+            .with_consumer(CONSUMER)
+            .with_lines(lines)
+            .as_input()
+            .with_edge_detection(edge)
+            .with_event_clock(EventClock::Realtime)
+            .with_kernel_event_buffer_size(edges::BUFFER)
+            .request()
+            .map_err(kernel_error)?;
+        let request = Arc::new(request);
+        self.watched = (lines.to_vec(), Arc::downgrade(&request));
+        let buffer = vec![0; BATCH * request.edge_event_u64_size()];
+        Ok(Box::new(KernelSource { request, buffer }))
+    }
+
+    fn watched(&self) -> Vec<u32> {
+        match self.watched.1.strong_count() {
+            0 => Vec::new(),
+            _ => self.watched.0.clone(),
+        }
+    }
 }
 
 /// The daemon releases outputs before this. It is the last resort if it could not.
@@ -199,6 +289,10 @@ pub fn set(
     high: bool,
     permit: &WritePermit,
 ) -> io::Result<Level> {
+    if adapter.watched().contains(&line) {
+        let message = format!("Line {line} is being watched, so it stays an input");
+        return Err(io::Error::new(io::ErrorKind::Unsupported, message));
+    }
     adapter.set(line, high, permit)?;
     if adapter.get(line)? == high {
         return Ok(Level { line, high });

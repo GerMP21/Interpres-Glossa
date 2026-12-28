@@ -141,7 +141,8 @@ impl Bus {
 
 /// Whether clients can look at what arrives on a bus.
 fn has_stream(protocol: Protocol) -> bool {
-    matches!(protocol, Protocol::Uart | Protocol::Can | Protocol::Radio)
+    use Protocol::{Can, Gpio, Radio, Uart};
+    matches!(protocol, Can | Gpio | Radio | Uart)
 }
 
 /// What the configuration turns on. A build can lack some of them.

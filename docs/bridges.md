@@ -124,7 +124,7 @@ These facts decide what Interpres accepts and how it shows a result. They are pa
 | Pico USB I/O Board | circuit voltage | 3.3 V |
 | Pico USB I/O Board | adc raw values | from 0 to 4095 |
 | Pico USB I/O Board | adc channels | 0 is GP26, 1 is GP27, 2 is GP28 |
-| Pico USB I/O Board | gpio edges | not announced. Interpres does not read the edges of this board yet |
+| Pico USB I/O Board | gpio edges | announced, in order, and the bridge says when it lost some with the next one that arrives |
 | Pico USB I/O Board | gpio kept lines | 4, 5, by the I2C bus |
 | Pico USB I/O Board | gpio kept lines | 16, 17, 18, 19, by the SPI bus |
 | Pico USB I/O Board | gpio kept lines | 0, 1, 8, 9, 12, 13, 14, 15, by the serial ports |

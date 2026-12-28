@@ -33,6 +33,8 @@ Facts of the board, from its `INTEGRATION.md` at `a287892`:
 
 `WatchEdges` receives the lines and which edges, and gives a stream. One request to the kernel has all the lines, so their order is the one of the kernel (`seqno`), and `line_seqno` shows the gaps of each one. It asks for a buffer of 1024 events. The lines are inputs while the stream is open. A line that is an output of the client is refused, since watching would release it.
 
+`StopEdges` ends it and leaves the other outputs of the client as they are, which releasing the bus would not. `CheckEdges` says whether a bus can be watched, so that Glossa offers it only then. The session has the start, with the lines, as `gpio.watch`, and the end, with the totals and the hash of `flancos-N.csv`, as `gpio.edges`. GPIO buses also publish the interface `Stream`, for a second program that looks.
+
 Watching needs no permission to write, like reading a level: the line does not drive the circuit. The notice of the pull-down of `pc-515` applies.
 
 ### A new kind of live record
@@ -43,7 +45,7 @@ Reusing `Messages` with JSON inside was rejected: the published format could not
 
 ### Commands
 
-`gpio watch <bus> <line>... [--edge rising|falling|both]`, with `--json` and `--duration`, in the interactive syntax only as a refusal that names it. The periodic reading keeps `--every` and is never called edges.
+`gpio watch <bus> <line>... [--edge rising|falling|both]`, with `--json` and `--seconds`, the name that every other command uses. In scripts and in the interactive syntax, `watch <line>... [rising|falling|both] <time>` gives only the totals, for up to 60 seconds, because one line of a script has one answer. The periodic reading keeps `--every` and is never called edges.
 
 ### What the report says
 

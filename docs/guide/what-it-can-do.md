@@ -15,6 +15,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 | Type in that console | [Send text or bytes](../protocols/uart.md#send) | The same |
 | Keep a copy of a flash memory | [Read it twice and compare](../protocols/spi.md#copy-a-flash-memory) | An SPI programmer and a clip |
 | Turn on a relay, or read a button | [Use GPIO lines](../protocols/gpio.md) | A bridge with GPIO |
+| See every change of a digital signal | [Watch its edges](../protocols/gpio.md#watch-every-edge) | A [Raspberry Pi Pico](../pico.md) |
 | Measure a small voltage | [Read an analog input](../protocols/adc.md) | An MCP2221, or a [Raspberry Pi Pico](../pico.md) |
 | Know whether a sensor of 4 to 20 mA, its cable or the PLC is wrong | [Measure its current](../protocols/current-loop.md) and what it means | An MCP2221, alone or with an ADS1115, a resistor, and a loop that can be stopped |
 | Know the faults of a machine | [Listen to CAN and J1939](../protocols/j1939.md) | An isolated CAN adapter |

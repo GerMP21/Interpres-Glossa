@@ -613,3 +613,40 @@ fn loops_are_calculated_again_and_corrections_are_visible() {
     }
     assert!(!spanish.contains("Possible fault"));
 }
+
+#[test]
+fn edges_are_shown_with_what_was_lost_and_without_any_frequency() {
+    let (_root, package) = sample("edges");
+    for (language, expected) in [
+        (
+            Language::English,
+            [
+                "line 7: 3 rising, 2 falling, 20 LOST BY LINUX · line 12: 1 rising, 1 falling",
+                "LOST BY THE BRIDGE: 2 times, and how many edges is not known",
+                "LOST BY THE DISK: 3",
+                "the last ones may be missing without notice",
+                "the bridge had no room for some edges",
+            ],
+        ),
+        (
+            Language::Spanish,
+            [
+                "línea 7: 3 de subida, 2 de bajada, 20 PERDIDOS POR LINUX",
+                "PERDIDOS POR EL PUENTE: 2 veces, y no se sabe cuántos flancos",
+                "PERDIDOS POR EL DISCO: 3",
+                "los últimos pueden faltar sin aviso",
+                "el puente no tuvo lugar para algunos flancos",
+            ],
+        ),
+    ] {
+        let options = Options {
+            language,
+            ..Options::default()
+        };
+        let html = generate(&package, &options).expect("it is made");
+        for text in expected {
+            assert!(html.contains(text), "missing: {text}");
+        }
+        assert!(!html.contains(" Hz") && !html.contains("kHz"));
+    }
+}

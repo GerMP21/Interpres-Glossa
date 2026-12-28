@@ -18,8 +18,8 @@ use std::{
 };
 
 use interpres_client::{
-    Losses, MAX_DATA, MAX_PACKET, RadioMessage, ReceptionErrors, STREAM_VERSION, StreamKind,
-    StreamRecord,
+    EdgeEvent, EdgeRecord, Losses, MAX_DATA, MAX_PACKET, RadioMessage, ReceptionErrors,
+    STREAM_VERSION, StreamKind, StreamRecord,
 };
 use rustix::net::{AddressFamily, SocketFlags, SocketType, socketpair};
 use tokio::{net::UnixDatagram, sync::Notify};
@@ -73,6 +73,11 @@ pub trait Feed: Send {
     ///
     /// An error ends the capture.
     fn read(&mut self) -> io::Result<Batch>;
+
+    /// What was still waiting when the capture ended.
+    fn rest(&mut self) -> Batch {
+        Batch::default()
+    }
 }
 
 /// Where a capture is recorded.
@@ -538,15 +543,19 @@ fn capture(
     };
     let mut dropped = 0;
     let mut reason = "stopped".to_owned();
-    while !stop.load(Ordering::Acquire) {
-        let batch = match feed.read() {
-            Ok(batch) if batch.is_empty() => continue,
-            Ok(batch) => Arc::new(batch),
-            Err(error) => {
-                reason = error.to_string();
-                break;
-            }
-        };
+    let mut ended = false;
+    while !ended {
+        ended = stop.load(Ordering::Acquire);
+        let read = if ended { Ok(feed.rest()) } else { feed.read() };
+        let read = read.unwrap_or_else(|error| {
+            reason = error.to_string();
+            ended = true;
+            feed.rest()
+        });
+        if read.is_empty() {
+            continue;
+        }
+        let batch = Arc::new(read);
         match batches.try_send((Arc::clone(&batch), dropped)) {
             Ok(()) => dropped = 0,
             Err(TrySendError::Full(_)) => {
@@ -557,6 +566,11 @@ fn capture(
                     | StreamKind::Network
                     | StreamKind::Spectrum
                     | StreamKind::RadioSensors => 1,
+                    // The totals of the bridge are kept apart.
+                    StreamKind::Edges => {
+                        let record = EdgeRecord::decode(&item.data);
+                        u64::from(record.is_some_and(|own| own.event != EdgeEvent::BridgeLost))
+                    }
                 };
                 dropped += batch.items.iter().map(count).sum::<u64>() + batch.lost;
             }

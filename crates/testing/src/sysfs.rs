@@ -221,6 +221,12 @@ impl Sysfs {
         self.node("bus/gpio/devices", &chip);
     }
 
+    /// Writes how many times a Pico lost edges, which older drivers do not say.
+    pub fn pico_edges(&self, port: &str, times: u64) {
+        let gpio = format!("{ROOT_HUB}/{port}/{port}:1.0/dln2-gpio.1.auto");
+        self.write(&gpio, "edges_lost", &times.to_string());
+    }
+
     /// Writes the label of a GPIO chip, which the kernel only says through its node.
     pub fn label_gpio(&self, chip: &str, label: &str) {
         fs::create_dir_all(self.path().join(chip)).expect("it is created");
@@ -228,7 +234,7 @@ impl Sysfs {
     }
 
     /// Gives a device to a driver.
-    fn bind(&self, device: &str, driver: &str) {
+    pub fn bind(&self, device: &str, driver: &str) {
         let target = self.path().join("bus/platform/drivers").join(driver);
         fs::create_dir_all(&target).expect("it is created");
         symlink(target, self.path().join(device).join("driver")).expect("it is linked");

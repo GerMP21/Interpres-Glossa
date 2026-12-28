@@ -120,5 +120,32 @@
         "last_ma": 12.5
       }
     ]
+  },
+  "edges": {
+    "format": 2,
+    "state": "closed",
+    "operations": 2,
+    "losses": 3,
+    "writes": 0,
+    "unknown": 0,
+    "problem": null,
+    "edges": {
+      "flancos-1.csv": {
+        "lines": {
+          "7": {
+            "rising": 3,
+            "falling": 2,
+            "lost": 20
+          },
+          "12": {
+            "rising": 1,
+            "falling": 1,
+            "lost": 0
+          }
+        },
+        "bridge_lost": 2,
+        "not_stored": 3
+      }
+    }
   }
 }

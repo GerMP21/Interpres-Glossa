@@ -3379,3 +3379,118 @@ async fn only_another_computer_of_the_chosen_network_can_look() {
         serde_json::from_str(&ask(&outsider, &["look", &code]).await).expect("JSON");
     assert_eq!(refused["error"]["code"], "disconnected");
 }
+
+/// Changes a line all the time, and says what happened until it is dropped.
+struct Pulses(tokio::task::JoinHandle<()>);
+
+impl Pulses {
+    fn start(chip: &GpioChip, line: usize) -> Self {
+        let chip = chip.clone();
+        Self(tokio::spawn(async move {
+            for high in [true, false].into_iter().cycle() {
+                chip.drive(line, high);
+                tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+            }
+        }))
+    }
+}
+
+impl Drop for Pulses {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+#[tokio::test]
+async fn edges_are_shown_with_what_was_lost() {
+    let bus = Bus::start_for_current_user();
+    let sysfs = Sysfs::new();
+    sysfs.plug_pico("1-2", "0015", 0);
+    sysfs.load_pico("1-2", ["pico-i2c", "dln2-spi", "pico-gpio", "pico-adc"], 9);
+    sysfs.pico_edges("1-2", 0);
+    let chip = GpioChip::new(29);
+    let all = adapters(&I2cBus::new(), &chip, &AdcInput::default());
+    let _service = serve_flags(&bus, &sysfs, all, "pico = true").await;
+    let gpio = "pico-e660/gpio";
+    let run = async |arguments: &[&str]| cli(bus.address(), arguments).await;
+    let _pulses = Pulses::start(&chip, 7);
+
+    let output = run(&["gpio", "watch", gpio, "6", "7", "--seconds", "0.3"]).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stdout(&output);
+    assert!(text.contains("  line 7  rising\n") && text.contains("  line 7  falling\n"));
+    assert!(text.contains("Line 6: 0 rising, 0 falling.\n"), "{text}");
+    assert!(text.contains("If the board lost the last edges, it did not say so."));
+    assert!(text.contains("flancos-1.csv"), "{text}");
+    assert!(!text.contains("Hz"), "no frequency is calculated");
+
+    let watch = [
+        "gpio",
+        "watch",
+        gpio,
+        "7",
+        "--edge",
+        "rising",
+        "--seconds",
+        "0.3",
+        "--json",
+    ];
+    let output = run(&watch).await;
+    let text = stdout(&output);
+    let lines: Vec<Value> = text
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("each line is JSON"))
+        .collect();
+    let (last, edges) = lines.split_last().expect("it has a result");
+    assert!(edges.iter().all(|own| own["result"]["edge"] == "rising"));
+    let result = &last["result"];
+    assert_eq!(result["lines"][0]["rising"], edges.len());
+    assert_eq!(
+        (&result["lines"][0]["falling"], &result["last_unknown"]),
+        (&json!(0), &json!(true))
+    );
+
+    // A script has a limit instead, and only gives what they add up to.
+    let file = bus.directory().join("edges.txt");
+    let script = |text: &str| std::fs::write(&file, text).expect("it is written");
+    let path = file.to_str().expect("it is text").to_owned();
+    script("bus gpio\nwatch 6 7 falling 200ms");
+    let output = run(&["script", "run", &path]).await;
+    let text = stdout(&output);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(text.contains("Line 7: 0 rising, "), "{text}");
+    assert!(!text.contains("Line 7: 0 rising, 0 falling"), "{text}");
+    script("bus gpio\nwatch 7");
+    let output = run(&["script", "check", &path]).await;
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("The time, such as `2s`, is missing"),
+        "{}",
+        stderr(&output)
+    );
+
+    // One that reads periodically never speaks of edges, and only for one line.
+    let every = [
+        "gpio",
+        "watch",
+        gpio,
+        "7",
+        "--every",
+        "20",
+        "--seconds",
+        "0.3",
+    ];
+    let output = run(&every).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(stdout(&output).contains("Line 7 is "));
+    assert!(!stdout(&output).contains("rising"));
+    let output = run(&["gpio", "watch", gpio, "6", "7", "--every", "20"]).await;
+    assert_eq!(output.status.code(), Some(2));
+    let output = run(&["gpio", "watch", gpio, "18"]).await;
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        stderr(&output).contains("the SPI bus"),
+        "{}",
+        stderr(&output)
+    );
+}

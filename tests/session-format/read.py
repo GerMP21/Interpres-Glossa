@@ -64,6 +64,9 @@ def read(directory):
     received = {path.name: sensors(path) for path in directory.glob("sensores-radio-*.jsonl")}
     if received:
         found["sensors"] = received
+    watched = {path.name: edges(path) for path in directory.glob("flancos-*.csv")}
+    if watched:
+        found["edges"] = watched
     return found
 
 
@@ -131,6 +134,23 @@ def sensors(path):
         "sensors": sorted(keys),
         "highest": highest,
     }
+
+
+def edges(path):
+    """Counts the edges of each line, and the three ways to lose some."""
+    lines = path.read_text().split("\n")
+    if lines[0] != "time,line,event,lost":
+        sys.exit(f"{path} does not have edges")
+    found = {"lines": {}, "bridge_lost": 0, "not_stored": 0}
+    for text in lines[1:-1]:
+        _, line, event, lost = text.split(",")
+        if event in ("bridge_lost", "not_stored"):
+            found[event] += int(lost)
+            continue
+        own = found["lines"].setdefault(line, {"rising": 0, "falling": 0, "lost": 0})
+        own[event] += 1
+        own["lost"] += int(lost)
+    return found
 
 
 def check(samples):

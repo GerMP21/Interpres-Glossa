@@ -19,14 +19,14 @@ use zbus::{
 use crate::{
     API_VERSION, AdcReading, ApiError, BUS_NAME, BleRadio, BleScan, BleService, BleTraffic,
     BleTrafficState, Bridge, BridgeChange, BusStatus, CanPort, CanStatistics, Capabilities,
-    ErrorCode, ExportedSession, FlashDump, FlashDumpRequest, FlashIdentity, FlashProgress,
-    FlashSettings, GpioLine, I2cData, I2cReadRequest, I2cScan, I2cTransferRequest, IrCode,
-    IrDevice, LiveStream, LogicCapture, LogicCaptureRequest, LogicDevice, LogicProgress,
-    ModbusData, ModbusDevice, ModbusRequest, NetworkPort, PowerWarning, RadioReceiver,
-    RecordFilter, SensorKey, SensorsCapture, SensorsRequest, SensorsStarted, SessionFilter,
-    SessionInfo, SessionNotes, SessionSummary, SharingPlace, SharingState, SpectrumCapture,
-    SpectrumRequest, SpectrumStarted, SpiData, SpiTransferRequest, UartDetection, UartPort,
-    UartSettings, Version, VoltageCheck, WifiNetwork, WifiScan, WifiStatus, bus_path,
+    EdgesStarted, ErrorCode, ExportedSession, FlashDump, FlashDumpRequest, FlashIdentity,
+    FlashProgress, FlashSettings, GpioEdge, GpioLine, I2cData, I2cReadRequest, I2cScan,
+    I2cTransferRequest, IrCode, IrDevice, LiveStream, LogicCapture, LogicCaptureRequest,
+    LogicDevice, LogicProgress, ModbusData, ModbusDevice, ModbusRequest, NetworkPort, PowerWarning,
+    RadioReceiver, RecordFilter, SensorKey, SensorsCapture, SensorsRequest, SensorsStarted,
+    SessionFilter, SessionInfo, SessionNotes, SessionSummary, SharingPlace, SharingState,
+    SpectrumCapture, SpectrumRequest, SpectrumStarted, SpiData, SpiTransferRequest, UartDetection,
+    UartPort, UartSettings, Version, VoltageCheck, WifiNetwork, WifiScan, WifiStatus, bus_path,
 };
 
 /// Longer than any operation, whose limits the daemon enforces.
@@ -133,7 +133,13 @@ trait Gpio {
     fn lines(&self) -> zbus::Result<Vec<GpioLine>>;
     fn get(&self, line: u32) -> zbus::Result<bool>;
     fn set(&self, line: u32, high: bool) -> zbus::Result<()>;
-    fn watch_edges(&self, line: u32) -> zbus::Result<()>;
+    fn watch_edges(
+        &self,
+        lines: Vec<u32>,
+        edge: GpioEdge,
+    ) -> zbus::Result<(EdgesStarted, zbus::OwnedFd)>;
+    fn check_edges(&self) -> zbus::Result<()>;
+    fn stop_edges(&self) -> zbus::Result<()>;
 }
 
 #[proxy(interface = "eco.interpres.Adc", default_service = "eco.interpres")]
@@ -1219,15 +1225,49 @@ impl Client {
         .await
     }
 
-    /// Asks for the edges of a line.
+    /// Watches the edges of some lines, which are inputs meanwhile. The stream gives an
+    /// [`crate::EdgeRecord`] for each one, until this client stops it, releases the bus
+    /// or leaves.
     ///
     /// # Errors
     ///
-    /// Fails if the bridge cannot announce them, which is the case of all the
-    /// known ones.
-    pub async fn gpio_watch_edges(&self, bus: &str, line: u32) -> Result<(), ApiError> {
+    /// Fails if the bridge cannot announce them or say that it lost some, or if a line
+    /// is an output or belongs to something else.
+    pub async fn gpio_watch_edges(
+        &self,
+        bus: &str,
+        lines: &[u32],
+        edge: GpioEdge,
+    ) -> Result<(EdgesStarted, LiveStream), ApiError> {
+        let lines = lines.to_vec();
+        let (started, socket) = self
+            .on(bus, TIMEOUT, |device: GpioProxy<'static>| async move {
+                device.watch_edges(lines, edge).await
+            })
+            .await?;
+        Ok((started, LiveStream::open(socket.into()).await?))
+    }
+
+    /// Whether the edges of a bus can be watched. It does not need the bus.
+    ///
+    /// # Errors
+    ///
+    /// Fails with the reason if they cannot.
+    pub async fn gpio_check_edges(&self, bus: &str) -> Result<(), ApiError> {
         self.on(bus, TIMEOUT, |device: GpioProxy<'static>| async move {
-            device.watch_edges(line).await
+            device.check_edges().await
+        })
+        .await
+    }
+
+    /// Stops watching, once everything is recorded. The outputs of this client stay.
+    ///
+    /// # Errors
+    ///
+    /// Fails if this client does not have the bus.
+    pub async fn gpio_stop_edges(&self, bus: &str) -> Result<(), ApiError> {
+        self.on(bus, TIMEOUT, |device: GpioProxy<'static>| async move {
+            device.stop_edges().await
         })
         .await
     }

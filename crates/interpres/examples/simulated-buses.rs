@@ -131,8 +131,28 @@ impl Adapter for Stub {
     }
 }
 
-/// Adds a node of this computer to the copy, in the place that a bridge gives it.
+/// Says that a GPIO chip is the one of a Raspberry Pi Pico, which announces edges and has
+/// lost none.
+fn add_pico(sysfs: &Sysfs, position: usize, chip: &str) {
+    let port = format!("1-{}", position + 1);
+    let usb = sysfs.plug(&port, "1d50", "6170", Some(chip));
+    let gpio = format!("{usb}/{port}:1.0/dln2-gpio.1.auto");
+    let path = format!("{gpio}/{chip}");
+    sysfs.write(&usb, "bcdDevice", "0015");
+    sysfs.write(&gpio, "edges_lost", "0");
+    sysfs.bind(&gpio, "pico-gpio");
+    sysfs.node("bus/gpio/devices", &path);
+    let real = Path::new("/sys/bus/gpio/devices").join(chip).join("dev");
+    let number = fs::read_to_string(real).expect("the chip exists");
+    sysfs.write(&path, "dev", number.trim());
+}
+
+/// Adds a node of this computer to the copy, in the place that a bridge gives it. With
+/// `pico:` before its name, that bridge is a Pico.
 fn add(sysfs: &Sysfs, position: usize, name: &str) {
+    if let Some(chip) = name.strip_prefix("pico:") {
+        return add_pico(sysfs, position, chip);
+    }
     let port = format!("1-{}", position + 1);
     let (list, identifiers, place) = if name.starts_with("i2c-") {
         ("class/i2c-dev", ("04d8", "00dd"), format!("{name}/i2c-dev"))

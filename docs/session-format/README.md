@@ -18,6 +18,7 @@ A session is one directory. Its name is the `id` of the session. All the text is
 | `trafico-N.btsnoop` | If the traffic of a Bluetooth device was captured | Its packets, in the format of `btmon`, which `btsnoop(7)` describes, with the type 2001 of Linux. N starts at 1. It never has packets of other devices nor of a pairing. The operation `ble.capture` says how many are not there. |
 | `espectro-N.csv` | If the levels of radio frequencies were measured | [Every sweep](#spectrum), as text. N starts at 1. The operation `radio.spectrum` says how it was measured and whether it is complete. |
 | `sensores-radio-N.jsonl` | If the messages of a radio sensor were saved | [One line for each message](#radio-sensors) of the sensors that the user chose. N starts at 1. The operation `radio.sensors` says how they were received and whether it is complete. |
+| `flancos-N.csv` | If the edges of GPIO lines were watched and there was one | [Every edge](#edges), as text. N starts at 1. The operation `gpio.edges` says how many there are and what was lost. |
 | `<interface>.log` | If a CAN interface received something | Its frames, in the format of `candump -L` |
 
 The names are in Spanish and do not change with the language of the program. Other files are allowed only if a later version defines them.
@@ -180,6 +181,8 @@ Something that was done. It has the fields of a request and these:
 | `gpio.get` | `line`: number | `line`, `high`: whether its level is high |
 | `gpio.set` | `line`, `high` | `line`, `high`: the level that was set |
 | `gpio.release` | | `inputs`: lines that are inputs again |
+| `gpio.watch` | `lines`: numbers, `edge`: `rising`, `falling` or `both` | |
+| `gpio.edges` | `lines`, `edge`: as in `gpio.watch`, `file`: where they are | `lines`: list with `line`, `rising` and `falling`: how many arrived, and `lost`: how many the kernel threw away, `bridge_lost`: how many times the bridge lost some, `not_stored`: how many the disk had no time for, `last_unknown`: always `true`, since the bridge may have lost the last ones without saying so, `sha256`: hash of the file |
 | `adc.channels` | | `channels`: list of the numbers of the channels that the bridge has |
 | `adc.read` | `channel`: number | `channel`, `raw`, `min_raw` and `max_raw`: the lowest and highest values that the converter can give, and 0 if there is no `min_raw`, `scale_known`, `scale_mv`: millivolts of each step, `millivolts`, `reference`, `saturated`: whether it is at the end of its range, `notes`: texts. Without `scale_known`, `scale_mv` and `millivolts` mean nothing. |
 | `loop.declare` | `channel`, or `input` of the chip at `address`. `settings`: table of texts with `resistor_ohm`, and maybe `tolerance_percent`, `at_4_ma`, `at_20_ma`, `unit` and `name`. `corrects`: whether it replaces the previous one of its input. | |
@@ -212,7 +215,7 @@ Something that was done. It has the fields of a request and these:
 | `ble.capture` | `device`: address, `seconds`: most time that was asked for, `file`: where the packets are | `packets`: how many the file has, with the state of the radio, `others`: how many were left out because they are of other devices or nobody can tell, `keys`: how many because they can carry keys, `lost`: how many the computer discarded, `sha256`: hash of the file, `was_connected`: whether the device was already connected, and then the packets of that connection are among `others`, `end`: `stopped` by the user, `time`, `size` or `failed` |
 | `ble.disconnect` | `device` | `closed`: whether the connection was ended. If not, another program had made it. |
 
-The `written` of `i2c.read` is the register that was asked for, and it is not a write. `i2c.chip` sends nothing: it says how to understand the reads that follow at that address, and nobody checked it. `loop.declare` sends nothing either: it says that the voltages of that input are the ones over the resistor of a loop of 4 to 20 mA. **With `corrects`, it is also for the voltages that were read since the last one without it,** and the voltages themselves never change. `read` of `spi.transfer` is what arrived while `written` was sent, byte by byte, and it does not prove that a chip answered. If `samples` of the result of `logic.capture`, `packets` of `ble.capture`, `sweeps` of `radio.spectrum`, or `saved` of `radio.sensors`, is 0 there is no file. `read` of `flash.identify` is the JEDEC ID. `ble.subscribe` writes the descriptor of the device that starts its notifications, and nothing else. **A copy with `comparison` `different` is unreliable. One without `complete`, or whose intent has no result with `details`, is partial.** `read` of `modbus.read` is the whole answer, with its address and CRC on a serial line, or with its header over the network. There, `address` is the unit. `written` of `ir.send` has the microseconds of light and of darkness in turn, each one as 4 bytes with the lowest first.
+The `written` of `i2c.read` is the register that was asked for, and it is not a write. `i2c.chip` sends nothing: it says how to understand the reads that follow at that address, and nobody checked it. `loop.declare` sends nothing either: it says that the voltages of that input are the ones over the resistor of a loop of 4 to 20 mA. **With `corrects`, it is also for the voltages that were read since the last one without it,** and the voltages themselves never change. `read` of `spi.transfer` is what arrived while `written` was sent, byte by byte, and it does not prove that a chip answered. If `samples` of the result of `logic.capture`, `packets` of `ble.capture`, `sweeps` of `radio.spectrum`, or `saved` of `radio.sensors`, is 0 there is no file. If `sha256` of `gpio.edges` is empty there is no file either. `read` of `flash.identify` is the JEDEC ID. `ble.subscribe` writes the descriptor of the device that starts its notifications, and nothing else. **A copy with `comparison` `different` is unreliable. One without `complete`, or whose intent has no result with `details`, is partial.** `read` of `modbus.read` is the whole answer, with its address and CRC on a serial line, or with its header over the network. There, `address` is the unit. `written` of `ir.send` has the microseconds of light and of darkness in turn, each one as 4 bytes with the lowest first.
 
 ### Type `data`
 
@@ -247,17 +250,18 @@ Something that should be in the session and is not.
 |---|---|---|
 | `source` | text | Bridge, bus or file. Missing if it is the whole session. |
 | `reason` | text | One of the reasons below |
-| `amount` | integer or `null` | Bytes, CAN frames, UDP messages or Bluetooth packets that are missing. `null` if it cannot be known. |
+| `amount` | integer or `null` | Bytes, CAN frames, UDP messages, Bluetooth packets or edges that are missing. `null` if it cannot be known. |
 
 | Reason | Meaning |
 |---|---|
 | `bridge_disconnected` | The bridge was unplugged |
 | `output_state_unknown` | A GPIO bus was unplugged while in use, and it is not known how its outputs were left |
 | `overrun` | The computer did not read a port in time |
-| `kernel_queue_full` | UDP messages arrived faster than the program read them, and the kernel threw them away |
+| `kernel_queue_full` | UDP messages or edges of GPIO lines arrived faster than the program read them, and the kernel threw them away |
+| `bridge_queue_full` | The bridge had no room for some edges of its GPIO lines. `amount` is always `null`, since it does not say how many. |
 | `adapter_overrun` | The adapter received more than it could deliver |
 | `disk_too_slow` | The records did not reach the disk in time |
-| `capture_cut` | The program stopped suddenly during a capture. The file in `source` has only the samples, packets, sweeps or messages that reached the disk, and there is no `logic.capture`, `ble.capture`, `radio.spectrum` or `radio.sensors` for it. |
+| `capture_cut` | The program stopped suddenly during a capture. The file in `source` has only the samples, packets, sweeps, messages or edges that reached the disk, and there is no `logic.capture`, `ble.capture`, `radio.spectrum`, `radio.sensors` or `gpio.edges` for it. |
 | `traffic_overrun` | Bluetooth packets were not read in time, or did not fit in the file in `source` |
 | `daemon_stopped` | The program stopped suddenly. It is the last record of an interrupted session. |
 
@@ -325,6 +329,29 @@ Each line of `sensores-radio-N.jsonl` is a JSON object with a message that a cho
 
 - The identifier does not prove which sensor it is. Another one can have the same, and in many models it changes with the battery.
 - A sensor that is not there was not heard, or was not chosen. It does not mean that it is off.
+
+## Edges
+
+The first line of `flancos-N.csv` has the names of the columns. Each one of the others is an edge, or something that was lost at that point.
+
+```
+time,line,event,lost
+2026-12-28T10:00:03.000000-03:00,7,rising,0
+2026-12-28T10:00:03.000100-03:00,7,falling,20
+2026-12-28T10:00:03.000200-03:00,,bridge_lost,1
+```
+
+| Column | Meaning |
+|---|---|
+| `time` | **When it reached the computer,** which is not when it happened. Several edges can arrive together. |
+| `line` | Number of the line. Empty if the event is not of only one. |
+| `event` | `rising`: it went from low to high, `falling`: from high to low, `bridge_lost`: the bridge had no room for some, or `not_stored`: the disk had no time for some |
+| `lost` | For an edge, how many of the same line the kernel threw away before it. For `bridge_lost`, how many times it happened since the last time that the program looked: **how many edges and of which line is not known.** For `not_stored`, how many edges. |
+
+- The order of the edges is right, also between lines.
+- **Do not calculate a frequency or the length of a pulse with the times.**
+- A bridge says that it lost some only with the next edge that arrives. The last ones can be missing without notice, and `last_unknown` says so.
+- After a sudden stop, what follows the last whole line was deleted.
 
 ## Exported session
 

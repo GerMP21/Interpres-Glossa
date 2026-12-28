@@ -15,6 +15,7 @@ pub mod console;
 pub mod current_loop;
 pub mod daemon;
 pub mod devices;
+pub mod edges;
 pub mod error_view;
 pub mod gpio;
 pub mod i2c;

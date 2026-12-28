@@ -66,6 +66,7 @@ struct Bench {
     input: AdcInput,
     can: CanBus,
     line: SerialLine,
+    chip: GpioChip,
 }
 
 /// Everything connected, and some recorded sessions.
@@ -114,7 +115,7 @@ fn bench() -> Bench {
     let (i2c, can, line) = (I2cBus::new(), CanBus::new(), SerialLine::new());
     i2c.add(0x50, &[]);
     i2c.add(0x76, &[(0xd0, &[0x58])]);
-    let input = AdcInput::default();
+    let (input, chip) = (AdcInput::default(), GpioChip::new(4));
     input.set(0, 731, Some(2.0));
     equipment.sysfs.plug_spi("1-5", Some("0001"), 0, 1);
     equipment.sysfs.plug_analyzer("1-6", true);
@@ -139,7 +140,7 @@ fn bench() -> Bench {
                 driver: driver.clone(),
             })
         }),
-        ..adapters(&i2c, &GpioChip::new(4), &input)
+        ..adapters(&i2c, &chip, &input)
     };
     equipment.start(
         "can_listen = true\nmodbus_read = true\nnet_api = true\nir = true\n\
@@ -152,6 +153,7 @@ fn bench() -> Bench {
         input,
         can,
         line,
+        chip,
     }
 }
 
@@ -469,6 +471,7 @@ fn pico_bench() -> Bench {
     let drivers = ["pico-i2c", "dln2-spi", "pico-gpio", "pico-adc"];
     equipment.sysfs.load_pico("1-2", drivers, 9);
     equipment.sysfs.pico_i2c("1-2", "pico-i2c2-1-2", 10);
+    equipment.sysfs.pico_edges("1-2", 0);
     let input = AdcInput::default();
     for channel in 0..4 {
         input.set(channel, 1000 * i64::from(channel), Some(0.805_664_062));
@@ -481,11 +484,12 @@ fn pico_bench() -> Bench {
         input,
         can: CanBus::new(),
         line: SerialLine::new(),
+        chip,
     }
 }
 
 /// Its notice, its pins and what it keeps for itself.
-fn pico(_: &Bench, user: &User, look: Look<'_>) {
+fn pico(bench: &Bench, user: &User, look: Look<'_>) {
     let press = |text: &str| user.press(&gettext(text));
     let in_use = |by: &str| gettext("In use by {program}").replace("{program}", &gettext(by));
     user.expect("Pico USB I/O Board");
@@ -499,6 +503,21 @@ fn pico(_: &Bench, user: &User, look: Look<'_>) {
         user.expect(&in_use(by));
     }
     look("pico-gpio");
+    user.press_nth(&gettext("Input, low"), 0);
+    press("Watch its edges");
+    press("Watch the edges");
+    user.until("it watches", |_| bench.chip.is_watched());
+    bench.chip.drive(2, true);
+    bench.chip.drop_edges(2, 20);
+    bench.chip.drive(2, false);
+    let lost = gettext("lost by Linux: {n}").replace("{n}", "20");
+    user.expect(&lost);
+    bench.equipment.sysfs.pico_edges("1-2", 3);
+    let lost = gettext("times that the bridge lost some: {n}").replace("{n}", "3");
+    user.expect(&lost);
+    look("pico-edges");
+    press("Stop watching");
+    user.until("it stops", |_| !bench.chip.is_watched());
     user.back();
     press("Analog inputs");
     let pin = gettext("Channel {channel} is {pin}.");

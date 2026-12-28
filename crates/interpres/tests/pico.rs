@@ -13,8 +13,8 @@ use interpres::{
     sim::{AdcInput, GpioChip, I2cBus, SerialLine, SpiBus, adapters},
 };
 use interpres_client::{
-    Client, ErrorCode, I2cReadRequest, ReceptionErrors, SpiTransferRequest, UartParity,
-    UartSettings,
+    Client, EdgeEvent, EdgeRecord, ErrorCode, GpioEdge, I2cReadRequest, LiveStream, Losses,
+    ReceptionErrors, SpiTransferRequest, StreamKind, StreamRecord, UartParity, UartSettings,
 };
 use interpres_testing::{Bus, Sysfs};
 use rustix::io::Errno;
@@ -207,4 +207,256 @@ async fn its_serial_ports_refuse_the_speeds_that_it_changes() {
     }
     let error = client.acquire("pico-e660/uart9").await;
     assert_eq!(error.expect_err("not serial").code, ErrorCode::UnknownBus);
+}
+
+const GPIO: &str = "pico-e660/gpio";
+/// More edges than the queue of a program in the daemon.
+const TOTAL: usize = 60_000;
+
+fn rising(line: u32, lost: u64) -> EdgeRecord {
+    EdgeRecord {
+        event: EdgeEvent::Rising,
+        line,
+        lost,
+    }
+}
+
+fn falling(line: u32) -> EdgeRecord {
+    EdgeRecord {
+        event: EdgeEvent::Falling,
+        line,
+        lost: 0,
+    }
+}
+
+/// Reads until it has some edges, or the end, whose reason it returns too.
+async fn edges(stream: &mut LiveStream, count: usize) -> (Vec<EdgeRecord>, Losses, String) {
+    let (mut found, mut losses) = (Vec::new(), Losses::default());
+    while found.len() < count {
+        match stream.next().await.expect("it is valid") {
+            Some(StreamRecord::Data { data, .. }) => {
+                found.push(EdgeRecord::decode(&data).expect("it is an edge"));
+            }
+            Some(StreamRecord::Loss(totals)) => losses = totals,
+            Some(StreamRecord::End { reason }) => return (found, losses, reason),
+            _ => {}
+        }
+    }
+    (found, losses, String::new())
+}
+
+fn session(setup: &Setup, id: &str, file: &str) -> String {
+    let path = setup.bus.directory().join("sessions").join(id).join(file);
+    std::fs::read_to_string(path).unwrap_or_default()
+}
+
+/// The last operation with a name.
+fn operation(setup: &Setup, id: &str, name: &str) -> serde_json::Value {
+    let text = session(setup, id, "transacciones.jsonl");
+    let lines = text
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("valid"));
+    lines
+        .filter(|line: &serde_json::Value| line["operation"] == name)
+        .next_back()
+        .unwrap_or_default()
+}
+
+#[tokio::test]
+async fn every_edge_arrives_and_is_recorded_with_its_losses() {
+    let setup = setup().await;
+    setup.sysfs.pico_edges("1-2", 7);
+    let client = client(&setup.bus).await;
+    ready(&client, GPIO).await;
+    let (started, mut stream) = client
+        .gpio_watch_edges(GPIO, &[2, 6], GpioEdge::Both)
+        .await
+        .expect("they can be watched");
+    assert_eq!(started.file, "flancos-1.csv");
+    assert_eq!(stream.kind(), StreamKind::Edges);
+    setup.chip.drive(2, true);
+    setup.chip.drive(6, true);
+    setup.chip.drive(2, false);
+    // It can be read meanwhile, but not be an output.
+    let (first, losses, _) = edges(&mut stream, 3).await;
+    assert_eq!(first, [rising(2, 0), rising(6, 0), falling(2)]);
+    assert_eq!(losses, Losses::default());
+    assert!(client.gpio_get(GPIO, 6).await.expect("it reads"));
+    let error = client.gpio_set(GPIO, 2, true).await.expect_err("watched");
+    assert!(error.message.contains("being watched"), "{error}");
+    let again = client.gpio_watch_edges(GPIO, &[7], GpioEdge::Both).await;
+    assert!(again.is_err());
+    // Another line can be an output, and stays when it ends.
+    client.gpio_set(GPIO, 7, true).await.expect("it is free");
+
+    setup.chip.drop_edges(2, 20);
+    setup.sysfs.pico_edges("1-2", 9);
+    setup.chip.drive(2, true);
+    let (second, losses, _) = edges(&mut stream, 2).await;
+    let lost = EdgeRecord {
+        event: EdgeEvent::BridgeLost,
+        line: 0,
+        lost: 2,
+    };
+    assert_eq!(second, [rising(2, 20), lost]);
+    assert_eq!((losses.source, losses.source_unknown), (20, true));
+    client.gpio_stop_edges(GPIO).await.expect("it stops");
+    let (_, _, reason) = edges(&mut stream, 1).await;
+    assert_eq!(reason, "stopped");
+    assert_eq!(setup.chip.outputs(), [7]);
+    assert!(!setup.chip.is_watched());
+
+    let file = session(&setup, &started.session, "flancos-1.csv");
+    let events: Vec<_> = file
+        .lines()
+        .map(|line| line.split_once(',').expect("it has fields").1)
+        .collect();
+    assert_eq!(
+        events,
+        [
+            "line,event,lost",
+            "2,rising,0",
+            "6,rising,0",
+            "2,falling,0",
+            "2,rising,20",
+            ",bridge_lost,2",
+        ]
+    );
+    let end = operation(&setup, &started.session, "gpio.edges");
+    assert_eq!(end["result"], "ok", "{end}");
+    let details = &end["details"];
+    assert_eq!(
+        details["lines"],
+        serde_json::json!([
+            { "line": 2, "rising": 2, "falling": 1, "lost": 20 },
+            { "line": 6, "rising": 1, "falling": 0, "lost": 0 },
+        ])
+    );
+    assert_eq!(
+        (&details["bridge_lost"], &details["last_unknown"]),
+        (&2.into(), &true.into())
+    );
+    let text = session(&setup, &started.session, "transacciones.jsonl");
+    for reason in ["kernel_queue_full", "bridge_queue_full"] {
+        assert!(text.contains(reason), "{text}");
+    }
+    // Each request says what it watches, and one that arrives late has another file.
+    let begin = operation(&setup, &started.session, "gpio.watch");
+    assert_eq!(begin["parameters"]["lines"], serde_json::json!([2, 6]));
+    let (started, _stream) = client
+        .gpio_watch_edges(GPIO, &[6], GpioEdge::Falling)
+        .await
+        .expect("they can be watched again");
+    assert_eq!(started.file, "flancos-2.csv");
+}
+
+#[tokio::test]
+async fn what_cannot_be_watched_is_refused() {
+    let setup = setup().await;
+    let client = client(&setup.bus).await;
+    ready(&client, GPIO).await;
+    let refused = async |lines: &[u32]| {
+        let result = client.gpio_watch_edges(GPIO, lines, GpioEdge::Both).await;
+        let error = result.err().expect("it is refused");
+        assert_eq!(error.code, ErrorCode::Unsupported, "{error}");
+        format!("{error}")
+    };
+    // An older driver hides its losses.
+    let text = refused(&[2]).await;
+    assert!(
+        text.contains("newer version of its kernel module"),
+        "{text}"
+    );
+    setup.sysfs.pico_edges("1-2", 0);
+    client.gpio_set(GPIO, 7, true).await.expect("it is free");
+    for (lines, reason) in [
+        (&[2, 7][..], "your output"),
+        (&[2, 18], "the SPI bus"),
+        (&[2, 3, 2], "twice"),
+        (&[], "From 1"),
+    ] {
+        let text = refused(lines).await;
+        assert!(text.contains(reason), "{text}");
+    }
+    assert_eq!(setup.chip.outputs(), [7]);
+    assert!(!setup.chip.is_watched());
+}
+
+#[tokio::test]
+async fn watching_ends_with_the_board_and_with_its_client() {
+    let setup = setup().await;
+    setup.sysfs.pico_edges("1-2", 0);
+    let first = client(&setup.bus).await;
+    ready(&first, GPIO).await;
+    let (started, mut stream) = first
+        .gpio_watch_edges(GPIO, &[2], GpioEdge::Rising)
+        .await
+        .expect("it can be watched");
+    setup.chip.drive(2, true);
+    setup.chip.drive(2, false);
+    assert_eq!(edges(&mut stream, 1).await.0, [rising(2, 0)]);
+    setup.chip.unplug();
+    let (rest, _, reason) = edges(&mut stream, 1).await;
+    assert!(rest.is_empty() && reason != "stopped", "{reason}");
+    let end = operation(&setup, &started.session, "gpio.edges");
+    assert_eq!(end["error"]["code"], "disconnected", "{end}");
+    assert_eq!(end["details"]["lines"][0]["rising"], 1);
+
+    // Without any edge there is no file, but there is a record.
+    drop(stream);
+    let (started, stream) = first
+        .gpio_watch_edges(GPIO, &[3], GpioEdge::Both)
+        .await
+        .expect("it can be watched");
+    drop((first, stream));
+    let second = client(&setup.bus).await;
+    while second.acquire(GPIO).await.is_err() {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(!setup.chip.is_watched());
+    let end = operation(&setup, &started.session, "gpio.edges");
+    assert_eq!(
+        (&end["result"], &end["details"]["sha256"]),
+        (&"ok".into(), &"".into())
+    );
+    assert_eq!(session(&setup, &started.session, &started.file), "");
+}
+
+#[tokio::test]
+async fn a_stopped_program_only_loses_its_own_edges() {
+    let setup = setup().await;
+    setup.sysfs.pico_edges("1-2", 0);
+    let client = client(&setup.bus).await;
+    ready(&client, GPIO).await;
+    let (started, mut stream) = client
+        .gpio_watch_edges(GPIO, &[2], GpioEdge::Both)
+        .await
+        .expect("it can be watched");
+    let mut slow = client.subscribe(GPIO).await.expect("it can look too");
+    let reader = tokio::spawn(async move { edges(&mut stream, usize::MAX).await });
+    for group in 0..TOTAL / 100 {
+        for edge in 0..100 {
+            setup.chip.drive(2, edge % 2 == 0);
+        }
+        if group % 5 == 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+        }
+    }
+    client.gpio_stop_edges(GPIO).await.expect("it stops");
+    let (all, losses, _) = reader.await.expect("it reads");
+    assert_eq!(losses.client, 0);
+    let arrived = all.len() as u64 + all.iter().map(|edge| edge.lost).sum::<u64>();
+    assert_eq!(arrived, TOTAL as u64);
+    let (few, losses, reason) = edges(&mut slow, usize::MAX).await;
+    assert_eq!(reason, "stopped");
+    assert!(losses.client > 0);
+    assert_eq!(few.len() as u64 + losses.client, all.len() as u64);
+    let end = operation(&setup, &started.session, "gpio.edges");
+    let line = &end["details"]["lines"][0];
+    let count = |name: &str| line[name].as_u64().expect("a number");
+    let recorded = count("rising") + count("falling") + count("lost");
+    assert_eq!(
+        recorded + end["details"]["not_stored"].as_u64().unwrap_or(0),
+        arrived
+    );
 }

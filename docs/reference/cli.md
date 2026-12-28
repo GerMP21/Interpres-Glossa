@@ -735,7 +735,7 @@ Commands:
   list   List the lines with their direction and use
   get    Read a line without changing it
   set    Make a line an output, after a confirmation, until this command ends
-  watch  Show the changes of a line
+  watch  Show every edge of some lines, or read one periodically
   help   Print this message or the help of the given subcommand(s)
 
 Options:
@@ -821,23 +821,32 @@ Options:
 ## interpres-cli gpio watch
 
 ```text
-Show the changes of a line
+Show every edge of some lines, or read one periodically
 
-Usage: interpres-cli gpio watch [OPTIONS] <BUS> <LINE>
+Usage: interpres-cli gpio watch [OPTIONS] <BUS> <LINES>...
 
 Arguments:
   <BUS>
-          Bus from `bridges`, such as `mcp2221-0001/gpio`
+          Bus from `bridges`, such as `pico-0001/gpio`
 
-  <LINE>
-          Number of the line, from 0
+  <LINES>...
+          Numbers of the lines, from 0. They are inputs meanwhile
 
 Options:
-      --every <MILLISECONDS>
-          Read it periodically, every this many milliseconds. Changes shorter than that are lost
+      --edge <EDGE>
+          Which edges
+
+          [default: both]
+          [possible values: rising, falling, both]
 
       --json
           Write the result as JSON
+
+      --seconds <SECONDS>
+          Stop after this many seconds. Without this, until Ctrl+C
+
+      --every <MILLISECONDS>
+          For bridges without edges: read one line every this many milliseconds. Changes shorter than that are lost
 
   -h, --help
           Print help

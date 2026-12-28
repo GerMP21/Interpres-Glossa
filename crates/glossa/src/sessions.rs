@@ -397,6 +397,8 @@ fn loss_reason(reason: &str) -> String {
         "overrun" => gettext("the computer did not read a port in time"),
         "adapter_overrun" => gettext("the adapter received more than it could deliver"),
         "disk_too_slow" => gettext("the disk was too slow"),
+        "kernel_queue_full" => gettext("they arrived faster than the program read them"),
+        "bridge_queue_full" => gettext("the bridge had no room for some edges"),
         other => printable(other),
     }
 }

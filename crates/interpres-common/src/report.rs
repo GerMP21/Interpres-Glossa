@@ -201,6 +201,8 @@ struct Collected {
     spectra: Rows<(u64, Value, Value)>,
     /// The same, of radio sensors.
     sensors: Rows<(u64, Value, Value)>,
+    /// The same, of the edges of some lines.
+    edges: Rows<(u64, Value, Value)>,
     /// Requests that only read, but were transmitted.
     requests: u64,
     configuration: BTreeSet<(String, String, String)>,
@@ -290,6 +292,10 @@ impl Collected {
                 if request.operation == "radio.sensors" {
                     let entry = (seq, request.parameters.clone(), outcome.details.clone());
                     shown |= self.sensors.push(entry);
+                }
+                if request.operation == "gpio.edges" {
+                    let entry = (seq, request.parameters.clone(), outcome.details.clone());
+                    shown |= self.edges.push(entry);
                 }
                 if is_request(&request.operation) {
                     self.requests += 1;
@@ -924,7 +930,71 @@ impl Writer<'_> {
                 .into(),
             ));
         }
+        for (_, asked, found) in &data.edges.kept {
+            facts.push((
+                self.t("Edges of GPIO lines", "Flancos de líneas GPIO"),
+                self.edges(asked, found),
+            ));
+        }
+        if data.edges.total > 0 {
+            facts.push((
+                self.t("Limits of the edges", "Límites de los flancos"),
+                self.t(
+                    "Their order is the one of the bridge, but their times are when they reached \
+                     the computer, so they give neither a frequency nor the length of a pulse. \
+                     The bridge says that it lost some only with the next one that arrives: the \
+                     last ones may be missing without notice.",
+                    "Su orden es el del puente, pero sus horas son las de llegada a la \
+                     computadora, así que no dan ni una frecuencia ni el largo de un pulso. El \
+                     puente avisa que perdió algunos recién con el siguiente que llega: los \
+                     últimos pueden faltar sin aviso.",
+                )
+                .into(),
+            ));
+        }
         self.facts(html, &facts);
+    }
+
+    /// What each line did, and the three ways to lose some.
+    fn edges(&self, asked: &Value, found: &Value) -> String {
+        let count = |own: &Value| own.as_u64().unwrap_or_default();
+        let mut parts = Vec::new();
+        for own in found["lines"].as_array().into_iter().flatten() {
+            let mut text = format!(
+                "{} {}: {} {}, {} {}",
+                self.t("line", "línea"),
+                plain(&own["line"]),
+                count(&own["rising"]),
+                self.t("rising", "de subida"),
+                count(&own["falling"]),
+                self.t("falling", "de bajada"),
+            );
+            if count(&own["lost"]) > 0 {
+                let lost = self.t("LOST BY LINUX", "PERDIDOS POR LINUX");
+                text += &format!(", {} {lost}", count(&own["lost"]));
+            }
+            parts.push(text);
+        }
+        if count(&found["bridge_lost"]) > 0 {
+            parts.push(format!(
+                "{}: {} {}",
+                self.t("LOST BY THE BRIDGE", "PERDIDOS POR EL PUENTE"),
+                count(&found["bridge_lost"]),
+                self.t(
+                    "times, and how many edges is not known",
+                    "veces, y no se sabe cuántos flancos"
+                ),
+            ));
+        }
+        if count(&found["not_stored"]) > 0 {
+            let what = self.t("LOST BY THE DISK", "PERDIDOS POR EL DISCO");
+            parts.push(format!("{what}: {}", count(&found["not_stored"])));
+        }
+        let hash = plain(&found["sha256"]);
+        if !hash.is_empty() {
+            parts.push(format!("{} · SHA-256 {hash}", plain(&asked["file"])));
+        }
+        parts.join(" · ")
     }
 
     /// Where and how long it listened, and what it did not save.
@@ -1364,6 +1434,14 @@ impl Writer<'_> {
                 "el adaptador recibió más de lo que podía entregar",
             ),
             "disk_too_slow" => self.t("the disk was too slow", "el disco fue demasiado lento"),
+            "kernel_queue_full" => self.t(
+                "they arrived faster than the program read them",
+                "llegaron más rápido de lo que el programa los leyó",
+            ),
+            "bridge_queue_full" => self.t(
+                "the bridge had no room for some edges",
+                "el puente no tuvo lugar para algunos flancos",
+            ),
             other => return other.into(),
         }
         .into()

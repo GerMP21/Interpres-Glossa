@@ -23,7 +23,7 @@ use interpres_client::{
 use interpres_common::{sensors, spectrum::megahertz};
 use serde_json::{Value, json};
 
-use super::{Source, decibels, disconnected, failed, gather, not_started, refused, seal};
+use super::{Source, decibels, disconnected, failed, gather, not_started, refused};
 use crate::{
     jobs::lock,
     live::{Batch, Feed, Item, Store},
@@ -361,7 +361,7 @@ impl Recording {
         };
         result.request.saved = lock(&self.chosen).iter().cloned().collect();
         let empty = result.saved == 0;
-        match seal(&mut self.file, self.length) {
+        match crate::sessions::seal(&mut self.file, self.length) {
             Ok(hash) if !empty => result.sha256 = hash,
             Ok(_) => {}
             Err(error) => problem = Some(signal.not_stored(&error)),

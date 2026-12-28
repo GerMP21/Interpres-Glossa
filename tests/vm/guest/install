@@ -17,6 +17,7 @@ for program in interpres interpres-cli interpres-ble-capture; do
     strip -o "/usr/bin/$program" "$built/$program"
 done
 strip -o /usr/lib/interpres-test/simulated-buses "$built/examples/simulated-buses"
+strip -o /usr/lib/interpres-test/pulses "$built/examples/pulses"
 # The tests of the window, if they were compiled.
 if [ -e "$built/glossa-ui-tests" ]; then
     strip -o /usr/lib/interpres-test/glossa-ui "$built/glossa-ui-tests"

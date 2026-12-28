@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: glossa\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-28 04:14-0300\n"
+"POT-Creation-Date: 2026-12-28 05:06-0300\n"
 "Language: es\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -1001,6 +1001,52 @@ msgstr ""
 "Su reloj I2C es fijo de 400 kHz, demasiado rápido para dispositivos que solo "
 "admiten 100 kHz."
 
+#: src/edges.rs
+msgid ""
+"The times are when each edge reached the computer, so they do not give a "
+"frequency or the length of a pulse. If the board lost the last ones, it did "
+"not say so."
+msgstr "Las horas son las de llegada de cada flanco a la computadora, así que no dan una frecuencia ni el largo de un pulso. Si la placa perdió los últimos, no lo avisó."
+
+#: src/edges.rs
+#, rust-format
+msgid "Edges: {n}"
+msgstr "Flancos: {n}"
+
+#: src/edges.rs
+#, rust-format
+msgid "lost by Linux: {n}"
+msgstr "perdidos por Linux: {n}"
+
+#: src/edges.rs
+#, rust-format
+msgid "times that the bridge lost some: {n}"
+msgstr "veces que el puente perdió algunos: {n}"
+
+#: src/edges.rs
+#, rust-format
+msgid "not shown: {n}"
+msgstr "no mostrados: {n}"
+
+#: src/edges.rs
+msgid "The bridge lost some edges. How many, and of which line, is not known."
+msgstr "El puente perdió algunos flancos. No se sabe cuántos ni de qué línea."
+
+#: src/edges.rs
+#, rust-format
+msgid "Linux lost {n} edges of line {line} here."
+msgstr "Linux perdió {n} flancos de la línea {line} aquí."
+
+#: src/edges.rs
+#, rust-format
+msgid "Line {line}: rising"
+msgstr "Línea {line}: subida"
+
+#: src/edges.rs
+#, rust-format
+msgid "Line {line}: falling"
+msgstr "Línea {line}: bajada"
+
 #: src/error_view.rs
 #, rust-format
 msgid "Bus: {bus}"
@@ -1042,6 +1088,44 @@ msgstr "los puertos serie"
 msgid "the Pico itself"
 msgstr "la propia Pico"
 
+#: src/gpio.rs src/remote/look.rs
+msgid "Edges"
+msgstr "Flancos"
+
+#: src/gpio.rs
+msgid ""
+"Every change of the lines that you choose above, in the order of the board. "
+"They are inputs meanwhile."
+msgstr "Cada cambio de las líneas que elijas arriba, en el orden de la placa. Mientras tanto son entradas."
+
+#: src/gpio.rs
+msgid "Both"
+msgstr "Ambos"
+
+#: src/gpio.rs
+msgid "Falling"
+msgstr "De bajada"
+
+#: src/gpio.rs
+msgid "Rising"
+msgstr "De subida"
+
+#: src/gpio.rs
+msgid "Which edges"
+msgstr "Qué flancos"
+
+#: src/gpio.rs
+msgid "Chosen lines"
+msgstr "Líneas elegidas"
+
+#: src/gpio.rs
+msgid "Watch the edges"
+msgstr "Observar los flancos"
+
+#: src/gpio.rs
+msgid "Stop watching"
+msgstr "Dejar de observar"
+
 #: src/gpio.rs
 msgid "Lines"
 msgstr "Líneas"
@@ -1082,6 +1166,10 @@ msgid "Line {line}"
 msgstr "Línea {line}"
 
 #: src/gpio.rs
+msgid "None. Open a line above and choose it."
+msgstr "Ninguna. Abre una línea de arriba y elígela."
+
+#: src/gpio.rs
 #, rust-format
 msgid "Reading line {line} every 50 ms. Shorter changes are lost."
 msgstr "Leyendo la línea {line} cada 50 ms. Los cambios más cortos se pierden."
@@ -1101,6 +1189,10 @@ msgstr "Observar"
 #: src/gpio.rs
 msgid "Changes"
 msgstr "Cambios"
+
+#: src/gpio.rs
+msgid "Watch its edges"
+msgstr "Observar sus flancos"
 
 #: src/gpio.rs
 msgid "Change the level"
@@ -3238,6 +3330,13 @@ msgid "Declared"
 msgstr "Declarado"
 
 #: src/scripts.rs
+#, rust-format
+msgid ""
+"Edges: {n} · lost by Linux: {lost} · times that the bridge lost some: "
+"{times}. If it lost the last ones, it did not say so."
+msgstr "Flancos: {n} · perdidos por Linux: {lost} · veces que el puente perdió algunos: {times}. Si perdió los últimos, no lo avisó."
+
+#: src/scripts.rs
 msgid "Every output is an input again"
 msgstr "Todas las salidas vuelven a ser entradas"
 
@@ -3641,6 +3740,14 @@ msgstr "el adaptador recibió más de lo que podía entregar"
 #: src/sessions.rs
 msgid "the disk was too slow"
 msgstr "el disco fue demasiado lento"
+
+#: src/sessions.rs
+msgid "they arrived faster than the program read them"
+msgstr "llegaron más rápido de lo que el programa los leyó"
+
+#: src/sessions.rs
+msgid "the bridge had no room for some edges"
+msgstr "el puente no tuvo lugar para algunos flancos"
 
 #: src/sessions.rs
 msgid "Equipment and settings"

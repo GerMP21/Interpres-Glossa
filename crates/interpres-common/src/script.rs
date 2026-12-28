@@ -230,20 +230,7 @@ fn parse_bus(
 }
 
 fn parse_wait(position: usize, text: &str) -> Result<Duration, SyntaxError> {
-    let (digits, unit) = match (text.strip_suffix("ms"), text.strip_suffix('s')) {
-        (Some(digits), _) => (digits, 1),
-        (None, Some(digits)) => (digits, 1000),
-        _ => {
-            let message = format!("`{text}` needs a unit, such as `100ms` or `2s`");
-            return Err(SyntaxError::new(position, message));
-        }
-    };
-    let number = Some(digits).filter(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
-    let Some(number) = number.and_then(|digits| digits.parse::<u64>().ok()) else {
-        let message = format!("`{text}` is not a time such as `100ms` or `2s`");
-        return Err(SyntaxError::new(position, message));
-    };
-    let time = Duration::from_millis(number.saturating_mul(unit));
+    let time = commands::parse_time(position, text)?;
     if time > LONGEST_WAIT {
         return Err(SyntaxError::new(position, "The longest wait is `3600s`"));
     }

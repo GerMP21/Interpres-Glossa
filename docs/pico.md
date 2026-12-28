@@ -54,6 +54,7 @@ The numbers are the ones of the names `GP0` to `GP28`, not the ones of the posit
 - **A serial port that was opened keeps its two pins** until the board is disconnected.
 - Serial speeds under 96 baud are refused, because the board would use another one without any error.
 - **If an SPI transfer ends without an answer, SPI stops** until you connect the board again: the answer could arrive later and look like the one of another transfer. The other buses continue.
+- **It announces the [edges](protocols/gpio.md#watch-every-edge) of its GPIO lines**, which the other adapters cannot do. If it has no room for some, it says that it happened, but not how many. This needs the version 0.15 of the module.
 - Channel 3 of the analog inputs is the supply of the board, not a pin, so it is not offered.
 - Its logic analyzer appears as a fifth serial port in Linux. Interpres does not show it as a serial port.
 

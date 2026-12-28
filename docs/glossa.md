@@ -140,7 +140,8 @@ Remote controls, keys and alarms are only counted, without their code. The list 
 Each line shows its direction and its level, as the daemon read them. Press a line to see its options; that changes nothing by itself.
 
 - **Use as an output**, **Low** or **High**: the line becomes an output with that level. The text changes only after the daemon confirms it.
-- **Watch**: reads the line every 50 ms and lists the changes. Shorter changes are lost, because no known bridge can announce them.
+- **Watch**, with an adapter that does not announce edges: reads the line every 50 ms and lists the changes. Shorter changes are lost.
+- **Watch its edges**, with a [Raspberry Pi Pico](pico.md): chooses the line. Below the lines, **Watch the edges** starts with all the chosen ones, and lists [every change](protocols/gpio.md#watch-every-edge) in order. Where something was lost there is a mark, and the total of each kind of loss stays over the list. Meanwhile the lines cannot be changed.
 
 While a line is an output, a notice stays at the bottom of the window with **Release all**, even if you open something else. Releasing, or closing Glossa, turns the lines into inputs. If the daemon or the bridge disappears, the notice says that the outputs may still be active.
 

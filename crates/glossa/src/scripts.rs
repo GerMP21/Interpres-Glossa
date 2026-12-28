@@ -631,6 +631,24 @@ fn describe_answer(answer: &Answer) -> String {
         }
         Answer::Voltage(check) if check.warning.is_empty() => gettext("Declared"),
         Answer::Voltage(check) => check.warning.clone(),
+        Answer::Edges(watched) => {
+            let totals = &watched.totals;
+            let text = gettext(
+                "Edges: {n} · lost by Linux: {lost} · times that the bridge lost some: {times}. \
+                 If it lost the last ones, it did not say so.",
+            );
+            let values = [
+                ("n", totals.edges().to_string()),
+                ("lost", totals.lost().to_string()),
+                ("times", totals.bridge_lost.to_string()),
+            ];
+            fill(
+                &text,
+                &values
+                    .each_ref()
+                    .map(|(name, value)| (*name, value.as_str())),
+            )
+        }
         Answer::Released => gettext("Every output is an input again"),
     }
 }

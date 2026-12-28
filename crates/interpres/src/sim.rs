@@ -9,13 +9,14 @@ use std::{
     io::{self, Read as _, Write as _},
     os::{fd::OwnedFd, unix::fs::OpenOptionsExt},
     path::PathBuf,
-    sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
+    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak},
     thread,
     time::{Duration, Instant},
 };
 
 use interpres_client::{
-    GpioDirection, GpioLine, IrCode, IrDevice, ReceptionErrors, TimeSource, UartPort, UartSettings,
+    GpioDirection, GpioEdge, GpioLine, IrCode, IrDevice, ReceptionErrors, TimeSource, UartPort,
+    UartSettings,
 };
 use interpres_decoders::can::parse_candump;
 use rustix::{
@@ -30,12 +31,15 @@ use crate::{
     adc::{self, Sample},
     authorization::WritePermit,
     bridges::Bridge,
-    can, gpio,
+    can,
+    edges::{self, Edge},
+    gpio,
     hardware::Adapters,
     i2c::{Adapter, Functions, Probe},
     infrared,
     jobs::lock,
-    spi, uart,
+    spi,
+    uart::{self, now_ns},
 };
 
 #[derive(Default)]
@@ -556,13 +560,53 @@ struct Line {
 
 /// A chip with GPIO lines. Like the real ones, a line stays as it was left.
 #[derive(Clone)]
-pub struct GpioChip(Arc<Mutex<Vec<Line>>>);
+pub struct GpioChip(Arc<Mutex<Vec<Line>>>, Arc<Queue>);
+
+/// What Linux keeps for whoever watches some lines.
+#[derive(Default)]
+struct Queue {
+    watched: Mutex<Watched>,
+    changed: Condvar,
+}
+
+#[derive(Default)]
+struct Watched {
+    /// Nobody watches without any line. Each one has the number of its last edge.
+    lines: BTreeMap<u32, u32>,
+    edge: Option<GpioEdge>,
+    waiting: VecDeque<Edge>,
+    gone: bool,
+}
+
+struct GpioSource(Arc<Queue>);
+
+impl edges::Source for GpioSource {
+    fn read(&mut self, limit: Duration) -> io::Result<Vec<Edge>> {
+        let watched = lock(&self.0.watched);
+        let empty = |own: &mut Watched| own.waiting.is_empty() && !own.gone;
+        let waited = self.0.changed.wait_timeout_while(watched, limit, empty);
+        let (mut watched, _) = waited.unwrap_or_else(PoisonError::into_inner);
+        if watched.gone {
+            return Err(Errno::NODEV.into());
+        }
+        Ok(watched.waiting.drain(..).collect())
+    }
+}
+
+impl Drop for GpioSource {
+    fn drop(&mut self) {
+        *lock(&self.0.watched) = Watched::default();
+    }
+}
 
 impl GpioChip {
     /// A chip whose lines are low inputs.
     #[must_use]
     pub fn new(lines: usize) -> Self {
-        Self(Arc::new(Mutex::new(vec![Line::default(); lines])))
+        Self(
+            Arc::new(Mutex::new(vec![Line::default(); lines])),
+            Arc::default(),
+        )
     }
 
     fn lines(&self) -> MutexGuard<'_, Vec<Line>> {
@@ -571,7 +615,52 @@ impl GpioChip {
 
     /// Gives a level to an input.
     pub fn drive(&self, line: usize, high: bool) {
-        self.lines()[line].outside = high;
+        let before = std::mem::replace(&mut self.lines()[line].outside, high);
+        let mut watched = lock(&self.1.watched);
+        let wanted = match watched.edge {
+            Some(GpioEdge::Rising) => high,
+            Some(GpioEdge::Falling) => !high,
+            _ => true,
+        };
+        let line = line as u32;
+        let Some(last) = watched.lines.get_mut(&line) else {
+            return;
+        };
+        if before == high || !wanted {
+            return;
+        }
+        *last += 1;
+        let edge = Edge {
+            line,
+            rising: high,
+            time_ns: now_ns(),
+            number: *last,
+        };
+        // Like Linux, which forgets the oldest one.
+        if watched.waiting.len() == edges::BUFFER as usize {
+            watched.waiting.pop_front();
+        }
+        watched.waiting.push_back(edge);
+        self.1.changed.notify_all();
+    }
+
+    /// Drops some edges of a line that is watched, as Linux does without room.
+    pub fn drop_edges(&self, line: u32, count: u32) {
+        if let Some(last) = lock(&self.1.watched).lines.get_mut(&line) {
+            *last += count;
+        }
+    }
+
+    /// Takes the chip away from whoever watches it.
+    pub fn unplug(&self) {
+        lock(&self.1.watched).gone = true;
+        self.1.changed.notify_all();
+    }
+
+    /// Whether somebody watches some lines.
+    #[must_use]
+    pub fn is_watched(&self) -> bool {
+        !lock(&self.1.watched).lines.is_empty()
     }
 
     /// Forces a level even against an output.
@@ -670,6 +759,32 @@ impl gpio::Adapter for GpioAdapter {
         })??;
         self.outputs.remove(&line);
         Ok(())
+    }
+
+    fn watch(&mut self, lines: &[u32], edge: GpioEdge) -> io::Result<Box<dyn edges::Source>> {
+        for line in lines {
+            self.line(*line, |line| {
+                if line.output {
+                    Err(Errno::BUSY)
+                } else {
+                    Ok(())
+                }
+            })??;
+        }
+        let mut watched = lock(&self.chip.1.watched);
+        if !watched.lines.is_empty() {
+            return Err(Errno::BUSY.into());
+        }
+        *watched = Watched {
+            lines: lines.iter().map(|line| (*line, 0)).collect(),
+            edge: Some(edge),
+            ..Watched::default()
+        };
+        Ok(Box::new(GpioSource(Arc::clone(&self.chip.1))))
+    }
+
+    fn watched(&self) -> Vec<u32> {
+        lock(&self.chip.1.watched).lines.keys().copied().collect()
     }
 }
 

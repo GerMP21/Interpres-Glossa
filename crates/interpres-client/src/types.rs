@@ -997,6 +997,28 @@ pub enum GpioDirection {
     Output,
 }
 
+/// Which edges to watch.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+#[zbus(signature = "s")]
+pub enum GpioEdge {
+    /// From low to high.
+    Rising,
+    /// From high to low.
+    Falling,
+    /// All of them.
+    Both,
+}
+
+/// Some lines that are being watched.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct EdgesStarted {
+    /// Where the edges are recorded.
+    pub session: String,
+    /// Name of the file in the session. It disappears if nothing arrives.
+    pub file: String,
+}
+
 /// An analog reading and where its volts come from.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, Type)]
 pub struct AdcReading {

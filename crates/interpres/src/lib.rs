@@ -16,6 +16,7 @@ pub mod bridges;
 pub mod can;
 pub mod devices;
 pub mod discovery;
+pub mod edges;
 pub mod equipment;
 pub mod failures;
 pub mod flags;

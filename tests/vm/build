@@ -11,7 +11,7 @@ built=${CARGO_TARGET_DIR:-target}/debug
 # shellcheck disable=SC2206 # It is a list of options.
 flags=(--locked ${CARGO_FLAGS:-})
 
-nice -n 19 cargo build "${flags[@]}" -p interpres --features sim --example simulated-buses
+nice -n 19 cargo build "${flags[@]}" -p interpres --features sim --example simulated-buses --example pulses
 
 # The program with the tests of the window has another name after each change.
 rm -f "$built/glossa-ui-tests"

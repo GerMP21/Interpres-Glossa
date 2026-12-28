@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use common::{client, serve_with_polkit};
 use interpres::sim::{AdcInput, GpioChip, I2cBus, adapters};
-use interpres_client::{Client, ErrorCode, GpioDirection};
+use interpres_client::{Client, ErrorCode, GpioDirection, GpioEdge};
 use interpres_testing::{Answer, Bus, Polkit, Sysfs};
 use tokio::sync::mpsc::Sender;
 
@@ -135,7 +135,8 @@ async fn pins_with_other_functions_and_edges_are_refused() {
 
     client.acquire("cp2112-usb1-3/gpio").await.expect("free");
     for (bus, reason) in [(GPIO, "no interrupts"), ("cp2112-usb1-3/gpio", "every few")] {
-        let error = client.gpio_watch_edges(bus, 0).await.expect_err("no edges");
+        let error = client.gpio_watch_edges(bus, &[0], GpioEdge::Both).await;
+        let error = error.err().expect("no edges");
         assert_eq!(error.code, ErrorCode::Unsupported);
         assert!(error.message.contains(reason), "{error}");
         assert!(error.action.contains("periodically"));
@@ -213,7 +214,10 @@ async fn a_line_that_the_bridge_needs_is_refused() {
     assert_eq!(users, ["", "the SPI bus of the bridge", "", ""]);
     let read = client.gpio_get(gpio, 1).await.map(|_| ());
     let write = client.gpio_set(gpio, 1, true).await;
-    let edges = client.gpio_watch_edges(gpio, 1).await;
+    let edges = client
+        .gpio_watch_edges(gpio, &[1], GpioEdge::Both)
+        .await
+        .map(|_| ());
     for refused in [read, write, edges] {
         let error = refused.expect_err("it is not free");
         assert_eq!(error.code, ErrorCode::Unsupported);

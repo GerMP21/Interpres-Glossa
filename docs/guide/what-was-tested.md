@@ -22,6 +22,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 | I2C: scan, read, write, BME280 | Yes | Yes | No |
 | INA219, ADS1115, SHT31 and DS3231 | Yes, with the examples of their datasheets | No | No |
 | GPIO | Yes | Yes | No |
+| Edges of GPIO lines | Yes | Yes, with and without losses | No |
 | Analog inputs | Yes | No | No |
 | Sensors of 4 to 20 mA | Yes, with simulated inputs | No | No |
 | Serial ports, and finding the speed | Yes | No | No |

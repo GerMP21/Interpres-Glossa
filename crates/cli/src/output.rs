@@ -12,16 +12,17 @@ use std::{
 use crate::{flash, logic, radio, sensors};
 use interpres_client::{
     AdcReading, ApiError, Bridge, BridgeChange, BusState, BusStatus, Capabilities, ChangeKind,
-    ErrorCode, FlagState, GpioDirection, GpioLine, I2cData, I2cMethod, I2cScan, IrCode, IrDevice,
-    LimitSource, PowerWarning, RS232_MV, RS485_MV, SessionInfo, SessionState, Version,
+    EdgesStarted, ErrorCode, FlagState, GpioDirection, GpioLine, I2cData, I2cMethod, I2cScan,
+    IrCode, IrDevice, LimitSource, PowerWarning, RS232_MV, RS485_MV, SessionInfo, SessionState,
+    Version,
 };
 use interpres_client::{
     FlashDump, FlashIdentity, LogicCapture, LogicDevice, RadioReceiver, SensorsCapture,
     SpectrumCapture,
 };
 use interpres_common::{
-    Answer, ChipValues, SpiAnswer, chip_notices, clock_difference, quantity_note, report::Language,
-    runner::Outcome,
+    Answer, ChipValues, SpiAnswer, Watched, chip_notices, clock_difference, quantity_note,
+    report::Language, runner::Outcome,
 };
 use interpres_common::{
     script::{ScriptError, Step},
@@ -102,6 +103,8 @@ pub enum Report {
         line: u32,
         high: bool,
     },
+    /// The edges of some lines, once they are not watched any more.
+    Edges(Watched),
     /// An output that lasts as long as the command.
     GpioHeld {
         line: u32,
@@ -224,6 +227,7 @@ impl Report {
             Self::I2cScan(result) => success(result),
             Self::GpioLines(result) => success(result),
             Self::GpioLevel { line, high } => success(&json!({ "line": line, "high": high })),
+            Self::Edges(watched) => success(&edges_json(watched)),
             Self::GpioHeld { line, high } => {
                 success(&json!({ "line": line, "high": high, "state": "output" }))
             }
@@ -330,6 +334,7 @@ impl Report {
             Self::I2cScan(scan) => scan_text(scan),
             Self::GpioLines(lines) => lines_text(lines),
             Self::GpioLevel { line, high } => format!("Line {line} is {}.\n", level(*high)),
+            Self::Edges(watched) => edges_text(watched),
             Self::GpioHeld { line, high } => format!(
                 "Line {line} is {}. It becomes an input when this command ends.\n",
                 level(*high)
@@ -400,9 +405,73 @@ impl From<Answer> for Report {
                 }
                 Self::Nothing
             }
+            Answer::Edges(watched) => Self::Edges(watched),
             Answer::Released => Self::Nothing,
         }
     }
+}
+
+/// The notice that a result without losses cannot do without.
+const LAST_EDGES: &str = "If the board lost the last edges, it did not say so.";
+
+fn edges_json(watched: &Watched) -> serde_json::Value {
+    let lines: Vec<_> = watched
+        .totals
+        .lines
+        .iter()
+        .map(|(line, own)| {
+            json!({
+                "line": line, "rising": own.rising, "falling": own.falling, "lost": own.lost,
+            })
+        })
+        .collect();
+    json!({
+        "session": watched.started.session,
+        "file": watched.started.file,
+        "lines": lines,
+        "times_that_the_bridge_lost_some": watched.totals.bridge_lost,
+        "not_received": watched.not_received,
+        "last_unknown": true,
+    })
+}
+
+fn edges_text(watched: &Watched) -> String {
+    let mut text = String::new();
+    for (line, own) in &watched.totals.lines {
+        let _ = write!(
+            text,
+            "Line {line}: {} rising, {} falling",
+            own.rising, own.falling
+        );
+        if own.lost > 0 {
+            let _ = write!(text, ", {} lost by Linux", own.lost);
+        }
+        text += ".\n";
+    }
+    let times = watched.totals.bridge_lost;
+    if times > 0 {
+        let _ = writeln!(
+            text,
+            "The bridge lost some {times} times. How many is not known."
+        );
+    }
+    if watched.not_received > 0 {
+        let count = watched.not_received;
+        let _ = writeln!(
+            text,
+            "This program did not receive {count}, which are in the session."
+        );
+    }
+    if watched.totals.edges() == 0 {
+        return text + "No edge was seen. " + LAST_EDGES + "\n";
+    }
+    let _ = writeln!(text, "{LAST_EDGES}");
+    let EdgesStarted { session, file } = &watched.started;
+    // The one of another computer is there.
+    if !file.is_empty() {
+        let _ = writeln!(text, "They are in {file} of the session {session}.");
+    }
+    text
 }
 
 fn step_text(step: &Step, outcome: &Outcome) -> String {

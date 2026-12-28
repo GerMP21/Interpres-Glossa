@@ -27,7 +27,7 @@ These are safety rules, not missing work. No setting changes them.
 - **A USB cable alone has no I2C, SPI, GPIO or CAN.** Those need an adapter. See [with only a USB cable](with-a-usb-cable.md).
 - **It cannot tell you the voltage of a circuit** before you connect it. Use a multimeter.
 - **It cannot tell whether an adapter is isolated**, or whether it is RS-232 or TTL. Both look the same through USB.
-- **It does not announce edges of a GPIO line.** The known bridges cannot do it, so it reads the line periodically and says that short changes are lost.
+- **Only a [Raspberry Pi Pico](../pico.md) announces the edges of a GPIO line.** With the others, it reads the line periodically and says that short changes are lost. With the Pico, the times are when they reached the computer, so it measures no frequency and no pulse.
 - **It cannot turn off the outputs of a [Raspberry Pi Pico](../pico.md#when-the-computer-sleeps)** while the computer sleeps. They stay as they were.
 - **SPI does not say whether a chip is there.** Only an answer that you recognize does.
 - **A radio spectrum has no exact levels.** They are relative, and no signal observed does not mean that nothing transmits. See [what the levels say](../protocols/radio.md#what-the-levels-say).

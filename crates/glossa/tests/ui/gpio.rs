@@ -3,6 +3,12 @@
 
 //! CU-05: buttons, relays and analog inputs.
 
+use std::{
+    cell::Cell,
+    rc::Rc,
+    time::{Duration, Instant},
+};
+
 use adw::prelude::*;
 use interpres::sim::{AdcInput, GpioChip, I2cBus, adapters};
 use interpres_testing::Answer;
@@ -17,6 +23,13 @@ pub const CASES: &[Case] = &[
     ("gpio_outputs_are_deliberate", ENGLISH, outputs),
     ("gpio_failed_release_is_not_hidden", ENGLISH, stuck),
     ("gpio_changes_are_logged", ENGLISH, watch),
+    ("gpio_edges_show_every_loss", ENGLISH, edges),
+    (
+        "gpio_edges_show_every_loss_in_spanish",
+        SPANISH,
+        spanish_edges,
+    ),
+    ("gpio_edges_do_not_slow_the_window", ENGLISH, many_edges),
     ("adc_explains_its_volts", ENGLISH, adc),
     (
         "adc_shows_the_channels_of_the_bridge",
@@ -150,6 +163,110 @@ fn watch() {
         .filter(|t| t.contains("Line 1: low"))
         .count();
     assert_eq!(levels, 1, "it stopped");
+}
+
+fn open_pico(width: i32) -> (Equipment, GpioChip, User) {
+    let mut equipment = Equipment::new();
+    equipment.sysfs.plug_pico("1-2", "0015", 0);
+    let drivers = ["pico-i2c", "dln2-spi", "pico-gpio", "pico-adc"];
+    equipment.sysfs.load_pico("1-2", drivers, 9);
+    equipment.sysfs.pico_edges("1-2", 0);
+    let chip = GpioChip::new(29);
+    let all = adapters(&I2cBus::new(), &chip, &AdcInput::default());
+    equipment.start("pico = true", all);
+    let user = User::start(&equipment, width);
+    user.press("GPIO");
+    (equipment, chip, user)
+}
+
+fn edges() {
+    let (equipment, chip, user) = open_pico(360);
+    user.expect("Chosen lines");
+    user.expect("None. Open a line above and choose it.");
+    assert!(!user.button("Watch the edges").is_sensitive());
+    user.press_nth("Input, low", 0);
+    // There is no periodic reading where every edge is announced.
+    assert!(!user.sees("Changes"));
+    user.press("Watch its edges");
+    user.expect_gone("None. Open a line above and choose it.");
+    user.press("Watch the edges");
+    user.expect("Edges: 0");
+    user.expect("If the board lost the last ones, it did not say so.");
+    user.until("it watches", |_| chip.is_watched());
+    chip.drive(2, true);
+    chip.drive(2, false);
+    user.expect("Line 2: rising");
+    user.expect("Line 2: falling");
+    user.expect("Edges: 2");
+    assert!(!user.sees("⚠"));
+    chip.drop_edges(2, 20);
+    equipment.sysfs.pico_edges("1-2", 3);
+    chip.drive(2, true);
+    user.expect("Linux lost 20 edges of line 2 here.");
+    user.expect("The bridge lost some edges. How many, and of which line, is not known.");
+    user.expect("Edges: 3 · ⚠ lost by Linux: 20 · ⚠ times that the bridge lost some: 3");
+    user.expect_usable();
+    user.picture("gpio-edges-360");
+    user.resize(1200);
+    user.picture("gpio-edges-1200");
+    user.press("Stop watching");
+    user.expect("Reception ended: stopped");
+    user.until("it stops", |_| !chip.is_watched());
+    // The total stays, and it can start again.
+    assert!(user.sees("lost by Linux: 20"));
+    user.expect("Watch the edges");
+}
+
+fn spanish_edges() {
+    let (equipment, chip, user) = open_pico(360);
+    user.press_nth("Entrada, nivel bajo", 0);
+    user.press("Observar sus flancos");
+    user.press("Observar los flancos");
+    user.until("it watches", |_| chip.is_watched());
+    chip.drop_edges(2, 20);
+    equipment.sysfs.pico_edges("1-2", 3);
+    chip.drive(2, true);
+    user.expect("Flancos: 1 · ⚠ perdidos por Linux: 20 · ⚠ veces que el puente perdió algunos: 3");
+    user.expect("Línea 2: subida");
+    user.expect_usable();
+    user.picture("gpio-flancos-360");
+    user.resize(1200);
+    user.picture("gpio-flancos-1200");
+}
+
+/// 1,000 edges per second for some seconds, while the window is drawn.
+fn many_edges() {
+    let (_equipment, chip, user) = open_pico(1200);
+    user.press_nth("Input, low", 0);
+    user.press("Watch its edges");
+    user.press("Watch the edges");
+    user.until("it watches", |_| chip.is_watched());
+    const TOTAL: u64 = 3000;
+    let line = chip.clone();
+    let source = std::thread::spawn(move || {
+        let start = Instant::now();
+        for number in 0..TOTAL {
+            while start.elapsed() < Duration::from_millis(number) {
+                std::thread::sleep(Duration::from_micros(200));
+            }
+            line.drive(2, number % 2 == 0);
+        }
+    });
+    let frames = Rc::<Cell<u32>>::default();
+    let counted = Rc::clone(&frames);
+    let clock = user.widgets()[0].frame_clock().expect("it is visible");
+    clock.connect_after_paint(move |_| counted.set(counted.get() + 1));
+    let start = Instant::now();
+    while !source.is_finished() {
+        user.wait(Duration::from_millis(50));
+    }
+    let rate = f64::from(frames.get()) / start.elapsed().as_secs_f64();
+    source.join().expect("it ends");
+    user.expect(&format!("Edges: {TOTAL}"));
+    assert!(!user.sees("⚠"), "nothing is lost at this speed");
+    println!("{rate:.0} frames per second");
+    // A busy computer must not fail this one. `log_is_smooth` measures the list.
+    assert!(rate > 5.0, "{rate:.0} frames per second");
 }
 
 fn adc() {

@@ -80,6 +80,36 @@ says "input" cli gpio list "$board/gpio"
 never cli gpio get "$board/gpio" 4
 never cli gpio set "$board/gpio" 2 high --voltage 5 --hold 0.1
 
+# Edges: GP7 gives 100 pulses when GP6 goes up, and GP21 changes every 2 ms.
+pulses=$(setpriv --reuid technician --regid technician --clear-groups \
+    /usr/lib/interpres-test/pulses "$board/gpio" 6 7)
+same "$pulses" "100 rising, 100 falling, 0 lost by Linux, 0 times lost by the bridge"
+never cli gpio watch "$board/gpio" 21 4 --seconds 1
+seen=$(mktemp)
+chmod 666 "$seen"
+cli gpio watch "$board/gpio" 21 --seconds 1 >"$seen" 2>&1
+tail -n 3 "$seen"
+grep -E '^Line 21: [1-9][0-9]{2} rising, [1-9][0-9]{2} falling\.$' "$seen"
+grep 'the last edges, it did not say so' "$seen"
+never grep "bridge lost" "$seen"
+
+# GP13 gives 1500 pulses at once when GP12 goes up, more than the board keeps. Another
+# program asks for them, but the losses are of every line.
+chip=$(basename /sys/bus/usb/devices/*/*/dln2-gpio.*/gpiochip*)
+counter=$(echo /sys/bus/usb/devices/*/*/dln2-gpio.*/edges_lost)
+before=$(cat "$counter")
+cli gpio watch "$board/gpio" 21 --seconds 3 >"$seen" 2>&1 &
+watcher=$!
+sleep 1
+"$simulated/gpio-burst.py" "/dev/$chip" 12 13
+wait "$watcher"
+after=$(cat "$counter")
+echo "edges_lost: $before, and then $after"
+[ "$after" -gt "$before" ]
+tail -n 4 "$seen"
+grep "bridge lost some edges of any line" "$seen"
+grep -F "The bridge lost some $((after - before)) times" "$seen"
+
 says '^0\.82[45] V \(raw 1024 of 4095' cli adc read "$board/adc" 0
 says '^1\.650? V' cli adc read "$board/adc" 1
 never cli adc read "$board/adc" 3
