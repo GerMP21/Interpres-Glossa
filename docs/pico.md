@@ -7,6 +7,8 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 A Raspberry Pi Pico is a small board that becomes an adapter with the firmware [Pico USB I/O Board](https://github.com/GerMP21/pico-io-bridge). Its project is called Pico IO Bridge, but the computer and Interpres show the name of the board. It gives two I2C buses, SPI with up to four chips, four serial ports, three analog inputs and thirteen GPIO lines.
 
+[With only a Raspberry Pi Pico H](guide/with-a-raspberry-pi-pico.md) has the first things to try. This page has the details.
+
 **It is experimental, and off in a new installation. Nobody has used one with Interpres yet**, and its firmware has not been tried in a real Pico either. Do not trust its results without another tool.
 
 **Every pin is of 3.3 V. 5 V destroys them.** Interpres refuses a circuit of another voltage, but it cannot measure it: use a multimeter.
@@ -14,7 +16,7 @@ A Raspberry Pi Pico is a small board that becomes an adapter with the firmware [
 ## Prepare it
 
 1. Buy a **Raspberry Pi Pico** or Pico H, with the chip RP2040. A Pico 2 has another chip, and this firmware is not for it.
-2. Put the firmware in it, version 0.15 or later: hold its button BOOTSEL while you connect it, and copy the file `.uf2` to the drive that appears. [Its instructions](https://github.com/GerMP21/pico-io-bridge#install) have each step.
+2. Put the firmware in it, version 0.15 or later: hold its button BOOTSEL while you connect it, and copy the file `.uf2` to the drive that appears. [Its instructions](https://github.com/GerMP21/pico-io-bridge#install) have each step. There is no release yet, so [build it, or take the last one that was compiled](https://github.com/GerMP21/pico-io-bridge#download).
 3. Install its [udev rule and its module of the kernel](https://github.com/GerMP21/pico-io-bridge#use-from-linux), `pico-io`. Interpres does not include them. Without the module there are only serial ports and the logic analyzer.
 4. Write `pico = true` in `/etc/interpres/flags.toml`, and restart the service:
 
@@ -47,7 +49,7 @@ The numbers are the ones of the names `GP0` to `GP28`, not the ones of the posit
 | `gpio` | GP2, GP3, GP6, GP7, GP10, GP11, GP20, GP21, GP22, GP25, GP26, GP27 and GP28 |
 
 - The numbers of the serial ports are the ones of USB, so they are not followed.
-- GP25 is the LED of the board, which is useful to try the first output.
+- GP25 is the LED of the board, which is useful to try the first output. It can only be an output, so releasing it turns it off.
 - Interpres never uses the pins of a bus as GPIO. A line of the last row that is in use by something else gives an error.
 
 ## What is different in this board

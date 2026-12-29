@@ -12,7 +12,7 @@ Write everything in English: replies, code, comments, commits, documentation and
 
 ## What this is
 
-A protocol tool for specialized technicians. A Linux phone or laptop talks to I2C, SPI, UART, GPIO, PWM, CAN, Modbus, infrared, 1-Wire, BLE and network devices through kernel drivers and USB bridges. It needs no board of ours. The only microcontroller board that it accepts is a Raspberry Pi Pico with the firmware Pico USB I/O Board (ADR [0017](docs/adr/0017-one-microcontroller-board-is-a-bridge.md)).
+A protocol tool for specialized technicians. A Linux phone or laptop talks to I2C, SPI, UART, GPIO, PWM, CAN, Modbus, infrared, 1-Wire, BLE and network devices through kernel drivers and USB bridges. It needs no board of ours. The only microcontroller board that it accepts is a Raspberry Pi Pico with the firmware Pico USB I/O Board (ADR [0017](docs/adr/0017-one-microcontroller-board-is-a-bridge.md)). The manual proposes it as the main way to get started, and always says that it is experimental until the bench accepts it.
 
 - **Interpres**: Rust daemon and sole owner of the hardware. It enforces every safety rule.
 - **Glossa**: GTK4 and libadwaita app, the main way to use the product.

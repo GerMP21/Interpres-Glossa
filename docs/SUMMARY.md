@@ -17,6 +17,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 # With what
 
 - [With nothing connected](guide/with-nothing-connected.md)
+- [With only a Raspberry Pi Pico H](guide/with-a-raspberry-pi-pico.md)
 - [With only a USB cable](guide/with-a-usb-cable.md)
 - [With each adapter](guide/with-each-adapter.md)
 - [What to buy](guide/what-to-buy.md)

@@ -31,7 +31,7 @@ You should know how to use a multimeter. The tool cannot measure the voltage of 
 
 ## What makes it different
 
-- **It uses normal USB adapters**, and the drivers that Linux already has. There is no special board to buy.
+- **It uses normal USB adapters**, and the drivers that Linux already has. There is no special board to buy: to start, we propose a common [Raspberry Pi Pico H](with-a-raspberry-pi-pico.md).
 - **It listens before it speaks.** On CAN it can only listen. On Modbus it can listen and read, never write.
 - **It records before it writes.** If a write cannot be recorded, it is not done.
 - **It says what it does not know.** Lost data is counted, incomplete data gives no values, and a speed that nobody measured says `unmeasured`.
@@ -41,4 +41,4 @@ You should know how to use a multimeter. The tool cannot measure the voltage of 
 
 - [First ten minutes](first-ten-minutes.md), also without any adapter.
 - [What it can do](what-it-can-do.md) and [what it cannot do](what-it-cannot-do.md).
-- What works [with nothing connected](with-nothing-connected.md), [with a USB cable](with-a-usb-cable.md) and [with each adapter](with-each-adapter.md).
+- What works [with nothing connected](with-nothing-connected.md), [with a Raspberry Pi Pico H](with-a-raspberry-pi-pico.md), [with a USB cable](with-a-usb-cable.md) and [with each adapter](with-each-adapter.md).

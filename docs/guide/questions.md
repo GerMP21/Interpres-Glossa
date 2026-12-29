@@ -11,6 +11,8 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 **Can I use it with only a USB cable?** For the serial console of many boards, yes. For the rest, no. [The detail](with-a-usb-cable.md).
 
+**What do I buy to start?** A [Raspberry Pi Pico H](with-a-raspberry-pi-pico.md). It does the most for its price with circuits of 3.3 V, but it is experimental: nobody has used a real one with Interpres yet.
+
 **Can it break something?** Yes, if you connect a wrong voltage or write what you should not. The program asks and records, but the cables are yours. Listening to a serial port with only GND and RX is the least dangerous.
 
 **Can I use it on a machine now?** We do not recommend it: no isolated adapter has been accepted yet, and the test that proves the silence on CAN has not been done.

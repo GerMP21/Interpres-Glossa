@@ -11,11 +11,16 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 [Nothing](with-nothing-connected.md) is enough for WiFi, Bluetooth, the network and old recordings. [A USB cable](with-a-usb-cable.md) is enough for the console of many boards.
 
+## To start
+
+**A [Raspberry Pi Pico H](with-a-raspberry-pi-pico.md)**, some wires and a multimeter. It gives I2C, SPI, serial ports, GPIO, analog inputs, PWM, 1-Wire and a logic analyzer, for circuits of 3.3 V. It is experimental: it needs its firmware and a kernel module, and nobody has used a real one with Interpres yet. If you prefer an adapter that needs nothing installed, the MCP2221 is the next one.
+
 ## By what you want to do
 
 | To | Look for | It must |
 |---|---|---|
-| Start, with sensors and small boards | A module with an **MCP2221** (or MCP2221A) | Be of the voltage of your circuits |
+| Start, with sensors and small boards of 3.3 V | A **[Raspberry Pi Pico H](with-a-raspberry-pi-pico.md)** | Not be a Pico 2 |
+| The same, without installing a firmware or a module | A module with an **MCP2221** (or MCP2221A) | Be of the voltage of your circuits |
 | Use a sensor that only takes 100 kHz | A module with a **CP2112** | The same |
 | Measure a current or a small voltage | A module with an **INA219** or an **ADS1115**, besides the MCP2221 | Say which shunt resistor it has. Its [limits](../protocols/i2c.md#a-voltage-with-an-ads1115) are low |
 | Measure a sensor of 4 to 20 mA | A resistor of **100 Ω, 1 % or better**, and an **ADS1115**, besides the MCP2221 | Be used [out of service](../protocols/current-loop.md#before-you-connect-it). For equipment in service, an isolated module with Modbus |
@@ -42,7 +47,8 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 | | Why |
 |---|---|
 | An adapter without isolation, for machines or industrial networks | A difference between grounds can destroy the computer and the machine |
-| A CH347 or a [Raspberry Pi Pico](../pico.md) as your only adapter | They are experimental: nobody has used one with Interpres |
+| A CH347 as your only adapter | It is experimental, and needs a kernel module |
+| Only a [Raspberry Pi Pico](../pico.md) for a paid job | It is experimental too. Take another tool to compare |
 | An infrared receiver because of this manual | The only one in the table [may not send](../protocols/infrared.md) |
 | An FT232H for I2C or SPI | Only its serial port is used |
 | An ELM327 or another OBD-II reader | It works by sending requests, which this tool never does |

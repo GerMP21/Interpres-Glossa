@@ -42,6 +42,7 @@ just alpine-package-test      # the packages of the phone, in Alpine with OpenRC
 | `10-pico` | The driver `pico-io` and those of Linux for DLN2 and serial ports, over USB/IP: every bus of the board, except the ones of the next rows | The board: its own firmware, compiled for a computer, with simulated pins |
 | `12-pico-pwm` | The node of PWM: what the board says that its pins do, a shared period, and that Linux stops the signal if the client or the daemon are killed | The same board |
 | `13-pico-logic` | The analyzer of the Pico with the real `sigrok-cli`, which loses samples if the computer is very busy: a capture that Interpres calls incomplete is repeated, up to five times, and said | The same board |
+| `14-pico-guide` | The commands of [With only a Raspberry Pi Pico H](../../docs/guide/with-a-raspberry-pi-pico.md), and that its LED goes low. The emulator does not join the PWM pins, so the count of its pulses is not checked | The same board |
 | `11-pico-onewire` | 1-Wire through netlink with two thermometers, and how many times the bus is reset | The same board |
 
 The daemon refuses the simulated I2C, GPIO, infrared and CAN nodes, because they belong to no USB bridge, and `2-permissions` and `6-can` check that it does. For the other cases, `crates/interpres/examples/simulated-buses.rs` runs the same daemon with a copy of sysfs that says that they do. Release builds cannot contain it.
