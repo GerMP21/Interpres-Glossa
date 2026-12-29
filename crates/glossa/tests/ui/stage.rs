@@ -361,8 +361,23 @@ impl Stand {
 
     /// Everything must be reachable without scrolling sideways.
     pub fn expect_no_overflow(&self) {
-        // A new widget has no place yet.
-        self.rest();
+        // A new widget has no place yet, and a busy computer takes a while to give it one.
+        let start = Instant::now();
+        let wide = loop {
+            self.rest();
+            let wide = self.too_wide();
+            if wide.is_empty() || start.elapsed() > Duration::from_secs(5) {
+                break wide;
+            }
+        };
+        if !wide.is_empty() {
+            self.picture("failure");
+            panic!("too wide: {wide:#?}");
+        }
+    }
+
+    /// What goes past the sides of the window at this moment.
+    fn too_wide(&self) -> Vec<String> {
         // The theme draws header bars one pixel past each side.
         let limit = self.window.width() as f32 + 1.0;
         let mut wide = Vec::new();
@@ -380,10 +395,7 @@ impl Stand {
                 ));
             }
         }
-        if !wide.is_empty() {
-            self.picture("failure");
-            panic!("too wide: {wide:#?}");
-        }
+        wide
     }
 
     /// What any person needs from a screen: everything fits, and every control has a

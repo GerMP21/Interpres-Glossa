@@ -149,8 +149,14 @@ fn sends() {
     user.expect("Not allowed");
     assert!(line.pending().is_empty());
     assert_eq!(entry(&user).text(), "help", "it is not lost");
-    equipment.polkit.answer(Answer::Allow);
+    // Nothing else can be pressed while it waits, so no key is lost in silence.
+    assert!(user.button("Esc").is_sensitive());
+    equipment.polkit.answer(Answer::Waits);
     user.press("Send");
+    assert!(!user.button("Send").is_sensitive());
+    assert!(!user.button("Esc").is_sensitive());
+    assert!(line.pending().is_empty());
+    equipment.polkit.answer(Answer::Allow);
     assert_eq!(line.received(6), b"help\r\n");
     user.until("the field is empty", |user| entry(user).text().is_empty());
 

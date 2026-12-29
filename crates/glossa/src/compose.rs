@@ -36,6 +36,8 @@ pub struct Composer {
     /// Whether something is being sent, which is never done twice at once.
     sending: Cell<bool>,
     action: OnceCell<Box<dyn Fn(Vec<u8>) -> Sending>>,
+    /// Other buttons that send, which wait like the main one.
+    keys: OnceCell<gtk::Widget>,
 }
 
 impl Composer {
@@ -66,6 +68,7 @@ impl Composer {
                 .build(),
             sending: Cell::default(),
             action: OnceCell::new(),
+            keys: OnceCell::new(),
         });
         composer.ending.set_selected(ending);
         composer.build();
@@ -76,6 +79,12 @@ impl Composer {
     /// Chooses what sends the bytes, and returns whether they were sent.
     pub fn on_send(&self, action: impl Fn(Vec<u8>) -> Sending + 'static) {
         let _ = self.action.set(Box::new(action));
+    }
+
+    /// Adds other buttons that send. They cannot be pressed meanwhile, instead of losing
+    /// what was pressed.
+    pub fn set_keys(&self, keys: &impl IsA<gtk::Widget>) {
+        let _ = self.keys.set(keys.clone().upcast());
     }
 
     pub fn focus(&self) {
@@ -171,11 +180,24 @@ impl Composer {
         let Some(action) = self.action.get().filter(|_| !self.sending.get()) else {
             return false;
         };
-        self.sending.set(true);
-        self.show_preview();
+        let root = self.root.root();
+        let focused = root.as_ref().and_then(RootExt::focus);
+        let focused = focused.filter(|own| self.keys.get().is_some_and(|k| own.is_ancestor(k)));
+        self.set_sending(true);
         let sent = action(bytes).await;
-        self.sending.set(false);
-        self.show_preview();
+        self.set_sending(false);
+        // Who uses the keyboard can press the same key again.
+        if let Some(key) = focused.filter(|_| root.is_some_and(|root| root.focus().is_none())) {
+            key.grab_focus();
+        }
         sent
+    }
+
+    fn set_sending(&self, sending: bool) {
+        self.sending.set(sending);
+        if let Some(keys) = self.keys.get() {
+            keys.set_sensitive(!sending);
+        }
+        self.show_preview();
     }
 }

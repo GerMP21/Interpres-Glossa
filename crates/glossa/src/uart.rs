@@ -174,7 +174,9 @@ impl View {
         bottom.append(&self.enable);
         self.input.set_visible(false);
         self.input.append(&self.composer.root);
-        self.input.append(&self.keys());
+        let keys = self.keys();
+        self.composer.set_keys(&keys);
+        self.input.append(&keys);
         bottom.append(&self.input);
         root.append(&bottom);
         root.upcast()
