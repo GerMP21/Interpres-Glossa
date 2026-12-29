@@ -25,7 +25,7 @@ Every P0 and P1 requirement of the PRD of 2026-12-23, with what proves it today 
 | RF-10 I2C (P0) | Bench | `a_scan_finds_the_sensor_and_says_how`, `a_scan_and_a_read_are_returned_and_recorded`, `tests/vm/cases/4-i2c` | Real MCP2221, CP2112 and CH347 |
 | RF-11 SPI and flash (P1) | Bench | `a_memory_answers_its_identity_and_content`, `a_known_memory_is_copied_and_compared` | A real memory |
 | RF-12 UART (P0) | Bench | `every_byte_value_is_preserved_in_both_directions`, `the_speed_is_found_without_sending_anything`, `a_zero_is_evidence_only_if_somebody_counts` | Real cables |
-| RF-13 GPIO and edges (P0) | **Open** | `an_output_is_checked_by_reading_it`, `pins_with_other_functions_and_edges_are_refused`, `tests/vm/cases/5-gpio` | **No bridge that we know announces edges.** Interpres refuses with the reason instead of inventing them by polling |
+| RF-13 GPIO and edges (P0) | Bench | `every_edge_arrives_and_is_recorded_with_its_losses`, `each_line_has_its_own_gaps`, `only_new_losses_of_the_bridge_count_and_without_a_number_of_edges`, `an_output_is_checked_by_reading_it`, `pins_with_other_functions_and_edges_are_refused`, `tests/vm/cases/5-gpio`, `tests/vm/cases/10-pico` | A known signal in a real Pico, compared with the logic analyzer. **Only the Pico announces edges.** With the other bridges Interpres refuses with the reason instead of inventing them by polling |
 | RF-14 ADC in volts (P1) | Bench | `volts_are_the_raw_value_times_the_scale`, `volts_need_a_known_reference`, `the_converter_of_another_bridge_uses_its_own_facts` | A known voltage |
 | RF-15 RS-232 (P0) | Bench | The same code as RF-12 | A real RS-232 cable |
 | RF-16 Modbus RTU (P1) | Bench | `only_four_functions_exist`, `reading_asks_first_and_stops_when_another_master_speaks` | Real equipment |
@@ -34,7 +34,7 @@ Every P0 and P1 requirement of the PRD of 2026-12-23, with what proves it today 
 | RF-19 BLE (P0) | Bench | `services_are_listed_and_only_what_is_readable_is_read`, `notifications_keep_their_order_and_reach_the_session` | A real device |
 | RF-20 WiFi (P1) | Tested | `networks_with_the_same_name_are_separate_and_units_too`, `the_real_connection_is_the_same_after_a_scan` | The phone's radio |
 | RF-21 UDP and TCP (P1) | Tested | `datagrams_are_whole_in_order_and_with_their_source`, `messages_reach_another_computer_and_return` | |
-| RF-24 Logic analyzer (P1) | Bench | `a_known_signal_is_captured`, `sigrok_captures_and_opens_the_file`, `known_messages_are_found` | A real FX2 |
+| RF-24 Logic analyzer (P1) | Bench | `a_known_signal_is_captured`, `sigrok_captures_and_opens_the_file`, `known_messages_are_found`, `a_trigger_has_its_own_limits` | A real FX2 |
 | RF-30 Exact errors (P0) | Tested | `known_kernel_errors_have_their_own_code`, `a_time_limit_never_promises_an_outcome` | |
 | RF-31 Everything is recorded (P0) | Tested | `the_intent_is_on_the_disk_before_the_write_happens`, `every_attempt_is_logged_once_with_its_result` | |
 | RF-32 No values from incomplete data (P0) | Tested | `a_corrupted_response_has_no_registers`, `a_capture_that_starts_midway_shows_nothing_false`, `missing_or_empty_data_gives_no_values` | |
@@ -129,5 +129,4 @@ Every P0 and P1 requirement of the PRD of 2026-12-23, with what proves it today 
 
 These depend on Germán, not on hardware:
 
-1. **RF-13**: whether edges stay refused on the bridges of the MVP, which cannot announce them, or the requirement moves to a later version.
-2. **PRU-12**: whether the bench also runs by itself in the homelab.
+1. **PRU-12**: whether the bench also runs by itself in the homelab.

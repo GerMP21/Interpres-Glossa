@@ -13,7 +13,10 @@ use std::{
 use clap::Subcommand;
 use interpres_client::{ApiError, Client, ErrorCode};
 use interpres_common::runner::{Outcome, Plan, Stopped, Write, writes};
-use interpres_common::script::{self, Script, Step};
+use interpres_common::{
+    pwm::{SLEEP_WARNING, signal_text},
+    script::{self, Script, Step},
+};
 use serde_json::json;
 
 use crate::{
@@ -114,6 +117,10 @@ fn announce(writes: &[Write]) -> String {
             write.text,
             f64::from(write.voltage_mv) / 1000.0
         );
+        if let Some(real) = &write.real {
+            let real = signal_text(real.period_ns, real.pulse_ns);
+            let _ = writeln!(text, "            The bridge makes {real}. {SLEEP_WARNING}");
+        }
     }
     text
 }
@@ -130,11 +137,16 @@ pub async fn run(
         Err(exit) => return Ok(Report::Ended(exit)),
     };
     let plan = Plan::new(script, &client.bridges().await?, chosen)?;
-    let writes = plan.writes();
+    let writes = plan.look(client).await?;
     if !writes.is_empty() {
         eprint!("{}", announce(&writes));
         if !yes {
-            confirm().await?;
+            confirm(
+                "Run it?",
+                "The writes of the script were not accepted. Nothing was sent",
+                "Review them, and answer `y` or add `--yes`.",
+            )
+            .await?;
         }
     }
     // Over SSH, each write may ask for the password.
@@ -149,9 +161,10 @@ pub async fn run(
     }
 }
 
-async fn confirm() -> Result<(), ApiError> {
+/// Asks a question that only `y` accepts.
+pub async fn confirm(question: &str, refused: &str, action: &str) -> Result<(), ApiError> {
     if io::stdin().is_terminal() {
-        eprint!("Run it? [y/N] ");
+        eprint!("{question} [y/N] ");
         let answer = tokio::task::spawn_blocking(|| {
             let mut answer = String::new();
             io::stdin().lock().read_line(&mut answer).map(|_| answer)
@@ -164,8 +177,8 @@ async fn confirm() -> Result<(), ApiError> {
     }
     Err(ApiError::new(
         ErrorCode::ConfirmationRequired,
-        "The writes of the script were not accepted. Nothing was sent",
-        "Review them, and answer `y` or add `--yes`.",
+        refused,
+        action,
     ))
 }
 

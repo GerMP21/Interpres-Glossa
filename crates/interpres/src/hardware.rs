@@ -23,7 +23,7 @@ use crate::infrared;
 use crate::logic;
 #[cfg(feature = "radio-spectrum")]
 use crate::radio;
-use crate::{adc, devices::Node, gpio, i2c, spi, uart, wifi};
+use crate::{adc, devices::Node, discovery::Label, gpio, i2c, onewire, pwm, spi, uart, wifi};
 
 /// Multicast group where udev announces devices, once their permissions are set.
 const UDEV_GROUP: u32 = 2;
@@ -40,9 +40,13 @@ type Measure = Arc<dyn Fn(&Node) -> Option<u32> + Send + Sync>;
 pub struct Adapters {
     pub i2c: Open<dyn i2c::Adapter>,
     pub gpio: Open<dyn gpio::Adapter>,
+    /// Tells apart the GPIO chips of a bridge.
+    pub gpio_label: Label,
     pub adc: Open<dyn adc::Adapter>,
     pub uart: Open<dyn uart::Adapter>,
     pub spi: Open<dyn spi::Adapter>,
+    pub onewire: Open<dyn onewire::Adapter>,
+    pub pwm: Open<dyn pwm::Adapter>,
     #[cfg(feature = "can-listen")]
     pub can: Open<dyn can::Interface>,
     #[cfg(feature = "infrared")]
@@ -69,15 +73,18 @@ impl Adapters {
         Self {
             i2c: Arc::new(|node| Box::new(i2c::KernelAdapter::new(node))),
             gpio: Arc::new(|node| Box::new(gpio::KernelAdapter::new(node))),
+            gpio_label: Arc::new(gpio::label),
             adc: Arc::new(|node| Box::new(adc::KernelAdapter::new(node))),
             uart: Arc::new(|node| Box::new(uart::KernelAdapter::new(node))),
             spi: Arc::new(|node| Box::new(spi::KernelAdapter::new(node))),
+            onewire: Arc::new(|node| Box::new(onewire::KernelAdapter::new(node))),
+            pwm: Arc::new(|node| Box::new(pwm::KernelAdapter::new(node))),
             #[cfg(feature = "can-listen")]
             can: Arc::new(|node| Box::new(can::KernelInterface::new(node))),
             #[cfg(feature = "infrared")]
             infrared: Arc::new(|node| Box::new(infrared::KernelAdapter::new(node))),
             #[cfg(feature = "logic-analyzer")]
-            logic: Arc::new(logic::Source::usb),
+            logic: Arc::new(logic::Source::of),
             #[cfg(feature = "radio-spectrum")]
             radio: Arc::new(radio::Source::usb),
             #[cfg(feature = "ble-capture")]

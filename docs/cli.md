@@ -32,6 +32,11 @@ The program is provisionally called `interpres-cli`. It never opens hardware its
 | `interpres-cli gpio set BUS LINE high\|low` | Makes a line an output until the command ends |
 | `interpres-cli gpio watch BUS LINE --every MS` | Reads a line periodically and shows its changes |
 | `interpres-cli adc read BUS CHANNEL` | Measures a [voltage](protocols/adc.md) |
+| `interpres-cli pwm show BUS` | Lists the [PWM](protocols/pwm.md) channels |
+| `interpres-cli pwm round BUS CHANNEL --period TIME --pulse TIME` | Says which signal the bridge would make, and does not make it |
+| `interpres-cli pwm set BUS CHANNEL --period TIME --pulse TIME` | Makes it until the command ends |
+| `interpres-cli onewire search BUS` | Looks for [1-Wire](protocols/one-wire.md) devices |
+| `interpres-cli onewire read BUS NUMBER` | Measures with a DS18B20 |
 | `interpres-cli loop read BUS INPUT --resistor OHMS` | Measures a [sensor of 4 to 20 mA](protocols/current-loop.md). `loop correct` changes the resistor of what was already measured |
 | `interpres-cli ir show BUS` | Says whether an [infrared](protocols/infrared.md) device receives, sends or both |
 | `interpres-cli ir record BUS FILE` | Saves the code of one button |

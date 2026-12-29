@@ -319,15 +319,26 @@ impl Stand {
         row.unwrap_or_else(|| panic!("no field {title}")).clone()
     }
 
+    /// Writes in the question for a name, once it is asked.
+    pub fn answer_name(&self, name: &str) {
+        let entries = |user: &Self| {
+            let widgets = user.widgets().into_iter();
+            let mut entries = widgets.filter_map(|w| w.downcast::<gtk::Entry>().ok());
+            entries.next_back()
+        };
+        self.until("it asks for a name", |user| entries(user).is_some());
+        entries(self).expect("it is there").set_text(name);
+    }
+
     /// A button, even if it is off.
     pub fn button(&self, text: &str) -> gtk::Button {
-        let label = self
-            .widgets()
-            .into_iter()
-            .find(|widget| text_of(widget).is_some_and(|own| own == text));
-        let label = label.unwrap_or_else(|| panic!("no button {text}"));
-        let button = label.ancestor(gtk::Button::static_type());
-        button.and_downcast().expect("it is in a button")
+        // A title can have the same text.
+        let widgets = self.widgets().into_iter();
+        let mut buttons = widgets
+            .filter(|widget| text_of(widget).is_some_and(|own| own == text))
+            .filter_map(|label| label.ancestor(gtk::Button::static_type()).and_downcast());
+        let button = buttons.next();
+        button.unwrap_or_else(|| panic!("no button {text}"))
     }
 
     /// The settings of a bus in a narrow window, which are in a sheet.
@@ -361,8 +372,23 @@ impl Stand {
 
     /// Everything must be reachable without scrolling sideways.
     pub fn expect_no_overflow(&self) {
-        // A new widget has no place yet.
-        self.rest();
+        // A new widget has no place yet, and a busy computer takes a while to give it one.
+        let start = Instant::now();
+        let wide = loop {
+            self.rest();
+            let wide = self.too_wide();
+            if wide.is_empty() || start.elapsed() > Duration::from_secs(5) {
+                break wide;
+            }
+        };
+        if !wide.is_empty() {
+            self.picture("failure");
+            panic!("too wide: {wide:#?}");
+        }
+    }
+
+    /// What goes past the sides of the window at this moment.
+    fn too_wide(&self) -> Vec<String> {
         // The theme draws header bars one pixel past each side.
         let limit = self.window.width() as f32 + 1.0;
         let mut wide = Vec::new();
@@ -380,10 +406,7 @@ impl Stand {
                 ));
             }
         }
-        if !wide.is_empty() {
-            self.picture("failure");
-            panic!("too wide: {wide:#?}");
-        }
+        wide
     }
 
     /// What any person needs from a screen: everything fits, and every control has a
@@ -445,7 +468,7 @@ impl Stand {
             let subject = widget.is::<SpectrumChart>()
                 || (widget.is_mapped()
                     && match &*widget.widget_name() {
-                        "chip-values" | "loop-values" => true,
+                        "chip-values" | "loop-values" | "heard-sensors" => true,
                         // They stay above the values, which matter more.
                         "loop-warnings" => !measured,
                         _ => false,
@@ -554,6 +577,9 @@ impl Stand {
     pub fn tab_through(&self) -> Vec<gtk::Widget> {
         // There is no focus in a window that has not been drawn yet.
         self.rest();
+        self.until("the window takes the focus", |user| {
+            user.window.child_focus(gtk::DirectionType::TabForward)
+        });
         gtk::prelude::GtkWindowExt::set_focus(&self.window, gtk::Widget::NONE);
         let mut reached: Vec<gtk::Widget> = Vec::new();
         let mut left = Vec::new();
@@ -729,11 +755,18 @@ fn is_of_a_reached_group(widget: &gtk::Widget, reached: &[gtk::Widget]) -> bool 
 
 /// Puts zeros in the times, the dates and the durations.
 fn without_times(text: &str) -> String {
+    // The times of a PWM signal are what somebody asked for, and do not change.
+    if text.contains("Hz, ") && text.ends_with(" %)") {
+        return text.into();
+    }
     let words: Vec<_> = text.split_inclusive([' ', '\n']).collect();
     let mut steady = String::new();
     for (position, word) in words.iter().enumerate() {
         let digits = word.bytes().filter(u8::is_ascii_digit).count();
         let letters = word.chars().any(char::is_alphabetic);
+        // The number of a 1-Wire device can have only digits.
+        let is_device = matches!(word.trim_end().split_once('-'), Some((own, number))
+            if own.len() == 2 && number.len() == 12);
         let is_time = digits >= 4 && word.contains(':')
             || digits >= 8 && word.contains('-')
             || digits >= 6 && word.matches('/').count() == 2;
@@ -744,7 +777,7 @@ fn without_times(text: &str) -> String {
         let is_number = word.trim_end().parse::<f64>().is_ok();
         if is_number && matches!(unit, Some("s" | "ms")) {
             steady += "0 ";
-        } else if is_time && !letters {
+        } else if is_time && !letters && !is_device {
             steady += &word.replace(|c: char| c.is_ascii_digit(), "0");
         } else {
             steady += word;

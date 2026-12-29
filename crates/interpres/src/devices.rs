@@ -14,7 +14,10 @@ use std::{
 
 use rustix::fs::{OFlags, major, minor};
 
-use crate::bridges::{self, Bridge, I2cClock, Protocol};
+use crate::{
+    bridges::{self, Analyzer, Bridge, I2cClock, Protocol},
+    onewire,
+};
 
 /// Why a node cannot be used.
 #[derive(Debug, Eq, PartialEq)]
@@ -27,6 +30,8 @@ pub enum Refusal {
     UnexpectedProtocol(&'static str),
     /// The kernel has another driver, or none, whose facts are not the known ones.
     OtherDriver(&'static str),
+    /// The kernel only offers it through files, and there nobody ends what a program starts.
+    NoNode,
     /// Its information could not be read. It may have been disconnected.
     Unreadable(String),
 }
@@ -43,6 +48,7 @@ impl fmt::Display for Refusal {
             }
             Self::UnexpectedProtocol(name) => write!(f, "{name} should not offer this bus"),
             Self::OtherDriver(driver) => write!(f, "it needs the kernel driver {driver}"),
+            Self::NoNode => write!(f, "the kernel gives no device node for it"),
             Self::Unreadable(error) => write!(f, "its information could not be read: {error}"),
         }
     }
@@ -73,8 +79,10 @@ impl Node {
             .ancestors()
             .find(|path| path.join("idVendor").is_file() && path.join("idProduct").is_file())
             .ok_or(Refusal::Internal)?;
-        // It also lists the interfaces of each device.
-        if protocol.is_whole_device() && usb != sysfs {
+        // It also lists the interfaces of each device. The analyzer of a board is a port.
+        let is_port = sysfs.parent().is_some_and(|parent| parent.ends_with("tty"));
+        let is_analyzer_port = protocol == Protocol::Logic && is_port;
+        if protocol.is_whole_device() && usb != sysfs && !is_analyzer_port {
             return Err(Refusal::Internal);
         }
         let vendor = read_id(&usb.join("idVendor")).map_err(unreadable)?;
@@ -84,10 +92,37 @@ impl Node {
         if !bridge.protocols.contains(&protocol) {
             return Err(Refusal::UnexpectedProtocol(bridge.name));
         }
+        if protocol == Protocol::Logic {
+            let port = match bridge.analyzer {
+                Some(Analyzer::Board(own)) => Some(own.interface),
+                _ => None,
+            };
+            let right = match port {
+                Some(port) => is_analyzer_port && usb_interface(&sysfs) == Some(port),
+                None => usb == sysfs,
+            };
+            if !right {
+                return Err(Refusal::UnexpectedProtocol(bridge.name));
+            }
+        }
+        // Its driver only has the file if the firmware and the kernel have 1-Wire.
+        if protocol == Protocol::OneWire && !sysfs.join(onewire::SWITCH).is_file() {
+            return Err(Refusal::UnexpectedProtocol(bridge.name));
+        }
+        // Only the chips with a node stop their signals when the program ends.
+        if protocol == Protocol::Pwm && !sysfs.join("dev").is_file() {
+            return Err(Refusal::NoNode);
+        }
         if let Some(driver) = bridge.needed_driver(protocol)
             && !has_driver(&sysfs, usb, driver)
         {
             return Err(Refusal::OtherDriver(driver));
+        }
+        if protocol == Protocol::Uart
+            && let Some(ports) = bridge.serial_ports
+            && !usb_interface(&sysfs).is_some_and(|own| ports.contains(&own))
+        {
+            return Err(Refusal::UnexpectedProtocol(bridge.name));
         }
         let name = entry
             .file_name()
@@ -136,15 +171,44 @@ impl Node {
         read_id(&self.usb.join("bcdDevice")).ok()
     }
 
+    /// The name that the bridge gives to itself, if it can be read.
+    #[must_use]
+    pub fn product(&self) -> Option<String> {
+        let text = fs::read_to_string(self.usb.join("product")).ok()?;
+        Some(text.trim().into())
+    }
+
+    /// Whether another program uses its USB device, whose number changes with its firmware.
+    #[must_use]
+    pub fn is_usb_analyzer(&self) -> bool {
+        self.protocol == Protocol::Logic && self.sysfs == self.usb
+    }
+
+    /// Number of its USB interface.
+    #[must_use]
+    pub fn interface(&self) -> Option<&str> {
+        usb_interface(&self.sysfs)
+    }
+
+    /// The adapter of an I2C bus is `i2c-9`, and its node is `i2c-9/i2c-dev/i2c-9`.
+    fn adapter(&self) -> Option<&Path> {
+        self.sysfs.parent()?.parent()
+    }
+
+    /// The name that the driver gives to the adapter of an I2C bus.
+    #[must_use]
+    pub fn adapter_name(&self) -> Option<String> {
+        let text = fs::read_to_string(self.adapter()?.join("name")).ok()?;
+        Some(text.trim().into())
+    }
+
     /// The clock that an I2C bus has now, if it is known.
     #[must_use]
     pub fn i2c_clock(&self) -> Option<u32> {
         match self.bridge.i2c.as_ref()?.clock {
             I2cClock::Fixed(hz) => Some(hz),
-            // The adapter is `i2c-9`, and the node is `i2c-9/i2c-dev/i2c-9`.
             I2cClock::Range { .. } => {
-                let adapter = self.sysfs.parent()?.parent()?;
-                let text = fs::read_to_string(adapter.join("bus_frequency")).ok()?;
+                let text = fs::read_to_string(self.adapter()?.join("bus_frequency")).ok()?;
                 text.trim().parse().ok()
             }
         }
@@ -174,8 +238,23 @@ impl Node {
             .write(write)
             .custom_flags((OFlags::NOFOLLOW | OFlags::NOCTTY | OFlags::NONBLOCK).bits() as i32)
             .open(dev.join(&self.name))?;
-        // Kernel numbers are reused, so the node may have changed since the check.
-        let metadata = file.metadata()?;
+        self.check_number(&file.metadata()?)?;
+        Ok(file)
+    }
+
+    /// Its path, for a program that opens it by itself.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it does not exist or its number now belongs to another device.
+    pub fn path(&self) -> io::Result<PathBuf> {
+        let path = Path::new("/dev").join(&self.name);
+        self.check_number(&fs::symlink_metadata(&path)?)?;
+        Ok(path)
+    }
+
+    /// Kernel numbers are reused, so the node may have changed since the check.
+    fn check_number(&self, metadata: &fs::Metadata) -> io::Result<()> {
         let number = format!("{}:{}", major(metadata.rdev()), minor(metadata.rdev()));
         let expected = fs::read_to_string(self.sysfs.join("dev"))?;
         if !metadata.file_type().is_char_device() || number != expected.trim() {
@@ -184,7 +263,7 @@ impl Node {
                 format!("{} now belongs to another device", self.name),
             ));
         }
-        Ok(file)
+        Ok(())
     }
 }
 
@@ -196,10 +275,48 @@ fn has_driver(node: &Path, usb: &Path, driver: &str) -> bool {
         .any(|link| link.file_name().is_some_and(|name| name == driver))
 }
 
+/// The number in a component such as `1-2:1.0`.
+fn usb_interface(node: &Path) -> Option<&str> {
+    node.components()
+        .filter_map(|part| part.as_os_str().to_str())
+        .find_map(|part| part.split_once(':')?.1.strip_prefix("1."))
+}
+
 fn read_id(path: &Path) -> io::Result<u16> {
     let text = fs::read_to_string(path)?;
     u16::from_str_radix(text.trim(), 16)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+}
+
+/// Adds the usable nodes of a protocol, from the directory of another one or its own.
+fn list(sysfs: &Path, protocol: Protocol, listed_by: Protocol, nodes: &mut Vec<Node>) {
+    let (directory, prefixes) = listed_by.sysfs();
+    // Missing when the kernel has no driver of that kind loaded.
+    let Ok(entries) = fs::read_dir(sysfs.join(directory)) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let known = name
+            .to_str()
+            .is_some_and(|name| prefixes.iter().any(|prefix| name.starts_with(prefix)));
+        if !known {
+            continue;
+        }
+        let path = if protocol == Protocol::OneWire {
+            let chip = fs::canonicalize(entry.path()).ok();
+            chip.as_deref().and_then(Path::parent).map(Path::to_owned)
+        } else {
+            Some(entry.path())
+        };
+        // Two chips can be inside the same device.
+        if let Some(path) = path
+            && let Ok(node) = Node::check(protocol, &path)
+            && !nodes.contains(&node)
+        {
+            nodes.push(node);
+        }
+    }
 }
 
 /// Lists the usable nodes. `sysfs` is `/sys` except in tests.
@@ -207,21 +324,10 @@ fn read_id(path: &Path) -> io::Result<u16> {
 pub fn scan(sysfs: &Path) -> Vec<Node> {
     let mut nodes = Vec::new();
     for protocol in Protocol::ALL {
-        let (directory, prefixes) = protocol.sysfs();
-        // Missing when the kernel has no driver of that kind loaded.
-        let Ok(entries) = fs::read_dir(sysfs.join(directory)) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let name = entry.file_name();
-            let known = name
-                .to_str()
-                .is_some_and(|name| prefixes.iter().any(|prefix| name.starts_with(prefix)));
-            if known && let Ok(node) = Node::check(protocol, &entry.path()) {
-                nodes.push(node);
-            }
-        }
+        list(sysfs, protocol, protocol, &mut nodes);
     }
+    // The analyzers that are a port of a board.
+    list(sysfs, Protocol::Logic, Protocol::Uart, &mut nodes);
     nodes.sort_by(|a, b| (&a.usb, a.protocol, &a.name).cmp(&(&b.usb, b.protocol, &b.name)));
     nodes
 }
@@ -278,6 +384,62 @@ mod tests {
         let vcan = tree.node(Protocol::Can.sysfs().0, "devices/virtual/net/vcan0");
         assert_eq!(Node::check(Protocol::Can, &vcan), Err(Refusal::Internal));
         assert_eq!(scan(tree.path()), []);
+    }
+
+    #[test]
+    fn the_analyzer_of_a_board_is_only_its_own_port() {
+        let tree = Sysfs::new();
+        tree.plug_pico("1-2", "0015", 0);
+        tree.plug_analyzer("1-3", true);
+        let of = |protocol| {
+            let nodes = scan(tree.path());
+            let nodes = nodes.iter().filter(|node| node.protocol() == protocol);
+            nodes.map(|node| node.name().to_owned()).collect::<Vec<_>>()
+        };
+        assert_eq!(of(Protocol::Logic), ["ttyACM4", "1-3"]);
+        assert_eq!(
+            of(Protocol::Uart),
+            ["ttyACM0", "ttyACM1", "ttyACM2", "ttyACM3"]
+        );
+        let entry = |path: &str| tree.path().join(path);
+        // Neither the whole board, nor the port of an analyzer that is a USB device.
+        tree.node(
+            "bus/usb/devices",
+            "devices/pci0000:00/0000:00:14.0/usb1/1-2",
+        );
+        assert!(Node::check(Protocol::Logic, &entry("bus/usb/devices/1-2")).is_err());
+        assert!(Node::check(Protocol::Logic, &entry("class/tty/ttyACM0")).is_err());
+        assert!(Node::check(Protocol::Logic, &entry("bus/usb/devices/1-3:1.0")).is_err());
+    }
+
+    #[test]
+    fn only_the_board_has_a_1_wire_bus() {
+        let tree = Sysfs::new();
+        tree.plug_pico("1-2", "0015", 0);
+        tree.load_pico("1-2", ["pico-i2c", "dln2-spi", "pico-gpio", "pico-adc"], 9);
+        let of = || {
+            let nodes = scan(tree.path());
+            let nodes = nodes.into_iter();
+            let nodes = nodes.filter(|node| node.protocol() == Protocol::OneWire);
+            nodes.collect::<Vec<_>>()
+        };
+        assert_eq!(of(), [], "its driver has no 1-Wire");
+        tree.pico_onewire("1-2", None);
+        // Some kernels show two chips in the same device.
+        tree.pico_gpio("1-2", "other", 10);
+        let nodes = of();
+        assert_eq!(nodes.len(), 1);
+        assert_eq!(nodes[0].name(), "dln2-gpio.1.auto");
+        // One of the computer, and an adapter that is not a known bridge.
+        tree.plug("1-3", "04fa", "2490", None);
+        for path in [
+            "devices/w1_bus_master1",
+            "devices/pci0000:00/0000:00:14.0/usb1/1-3/w1_bus_master2",
+        ] {
+            let entry = tree.node("bus/w1/devices", path);
+            assert!(Node::check(Protocol::OneWire, &entry).is_err());
+        }
+        assert_eq!(of().len(), 1);
     }
 
     #[test]

@@ -127,6 +127,14 @@ pub fn from_kernel(bus: &str, bridge: &Bridge, error: &io::Error) -> ApiError {
             "Check the wiring and the bridge's connection.",
         ),
     };
+    // Some drivers tell apart what others do not.
+    let i2c = bus
+        .rsplit('/')
+        .next()
+        .is_some_and(|own| own.starts_with("i2c"));
+    let own = bridge.i2c_errors.iter().filter(|_| i2c);
+    let own = own.into_iter().find(|(own, ..)| Some(*own) == errno);
+    let (message, action) = own.map_or((message, action), |(_, message, action)| (message, action));
     let mut result = ApiError::new(code, format!("{message} ({error})"), action).on_bus(bus);
     result.errno = error.raw_os_error();
     result
@@ -194,6 +202,26 @@ mod tests {
         ] {
             assert_eq!(kernel(mcp2221(), errno).code, code, "{errno:?}");
         }
+    }
+
+    #[test]
+    fn a_driver_that_tells_errors_apart_has_its_own_texts() {
+        let pico = bridges::find(0x1d50, 0x6170).expect("it is in the table");
+        for (errno, code, text) in [
+            (Errno::NXIO, ErrorCode::NoResponse, "No response observed"),
+            (Errno::IO, ErrorCode::BusFailure, "refused a byte"),
+            (Errno::TIMEDOUT, ErrorCode::Timeout, "outcome is unknown"),
+            (Errno::AGAIN, ErrorCode::BusFailure, "Another master"),
+        ] {
+            let error = kernel(pico, errno);
+            assert_eq!(error.code, code);
+            assert!(error.message.contains(text), "{error}");
+        }
+        let failure = Failure::Kernel(Errno::IO.into());
+        let error = explain("x/i2c2", pico, LIMIT, &failure);
+        assert!(error.message.contains("refused a byte"), "{error}");
+        let error = explain("x/spi", pico, LIMIT, &failure);
+        assert!(!error.message.contains("refused a byte"), "{error}");
     }
 
     #[test]

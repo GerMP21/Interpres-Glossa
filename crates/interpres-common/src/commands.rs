@@ -4,9 +4,18 @@
 //! One operation over a bus as a line of text. The interactive mode and the scripts
 //! share it.
 
-use interpres_decoders::profiles::{self, Profile, Step};
+use std::time::Duration;
 
-use crate::syntax::{self, I2cTransfer, SpiTransfer, SyntaxError};
+use interpres_client::GpioEdge;
+use interpres_decoders::{
+    onewire::{DS18B20, Number},
+    profiles::{self, Profile, Step},
+};
+
+use crate::{
+    pwm::{self, Wanted},
+    syntax::{self, I2cTransfer, SpiTransfer, SyntaxError},
+};
 
 /// Describes a word that starts a line.
 pub struct Entry {
@@ -31,9 +40,12 @@ const fn entry(
     }
 }
 
+/// The longest watch of a line of text, which cannot be interrupted.
+const LONGEST_WATCH: Duration = Duration::from_secs(60);
+
 const VOLTAGE: &str = "Declare the circuit's voltage, which writes need";
 
-pub const COMMANDS: [Entry; 14] = [
+pub const COMMANDS: [Entry; 22] = [
     entry(
         "i2c",
         "[",
@@ -66,6 +78,12 @@ pub const COMMANDS: [Entry; 14] = [
         "set LINE high|low",
         "Make a line an output until `release` or leaving the bus",
     ),
+    entry(
+        "gpio",
+        "watch",
+        "watch LINE... [rising|falling|both] TIME",
+        "Count the edges of some lines during a time, up to 60s",
+    ),
     entry("gpio", "release", "release", "Return every output to input"),
     entry(
         "adc",
@@ -73,6 +91,33 @@ pub const COMMANDS: [Entry; 14] = [
         "read CHANNEL [VOLTS]",
         "Measure a channel, with the reference that you measured",
     ),
+    entry(
+        "onewire",
+        "search",
+        "search",
+        "Look for devices. This sends commands to the bus",
+    ),
+    entry(
+        "onewire",
+        "measure",
+        "measure NUMBER",
+        "Measure once with a DS18B20",
+    ),
+    entry("onewire", "voltage", "voltage 3.3|5", VOLTAGE),
+    entry(
+        "pwm",
+        "round",
+        "round CHANNEL PERIOD PULSE",
+        "Show the signal that the bridge would make, such as `round 0 20ms 1.5ms`",
+    ),
+    entry(
+        "pwm",
+        "set",
+        "set CHANNEL PERIOD PULSE",
+        "Make a signal until `release` or leaving the bus",
+    ),
+    entry("pwm", "release", "release", "Stop every signal"),
+    entry("pwm", "voltage", "voltage 3.3|5", VOLTAGE),
     entry("i2c", "voltage", "voltage 3.3|5", VOLTAGE),
     entry("gpio", "voltage", "voltage 3.3|5", VOLTAGE),
     entry(
@@ -106,9 +151,19 @@ pub enum Command {
     List,
     Get(u32),
     Set(u32, bool),
+    /// The edges of some lines during a time.
+    Watch(Vec<u32>, GpioEdge, Duration),
     Release,
     /// A channel, and its reference in millivolts.
     Read(u32, Option<u32>),
+    /// The devices of a 1-Wire bus.
+    Search,
+    /// The temperature of a DS18B20.
+    Measure(Number),
+    /// The signal that a channel would make.
+    Round(u32, Wanted),
+    /// A signal in a channel.
+    Signal(u32, Wanted),
     /// Millivolts.
     Voltage(u32),
 }
@@ -156,7 +211,9 @@ impl Command {
         match self {
             Self::Transfer { transfer, .. } => !transfer.only_reads(),
             // Any byte may be a write for the chip.
-            Self::Set(..) | Self::Spi { .. } => true,
+            Self::Set(..) | Self::Signal(..) | Self::Spi { .. } => true,
+            // In 1-Wire even reading sends commands.
+            Self::Search | Self::Measure(_) => true,
             // A chip can also be asleep, which is only known when it is read.
             Self::Chip(chip) => chip.profile().is_ok_and(|(profile, settings)| {
                 let steps = (profile.steps)(&settings);
@@ -185,7 +242,11 @@ pub fn parse(line: &str, protocol: Option<&str>) -> Result<Command, SyntaxError>
         return fail(start, format!("`{word}` is not a command"));
     }
     if !needed.iter().any(|own| Some(*own) == protocol) {
-        let article = if needed[0] == "gpio" { "a" } else { "an" };
+        let article = if ["gpio", "onewire", "pwm"].contains(&needed[0]) {
+            "a"
+        } else {
+            "an"
+        };
         let needed = needed.join(" or ");
         return fail(start, format!("`{name}` needs {article} {needed} bus"));
     }
@@ -253,7 +314,38 @@ pub fn parse(line: &str, protocol: Option<&str>) -> Result<Command, SyntaxError>
             }
             Command::Chip(chip)
         }
+        "search" => Command::Search,
+        "measure" => {
+            let (position, word) = argument("The number of the thermometer")?;
+            match word.parse::<Number>() {
+                Ok(number) if number.family() == DS18B20 => Command::Measure(number),
+                Ok(_) => {
+                    let message = "Only a DS18B20 can be read, whose number starts with `28-`";
+                    return fail(position, message.into());
+                }
+                Err(error) => return fail(position, format!("`{word}`: {error}")),
+            }
+        }
         "list" => Command::List,
+        "round" | "set" if protocol == Some("pwm") => {
+            let channel = numeric(argument("The channel")?)?;
+            let mut time = |what: &str| {
+                let (position, word) = argument(what)?;
+                pwm::parse_time(word).map_err(|error| SyntaxError {
+                    position,
+                    message: format!("`{word}`: {error}"),
+                })
+            };
+            let wanted = Wanted {
+                period_ns: time("The period, such as `20ms`,")?,
+                pulse_ns: time("The pulse, such as `1.5ms`,")?,
+            };
+            if name == "set" {
+                Command::Signal(channel, wanted)
+            } else {
+                Command::Round(channel, wanted)
+            }
+        }
         "get" => Command::Get(numeric(argument("The line")?)?),
         "set" => {
             let line = numeric(argument("The line")?)?;
@@ -262,6 +354,26 @@ pub fn parse(line: &str, protocol: Option<&str>) -> Result<Command, SyntaxError>
                 (_, "low") => Command::Set(line, false),
                 (position, _) => return fail(position, "Use `high` or `low`".into()),
             }
+        }
+        "watch" => {
+            let mut lines = vec![numeric(argument("The line")?)?];
+            let mut edge = GpioEdge::Both;
+            let time = loop {
+                match argument("The time, such as `2s`,")? {
+                    (_, "rising") => edge = GpioEdge::Rising,
+                    (_, "falling") => edge = GpioEdge::Falling,
+                    (_, "both") => edge = GpioEdge::Both,
+                    (position, word) if word.ends_with('s') => {
+                        let time = parse_time(position, word)?;
+                        if time > LONGEST_WATCH {
+                            return fail(position, "The longest time is `60s`".into());
+                        }
+                        break time;
+                    }
+                    word => lines.push(numeric(word)?),
+                }
+            };
+            Command::Watch(lines, edge, time)
         }
         "release" => Command::Release,
         "read" => {
@@ -287,6 +399,24 @@ pub fn parse(line: &str, protocol: Option<&str>) -> Result<Command, SyntaxError>
         Some((position, _)) => fail(position, "Nothing else was expected".into()),
         None => Ok(command),
     }
+}
+
+/// A time with its unit.
+pub(crate) fn parse_time(position: usize, text: &str) -> Result<Duration, SyntaxError> {
+    let (digits, unit) = match (text.strip_suffix("ms"), text.strip_suffix('s')) {
+        (Some(digits), _) => (digits, 1),
+        (None, Some(digits)) => (digits, 1000),
+        _ => {
+            let message = format!("`{text}` needs a unit, such as `100ms` or `2s`");
+            return Err(SyntaxError::new(position, message));
+        }
+    };
+    let number = Some(digits).filter(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
+    let Some(number) = number.and_then(|digits| digits.parse::<u64>().ok()) else {
+        let message = format!("`{text}` is not a time such as `100ms` or `2s`");
+        return Err(SyntaxError::new(position, message));
+    };
+    Ok(Duration::from_millis(number.saturating_mul(unit)))
 }
 
 /// A line without its first word. Spaces keep the positions of the errors.

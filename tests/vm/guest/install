@@ -17,6 +17,7 @@ for program in interpres interpres-cli interpres-ble-capture; do
     strip -o "/usr/bin/$program" "$built/$program"
 done
 strip -o /usr/lib/interpres-test/simulated-buses "$built/examples/simulated-buses"
+strip -o /usr/lib/interpres-test/pulses "$built/examples/pulses"
 # The tests of the window, if they were compiled.
 if [ -e "$built/glossa-ui-tests" ]; then
     strip -o /usr/lib/interpres-test/glossa-ui "$built/glossa-ui-tests"
@@ -33,6 +34,13 @@ install -Dm 644 "$files/config/flags.toml" /etc/interpres/flags.toml
 # Programs of other projects, from tests/vm/build-tools.
 if [ -d "${CARGO_TARGET_DIR:-$root/target}/vm-tools" ]; then
     install -m 755 "${CARGO_TARGET_DIR:-$root/target}/vm-tools"/* /usr/local/bin
+fi
+
+# The program of the logic analyzers, if this computer does not have it.
+pico=$(realpath -m "${CARGO_TARGET_DIR:-$root/target}")/vm-pico
+if [ ! -e /usr/bin/sigrok-cli ] && [ -d "$pico/sigrok" ]; then
+    install -m 755 "$pico/sigrok/bin/sigrok-cli" /usr/bin
+    cp --update=none "$pico"/sigrok/lib/* /usr/lib
 fi
 
 systemd-sysusers interpres.conf

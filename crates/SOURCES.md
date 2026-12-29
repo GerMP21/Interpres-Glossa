@@ -18,8 +18,10 @@ The decoders have [their own list](interpres-decoders/SOURCES.md). This one cove
 | `ble-capture/src/monitor.rs` | The manual page `hci(7)`, and the public header `linux/sock_diag.h` for one position. |
 | `interpres/src/infrared.rs` | [LIRC of the kernel for programs](https://docs.kernel.org/userspace-api/media/rc/lirc-dev-intf.html), and the numbers of the public header `linux/lirc.h`. |
 | `interpres-common/src/infrared.rs` | The manual page `ir-ctl(1)` of v4l-utils: its text for pulses and spaces. |
+| `interpres/src/pwm.rs` | The public header `linux/pwm.h` of Linux: the requests, the structure and what each field means. What the driver of the Pico does with them was observed on 2026-12-28 with Linux 7.3.9 and its emulator. |
+| `interpres/src/onewire/netlink.rs` | [Communication with 1-Wire over the connector](https://docs.kernel.org/w1/w1-netlink.html), in the documentation of Linux, and the numbers of the public headers `linux/connector.h` and `linux/netlink.h`. That document does not give the numbers of the messages nor what a reset without devices returns, and it does not say that its command to search leaves the bus locked: all of it was observed on 2026-12-28 with Linux 7.3.9 in the VM. |
 | `interpres/src/wifi/kernel.rs` | Numbers of the public headers `linux/netlink.h`, `linux/genetlink.h` and `linux/nl80211.h`. |
-| `interpres/src/capture.rs` and the other users of `sigrok-cli` | What version 0.7.2 answers when it runs. |
+| `interpres/src/capture.rs` and the other users of `sigrok-cli` | What version 0.7.2 answers when it runs, also with its driver `ols` against the emulator of the Pico: how many bytes and samples arrive, and that it waits forever without them. |
 | `interpres/src/radio/sensors.rs`, `interpres-common/src/sensors.rs` | What `rtl_433` 25.12 answers when it runs: the names of its fields, from the first line of `-F csv` with `-C si`. What `mic` and `battery_ok` mean is in its [data format](https://triq.org/rtl_433/DATA_FORMAT.html). Its code was not read. |
 | `interpres/src/radio.rs` | What `rtl_test` and `rtl_power` 2.0.3 answer when they run. The ranges of the tuners are in the tables below. |
 
@@ -63,6 +65,7 @@ What `interpres/src/bridges.rs` says besides the limits of the drivers. Without 
 |---|---|
 | MCP2221: 10 bits, and from 3.0 to 5.5 V | [Datasheet of the MCP2221A](https://www.farnell.com/datasheets/2182406.pdf), Microchip |
 | CP2112: its pins accept 3.3 V and 5 V, with a highest input of 5.8 V if its VIO is over 2.2 V | [Datasheet of the CP2112](https://mouser.com/pdfdocs/CP2112.pdf), Silicon Labs, revision 1.2 |
+| Pico USB I/O Board: clocks, modes, longest transfers, errors, 12 bits and its channels, 3.3 V, pins, the one that is only an output, slowest serial speed, serial errors, firmware 0.15, drivers and names | Its [`INTEGRATION.md`](https://github.com/GerMP21/pico-io-bridge/blob/a287892/INTEGRATION.md), at the commit `a287892` of 2026-12-28. Nothing of its module was copied, and nobody has checked it with a real board |
 | Reason for the lack of edges | The drivers `hid-mcp2221` and `hid-cp2112`, and our module for the CH347 |
 
 ## USB identifiers

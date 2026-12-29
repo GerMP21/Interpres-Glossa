@@ -27,11 +27,12 @@ done
 modprobe i2c-dev
 modprobe i2c-stub chip_addr=0x76
 
-# GPIO: one chip with 8 lines.
+# GPIO: one chip with 8 lines, and the label that the driver of the Pico gives.
 modprobe gpio-sim
 chip=/sys/kernel/config/gpio-sim/interpres
 mkdir -p "$chip/bank"
 echo 8 >"$chip/bank/num_lines"
+echo pico-gpio >"$chip/bank/label"
 echo 1 >"$chip/live"
 udevadm settle
 

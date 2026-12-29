@@ -289,6 +289,7 @@ fn traffic_ends() {
 fn spanish() {
     let (equipment, user) = open("Bluetooth LE");
     user.press("Buscar dispositivos");
+    user.expect("Buscando dispositivos…");
     equipment.announce(STATION, None, -61);
     user.expect("Sin nombre");
     user.expect("1 dispositivo oído");

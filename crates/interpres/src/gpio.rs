@@ -3,17 +3,28 @@
 
 //! GPIO lines. An output belongs to a client and returns to input after it.
 
-use std::{collections::BTreeMap, io, path::PathBuf, time::Duration};
+use std::{
+    collections::BTreeMap,
+    io,
+    path::PathBuf,
+    sync::{Arc, Weak},
+    time::Duration,
+};
 
 use gpiocdev::{
     Chip, Request,
-    line::{Direction, Value},
+    line::{Direction, EdgeDetection, EdgeKind, EventClock, Value},
 };
-use interpres_client::{GpioDirection, GpioLine};
+use interpres_client::{GpioDirection, GpioEdge, GpioLine};
 use rustix::io::Errno;
 use serde_json::json;
 
-use crate::{authorization::WritePermit, devices::Node, operations::Recorded};
+use crate::{
+    authorization::WritePermit,
+    devices::Node,
+    edges::{self, Edge},
+    operations::Recorded,
+};
 
 /// Limit of an operation. The MCP2221 driver waits up to 4 s for its bridge.
 pub const LIMIT: Duration = Duration::from_secs(10);
@@ -47,18 +58,73 @@ pub trait Adapter: Send {
     /// Lines that are kept as outputs.
     fn outputs(&self) -> Vec<u32>;
 
-    /// Returns an output to input and stops keeping it.
+    /// Returns an output to input and stops keeping it. One that can only be an output
+    /// goes low instead.
     ///
     /// # Errors
     ///
-    /// Passes on the kernel's error. The line may still be an output.
-    fn release(&mut self, line: u32) -> io::Result<()>;
+    /// Passes on the kernel's error. The line may still be on.
+    fn release(&mut self, line: u32) -> io::Result<Left>;
+
+    /// Watches the edges of some lines, which become inputs. One request has all of them,
+    /// so their order is the one of the kernel.
+    ///
+    /// # Errors
+    ///
+    /// Passes on the kernel's error. `EBUSY` means that something else has a line.
+    fn watch(&mut self, lines: &[u32], edge: GpioEdge) -> io::Result<Box<dyn edges::Source>>;
+
+    /// Lines that are being watched.
+    fn watched(&self) -> Vec<u32>;
+}
+
+/// The label of a chip, which says who has its lines.
+///
+/// # Errors
+///
+/// Fails if the chip cannot be opened or belongs to another device now.
+pub fn label(node: &Node) -> io::Result<String> {
+    let chip = Chip::from_path(KernelAdapter::new(node).path()?).map_err(kernel_error)?;
+    Ok(chip.info().map_err(kernel_error)?.label)
 }
 
 /// A chip of this computer, already checked to belong to a bridge.
 pub struct KernelAdapter {
     node: Node,
     outputs: BTreeMap<u32, Request>,
+    /// The lines that are watched, while they are.
+    watched: (Vec<u32>, Weak<Request>),
+}
+
+/// Edges read at once.
+const BATCH: usize = 256;
+
+struct KernelSource {
+    request: Arc<Request>,
+    buffer: Vec<u64>,
+}
+
+impl edges::Source for KernelSource {
+    fn read(&mut self, limit: Duration) -> io::Result<Vec<Edge>> {
+        let request = &self.request;
+        if !request.wait_edge_event(limit).map_err(kernel_error)? {
+            return Ok(Vec::new());
+        }
+        let words = request.read_edge_events_into_slice(&mut self.buffer);
+        let words = words.map_err(kernel_error)?;
+        let events = self.buffer[..words].chunks_exact(request.edge_event_u64_size());
+        events
+            .map(|event| {
+                let event = request.edge_event_from_slice(event).map_err(kernel_error)?;
+                Ok(Edge {
+                    line: event.offset,
+                    rising: event.kind == EdgeKind::Rising,
+                    time_ns: event.timestamp_ns,
+                    number: event.line_seqno,
+                })
+            })
+            .collect()
+    }
 }
 
 impl KernelAdapter {
@@ -67,6 +133,7 @@ impl KernelAdapter {
         Self {
             node: node.clone(),
             outputs: BTreeMap::new(),
+            watched: (Vec::new(), Weak::new()),
         }
     }
 
@@ -110,6 +177,11 @@ impl Adapter for KernelAdapter {
         if let Some(request) = self.outputs.get(&line) {
             return request.value(line).map(Into::into).map_err(kernel_error);
         }
+        if self.watched.0.contains(&line)
+            && let Some(request) = self.watched.1.upgrade()
+        {
+            return request.value(line).map(Into::into).map_err(kernel_error);
+        }
         let request = Request::builder()
             .on_chip(self.path()?)
             .with_consumer(CONSUMER)
@@ -143,15 +215,52 @@ impl Adapter for KernelAdapter {
         self.outputs.keys().copied().collect()
     }
 
-    fn release(&mut self, line: u32) -> io::Result<()> {
+    fn release(&mut self, line: u32) -> io::Result<Left> {
+        let only_output = self.node.bridge().only_outputs.contains(&line);
+        let left = if only_output { Left::Low } else { Left::Input };
         let Some(request) = self.outputs.get(&line) else {
-            return Ok(());
+            return Ok(left);
         };
+        if only_output {
+            let low = request.set_value(line, Value::Inactive);
+            low.map_err(kernel_error)?;
+            self.outputs.remove(&line);
+            return Ok(left);
+        }
         let mut config = request.config();
         config.with_line(line).as_input();
         request.reconfigure(&config).map_err(kernel_error)?;
         self.outputs.remove(&line);
-        Ok(())
+        Ok(left)
+    }
+
+    fn watch(&mut self, lines: &[u32], edge: GpioEdge) -> io::Result<Box<dyn edges::Source>> {
+        let edge = match edge {
+            GpioEdge::Rising => EdgeDetection::RisingEdge,
+            GpioEdge::Falling => EdgeDetection::FallingEdge,
+            GpioEdge::Both => EdgeDetection::BothEdges,
+        };
+        let request = Request::builder()
+            .on_chip(self.path()?)
+            .with_consumer(CONSUMER)
+            .with_lines(lines)
+            .as_input()
+            .with_edge_detection(edge)
+            .with_event_clock(EventClock::Realtime)
+            .with_kernel_event_buffer_size(edges::BUFFER)
+            .request()
+            .map_err(kernel_error)?;
+        let request = Arc::new(request);
+        self.watched = (lines.to_vec(), Arc::downgrade(&request));
+        let buffer = vec![0; BATCH * request.edge_event_u64_size()];
+        Ok(Box::new(KernelSource { request, buffer }))
+    }
+
+    fn watched(&self) -> Vec<u32> {
+        match self.watched.1.strong_count() {
+            0 => Vec::new(),
+            _ => self.watched.0.clone(),
+        }
     }
 }
 
@@ -189,6 +298,10 @@ pub fn set(
     high: bool,
     permit: &WritePermit,
 ) -> io::Result<Level> {
+    if adapter.watched().contains(&line) {
+        let message = format!("Line {line} is being watched, so it stays an input");
+        return Err(io::Error::new(io::ErrorKind::Unsupported, message));
+    }
     adapter.set(line, high, permit)?;
     if adapter.get(line)? == high {
         return Ok(Level { line, high });
@@ -201,20 +314,32 @@ pub fn set(
     )))
 }
 
+/// How a line stays after its release.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Left {
+    Input,
+    /// It can only be an output.
+    Low,
+}
+
 /// Returns every output to input, even if some of them fail.
 ///
 /// # Errors
 ///
 /// Passes on the first error, after trying all of them.
 pub fn release_all(adapter: &mut dyn Adapter) -> io::Result<Released> {
-    let lines = adapter.outputs();
+    let mut released = Released::default();
     let mut failure = None;
-    for line in &lines {
-        if let Err(error) = adapter.release(*line) {
-            failure.get_or_insert(error);
+    for line in adapter.outputs() {
+        match adapter.release(line) {
+            Ok(Left::Input) => released.inputs.push(line),
+            Ok(Left::Low) => released.low.push(line),
+            Err(error) => {
+                failure.get_or_insert(error);
+            }
         }
     }
-    failure.map_or(Ok(Released(lines)), Err)
+    failure.map_or(Ok(released), Err)
 }
 
 /// Value of a line.
@@ -230,13 +355,22 @@ impl Recorded for Level {
     }
 }
 
-/// Lines that are inputs again.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Released(pub Vec<u32>);
+/// How the lines were left.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Released {
+    /// Inputs again.
+    pub inputs: Vec<u32>,
+    /// They can only be outputs.
+    pub low: Vec<u32>,
+}
 
 impl Recorded for Released {
     fn details(&self) -> serde_json::Value {
-        json!({ "inputs": self.0 })
+        let mut details = json!({ "inputs": self.inputs });
+        if !self.low.is_empty() {
+            details["low"] = json!(self.low);
+        }
+        details
     }
 }
 
@@ -283,7 +417,7 @@ mod tests {
         // It is still an output, so it must be released too.
         assert_eq!(adapter.outputs(), [0, 1]);
         let released = release_all(&mut *adapter).expect("it works");
-        assert_eq!(released, Released(vec![0, 1]));
+        assert_eq!((released.inputs, released.low), (vec![0, 1], vec![]));
         assert!(chip.outputs().is_empty());
     }
 
@@ -297,6 +431,22 @@ mod tests {
         chip.fail_release(1);
         assert!(release_all(&mut *adapter).is_err());
         assert_eq!(chip.outputs(), [1]);
+    }
+
+    #[test]
+    fn a_line_that_can_only_be_an_output_goes_low() {
+        let chip = GpioChip::new(4);
+        chip.only_output(2);
+        let mut adapter = chip.adapter();
+        for line in [1, 2] {
+            set(&mut *adapter, line, true, &permit()).expect("it works");
+        }
+        let released = release_all(&mut *adapter).expect("it works");
+        let details = released.details();
+        assert_eq!(details, json!({ "inputs": [1], "low": [2] }));
+        assert_eq!(chip.outputs(), [2]);
+        assert!(!adapter.get(2).expect("it reads"));
+        assert!(adapter.outputs().is_empty());
     }
 
     #[test]

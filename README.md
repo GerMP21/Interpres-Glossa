@@ -2,7 +2,7 @@
 
 **English** | [Español](README-ES.md)
 
-Find out what a circuit, a machine or a device is saying, from a Linux laptop. Connect a common USB adapter, read I2C, SPI, serial, CAN or Modbus, and give your client a report of what you saw.
+Find out what a circuit, a machine or a device is saying, from a Linux laptop. Connect a [Raspberry Pi Pico H](#get-started-with-a-raspberry-pi-pico-h) or another USB adapter, read I2C, SPI, serial, CAN or Modbus, and give your client a report of what you saw.
 
 > **Nothing has been accepted on real hardware yet.** Everything was tested with simulated devices, and part of it in a virtual machine. Read [what was tested](docs/guide/what-was-tested.md) before you rely on it.
 
@@ -18,6 +18,7 @@ Find out what a circuit, a machine or a device is saying, from a Linux laptop. C
 </details>
 
 - [Install](#install)
+- [Get started with a Raspberry Pi Pico H](#get-started-with-a-raspberry-pi-pico-h)
 - [Try it without hardware, or with only a USB cable](#try-it-without-hardware-or-with-only-a-usb-cable)
 - [What you need for each task](#what-you-need-for-each-task)
 - [How to](#how-to)
@@ -81,6 +82,31 @@ modbus_read = true
 
 [The complete guide](docs/installation-pc.md) has the optional programs, how to update and how to remove it. On a computer without a screen, use `packaging/arch/build --without-glossa`. The OnePlus 6 is [planned](docs/installation-phone.md).
 
+## Get started with a Raspberry Pi Pico H
+
+One cheap board and its [firmware](https://github.com/GerMP21/pico-io-bridge) give almost everything that a circuit of 3.3 V needs. **It is the way to start that we propose.**
+
+> It is experimental, and off until you turn it on. It was only tested with an emulator: **nobody has used a real one with Interpres yet.** The firmware has no release to download yet, so you build it or take the last one that was compiled.
+
+With only the board, its cable and some wires, you can:
+
+- turn on its LED, and send bytes from one of its pins to another, to learn each bus without risking a circuit;
+- count the pulses of a signal, and make one;
+- measure from 0 to 3.3 V;
+- see 16 signals at once with its logic analyzer, and decode them.
+
+Add a sensor, a thermometer, a servo, a flash memory or the serial console of another board, and it reads, moves or copies them.
+
+1. [Prepare the board](docs/pico.md#prepare-it): its firmware, its rule and its kernel module.
+2. Put `pico = true` in `/etc/interpres/flags.toml`, and run `sudo systemctl restart interpres`.
+3. Connect it with nothing in its pins, and look at it with `interpres-cli bridges`.
+
+- **All its pins are of 3.3 V. 5 V destroys it.** Measure your circuit first.
+- **It is not for CAN, RS-232, RS-485 or machines.** It has no isolation.
+- **Not a Pico 2**, which has another chip.
+
+[Everything that works with only a Raspberry Pi Pico H](docs/guide/with-a-raspberry-pi-pico.md)
+
 ## Try it without hardware, or with only a USB cable
 
 ### With nothing connected
@@ -130,7 +156,7 @@ If your board has a USB to serial chip, the cable is enough to use its **serial 
 It works with the chips CP210x, CH340, FTDI and some of MaxLinear. `interpres-cli bridges` shows the board if its chip is known.
 
 - **A cable alone gives no I2C, SPI, GPIO or CAN.** Those need an adapter.
-- **An original Arduino Uno and a Raspberry Pi Pico do not appear**, because they have another type of USB.
+- **An original Arduino Uno, and a Raspberry Pi Pico with another program than [this firmware](docs/pico.md), do not appear**, because they have another type of USB.
 - **Opening the port can restart the board.**
 
 [Everything that works with a USB cable](docs/guide/with-a-usb-cable.md)
@@ -139,22 +165,24 @@ It works with the chips CP210x, CH340, FTDI and some of MaxLinear. `interpres-cl
 
 | To work with | You need | Tested |
 |---|---|---|
-| Serial consoles, UART and RS-232 | An FTDI, CP210x, CH340, MaxLinear or MCP2221 adapter, of the right voltage | Simulated |
-| I2C sensors and memories | MCP2221 or CP2112 | Simulated and virtual machine |
-| GPIO | MCP2221 or CP2112 | Simulated and virtual machine |
-| Analog inputs | MCP2221 | Simulated |
+| Serial consoles, UART and RS-232 | An FTDI, CP210x, CH340, MaxLinear or MCP2221 adapter, of the right voltage, or a [Raspberry Pi Pico](docs/pico.md) at 3.3 V | Simulated; with the Pico also in a virtual machine |
+| I2C sensors and memories | MCP2221, CP2112 or a [Raspberry Pi Pico](docs/pico.md) | Simulated and virtual machine |
+| GPIO | MCP2221, CP2112 or a [Raspberry Pi Pico](docs/pico.md), the only one that announces edges | Simulated and virtual machine |
+| Analog inputs | MCP2221 or a [Raspberry Pi Pico](docs/pico.md) | Simulated; with the Pico also in a virtual machine |
 | Sensors of 4 to 20 mA | A resistor and an MCP2221, alone or with an ADS1115. [Read how to connect it first](docs/protocols/current-loop.md) | Simulated |
-| SPI, and copies of flash memories | CH341A. Some drive 5 V: [measure it first](docs/protocols/spi.md#ch341a) | Simulated |
+| SPI, and copies of flash memories | CH341A. Some drive 5 V: [measure it first](docs/protocols/spi.md#ch341a). Or a [Raspberry Pi Pico](docs/pico.md), at 3.3 V | Simulated; with the Pico also in a virtual machine |
 | CAN, J1939 and ISOBUS (off) | An isolated adapter with candleLight or CANnectivity firmware | Simulated; CAN also in a virtual machine |
 | Modbus RTU (off) | An isolated RS-485 adapter with one of the serial chips | Simulated |
-| Signals in time | An FX2 logic analyzer, and `sigrok-cli` | Simulated |
+| DS18B20 thermometers, through 1-Wire | A [Raspberry Pi Pico](docs/pico.md) and a [resistor](docs/guide/read-a-thermometer.md) | Simulated and virtual machine |
+| PWM signals, for a servo or an LED | A [Raspberry Pi Pico](docs/pico.md), and Linux 6.17 or later. [Never on a machine](docs/protocols/pwm.md) | Simulated and virtual machine |
+| Signals in time | An FX2 logic analyzer or a [Raspberry Pi Pico](docs/pico.md), and `sigrok-cli` | Simulated; with the Pico also in a virtual machine |
 | Modbus TCP (off) | The network of the computer | Simulated |
 | Radio spectrum (off) | An RTL-SDR receiver, and the package `rtl-sdr` | Simulated, and tried once with a real receiver |
 | Radio sensors of 433 and 915 MHz (off) | The same receiver, and also the package `rtl_433` | Simulated. A real receiver heard none yet |
 | Bluetooth LE | The Bluetooth of the computer | Simulated and virtual machine |
 | WiFi, UDP and TCP | The network of the computer | Simulated |
 
-The CH347 and infrared are experimental, and off. Before you buy, read [what to buy](docs/guide/what-to-buy.md) and [what each adapter gives](docs/guide/with-each-adapter.md).
+The CH347, the [Raspberry Pi Pico](docs/pico.md) with its own firmware, and infrared are experimental, and off. Before you buy, read [what to buy](docs/guide/what-to-buy.md) and [what each adapter gives](docs/guide/with-each-adapter.md).
 
 ## How to
 
@@ -251,7 +279,7 @@ Three things depend on you: the voltage, the isolation of the adapter and the au
 - Measure the voltage of a circuit before you connect it.
 - Work with circuits of 1.8 V.
 - Say which part is broken. It shows what was observed, and the conclusion is yours.
-- CAN FD, OBD-II, LIN, 1-Wire, JTAG or SWD, for now.
+- CAN FD, OBD-II, LIN, JTAG or SWD, for now.
 - Work on Windows, macOS, Android or iPhone.
 
 [The complete list, and why](docs/guide/what-it-cannot-do.md)

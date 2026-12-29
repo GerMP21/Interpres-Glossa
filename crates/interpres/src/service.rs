@@ -22,6 +22,8 @@ mod modbus;
 #[cfg(feature = "modbus")]
 mod modbus_tcp;
 mod network;
+mod onewire;
+mod pwm;
 #[cfg(feature = "radio-spectrum")]
 mod radio;
 #[cfg(feature = "net-api")]
@@ -36,7 +38,7 @@ use std::{
     fs::File,
     io,
     os::fd::OwnedFd,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError, atomic::AtomicBool},
     time::Duration,
 };
 
@@ -68,9 +70,11 @@ use crate::{
     hardware::{Adapters, Hardware},
     jobs::Jobs,
     live::Captures,
-    operations::Operator,
+    operations::{Operator, Recorded},
     power::Ports,
+    pwm as pwm_engine,
     sessions::{self, Environment, Recorder, format::Request, index::Index},
+    spi as spi_engine,
     worker::Worker,
 };
 
@@ -88,6 +92,8 @@ struct State {
     access: Access,
     ports: Ports,
     warnings: Vec<PowerWarning>,
+    /// Bridges, and whether an SPI answer of each one may still arrive.
+    lost_answers: HashMap<String, Arc<AtomicBool>>,
 }
 
 type SharedState = Arc<Mutex<State>>;
@@ -133,8 +139,38 @@ struct Device<D> {
 }
 
 impl Context {
-    /// Returns to input what a client left as output on a bus.
+    /// Returns to input what a client left as output on a bus, and stops its signals.
     async fn free_outputs(&self, bus: &str, client: &str) -> Result<(), ApiError> {
+        let protocol = {
+            let state = lock(&self.state);
+            state.registry.node(bus).map(Node::protocol)
+        };
+        match protocol {
+            Some(Protocol::Gpio) => {
+                let release =
+                    |a: &mut Box<dyn gpio_engine::Adapter>| gpio_engine::release_all(&mut **a);
+                let limit = gpio_engine::LIMIT;
+                self.undo(bus, client, "gpio.release", limit, release).await
+            }
+            Some(Protocol::Pwm) => {
+                let release =
+                    |a: &mut Box<dyn pwm_engine::Adapter>| pwm_engine::release_all(&mut **a);
+                let limit = pwm_engine::LIMIT;
+                self.undo(bus, client, "pwm.release", limit, release).await
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Undoes what a client did on a bus, if it operated it.
+    async fn undo<D: Send + 'static, T: Recorded + Send + 'static>(
+        &self,
+        bus: &str,
+        client: &str,
+        operation: &str,
+        limit: Duration,
+        release: impl FnOnce(&mut D) -> std::io::Result<T> + Send + 'static,
+    ) -> Result<(), ApiError> {
         let found = {
             let mut state = lock(&self.state);
             if !state.access.operated_by(client).iter().any(|b| b == bus) {
@@ -142,13 +178,7 @@ impl Context {
             }
             let label = state.access.status(bus).client;
             let start = |_: &Node| Err(std::io::Error::other("it was not operated"));
-            let node = state.registry.node(bus);
-            if node.is_none_or(|node| node.protocol() != Protocol::Gpio) {
-                return Ok(());
-            }
-            let found = state
-                .access
-                .worker::<Box<dyn gpio_engine::Adapter>>(bus, client, start)?;
+            let found = state.access.worker::<D>(bus, client, start)?;
             (found, label)
         };
         let ((worker, node), label) = found;
@@ -156,13 +186,11 @@ impl Context {
             client: label,
             bus: bus.into(),
             bridge: bus.split('/').next().unwrap_or_default().into(),
-            operation: "gpio.release".into(),
+            operation: operation.into(),
             ..Request::default()
         };
         self.operator
-            .make_safe(&worker, node.bridge(), gpio_engine::LIMIT, request, |a| {
-                gpio_engine::release_all(&mut **a)
-            })
+            .make_safe(&worker, node.bridge(), limit, request, release)
             .await
             .map(|_| ())
     }
@@ -299,6 +327,24 @@ impl Context {
         self.authorizer
             .permit_requests(connection, header, &label, bus, voltage, session)
             .await
+    }
+
+    /// How to open an SPI bus, whose bridge can have others.
+    fn open_spi(&self, bus: &str) -> impl Fn(&Node) -> Box<dyn spi_engine::Adapter> + 'static {
+        let open = self.adapters.spi.clone();
+        let bridge = bus.split('/').next().unwrap_or_default().to_owned();
+        let lost = lock(&self.state)
+            .lost_answers
+            .entry(bridge)
+            .or_default()
+            .clone();
+        move |node| {
+            let adapter = open(node);
+            if node.bridge().late_spi_answers {
+                return Box::new(spi_engine::Guarded::new(adapter, lost.clone()));
+            }
+            adapter
+        }
     }
 
     /// Finds the caller's bus and starts its thread if needed.
@@ -711,12 +757,12 @@ impl Service {
         #[cfg(feature = "modbus")]
         let read_modbus = is_on("modbus_read");
         let shared = is_on("net_api");
-        let mut registry = Registry::new(&hardware.sysfs);
-        if is_on("ch347") {
-            registry.enable("ch347");
-        }
-        if is_on("logic_analyzer") {
-            registry.enable("logic_analyzer");
+        let labels = hardware.adapters.gpio_label.clone();
+        let mut registry = Registry::new(&hardware.sysfs).with_labels(labels);
+        for flag in ["ch347", "pico", "logic_analyzer"] {
+            if is_on(flag) {
+                registry.enable(flag);
+            }
         }
         if enabled {
             registry.refresh();
@@ -739,6 +785,7 @@ impl Service {
             access: Access::default(),
             ports: Ports::new(&hardware.sysfs),
             warnings: Vec::new(),
+            lost_answers: HashMap::new(),
         }));
         let index = Index::new(operator.recorder_now(|r| Ok(r.root().to_owned()))?);
         // Its objects are added before the name is requested.
@@ -921,6 +968,11 @@ impl Service {
             let (changes, lost, warnings) = {
                 let mut state = lock(&self.context.state);
                 let changes = state.registry.refresh();
+                for change in &changes {
+                    if change.kind == ChangeKind::Disconnected {
+                        state.lost_answers.remove(&change.bridge.id);
+                    }
+                }
                 let gone: Vec<_> = changes
                     .iter()
                     .filter(|change| change.kind == ChangeKind::Disconnected)
@@ -955,7 +1007,8 @@ impl Service {
                 eprintln!("interpres: cannot publish a bus: {error}");
             }
             self.objects.announce().await;
-            for bus in lost.into_iter().filter(|bus| bus.ends_with("/gpio")) {
+            let outputs = |bus: &String| bus.ends_with("/gpio") || bus.ends_with("/pwm");
+            for bus in lost.into_iter().filter(outputs) {
                 let record = move |recorder: &mut Recorder| {
                     recorder.loss(Some(&bus), "output_state_unknown", None)
                 };

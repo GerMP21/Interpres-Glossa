@@ -15,14 +15,20 @@ for case in "$guest"/../cases/*; do
     [ $# -eq 0 ] || grep -qF -e "$(printf '%s\n' "$@")" <<<"$name" || continue
     total=$((total + 1))
     start=$SECONDS
-    if output=$(timeout 60 "$case" 2>&1); then
+    # It only ends the ones that hang: a busy computer needs almost a minute for some.
+    code=0
+    output=$(timeout 120 "$case" 2>&1) || code=$?
+    if [ "$code" -eq 0 ]; then
         echo "ok    $name ($((SECONDS - start)) s)"
         # What a case could not check is said, never hidden.
         grep '^note: ' <<<"$output" | sed 's/^/      /'
     else
         failed=$((failed + 1))
-        echo "FAIL  $name"
+        echo "FAIL  $name ($((SECONDS - start)) s)"
+        [ "$code" -ne 124 ] || echo "      it did not end in time"
         sed 's/^/      /' <<<"$output"
+        # Its board would change what the next ones see.
+        systemctl stop pico 2>/dev/null || true
     fi
 done
 echo "$total cases, $failed failed"

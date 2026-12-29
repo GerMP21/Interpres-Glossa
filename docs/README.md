@@ -21,6 +21,7 @@ A protocol tool for technicians. A Linux computer talks to I2C, SPI, UART, GPIO,
 |---|---|
 | Know what this is | [What it is](guide/what-it-is.md) |
 | Know whether it is useful for you | [What it can do](guide/what-it-can-do.md), and [what it cannot do, and why](guide/what-it-cannot-do.md) |
+| Get started with one cheap board | [With only a Raspberry Pi Pico H](guide/with-a-raspberry-pi-pico.md) |
 | Use what you already have | [With nothing connected](guide/with-nothing-connected.md), or [with only a USB cable](guide/with-a-usb-cable.md) |
 | Choose an adapter | [With each adapter](guide/with-each-adapter.md), and [what to buy](guide/what-to-buy.md) |
 | Try it | [Installation on a PC](installation-pc.md), and the [first ten minutes](guide/first-ten-minutes.md) |

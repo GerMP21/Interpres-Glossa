@@ -26,6 +26,7 @@ use serde_json::{Value, json};
 
 use crate::{
     authorization::WritePermit,
+    bridges::Bridge,
     devices::Node,
     live::{Batch, Feed, Item, Store},
     operations::{Operator, Recorded},
@@ -113,18 +114,31 @@ pub struct Port {
     listener: Option<Box<dyn Receiver>>,
     /// Whether the bridge is known to count errors. If not, a zero means nothing.
     counts_errors: bool,
+    /// The bridge changes a slower speed than this one without any error.
+    slowest_baud: u32,
 }
 
 impl Port {
     #[must_use]
-    pub fn new(adapter: Box<dyn Adapter>, counts_errors: bool) -> Self {
+    pub fn new(adapter: Box<dyn Adapter>, bridge: &Bridge) -> Self {
         Self {
             adapter,
-            counts_errors,
+            counts_errors: bridge.serial_errors == Some(true),
+            slowest_baud: bridge.slowest_baud.unwrap_or_default(),
             transmitter: None,
             asker: None,
             listener: None,
         }
+    }
+
+    fn check_speed(&self, baud: u32) -> io::Result<()> {
+        if baud < self.slowest_baud {
+            let slowest = self.slowest_baud;
+            return Err(unsupported(format!(
+                "The slowest speed of this bridge is {slowest} baud, and {baud} was asked"
+            )));
+        }
+        Ok(())
     }
 
     /// Opens the port and gives the half that receives.
@@ -133,6 +147,7 @@ impl Port {
     ///
     /// The same as [`Adapter::open`].
     pub fn open(&mut self, settings: &UartSettings) -> io::Result<Started> {
+        self.check_speed(settings.baud)?;
         // The port only opens once at a time.
         self.close();
         let opened = self.adapter.open(settings)?;
@@ -146,6 +161,7 @@ impl Port {
     ///
     /// The same as [`Adapter::open`].
     pub fn open_to_ask(&mut self, settings: &UartSettings) -> io::Result<Started> {
+        self.check_speed(settings.baud)?;
         self.close();
         let opened = self.adapter.open(settings)?;
         self.asker = Some(opened.transmitter);
@@ -164,6 +180,7 @@ impl Port {
     ///
     /// The same as [`Adapter::open`].
     pub fn open_to_listen(&mut self, settings: &UartSettings) -> io::Result<Started> {
+        self.check_speed(settings.baud)?;
         self.close();
         let opened = self.adapter.open_to_listen(settings)?;
         Ok(self.started(opened.port, opened.receiver))
@@ -182,6 +199,7 @@ impl Port {
     ///
     /// Fails if the driver does not accept the speed or the port is not usable.
     pub fn listen(&mut self, baud: u32, time: Duration) -> io::Result<Heard> {
+        self.check_speed(baud)?;
         let listener = if let Some(listener) = &mut self.listener {
             listener.change_speed(baud)?;
             listener

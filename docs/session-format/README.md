@@ -18,6 +18,7 @@ A session is one directory. Its name is the `id` of the session. All the text is
 | `trafico-N.btsnoop` | If the traffic of a Bluetooth device was captured | Its packets, in the format of `btmon`, which `btsnoop(7)` describes, with the type 2001 of Linux. N starts at 1. It never has packets of other devices nor of a pairing. The operation `ble.capture` says how many are not there. |
 | `espectro-N.csv` | If the levels of radio frequencies were measured | [Every sweep](#spectrum), as text. N starts at 1. The operation `radio.spectrum` says how it was measured and whether it is complete. |
 | `sensores-radio-N.jsonl` | If the messages of a radio sensor were saved | [One line for each message](#radio-sensors) of the sensors that the user chose. N starts at 1. The operation `radio.sensors` says how they were received and whether it is complete. |
+| `flancos-N.csv` | If the edges of GPIO lines were watched and there was one | [Every edge](#edges), as text. N starts at 1. The operation `gpio.edges` says how many there are and what was lost. |
 | `<interface>.log` | If a CAN interface received something | Its frames, in the format of `candump -L` |
 
 The names are in Spanish and do not change with the language of the program. Other files are allowed only if a later version defines them.
@@ -172,17 +173,26 @@ Something that was done. It has the fields of a request and these:
 | `spi.transfer` | `mode`: from 0 to 3, `clock_hz`: highest one asked for, or 0 for the bridge's own, `cs_high`: whether the chip is selected with a high level, `signals_checked`: whether the user said that the voltage of the signals was measured | `accepted_hz`: clock that the driver accepted, or 0 if it does not say, `effective_clock`: `unmeasured`, or how the real one is known |
 | `flash.identify` | `clock_hz`, `signals_checked`: as in `spi.transfer` | `manufacturer`, `name`: empty if they are not known, `capacity`: bytes, or 0 if it is not known, `capacity_source`: `sfdp` if the memory says it, `datasheet`, `user` or `unknown`, `sfdp`: whether the parameters of the memory were `found`, `missing` or `damaged`, `busy`: whether it was erasing or programming |
 | `flash.dump` | `clock_hz`, `signals_checked`, `jedec_id`: bytes, `capacity`, `capacity_source`: as in `flash.identify`, `read_command`: number, `once`: whether a second reading was not asked for, `file`: where the copy is | `complete`: whether the file has the whole capacity, `valid_bytes`: size of the file, `sha256`: hash of the file, `comparison`: `identical`, `different` or `not_done`, `first_difference`: address, or `null`, `different_bytes`, `stopped`: whether the user ended it |
-| `logic.capture` | `rate_hz`: samples per second, `samples`: how many of each channel were asked for, `channels`: names, `file`: where they are | `complete`: whether the file has all of them, `samples`: how many it has, `sha256`: hash of the file, `stopped`: whether the user ended it, `model`: what the analyzer says that it is, `program`: the one that used it, with its version |
+| `logic.capture` | `rate_hz`: samples per second, `samples`: how many of each channel were asked for, `channels`: names, `file`: where they are. If it waited for some levels, also `trigger`: list of `channel` and `level`, which is `low` or `high`; `before_percent`: how much was asked from before them; and `wait_s`: the longest wait, in seconds | `complete`: whether the file has all of them, `samples`: how many it has, `sha256`: hash of the file, `stopped`: whether the user ended it, `model`: what the analyzer says that it is, `program`: the one that used it, with its version |
 | `radio.spectrum` | `low_hz`, `high_hz`: range, `step_hz`: largest distance between two levels, `gain_db`: gain that was chosen, or `null` if the receiver chose it, and then its levels cannot be compared with those of another capture, `seconds`: how long to measure, `file`: where the levels are | `complete`: whether it lasted what was asked for and the file has every sweep that arrived, `stopped`: whether the user ended it, `sweeps`: how many the file has, `cut`: how many were discarded because a part was missing, `not_stored`: how many the disk had no time for, `sha256`: hash of the file, `tuner`: what the receiver says that it has, `range_checked`: whether it is known what that tuner reaches, `program`: the one that measured, `program_sha256`: its hash, since it does not say its version, `floor_db`: median of the highest level of each frequency, `peaks`: list, from the strongest, of the frequencies that were 6 dB or more over it, up to 10. Each one has `hz`, `level_db`: its highest level, and `doubtful`: whether the receiver itself can have produced it. The first sweep does not count for `floor_db` nor `peaks`. |
 | `radio.sensors` | `frequency_hz`: center of what was heard, `gain_db`: gain that was chosen, or `null` if the receiver chose it, `seconds`: how long to listen, `chosen`: list of the sensors that were saved from the start, each with `model`, `id` and `channel`, which are `null` if it sends none, `file`: where their messages are | `complete`: whether it lasted what was asked for and the file has every message of the chosen sensors, `stopped`: whether the user ended it, `saved`: how many messages the file has, `not_chosen`: how many were of sensors that nobody chose, `others`: how many were of something that is not a sensor, such as a remote control, `not_understood`: how many were discarded because they were cut or not valid, `not_stored`: how many the disk had no time for, `sha256`: hash of the file, `tuner`, `range_checked`, `program` and `program_sha256`: as in `radio.spectrum`, `sensors`: list of the ones in the file, each with `model`, `id`, `channel`, `messages`: how many, `unverified`: how many of them have no check of their content, and `values`: list with `name`, `unit`, `first`, `last`, `lowest` and `highest`. **Nothing says which other sensors were near.** |
 | `radio.choose` | `model`, `id`, `channel`: a sensor, `saved`: whether its messages are saved from then on | |
 | `gpio.lines` | | |
 | `gpio.get` | `line`: number | `line`, `high`: whether its level is high |
 | `gpio.set` | `line`, `high` | `line`, `high`: the level that was set |
-| `gpio.release` | | `inputs`: lines that are inputs again |
+| `gpio.release` | | `inputs`: lines that are inputs again, and `low`: the ones that can only be outputs, if there were any |
+| `gpio.watch` | `lines`: numbers, `edge`: `rising`, `falling` or `both` | |
+| `gpio.edges` | `lines`, `edge`: as in `gpio.watch`, `file`: where they are | `lines`: list with `line`, `rising` and `falling`: how many arrived, and `lost`: how many the kernel threw away, `bridge_lost`: how many times the bridge lost some, `not_stored`: how many the disk had no time for, `last_unknown`: always `true`, since the bridge may have lost the last ones without saying so, `sha256`: hash of the file |
 | `adc.channels` | | `channels`: list of the numbers of the channels that the bridge has |
 | `adc.read` | `channel`: number | `channel`, `raw`, `min_raw` and `max_raw`: the lowest and highest values that the converter can give, and 0 if there is no `min_raw`, `scale_known`, `scale_mv`: millivolts of each step, `millivolts`, `reference`, `saturated`: whether it is at the end of its range, `notes`: texts. Without `scale_known`, `scale_mv` and `millivolts` mean nothing. |
 | `loop.declare` | `channel`, or `input` of the chip at `address`. `settings`: table of texts with `resistor_ohm`, and maybe `tolerance_percent`, `at_4_ma`, `at_20_ma`, `unit` and `name`. `corrects`: whether it replaces the previous one of its input. | |
+| `onewire.describe` | | `on`: whether the bus is on, `problem`: why it cannot be used, or empty |
+| `onewire.search` | | `devices`: list with `number`, as Linux writes it, `family`: number of the kind of device, `valid`: whether the CRC of its number is right, and `model`: empty if it is not a known one. Without any, no response was observed. |
+| `onewire.measure` | `number`: the one of the thermometer | `celsius`: temperature, `resolution_bits`: from 9 to 12, `may_be_initial`: whether it is exactly 85 °C, which is also what the thermometer has before its first measurement |
+| `pwm.describe` | | `channels`: list of `channel`, `pin`, `shares_period_with`: channels that always have the same period, `on`: whether this program has a signal in it, `period_ns` and `pulse_ns`: that signal, in nanoseconds, as its driver announces it |
+| `pwm.round` | `channel`, `period_ns`, `pulse_ns`: the signal that was asked for | `channel`, `period_ns`, `pulse_ns`: the one that the bridge would make. The pin does not change. |
+| `pwm.set` | `channel`, `period_ns`, `pulse_ns`: as in `pwm.round`, `real_period_ns` and `real_pulse_ns`: what the user saw before it was sent | `channel`, `period_ns`, `pulse_ns`: the signal that the driver announces. **Nobody measured it.** It ends with a `pwm.release`, with the bus or with the program. |
+| `pwm.release` | `channel`: missing if all of them were released with the bus | `channels`: list of the ones whose signal stopped |
 | `ir.describe` | | `receives`, `sends`, `sets_carrier`: whether it can send with another frequency than 38 kHz |
 | `ir.record` | `seconds`: most time to wait | `times_us`: microseconds of light and of darkness in turn, `carrier_hz`: frequency of the light, or 0 if it was not measured, `complete`: whether all of it arrived, `reason`: why not, or empty |
 | `ir.send` | `carrier_hz` | |
@@ -212,7 +222,7 @@ Something that was done. It has the fields of a request and these:
 | `ble.capture` | `device`: address, `seconds`: most time that was asked for, `file`: where the packets are | `packets`: how many the file has, with the state of the radio, `others`: how many were left out because they are of other devices or nobody can tell, `keys`: how many because they can carry keys, `lost`: how many the computer discarded, `sha256`: hash of the file, `was_connected`: whether the device was already connected, and then the packets of that connection are among `others`, `end`: `stopped` by the user, `time`, `size` or `failed` |
 | `ble.disconnect` | `device` | `closed`: whether the connection was ended. If not, another program had made it. |
 
-The `written` of `i2c.read` is the register that was asked for, and it is not a write. `i2c.chip` sends nothing: it says how to understand the reads that follow at that address, and nobody checked it. `loop.declare` sends nothing either: it says that the voltages of that input are the ones over the resistor of a loop of 4 to 20 mA. **With `corrects`, it is also for the voltages that were read since the last one without it,** and the voltages themselves never change. `read` of `spi.transfer` is what arrived while `written` was sent, byte by byte, and it does not prove that a chip answered. If `samples` of the result of `logic.capture`, `packets` of `ble.capture`, `sweeps` of `radio.spectrum`, or `saved` of `radio.sensors`, is 0 there is no file. `read` of `flash.identify` is the JEDEC ID. `ble.subscribe` writes the descriptor of the device that starts its notifications, and nothing else. **A copy with `comparison` `different` is unreliable. One without `complete`, or whose intent has no result with `details`, is partial.** `read` of `modbus.read` is the whole answer, with its address and CRC on a serial line, or with its header over the network. There, `address` is the unit. `written` of `ir.send` has the microseconds of light and of darkness in turn, each one as 4 bytes with the lowest first.
+The `written` of `i2c.read` is the register that was asked for, and it is not a write. The `written` of `onewire.measure` is two messages of ten bytes, the second one after the measurement, and there is a reset of the bus before each one. The one of `onewire.search` is only the command: it is sent several times for each device, after a reset, and what follows it depends on the answers. `i2c.chip` sends nothing: it says how to understand the reads that follow at that address, and nobody checked it. `loop.declare` sends nothing either: it says that the voltages of that input are the ones over the resistor of a loop of 4 to 20 mA. **With `corrects`, it is also for the voltages that were read since the last one without it,** and the voltages themselves never change. `read` of `spi.transfer` is what arrived while `written` was sent, byte by byte, and it does not prove that a chip answered. If `samples` of the result of `logic.capture`, `packets` of `ble.capture`, `sweeps` of `radio.spectrum`, or `saved` of `radio.sensors`, is 0 there is no file. If `sha256` of `gpio.edges` is empty there is no file either. `read` of `flash.identify` is the JEDEC ID. `ble.subscribe` writes the descriptor of the device that starts its notifications, and nothing else. **A copy with `comparison` `different` is unreliable. One without `complete`, or whose intent has no result with `details`, is partial.** `read` of `modbus.read` is the whole answer, with its address and CRC on a serial line, or with its header over the network. There, `address` is the unit. `written` of `ir.send` has the microseconds of light and of darkness in turn, each one as 4 bytes with the lowest first.
 
 ### Type `data`
 
@@ -247,17 +257,18 @@ Something that should be in the session and is not.
 |---|---|---|
 | `source` | text | Bridge, bus or file. Missing if it is the whole session. |
 | `reason` | text | One of the reasons below |
-| `amount` | integer or `null` | Bytes, CAN frames, UDP messages or Bluetooth packets that are missing. `null` if it cannot be known. |
+| `amount` | integer or `null` | Bytes, CAN frames, UDP messages, Bluetooth packets or edges that are missing. `null` if it cannot be known. |
 
 | Reason | Meaning |
 |---|---|
 | `bridge_disconnected` | The bridge was unplugged |
-| `output_state_unknown` | A GPIO bus was unplugged while in use, and it is not known how its outputs were left |
+| `output_state_unknown` | A GPIO or PWM bus was unplugged while in use, and it is not known how its outputs were left |
 | `overrun` | The computer did not read a port in time |
-| `kernel_queue_full` | UDP messages arrived faster than the program read them, and the kernel threw them away |
+| `kernel_queue_full` | UDP messages or edges of GPIO lines arrived faster than the program read them, and the kernel threw them away |
+| `bridge_queue_full` | The bridge had no room for some edges of its GPIO lines. `amount` is always `null`, since it does not say how many. |
 | `adapter_overrun` | The adapter received more than it could deliver |
 | `disk_too_slow` | The records did not reach the disk in time |
-| `capture_cut` | The program stopped suddenly during a capture. The file in `source` has only the samples, packets, sweeps or messages that reached the disk, and there is no `logic.capture`, `ble.capture`, `radio.spectrum` or `radio.sensors` for it. |
+| `capture_cut` | The program stopped suddenly during a capture. The file in `source` has only the samples, packets, sweeps, messages or edges that reached the disk, and there is no `logic.capture`, `ble.capture`, `radio.spectrum`, `radio.sensors` or `gpio.edges` for it. |
 | `traffic_overrun` | Bluetooth packets were not read in time, or did not fit in the file in `source` |
 | `daemon_stopped` | The program stopped suddenly. It is the last record of an interrupted session. |
 
@@ -325,6 +336,29 @@ Each line of `sensores-radio-N.jsonl` is a JSON object with a message that a cho
 
 - The identifier does not prove which sensor it is. Another one can have the same, and in many models it changes with the battery.
 - A sensor that is not there was not heard, or was not chosen. It does not mean that it is off.
+
+## Edges
+
+The first line of `flancos-N.csv` has the names of the columns. Each one of the others is an edge, or something that was lost at that point.
+
+```
+time,line,event,lost
+2026-12-28T10:00:03.000000-03:00,7,rising,0
+2026-12-28T10:00:03.000100-03:00,7,falling,20
+2026-12-28T10:00:03.000200-03:00,,bridge_lost,1
+```
+
+| Column | Meaning |
+|---|---|
+| `time` | **When it reached the computer,** which is not when it happened. Several edges can arrive together. |
+| `line` | Number of the line. Empty if the event is not of only one. |
+| `event` | `rising`: it went from low to high, `falling`: from high to low, `bridge_lost`: the bridge had no room for some, or `not_stored`: the disk had no time for some |
+| `lost` | For an edge, how many of the same line the kernel threw away before it. For `bridge_lost`, how many times it happened since the last time that the program looked: **how many edges and of which line is not known.** For `not_stored`, how many edges. |
+
+- The order of the edges is right, also between lines.
+- **Do not calculate a frequency or the length of a pulse with the times.**
+- A bridge says that it lost some only with the next edge that arrives. The last ones can be missing without notice, and `last_unknown` says so.
+- After a sudden stop, what follows the last whole line was deleted.
 
 ## Exported session
 

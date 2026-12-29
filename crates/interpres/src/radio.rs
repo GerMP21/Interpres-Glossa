@@ -16,7 +16,7 @@ pub mod sensors;
 
 use std::{
     fs,
-    io::{self, Read as _, Seek as _, Write as _},
+    io::{self, Write as _},
     ops::RangeInclusive,
     path::{Path, PathBuf},
     process::{ChildStderr, ChildStdout, Command},
@@ -37,7 +37,7 @@ use crate::{
     live::{Batch, Feed, Item, Store},
     operations::{Operator, Signal},
     program::{self, MAX_TEXT, Process, read_soon},
-    sessions::format::hex,
+    sessions::{self, format::hex},
     uart::now_ns,
 };
 
@@ -560,23 +560,6 @@ impl Drop for Sweeping {
     }
 }
 
-/// Leaves only what was written whole, and returns the hash of the file.
-fn seal(file: &mut fs::File, length: u64) -> io::Result<String> {
-    file.set_len(length)?;
-    file.sync_all()?;
-    file.rewind()?;
-    let mut content = Vec::new();
-    let mut hash = Sha256::new();
-    loop {
-        content.clear();
-        let piece = (&mut *file).take(64 * 1024).read_to_end(&mut content)?;
-        if piece == 0 {
-            return Ok(hex(&hash.finalize()));
-        }
-        hash.update(&content);
-    }
-}
-
 /// Writes the file of a spectrum, and records it whatever happens.
 pub struct Recording {
     file: fs::File,
@@ -649,7 +632,7 @@ impl Recording {
             ending.problem.take()
         };
         let empty = self.result.sweeps == 0;
-        match seal(&mut self.file, self.length) {
+        match sessions::seal(&mut self.file, self.length) {
             Ok(hash) if !empty => self.result.sha256 = hash,
             Ok(_) => {}
             Err(error) => problem = Some(signal.not_stored(&error)),

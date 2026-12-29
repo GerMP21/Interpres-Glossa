@@ -25,7 +25,9 @@ use serde_json::Value;
 
 use crate::{
     chip_notices, chip_words,
+    onewire::celsius,
     package::{self, Contents},
+    pwm::signal_text,
     quantity_note,
     sensors::{key_text, value_text},
     session::{Line, Metadata, Outcome, Record, Request, Status, UsedBridge, is_request},
@@ -201,6 +203,8 @@ struct Collected {
     spectra: Rows<(u64, Value, Value)>,
     /// The same, of radio sensors.
     sensors: Rows<(u64, Value, Value)>,
+    /// The same, of the edges of some lines.
+    edges: Rows<(u64, Value, Value)>,
     /// Requests that only read, but were transmitted.
     requests: u64,
     configuration: BTreeSet<(String, String, String)>,
@@ -291,6 +295,10 @@ impl Collected {
                     let entry = (seq, request.parameters.clone(), outcome.details.clone());
                     shown |= self.sensors.push(entry);
                 }
+                if request.operation == "gpio.edges" {
+                    let entry = (seq, request.parameters.clone(), outcome.details.clone());
+                    shown |= self.edges.push(entry);
+                }
                 if is_request(&request.operation) {
                     self.requests += 1;
                 } else if intent.is_some() {
@@ -376,6 +384,19 @@ impl Collected {
                 };
                 let note = if reading.saturated { "saturated" } else { "" };
                 vec![one(name, value, note)]
+            }
+            "onewire.measure" => {
+                let details = &outcome.details;
+                let value = details.get("celsius").and_then(Value::as_f64);
+                let bits = details.get("resolution_bits").and_then(Value::as_u64);
+                let (Some(value), Some(bits)) = (value, bits) else {
+                    return Vec::new();
+                };
+                let initial = details.get("may_be_initial").and_then(Value::as_bool);
+                let note = if initial == Some(true) { "initial" } else { "" };
+                let number = request.parameters["number"].as_str().unwrap_or_default();
+                let bits = u8::try_from(bits).unwrap_or(u8::MAX);
+                vec![one(format!("DS18B20 {number}"), celsius(value, bits), note)]
             }
             "gpio.get" => {
                 let line = outcome.details.get("line").and_then(Value::as_u64);
@@ -924,7 +945,71 @@ impl Writer<'_> {
                 .into(),
             ));
         }
+        for (_, asked, found) in &data.edges.kept {
+            facts.push((
+                self.t("Edges of GPIO lines", "Flancos de líneas GPIO"),
+                self.edges(asked, found),
+            ));
+        }
+        if data.edges.total > 0 {
+            facts.push((
+                self.t("Limits of the edges", "Límites de los flancos"),
+                self.t(
+                    "Their order is the one of the bridge, but their times are when they reached \
+                     the computer, so they give neither a frequency nor the length of a pulse. \
+                     The bridge says that it lost some only with the next one that arrives: the \
+                     last ones may be missing without notice.",
+                    "Su orden es el del puente, pero sus horas son las de llegada a la \
+                     computadora, así que no dan ni una frecuencia ni el largo de un pulso. El \
+                     puente avisa que perdió algunos recién con el siguiente que llega: los \
+                     últimos pueden faltar sin aviso.",
+                )
+                .into(),
+            ));
+        }
         self.facts(html, &facts);
+    }
+
+    /// What each line did, and the three ways to lose some.
+    fn edges(&self, asked: &Value, found: &Value) -> String {
+        let count = |own: &Value| own.as_u64().unwrap_or_default();
+        let mut parts = Vec::new();
+        for own in found["lines"].as_array().into_iter().flatten() {
+            let mut text = format!(
+                "{} {}: {} {}, {} {}",
+                self.t("line", "línea"),
+                plain(&own["line"]),
+                count(&own["rising"]),
+                self.t("rising", "de subida"),
+                count(&own["falling"]),
+                self.t("falling", "de bajada"),
+            );
+            if count(&own["lost"]) > 0 {
+                let lost = self.t("LOST BY LINUX", "PERDIDOS POR LINUX");
+                text += &format!(", {} {lost}", count(&own["lost"]));
+            }
+            parts.push(text);
+        }
+        if count(&found["bridge_lost"]) > 0 {
+            parts.push(format!(
+                "{}: {} {}",
+                self.t("LOST BY THE BRIDGE", "PERDIDOS POR EL PUENTE"),
+                count(&found["bridge_lost"]),
+                self.t(
+                    "times, and how many edges is not known",
+                    "veces, y no se sabe cuántos flancos"
+                ),
+            ));
+        }
+        if count(&found["not_stored"]) > 0 {
+            let what = self.t("LOST BY THE DISK", "PERDIDOS POR EL DISCO");
+            parts.push(format!("{what}: {}", count(&found["not_stored"])));
+        }
+        let hash = plain(&found["sha256"]);
+        if !hash.is_empty() {
+            parts.push(format!("{} · SHA-256 {hash}", plain(&asked["file"])));
+        }
+        parts.join(" · ")
     }
 
     /// Where and how long it listened, and what it did not save.
@@ -1364,6 +1449,14 @@ impl Writer<'_> {
                 "el adaptador recibió más de lo que podía entregar",
             ),
             "disk_too_slow" => self.t("the disk was too slow", "el disco fue demasiado lento"),
+            "kernel_queue_full" => self.t(
+                "they arrived faster than the program read them",
+                "llegaron más rápido de lo que el programa los leyó",
+            ),
+            "bridge_queue_full" => self.t(
+                "the bridge had no room for some edges",
+                "el puente no tuvo lugar para algunos flancos",
+            ),
             other => return other.into(),
         }
         .into()
@@ -1484,6 +1577,10 @@ impl Writer<'_> {
                     " (fin de escala: puede ser mayor)",
                 ),
                 "raw" => self.t(" (raw)", " (sin interpretar)"),
+                "initial" => self.t(
+                    " (doubtful: the thermometer also has this value when it did not measure)",
+                    " (dudoso: el termómetro también tiene este valor cuando no midió)",
+                ),
                 "rejected" => self.t(
                     " (no value: the bytes are damaged, or are not of this chip)",
                     " (sin valor: los bytes están dañados, o no son de este chip)",
@@ -1612,6 +1709,9 @@ impl Writer<'_> {
         if let Some(millivolts) = request.voltage_mv {
             let _ = write!(text, " · {}", level(millivolts));
         }
+        if request.operation == "pwm.set" {
+            let _ = write!(text, " · {}", self.signal(&request.parameters));
+        }
         let mut html = escape(&text);
         if !request.written.is_empty() {
             let bytes = escape(&hexadecimal(&request.written));
@@ -1620,7 +1720,37 @@ impl Writer<'_> {
         html
     }
 
+    /// What was asked. The answer of the driver is in the result.
+    fn signal(&self, parameters: &Value) -> String {
+        let number = |name| parameters.get(name).and_then(Value::as_u64);
+        let (Some(channel), Some(period), Some(pulse)) =
+            (number("channel"), number("period_ns"), number("pulse_ns"))
+        else {
+            return String::new();
+        };
+        format!(
+            "{} {channel} · {} {}",
+            self.t("channel", "canal"),
+            self.t("requested", "pedido:"),
+            self.in_language(signal_text(period, pulse))
+        )
+    }
+
+    fn in_language(&self, signal: String) -> String {
+        signal.replace(" every ", self.t(" every ", " cada "))
+    }
+
     fn result(&self, outcome: &Outcome) -> String {
+        let number = |name| outcome.details.get(name).and_then(Value::as_u64);
+        if let (Status::Ok, Some(period), Some(pulse)) =
+            (&outcome.result, number("period_ns"), number("pulse_ns"))
+        {
+            return format!(
+                "{} {}",
+                self.t("Announced by the driver:", "Anunciado por el controlador:"),
+                escape(&self.in_language(signal_text(period, pulse)))
+            );
+        }
         match outcome.result {
             Status::Ok if outcome.read.is_empty() => self.t("Done", "Hecho").into(),
             Status::Ok => format!(

@@ -9,6 +9,7 @@
 #ble = true
 #ble_capture = false
 #ch347 = false
+#pico = false
 #net_api = false
 #can_listen = false
 #modbus_read = false

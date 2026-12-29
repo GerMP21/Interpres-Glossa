@@ -6,6 +6,7 @@
 mod common;
 
 use std::{
+    collections::BTreeMap,
     fs::{self, File},
     path::Path,
 };
@@ -22,6 +23,7 @@ use interpres::{
 };
 use interpres_client::{ErrorCode, RecordFilter, SessionFilter, SessionState};
 use interpres_common::{
+    edges::{self, Stored},
     package, report,
     session::{Line, parse_metadata},
     spectrum,
@@ -156,6 +158,76 @@ fn the_sample_of_a_spectrum_has_what_its_record_says() {
     assert_eq!(details["floor_db"].as_f64(), floor);
     let peaks = serde_json::to_value(summary.peaks()).expect("it serializes");
     assert_eq!(details["peaks"], peaks);
+}
+
+/// Neither was this one.
+#[test]
+fn the_sample_of_edges_has_what_its_record_says() {
+    let root = tempfile::tempdir().expect("a temporary directory");
+    let directory = root.path().join(sample("edges", root.path()));
+    let content = fs::read(directory.join("flancos-1.csv")).expect("it exists");
+    let mut lines = BTreeMap::<u32, [u64; 3]>::new();
+    let (mut bridge_lost, mut not_stored) = (0, 0);
+    let whole = edges::read(&*content, |stored| match stored {
+        Stored::Edge {
+            line, rising, lost, ..
+        } => {
+            let own = lines.entry(line).or_default();
+            own[usize::from(!rising)] += 1;
+            own[2] += lost;
+        }
+        Stored::BridgeLost { times, .. } => bridge_lost += times,
+        Stored::NotStored { edges, .. } => not_stored += edges,
+    });
+    assert_eq!(whole.expect("it is valid"), content.len() as u64);
+    let records = fs::read_to_string(directory.join("transacciones.jsonl")).expect("it exists");
+    let last = records.lines().last().expect("it has records");
+    let last: Value = serde_json::from_str(last).expect("it is valid");
+    let details = &last["details"];
+    for own in details["lines"].as_array().expect("a list") {
+        let found = ["rising", "falling", "lost"].map(|name| own[name].as_u64().expect("a number"));
+        let line = own["line"].as_u64().expect("a number");
+        assert_eq!(
+            lines.remove(&u32::try_from(line).expect("small")),
+            Some(found)
+        );
+    }
+    assert!(lines.is_empty());
+    assert_eq!(
+        (&details["bridge_lost"], &details["not_stored"]),
+        (&bridge_lost.into(), &not_stored.into())
+    );
+}
+
+#[test]
+fn a_crash_leaves_every_whole_edge() {
+    let root = tempfile::tempdir().expect("a temporary directory");
+    let directory = root.path().join(sample("edges", root.path()));
+    let path = directory.join("sesion.toml");
+    let metadata = fs::read_to_string(&path).expect("it exists");
+    let metadata: Vec<_> = metadata
+        .lines()
+        .filter(|line| !line.starts_with("ended"))
+        .collect();
+    let metadata = metadata.join("\n").replace(r#""closed""#, r#""open""#);
+    fs::write(&path, metadata + "\n").expect("it is written");
+    let path = directory.join("transacciones.jsonl");
+    let records = fs::read_to_string(&path).expect("it exists");
+    let start = records.split_inclusive('\n').next().expect("it has one");
+    fs::write(&path, start).expect("it is written");
+    let path = directory.join("flancos-1.csv");
+    let content = fs::read(&path).expect("it exists");
+    fs::write(&path, &content[..content.len() - 9]).expect("it is written");
+
+    Recorder::new(root.path()).expect("it repairs it");
+    let left = fs::read(&path).expect("it is still there");
+    assert!(content.starts_with(&left) && left.ends_with(b"\n"));
+    assert_eq!(left.split(|byte| *byte == b'\n').count(), 1 + 9);
+    let records = fs::read_to_string(directory.join("transacciones.jsonl")).expect("it exists");
+    assert!(
+        records.contains(r#""source":"flancos-1.csv","reason":"capture_cut""#),
+        "{records}"
+    );
 }
 
 #[test]

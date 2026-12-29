@@ -2,7 +2,8 @@
 # SPDX-FileCopyrightText: 2026 German Martinez
 # SPDX-License-Identifier: MIT OR Apache-2.0
 #
-# GPIO against `gpio-sim`: levels, outputs, their release and the changes of an input.
+# GPIO against `gpio-sim`: levels, outputs, their release, the changes of an input and
+# the edges.
 
 source "$(dirname "${BASH_SOURCE[0]}")/../guest/lib.sh"
 "$simulated/simulate-buses"
@@ -48,3 +49,48 @@ pkill -INT -u technician interpres-cli
 sleep 0.3
 cat "$seen"
 same "$(grep -oE 'high|low' "$seen" | tail -n 3 | xargs)" "high low high"
+
+# Edges, for which the same chip is the one of a Pico. The counter of the board is a file.
+flag pico
+use_nodes "pico:$chip"
+until_true cli status
+bus=pico-$chip/gpio
+until_true has_buses "$bus"
+pull() { echo "pull-$2" >"$(line "$1")/pull"; }
+for number in 2 3; do pull "$number" down; done
+cli gpio watch "$bus" 2 3 >"$seen" 2>&1 &
+sleep 1
+for edge in "2 up" "3 up" "2 down" "3 down" "2 up"; do
+    # shellcheck disable=SC2086 # They are two arguments.
+    pull $edge
+done
+sleep 0.5
+pkill -INT -u technician interpres-cli
+wait $!
+cat "$seen"
+same "$(grep -oE 'line [23]  (rising|falling)' "$seen" | xargs)" \
+    "line 2 rising line 3 rising line 2 falling line 3 falling line 2 rising"
+grep -x "Line 3: 1 rising, 1 falling." "$seen"
+
+# While the daemon is stopped, Linux keeps the last 1024 and drops the others. The sum has
+# to be exact, with the losses before the first one that arrives.
+cli --json gpio watch "$bus" 3 >"$seen" &
+sleep 1
+systemctl kill --signal STOP interpres
+for _ in {1..750}; do
+    pull 3 up
+    pull 3 down
+done
+systemctl kill --signal CONT interpres
+sleep 1
+pkill -INT -u technician interpres-cli
+wait $!
+tail -n 1 "$seen"
+python3 -Ic '
+import json, sys
+*edges, last = [json.loads(line)["result"] for line in open(sys.argv[1])]
+line = last["lines"][0]
+assert line["lost"] == 1500 - 1024, line
+assert line["rising"] + line["falling"] == 1024 == len(edges), line
+assert edges[0]["lost_before"] == line["lost"], edges[0]
+assert not any(edge["lost_before"] for edge in edges[1:])' "$seen"

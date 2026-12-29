@@ -199,6 +199,7 @@ impl List {
         let rows = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::None)
             .css_classes(["boxed-list"])
+            .name("heard-sensors")
             .visible(false)
             .build();
         rows.update_property(&[gtk::accessible::Property::Label(&gettext(

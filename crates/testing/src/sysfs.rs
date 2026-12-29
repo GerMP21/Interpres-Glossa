@@ -14,7 +14,7 @@ use tempfile::TempDir;
 
 const ROOT_HUB: &str = "devices/pci0000:00/0000:00:14.0/usb1";
 /// Every directory that lists nodes.
-const LISTS: [&str; 8] = [
+const LISTS: [&str; 10] = [
     "class/i2c-dev",
     "bus/gpio/devices",
     "bus/iio/devices",
@@ -23,6 +23,8 @@ const LISTS: [&str; 8] = [
     "class/net",
     "class/spidev",
     "bus/usb/devices",
+    "bus/w1/devices",
+    "class/pwm",
 ];
 
 pub struct Sysfs {
@@ -156,10 +158,106 @@ impl Sysfs {
             &format!("{functions}/iio:device{number}"),
         );
         if let Some(driver) = driver {
-            let target = self.path().join("bus/platform/drivers").join(driver);
-            fs::create_dir_all(&target).expect("it is created");
-            symlink(target, self.path().join(i2c).join("driver")).expect("it is linked");
+            self.bind(&i2c, driver);
         }
+    }
+
+    /// Connects a Pico, whose nodes that need its kernel module are still missing. The fifth
+    /// serial port is its logic analyzer.
+    pub fn plug_pico(&self, port: &str, firmware: &str, number: u32) -> String {
+        let usb = self.plug(port, "1d50", "6170", Some("E660"));
+        self.write(&usb, "bcdDevice", firmware);
+        self.write(&usb, "product", "Pico USB I/O Board");
+        for (index, interface) in [1, 3, 5, 7, 9].into_iter().enumerate() {
+            let tty = number as usize + index;
+            let node = format!("{usb}/{port}:1.{interface}/tty/ttyACM{tty}");
+            self.node("class/tty", &node);
+        }
+        usb
+    }
+
+    /// Adds what the drivers create for a connected Pico: I2C, SPI, GPIO and the ADC. The
+    /// names of the drivers can be those of Linux or those of its module.
+    pub fn load_pico(&self, port: &str, drivers: [&str; 4], number: u32) {
+        let functions = format!("{ROOT_HUB}/{port}/{port}:1.0");
+        let [i2c, spi, gpio, adc] = drivers;
+        for (function, driver) in [
+            ("dln2-i2c", i2c),
+            ("dln2-spi", spi),
+            ("dln2-gpio", gpio),
+            ("dln2-adc", adc),
+        ] {
+            self.write(&format!("{functions}/{function}.1.auto"), "uevent", "");
+            self.bind(&format!("{functions}/{function}.1.auto"), driver);
+        }
+        self.pico_i2c(port, "pico-i2c-1-2", number);
+        self.pico_spi(port, number, 0);
+        self.pico_gpio(port, "pico-gpio", number);
+        let adc = format!("{functions}/dln2-adc.1.auto/iio:device{number}");
+        self.node("bus/iio/devices", &adc);
+    }
+
+    /// An I2C bus of a Pico, with the name of its adapter.
+    pub fn pico_i2c(&self, port: &str, name: &str, number: u32) {
+        let adapter = format!("{ROOT_HUB}/{port}/{port}:1.0/dln2-i2c.1.auto/i2c-{number}");
+        self.write(&adapter, "name", name);
+        self.write(&adapter, "bus_frequency", "100000");
+        self.node("class/i2c-dev", &format!("{adapter}/i2c-dev/i2c-{number}"));
+    }
+
+    /// A chip select of a Pico.
+    pub fn pico_spi(&self, port: &str, number: u32, select: u32) {
+        let host = format!("{ROOT_HUB}/{port}/{port}:1.0/dln2-spi.1.auto/spi_master");
+        let chip = format!("{host}/spi{number}/spi{number}.{select}");
+        let node = format!("{chip}/spidev/spidev{number}.{select}");
+        self.node("class/spidev", &node);
+    }
+
+    /// A GPIO chip of a Pico. Without a label, it cannot be read yet.
+    pub fn pico_gpio(&self, port: &str, label: &str, number: u32) {
+        let functions = format!("{ROOT_HUB}/{port}/{port}:1.0/dln2-gpio.1.auto");
+        let chip = format!("{functions}/gpiochip{number}");
+        if !label.is_empty() {
+            self.label_gpio(&chip, label);
+        }
+        self.node("bus/gpio/devices", &chip);
+    }
+
+    /// The 1-Wire bus of a Pico, which can be off or have a number.
+    pub fn pico_onewire(&self, port: &str, master: Option<u32>) {
+        let gpio = format!("{ROOT_HUB}/{port}/{port}:1.0/dln2-gpio.1.auto");
+        let name = master.map(|number| format!("w1_bus_master{number}"));
+        self.write(&gpio, "onewire", if name.is_some() { "1" } else { "0" });
+        self.write(&gpio, "onewire_master", &name.unwrap_or_default());
+    }
+
+    /// The signals of a Pico. Older kernels and modules give no node for them.
+    pub fn pico_pwm(&self, port: &str, node: bool) {
+        let gpio = format!("{ROOT_HUB}/{port}/{port}:1.0/dln2-gpio.1.auto");
+        let chip = format!("{gpio}/pwm/pwmchip0");
+        self.node("class/pwm", &chip);
+        if !node {
+            fs::remove_file(self.path().join(chip).join("dev")).expect("it had one");
+        }
+    }
+
+    /// Writes how many times a Pico lost edges, which older drivers do not say.
+    pub fn pico_edges(&self, port: &str, times: u64) {
+        let gpio = format!("{ROOT_HUB}/{port}/{port}:1.0/dln2-gpio.1.auto");
+        self.write(&gpio, "edges_lost", &times.to_string());
+    }
+
+    /// Writes the label of a GPIO chip, which the kernel only says through its node.
+    pub fn label_gpio(&self, chip: &str, label: &str) {
+        fs::create_dir_all(self.path().join(chip)).expect("it is created");
+        fs::write(self.path().join(chip).join("label"), label).expect("it is written");
+    }
+
+    /// Gives a device to a driver.
+    pub fn bind(&self, device: &str, driver: &str) {
+        let target = self.path().join("bus/platform/drivers").join(driver);
+        fs::create_dir_all(&target).expect("it is created");
+        symlink(target, self.path().join(device).join("driver")).expect("it is linked");
     }
 
     /// Connects a candleLight adapter with one CAN interface.

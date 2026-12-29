@@ -47,11 +47,20 @@ impl Adc {
             .device(bus, &header, Protocol::Adc, move |node| open(node))?;
         let mut request = device.request;
         request.operation = "adc.channels".into();
+        let facts = device.bridge.adc.as_ref();
         self.context
             .operator
-            .read(&device.worker, device.bridge, adc::LIMIT, request, |a| {
-                a.channels().map(adc::Channels)
-            })
+            .read(
+                &device.worker,
+                device.bridge,
+                adc::LIMIT,
+                request,
+                move |a| {
+                    let mut channels = a.channels()?;
+                    channels.retain(|own| facts.is_none_or(|facts| facts.has_channel(*own)));
+                    Ok(adc::Channels(channels))
+                },
+            )
             .await
             .map(|channels| channels.0)
     }
@@ -74,6 +83,12 @@ impl Adc {
             let message = "Nothing is known about the converter of this bridge";
             return Err(failures::unsupported(bus, message));
         };
+        if !facts.has_channel(channel) {
+            let message = format!("Channel {channel} does not measure the circuit");
+            let mut error = failures::unsupported(bus, message);
+            error.action = "See its channels with `interpres-cli bridges`.".into();
+            return Err(error);
+        }
         if let Some(declared) = declared {
             let checked = facts.check_reference(declared);
             checked.map_err(|error| failures::unsupported(bus, error))?;

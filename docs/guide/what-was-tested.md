@@ -22,6 +22,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 | I2C: scan, read, write, BME280 | Yes | Yes | No |
 | INA219, ADS1115, SHT31 and DS3231 | Yes, with the examples of their datasheets | No | No |
 | GPIO | Yes | Yes | No |
+| Edges of GPIO lines | Yes | Yes, with and without losses | No |
 | Analog inputs | Yes | No | No |
 | Sensors of 4 to 20 mA | Yes, with simulated inputs | No | No |
 | Serial ports, and finding the speed | Yes | No | No |
@@ -31,7 +32,11 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 | Modbus over the network | Yes, with a simulated device | No | No |
 | SPI, and copies of memories | Yes | No | No |
 | CH347 and its kernel module | Yes | It compiles, loads and installs, without a CH347 | No |
+| Raspberry Pi Pico | Yes | Yes, with its real module, and its firmware running on a computer with simulated pins | No |
 | Logic analyzer | Yes, with the simulated one of sigrok | No | No |
+| Logic analyzer of the Pico, with triggers | Yes | Yes, with the real `sigrok-cli`, and every sample compared | No |
+| 1-Wire and DS18B20 | Yes | Yes, with the real interface of the kernel and two simulated thermometers | No |
+| PWM | Yes | Yes, with the real interface of the kernel, and what the simulated board said of its pins | No |
 | Radio spectrum | Yes | No | No. It was tried once with a generic receiver, see below |
 | Radio sensors | Yes | No | No. A real receiver heard none in our place, see below |
 | Bluetooth LE | Yes | Yes | No |

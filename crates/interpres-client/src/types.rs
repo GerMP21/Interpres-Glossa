@@ -94,6 +94,18 @@ pub struct Bridge {
     pub limits: Vec<Limit>,
 }
 
+/// The limit with the GPIO lines that can never be inputs, such as `25, 26`.
+pub const ONLY_OUTPUTS: &str = "gpio only outputs";
+
+impl Bridge {
+    /// Whether a GPIO line can never be an input. Its release leaves it low.
+    #[must_use]
+    pub fn is_only_output(&self, line: u32) -> bool {
+        let mut limits = self.limits.iter().filter(|own| own.name == ONLY_OUTPUTS);
+        limits.any(|own| own.value.split(", ").any(|own| own == line.to_string()))
+    }
+}
+
 /// Something a bridge can or cannot do, and how we know.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct Limit {
@@ -368,6 +380,30 @@ pub struct LogicDevice {
     pub step_hz: u64,
     /// The program that uses it, with its version.
     pub program: String,
+    /// Bytes of samples that fit in the analyzer, which only sends them at the end. A
+    /// sample takes one for each group of eight channels that the capture uses. It is 0 if
+    /// they are sent during the capture.
+    pub memory: u64,
+    /// Whether a capture can wait for some levels.
+    pub triggers: bool,
+}
+
+impl LogicDevice {
+    /// The most samples that fit with some channels, if its memory limits them.
+    #[must_use]
+    pub fn most_samples(&self, channels: &[String]) -> Option<u64> {
+        let wanted = |(place, name)| {
+            let is_wanted = channels.is_empty() || channels.contains(name);
+            is_wanted.then_some(place / 8)
+        };
+        let groups: std::collections::BTreeSet<usize> = self
+            .channels
+            .iter()
+            .enumerate()
+            .filter_map(wanted)
+            .collect();
+        (self.memory > 0).then(|| self.memory / groups.len().max(1) as u64)
+    }
 }
 
 /// What a radio receiver has. It cannot transmit.
@@ -864,6 +900,22 @@ pub struct LogicCaptureRequest {
     pub rate_hz: u64,
     /// How many samples to take.
     pub samples: u64,
+    /// The levels that start the capture, all of them at once, or empty to start now. They
+    /// are levels and not edges: if they are already there, it starts at once.
+    pub trigger: Vec<LogicLevel>,
+    /// Percentage of the samples from before the trigger, up to 99.
+    pub before_percent: u8,
+    /// Seconds to wait for the trigger, up to 3600, or 0 for 30.
+    pub wait_seconds: u32,
+}
+
+/// A level of a channel.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct LogicLevel {
+    /// Name from [`LogicDevice`].
+    pub channel: String,
+    /// Whether it is a high level.
+    pub high: bool,
 }
 
 /// How far a capture is, in samples.
@@ -997,6 +1049,28 @@ pub enum GpioDirection {
     Output,
 }
 
+/// Which edges to watch.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+#[zbus(signature = "s")]
+pub enum GpioEdge {
+    /// From low to high.
+    Rising,
+    /// From high to low.
+    Falling,
+    /// All of them.
+    Both,
+}
+
+/// Some lines that are being watched.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct EdgesStarted {
+    /// Where the edges are recorded.
+    pub session: String,
+    /// Name of the file in the session. It disappears if nothing arrives.
+    pub file: String,
+}
+
 /// An analog reading and where its volts come from.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, Type)]
 pub struct AdcReading {
@@ -1047,6 +1121,81 @@ pub struct IrCode {
     pub complete: bool,
     /// Why it is incomplete, for people, or empty.
     pub reason: String,
+}
+
+/// A channel of a bridge that makes signals, and what it makes for the caller.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct PwmChannel {
+    /// Its number.
+    pub channel: u32,
+    /// Its pin, such as `GP2`.
+    pub pin: String,
+    /// Other channels that can only have the same period.
+    pub shares_period_with: Vec<u32>,
+    /// Whether the caller has a signal in it.
+    pub on: bool,
+    /// The period that the driver announces, in nanoseconds, or 0. Nobody measured it.
+    pub period_ns: u64,
+    /// The time that the pin is high in each period, as announced, or 0.
+    pub pulse_ns: u64,
+}
+
+/// The signal that a bridge makes, as its driver announces it. Nobody measured it.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct PwmSignal {
+    /// Number of its channel.
+    pub channel: u32,
+    /// In nanoseconds.
+    pub period_ns: u64,
+    /// The time that the pin is high in each period, in nanoseconds.
+    pub pulse_ns: u64,
+}
+
+/// The state of a 1-Wire bus.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct OneWireStatus {
+    /// Whether the bridge uses its pin for 1-Wire. If not, it is GPIO.
+    pub on: bool,
+    /// File where the administrator of the computer writes `1` to turn it on.
+    pub switch: String,
+    /// Why it cannot be used although it is on, for people, or empty.
+    pub problem: String,
+}
+
+/// A device that answered in a 1-Wire bus.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct OneWireDevice {
+    /// Its number as Linux writes it, such as `28-0403020164ff`.
+    pub number: String,
+    /// The kind of device, which is also at the start of the number.
+    pub family: u8,
+    /// Whether the CRC of the number is right.
+    pub valid: bool,
+    /// Its model, which can be read, or empty if the family is not a known one.
+    pub model: String,
+}
+
+/// What a search found in a 1-Wire bus.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct OneWireSearch {
+    /// Without any, no response was observed. That does not say why.
+    pub devices: Vec<OneWireDevice>,
+}
+
+/// What a DS18B20 measured.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, Type)]
+pub struct OneWireTemperature {
+    /// The number of the thermometer.
+    pub number: String,
+    /// Degrees Celsius.
+    pub celsius: f64,
+    /// Bits that it measures with, from 9 to 12.
+    pub resolution_bits: u8,
+    /// Whether it is exactly 85 °C, which is also what the thermometer has before its
+    /// first measurement.
+    pub may_be_initial: bool,
+    /// The nine bytes of its answer.
+    pub memory: Vec<u8>,
 }
 
 /// What `DeclareVoltage` takes for lines with RS-232 levels, whose real voltage is

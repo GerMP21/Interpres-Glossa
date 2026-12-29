@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# The commands of docs/guide/with-a-raspberry-pi-pico.md.
+
+source "$(dirname "${BASH_SOURCE[0]}")/../guest/lib.sh"
+# Whether a command writes a text, however it ends.
+says() {
+    local text=$1 output
+    shift
+    output=$("$@" 2>&1) || true
+    echo "$output"
+    grep -qiE -e "$text" <<<"$output"
+}
+pico_or_leave
+rm -rf /run/systemd/system/interpres.service.d
+systemctl daemon-reload
+rm -f /run/udev/rules.d/61-pico.rules
+flag pico
+again interpres
+until_true cli status
+plug_pico
+until_true eval 'cli bridges | grep -q "/gpio"'
+board=$(pico_id)
+permit write
+
+says "It can only be an output" cli gpio set "$board/gpio" 25 high --voltage 3.3 --hold 1
+says hello cli uart send "$board/uart1" hello --baud 9600 --voltage 3.3
+says "00 55 fe" cli spi transfer "$board/spi" 0x00 0x55 0xfe --voltage 3.3
+says " V " cli adc read "$board/adc" 0
+cli logic capture "$board/logic" --voltage 3.3 --rate 1M --samples 10000 --channels 0 --trigger 0=low
+# The signals of the emulator do not reach its pins, so no edge can arrive.
+cli pwm set "$board/pwm" 0 --frequency 50 --duty 50 --voltage 3.3 --hold 4 --yes &
+signal=$!
+sleep 1
+says "Line 6: 0 rising, 0 falling" cli gpio watch "$board/gpio" 6 --seconds 2
+wait "$signal"
+
+unplug_pico
+until_true has_buses ""

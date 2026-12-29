@@ -1,0 +1,153 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# A Raspberry Pi Pico made of software, in the real USB of the kernel, with the real
+# drivers and rules. The daemon is the one that is installed, without simulated devices.
+
+source "$(dirname "${BASH_SOURCE[0]}")/../guest/lib.sh"
+# Whether a command writes a text, however it ends.
+says() {
+    local text=$1 output
+    shift
+    output=$("$@" 2>&1) || true
+    echo "$output"
+    grep -qiE -e "$text" <<<"$output"
+}
+pico_or_leave
+rm -rf /run/systemd/system/interpres.service.d
+systemctl daemon-reload
+rm -f /run/udev/rules.d/61-pico.rules
+
+# Off, it is listed without any bus.
+again interpres
+until_true cli status
+plug_pico
+until_true eval 'cli bridges | grep -q "Pico USB I/O Board"'
+same "$(buses)" ""
+says "pico = true" cli bridges
+
+flag pico
+again interpres
+until_true cli status
+board=$(pico_id)
+all="$board/adc $board/gpio $board/i2c $board/logic $board/onewire $board/spi $board/uart1 $board/uart3 $board/uart5 $board/uart7"
+# PWM needs a node, which Linux gives since 6.17.
+! ls /sys/class/pwm/pwmchip*/dev >/dev/null 2>&1 || all="$all $board/pwm"
+until_true has_buses "$all"
+never eval 'cli bridges | grep "module is not loaded"'
+
+# Only the daemon opens its nodes, and the other chip of GPIO is not offered.
+for node in $(pico_nodes); do
+    same "$(stat -c '%G %a' "/dev/$node")" "interpres 660"
+    never setpriv --reuid technician --regid technician --clear-groups bash -c "exec 3<>/dev/$node"
+done
+
+# I2C: a memory, and addresses with each error of the driver. Nothing is written.
+scan=$(cli i2c scan "$board/i2c" || true)
+echo "$scan"
+grep -q "reading a byte" <<<"$scan"
+grep -E '^50: 50' <<<"$scan"
+permit write
+cli i2c write "$board/i2c" 0x50 --register 0x10 0xa5 0x5a --memory --voltage 3.3 --verify
+same "$(cli i2c read "$board/i2c" 0x50 --register 0x10 --length 2)" "a5 5a"
+says "No response observed" cli i2c read "$board/i2c" 0x40 --register 0x10
+says "refused a byte" cli i2c read "$board/i2c" 0x51 --register 0x10
+says "holds the bus" cli i2c read "$board/i2c" 0x52 --register 0x10
+# The memory counts in its last byte how many times another master won.
+count() { echo $((16#$(cli i2c read "$board/i2c" 0x50 --register 0xff))); }
+before=$(count)
+says "Another master" cli i2c read "$board/i2c" 0x54 --register 0x10
+same "$(count)" $((before + 1))
+
+# SPI: MISO and MOSI are joined.
+same "$(cli spi transfer "$board/spi" 0x00 0x55 0xfe --voltage 3.3 | head -n 1)" "00 55 fe"
+# GPIO: GP2 and GP3 are joined. Only one program has the bus, so a script does it all.
+lines=$(mktemp)
+cat >"$lines" <<'SCRIPT'
+bus gpio
+voltage 3.3
+get 3
+expect low
+set 2 high
+get 3
+expect high
+set 2 low
+get 3
+expect low
+SCRIPT
+chmod 644 "$lines"
+cli script run "$lines" --yes
+says "input" cli gpio list "$board/gpio"
+never cli gpio get "$board/gpio" 4
+never cli gpio set "$board/gpio" 2 high --voltage 5 --hold 0.1
+
+# Edges: GP7 gives 100 pulses when GP6 goes up, and GP21 changes every 2 ms.
+pulses=$(setpriv --reuid technician --regid technician --clear-groups \
+    /usr/lib/interpres-test/pulses "$board/gpio" 6 7)
+same "$pulses" "100 rising, 100 falling, 0 lost by Linux, 0 times lost by the bridge"
+never cli gpio watch "$board/gpio" 21 4 --seconds 1
+seen=$(mktemp)
+chmod 666 "$seen"
+cli gpio watch "$board/gpio" 21 --seconds 1 >"$seen" 2>&1
+tail -n 3 "$seen"
+grep -E '^Line 21: [1-9][0-9]{2} rising, [1-9][0-9]{2} falling\.$' "$seen"
+grep 'the last edges, it did not say so' "$seen"
+never grep "bridge lost" "$seen"
+
+# GP13 gives 1500 pulses at once when GP12 goes up, more than the board keeps. Another
+# program asks for them, but the losses are of every line.
+chip=$(basename /sys/bus/usb/devices/*/*/dln2-gpio.*/gpiochip*)
+counter=$(echo /sys/bus/usb/devices/*/*/dln2-gpio.*/edges_lost)
+before=$(cat "$counter")
+cli gpio watch "$board/gpio" 21 --seconds 10 >"$seen" 2>&1 &
+watcher=$!
+# A busy computer takes a while to start and to count. Only a loss while Interpres watches
+# must be in what it says.
+until_true grep "line 21" "$seen"
+"$simulated/gpio-burst.py" "/dev/$chip" 12 13
+until_true eval '[ "$(cat "$counter")" -gt "$before" ]'
+kill -0 "$watcher"
+wait "$watcher"
+after=$(cat "$counter")
+echo "edges_lost: $before, and then $after"
+[ "$after" -gt "$before" ]
+tail -n 4 "$seen"
+grep "bridge lost some edges of any line" "$seen"
+grep -F "The bridge lost some $((after - before)) times" "$seen"
+
+says '^0\.82[45] V \(raw 1024 of 4095' cli adc read "$board/adc" 0
+says '^1\.650? V' cli adc read "$board/adc" 1
+never cli adc read "$board/adc" 3
+
+# Serial ports: TX and RX are joined, and at 300 baud every byte has a framing error.
+for port in uart1 uart3 uart5 uart7; do
+    says hello cli uart send "$board/$port" hello --baud 115200 --voltage 3.3
+done
+says framing cli uart send "$board/uart1" hello --baud 300 --voltage 3.3
+never cli uart monitor "$board/uart1" --baud 75
+
+# What the administrator turns on, after connecting it again.
+unplug_pico
+until_true has_buses ""
+mkdir -p /run/udev/rules.d
+cat >/run/udev/rules.d/61-pico.rules <<'RULE'
+ACTION=="bind", SUBSYSTEM=="platform", DRIVER=="pico-i2c", ATTR{second_bus}="1"
+ACTION=="bind", SUBSYSTEM=="platform", DRIVER=="dln2-spi", ATTR{extra_chip_selects}="1-2"
+RULE
+udevadm control --reload
+plug_pico
+until_true has_buses "$all $board/i2c2 $board/spi-cs1 $board/spi-cs2"
+cli i2c write "$board/i2c2" 0x50 --register 0x10 0x3c --memory --voltage 3.3
+same "$(cli i2c read "$board/i2c2" 0x50 --register 0x10)" 3c
+same "$(cli i2c read "$board/i2c" 0x50 --register 0x11)" 00
+same "$(cli spi transfer "$board/spi-cs1" 0x00 0x55 --voltage 3.3 | head -n 1)" "01 54"
+
+# Disconnected in the middle of its work.
+(while cli i2c read "$board/i2c" 0x50 --register 0 --length 256; do :; done) >/dev/null 2>&1 &
+sleep 1
+unplug_pico
+until_true has_buses ""
+wait $!
+cli status
+same "$(systemctl show --value --property NRestarts interpres)" 0

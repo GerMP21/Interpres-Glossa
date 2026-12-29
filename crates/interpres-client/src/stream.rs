@@ -45,6 +45,8 @@ pub enum StreamKind {
     Spectrum,
     /// One [`RadioMessage`] per record.
     RadioSensors,
+    /// One [`EdgeRecord`] per record.
+    Edges,
 }
 
 impl StreamKind {
@@ -56,6 +58,7 @@ impl StreamKind {
             Self::Network => 4,
             Self::Spectrum => 5,
             Self::RadioSensors => 6,
+            Self::Edges => 7,
         }
     }
 }
@@ -122,6 +125,62 @@ impl NetworkRecord {
             },
             source: String::from_utf8(source.into()).ok()?,
             data: data.into(),
+        })
+    }
+}
+
+/// What happened in the lines that are watched.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EdgeEvent {
+    /// A line went from high to low.
+    Falling,
+    /// A line went from low to high.
+    Rising,
+    /// The bridge had no room for some edges since the last record like this one. It says
+    /// neither how many nor of which line.
+    BridgeLost,
+}
+
+/// The data of a stream of edges. The time of its record is when the edge reached the
+/// computer, not when it happened, so it is not good to measure.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct EdgeRecord {
+    /// What happened.
+    pub event: EdgeEvent,
+    /// Number of the line, or 0 for [`EdgeEvent::BridgeLost`], which is of all of them.
+    pub line: u32,
+    /// Edges of this line that Linux dropped just before this one. For
+    /// [`EdgeEvent::BridgeLost`], how many times it happened.
+    pub lost: u64,
+}
+
+impl EdgeRecord {
+    /// As the data of a stream.
+    #[must_use]
+    pub fn encode(&self) -> Vec<u8> {
+        let mut data = vec![match self.event {
+            EdgeEvent::Falling => 0,
+            EdgeEvent::Rising => 1,
+            EdgeEvent::BridgeLost => 2,
+        }];
+        data.extend(self.line.to_le_bytes());
+        data.extend(self.lost.to_le_bytes());
+        data
+    }
+
+    /// Nothing if the bytes are not a record.
+    #[must_use]
+    pub fn decode(data: &[u8]) -> Option<Self> {
+        let mut content = Content(data);
+        Some(Self {
+            event: match content.take::<1>().ok()? {
+                [0] => EdgeEvent::Falling,
+                [1] => EdgeEvent::Rising,
+                [2] => EdgeEvent::BridgeLost,
+                _ => return None,
+            },
+            line: content.u32().ok()?,
+            lost: content.u64().ok()?,
         })
     }
 }
@@ -438,6 +497,7 @@ pub fn decode_packet(mut packet: &[u8]) -> Result<Vec<StreamRecord>, String> {
                     4 => StreamKind::Network,
                     5 => StreamKind::Spectrum,
                     6 => StreamKind::RadioSensors,
+                    7 => StreamKind::Edges,
                     other => return Err(format!("the kind of data {other} is unknown")),
                 };
                 let bus = content.text();

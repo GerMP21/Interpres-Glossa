@@ -4,14 +4,14 @@ msgid ""
 msgstr ""
 "Project-Id-Version: glossa\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-27 11:33-0300\n"
+"POT-Creation-Date: 2026-12-28 20:27-0300\n"
 "Language: es\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/adc.rs src/logic.rs
+#: src/adc.rs src/logic.rs src/pwm.rs
 msgid "Channels"
 msgstr "Canales"
 
@@ -77,10 +77,22 @@ msgstr "Valor crudo {raw} de {max}, referencia: {reference}"
 
 #: src/adc.rs
 #, rust-format
+msgid "{volts}, the nominal supply of the board"
+msgstr "{volts}, la alimentación nominal de la placa"
+
+#: src/adc.rs
+#, rust-format
+msgid "Channel {channel} is {pin}."
+msgstr "El canal {channel} es {pin}."
+
+#: src/adc.rs
+#, rust-format
 msgid ""
 "Channel {channel} is number {number} of the pins configured as analog, in "
 "order from {first}."
-msgstr "El canal {channel} es el número {number} de los pines configurados como analógicos, en orden desde {first}."
+msgstr ""
+"El canal {channel} es el número {number} de los pines configurados como "
+"analógicos, en orden desde {first}."
 
 #: src/ble.rs
 msgid "Any signal"
@@ -115,7 +127,7 @@ msgstr "La señal más débil que se muestra"
 msgid "Stop looking"
 msgstr "Detener la búsqueda"
 
-#: src/ble.rs
+#: src/ble.rs src/onewire.rs
 msgid "Look for devices"
 msgstr "Buscar dispositivos"
 
@@ -135,7 +147,7 @@ msgstr "Se muestran {shown} de {n} dispositivos oídos"
 msgid "The filter hides all of them."
 msgstr "El filtro los oculta a todos."
 
-#: src/ble.rs
+#: src/ble.rs src/onewire.rs
 msgid "Looking for devices…"
 msgstr "Buscando dispositivos…"
 
@@ -944,11 +956,18 @@ msgstr "Un bus está trabado. Desconectar el puente y volver a conectarlo."
 
 #: src/devices.rs
 msgid ""
-"Experimental. Its kernel module is not loaded, so it only has its serial "
-"port."
+"Experimental. Its kernel module is not loaded, so it only has serial ports "
+"and the logic analyzer."
 msgstr ""
-"Experimental. Su módulo del kernel no está cargado, así que solo tiene su "
-"puerto serie."
+"Experimental. Su módulo del kernel no está cargado, así que solo tiene "
+"puertos serie y el analizador lógico."
+
+#: src/devices.rs
+msgid ""
+"Experimental. Its kernel module is not loaded, so it only has serial ports."
+msgstr ""
+"Experimental. Su módulo del kernel no está cargado, así que solo tiene "
+"puertos serie."
 
 #: src/devices.rs
 msgid ""
@@ -959,12 +978,22 @@ msgstr ""
 "sin otra herramienta."
 
 #: src/devices.rs
+#, rust-format
 msgid ""
-"Experimental, so only its serial port is on. To try the rest, turn on ch347 "
+"Experimental, so it is off. To try it, turn on {flag} in /etc/interpres/"
+"flags.toml."
+msgstr ""
+"Experimental, así que está desactivado. Para probarlo, activá {flag} en /etc/"
+"interpres/flags.toml."
+
+#: src/devices.rs
+#, rust-format
+msgid ""
+"Experimental, so only its serial port is on. To try the rest, turn on {flag} "
 "in /etc/interpres/flags.toml."
 msgstr ""
 "Experimental, así que solo está activo su puerto serie. Para probar el "
-"resto, activá ch347 en /etc/interpres/flags.toml."
+"resto, activá {flag} en /etc/interpres/flags.toml."
 
 #: src/devices.rs
 msgid "One of its functions is off. Choose by protocol to see why."
@@ -980,12 +1009,61 @@ msgstr ""
 "Su reloj I2C es fijo de 400 kHz, demasiado rápido para dispositivos que solo "
 "admiten 100 kHz."
 
+#: src/edges.rs
+msgid ""
+"The times are when each edge reached the computer, so they do not give a "
+"frequency or the length of a pulse. If the board lost the last ones, it did "
+"not say so."
+msgstr ""
+"Las horas son las de llegada de cada flanco a la computadora, así que no dan "
+"una frecuencia ni el largo de un pulso. Si la placa perdió los últimos, no "
+"lo avisó."
+
+#: src/edges.rs
+#, rust-format
+msgid "Edges: {n}"
+msgstr "Flancos: {n}"
+
+#: src/edges.rs
+#, rust-format
+msgid "lost by Linux: {n}"
+msgstr "perdidos por Linux: {n}"
+
+#: src/edges.rs
+#, rust-format
+msgid "times that the bridge lost some: {n}"
+msgstr "veces que el puente perdió algunos: {n}"
+
+#: src/edges.rs
+#, rust-format
+msgid "not shown: {n}"
+msgstr "no mostrados: {n}"
+
+#: src/edges.rs
+msgid "The bridge lost some edges. How many, and of which line, is not known."
+msgstr "El puente perdió algunos flancos. No se sabe cuántos ni de qué línea."
+
+#: src/edges.rs
+#, rust-format
+msgid "Linux lost {n} edges of line {line} here."
+msgstr "Linux perdió {n} flancos de la línea {line} aquí."
+
+#: src/edges.rs
+#, rust-format
+msgid "Line {line}: rising"
+msgstr "Línea {line}: subida"
+
+#: src/edges.rs
+#, rust-format
+msgid "Line {line}: falling"
+msgstr "Línea {line}: bajada"
+
 #: src/error_view.rs
 #, rust-format
 msgid "Bus: {bus}"
 msgstr "Bus: {bus}"
 
-#: src/gpio.rs
+#: src/gpio.rs src/pwm.rs
 msgid "State unknown"
 msgstr "Estado desconocido"
 
@@ -1004,6 +1082,62 @@ msgstr "Salida, nivel bajo"
 #: src/gpio.rs
 msgid "Output, high"
 msgstr "Salida, nivel alto"
+
+#: src/gpio.rs
+msgid "the I2C bus"
+msgstr "el bus I2C"
+
+#: src/gpio.rs
+msgid "the SPI bus"
+msgstr "el bus SPI"
+
+#: src/gpio.rs
+msgid "the serial ports"
+msgstr "los puertos serie"
+
+#: src/gpio.rs
+msgid "the Pico itself"
+msgstr "la propia Pico"
+
+#: src/gpio.rs src/remote/look.rs
+msgid "Edges"
+msgstr "Flancos"
+
+#: src/gpio.rs
+msgid ""
+"Every change of the lines that you choose above, in the order of the board. "
+"They are inputs meanwhile."
+msgstr ""
+"Cada cambio de las líneas que elijas arriba, en el orden de la placa. "
+"Mientras tanto son entradas."
+
+#: src/gpio.rs
+msgid "Both"
+msgstr "Ambos"
+
+#: src/gpio.rs
+msgid "Falling"
+msgstr "De bajada"
+
+#: src/gpio.rs
+msgid "Rising"
+msgstr "De subida"
+
+#: src/gpio.rs
+msgid "Which edges"
+msgstr "Qué flancos"
+
+#: src/gpio.rs
+msgid "Chosen lines"
+msgstr "Líneas elegidas"
+
+#: src/gpio.rs
+msgid "Watch the edges"
+msgstr "Observar los flancos"
+
+#: src/gpio.rs
+msgid "Stop watching"
+msgstr "Dejar de observar"
 
 #: src/gpio.rs
 msgid "Lines"
@@ -1045,15 +1179,19 @@ msgid "Line {line}"
 msgstr "Línea {line}"
 
 #: src/gpio.rs
+msgid "None. Open a line above and choose it."
+msgstr "Ninguna. Abre una línea de arriba y elígela."
+
+#: src/gpio.rs
 #, rust-format
 msgid "Reading line {line} every 50 ms. Shorter changes are lost."
 msgstr "Leyendo la línea {line} cada 50 ms. Los cambios más cortos se pierden."
 
-#: src/gpio.rs
+#: src/gpio.rs src/logic.rs
 msgid "Low"
 msgstr "Bajo"
 
-#: src/gpio.rs
+#: src/gpio.rs src/logic.rs
 msgid "High"
 msgstr "Alto"
 
@@ -1064,6 +1202,10 @@ msgstr "Observar"
 #: src/gpio.rs
 msgid "Changes"
 msgstr "Cambios"
+
+#: src/gpio.rs
+msgid "Watch its edges"
+msgstr "Observar sus flancos"
 
 #: src/gpio.rs
 msgid "Change the level"
@@ -1396,6 +1538,35 @@ msgid "The oldest rows are not here any more. The session has them."
 msgstr "Las filas más viejas ya no están aquí. La sesión las tiene."
 
 #: src/logic.rs
+msgid "Wait for some levels"
+msgstr "Esperar unos niveles"
+
+#: src/logic.rs
+msgid ""
+"The capture starts when all of them happen at once. They are levels, not "
+"changes: if they are already there, it starts now."
+msgstr ""
+"La captura empieza cuando se dan todos a la vez. Son niveles, no cambios: si "
+"ya están, empieza enseguida."
+
+#: src/logic.rs
+msgid "From before that moment"
+msgstr "De antes de ese momento"
+
+#: src/logic.rs
+msgid "Wait at most"
+msgstr "Esperar como mucho"
+
+#: src/logic.rs
+msgid "Any"
+msgstr "Cualquiera"
+
+#: src/logic.rs
+#, rust-format
+msgid "Channel {name}"
+msgstr "Canal {name}"
+
+#: src/logic.rs
 #, rust-format
 msgid ""
 "INCOMPLETE: it ends after {time}, and {n} samples are missing. The ones that "
@@ -1450,11 +1621,11 @@ msgstr "Capturar"
 
 #: src/logic.rs
 msgid ""
-"The analyzer only listens. Its inputs are for circuits of 3.3 V or 5 V: more "
-"than that destroys it. Connect GND first."
+"The analyzer only listens. Too much voltage destroys it: an FX2 accepts 3.3 "
+"V or 5 V, and a Raspberry Pi Pico only 3.3 V. Connect GND first."
 msgstr ""
-"El analizador solo escucha. Sus entradas son para circuitos de 3.3 V o 5 V: "
-"con más se destruye. Conecta GND primero."
+"El analizador solo escucha. Demasiada tensión lo destruye: un FX2 acepta 3.3 "
+"V o 5 V, y una Raspberry Pi Pico solo 3.3 V. Conecta GND primero."
 
 #: src/logic.rs
 msgid "Prepare the analyzer"
@@ -1559,6 +1730,14 @@ msgstr ""
 "instalados."
 
 #: src/logic.rs
+msgid ""
+"Its channels 0 to 15 are the pins GP0 to GP15, only for 3.3 V. It sends the "
+"samples when the capture ends."
+msgstr ""
+"Sus canales 0 a 15 son los pines GP0 a GP15, solo para 3.3 V. Envía las "
+"muestras cuando termina la captura."
+
+#: src/logic.rs
 #, rust-format
 msgid "Samples of each channel: {n}"
 msgstr "Muestras de cada canal: {n}"
@@ -1568,8 +1747,26 @@ msgid "Glossa only shows the start of such a long capture."
 msgstr "Glossa solo muestra el principio de una captura tan larga."
 
 #: src/logic.rs
+#, rust-format
+msgid ""
+"They do not fit in the analyzer. With these channels, at most {most}: choose "
+"less time or a lower rate."
+msgstr ""
+"No caben en el analizador. Con estos canales, como mucho {most}: elige menos "
+"tiempo o una frecuencia menor."
+
+#: src/logic.rs
 msgid "Choose at least one channel."
 msgstr "Elige al menos un canal."
+
+#: src/logic.rs
+msgid "Choose the level of at least one channel."
+msgstr "Elige el nivel de al menos un canal."
+
+#: src/logic.rs
+#, rust-format
+msgid "Nothing arrived yet, after {n} s"
+msgstr "Todavía no llegó nada, después de {n} s"
 
 #: src/logic.rs
 #, rust-format
@@ -1762,6 +1959,11 @@ msgstr "Leyendo: transmite"
 #: src/modbus.rs
 msgid "Close the port to change these settings."
 msgstr "Cerrar el puerto para cambiar estos ajustes."
+
+#: src/modbus.rs src/uart.rs
+msgid "This bridge does not report reception errors, so there may be some."
+msgstr ""
+"Este puente no informa de errores de recepción, así que puede haberlos."
 
 #: src/modbus.rs
 #, rust-format
@@ -2466,6 +2668,87 @@ msgstr "cerró la conexión"
 msgid "the connection failed: {reason}"
 msgstr "la conexión falló: {reason}"
 
+#: src/onewire.rs
+msgid ""
+"In 1-Wire even reading sends commands to the bus, so Glossa asks for "
+"permission. If something fails, it is not tried again. Connect the supply "
+"wire of each device, and a resistor of 4.7 kΩ between the line and 3.3 V."
+msgstr ""
+"En 1-Wire hasta leer envía comandos al bus, así que Glossa pide permiso. Si "
+"algo falla, no se vuelve a intentar. Conectar el cable de alimentación de "
+"cada dispositivo, y una resistencia de 4,7 kΩ entre la línea y 3,3 V."
+
+#: src/onewire.rs
+msgid "⚠ Its number arrived damaged. Look for devices again."
+msgstr "⚠ Su número llegó dañado. Buscar dispositivos otra vez."
+
+#: src/onewire.rs
+#, rust-format
+msgid "Family {family}, which Interpres does not read"
+msgstr "Familia {family}, que Interpres no lee"
+
+#: src/onewire.rs
+#, rust-format
+msgid "Measured at {time}, with {bits} bits"
+msgstr "Medido a las {time}, con {bits} bits"
+
+#: src/onewire.rs
+msgid ""
+"⚠ It may not be the temperature: a thermometer also has 85 °C when it did "
+"not measure, for example because it lost its supply."
+msgstr ""
+"⚠ Puede no ser la temperatura: un termómetro también tiene 85 °C cuando no "
+"midió, por ejemplo porque perdió la alimentación."
+
+#: src/onewire.rs
+#, rust-format
+msgid ""
+"1-Wire is off in this board. The administrator of the computer can turn it "
+"on until the board is disconnected, and then its pin stops being GPIO:\n"
+"{command}\n"
+"Close this page and open it again after that."
+msgstr ""
+"1-Wire está desactivado en esta placa. El administrador de la computadora "
+"puede activarlo hasta que se desconecte la placa, y entonces su pin deja de "
+"ser GPIO:\n"
+"{command}\n"
+"Después, cerrar esta página y abrirla otra vez."
+
+#: src/onewire.rs
+msgid "The kernel of this computer does not let programs use 1-Wire."
+msgstr "El kernel de esta computadora no deja que los programas usen 1-Wire."
+
+#: src/onewire.rs
+msgid ""
+"No response observed. Check the resistor, the supply of the devices, and "
+"that the line is not shorted."
+msgstr ""
+"No se observó respuesta. Revisar la resistencia, la alimentación de los "
+"dispositivos y que la línea no esté en corto."
+
+#: src/onewire.rs
+#, rust-format
+msgid "⚠ It did not answer the search at {time}."
+msgstr "⚠ No respondió a la búsqueda de las {time}."
+
+#: src/onewire.rs
+msgid "Measuring…"
+msgstr "Midiendo…"
+
+#: src/onewire.rs
+#, rust-format
+msgid "⚠ There was no measurement at {time}."
+msgstr "⚠ No hubo medición a las {time}."
+
+#: src/onewire.rs
+msgid "Measure"
+msgstr "Medir"
+
+#: src/onewire.rs
+#, rust-format
+msgid "Measure with {number}"
+msgstr "Medir con {number}"
+
 #: src/port.rs
 msgid "Another…"
 msgstr "Otra…"
@@ -2513,7 +2796,7 @@ msgstr "Esta compilación de Interpres no lo incluye."
 msgid "Not included"
 msgstr "No incluido"
 
-#: src/protocols.rs src/radio.rs src/settings.rs
+#: src/protocols.rs src/pwm.rs src/radio.rs src/settings.rs
 msgid "Off"
 msgstr "Desactivado"
 
@@ -2527,6 +2810,110 @@ msgstr ""
 "Está desactivado en la configuración, así que la conexión no tiene ningún "
 "problema. El administrador puede activar {flag} en /etc/interpres/flags.toml "
 "y reiniciar el servicio."
+
+#: src/pwm.rs
+msgid ""
+"Nothing changes in the circuit until you apply it. The signals stop when you "
+"leave the bus."
+msgstr ""
+"Nada cambia en el circuito hasta aplicarlo. Las señales se detienen al salir "
+"del bus."
+
+#: src/pwm.rs
+msgid ""
+"A pin gives 3.3 V and a few milliamperes. A motor needs a driver, and a "
+"servo needs its own supply, with its GND joined to the one of the board. "
+"This is for the bench: never use it on a machine."
+msgstr ""
+"Un pin da 3,3 V y unos pocos miliamperios. Un motor necesita un controlador, "
+"y un servo su propia alimentación, con su GND unido al de la placa. Esto es "
+"para el banco: nunca usarlo en una máquina."
+
+#: src/pwm.rs
+msgid "Period, such as 20ms"
+msgstr "Período, como 20ms"
+
+#: src/pwm.rs
+msgid "Pulse, such as 1.5ms"
+msgstr "Pulso, como 1.5ms"
+
+#: src/pwm.rs
+msgid "Apply"
+msgstr "Aplicar"
+
+#: src/pwm.rs
+msgid "Turn off"
+msgstr "Apagar"
+
+#: src/pwm.rs
+#, rust-format
+msgid "Pulse of channel {channel}, as a part of the period"
+msgstr "Pulso del canal {channel}, como parte del período"
+
+#: src/pwm.rs
+#, rust-format
+msgid "Apply to channel {channel}"
+msgstr "Aplicar al canal {channel}"
+
+#: src/pwm.rs
+#, rust-format
+msgid "Turn off channel {channel}"
+msgstr "Apagar el canal {channel}"
+
+#: src/pwm.rs src/scripts.rs
+#, rust-format
+msgid "On: {signal}"
+msgstr "Encendido: {signal}"
+
+#: src/pwm.rs
+msgid ""
+"Write two times with their unit, such as 20ms and 1.5ms. The pulse cannot be "
+"longer than the period."
+msgstr ""
+"Escribir dos tiempos con su unidad, como 20ms y 1.5ms. El pulso no puede ser "
+"más largo que el período."
+
+#: src/pwm.rs
+#, rust-format
+msgid "⚠ Not applied: {signal}"
+msgstr "⚠ Sin aplicar: {signal}"
+
+#: src/pwm.rs
+msgid "The bridge announces these values. Nobody measured them."
+msgstr "El puente anuncia estos valores. Nadie los midió."
+
+#: src/pwm.rs
+#, rust-format
+msgid "Channel {channel} · {pin}"
+msgstr "Canal {channel} · {pin}"
+
+#: src/pwm.rs
+#, rust-format
+msgid "same period as channel {channel}"
+msgstr "mismo período que el canal {channel}"
+
+#: src/pwm.rs
+#, rust-format
+msgid ""
+"Channel {channel} will make {signal}.\n"
+"\n"
+"It can move whatever is connected. It goes on while the computer sleeps, if "
+"the USB port keeps its power. It stops when you turn it off, leave the bus "
+"or close Glossa."
+msgstr ""
+"El canal {channel} hará {signal}.\n"
+"\n"
+"Puede mover lo que esté conectado. Sigue mientras la computadora está "
+"suspendida, si el puerto USB conserva su alimentación. Se detiene al "
+"apagarla, salir del bus o cerrar Glossa."
+
+#: src/pwm.rs
+msgid "Turn on this signal?"
+msgstr "¿Encender esta señal?"
+
+#: src/pwm.rs
+msgid "Turn on"
+msgstr "Encender"
 
 #: src/radio.rs
 msgid "Bluetooth is off"
@@ -3105,6 +3492,15 @@ msgstr "La secuencia llegó al final."
 
 #: src/scripts.rs
 #, rust-format
+msgid ""
+"The bridge makes {signal}. It goes on while the computer sleeps, if the USB "
+"port keeps its power."
+msgstr ""
+"El puente hace {signal}. Sigue mientras la computadora está suspendida, si "
+"el puerto USB conserva su alimentación."
+
+#: src/scripts.rs
+#, rust-format
 msgid "The script writes once:"
 msgid_plural "The script writes {n} times:"
 msgstr[0] "La secuencia escribe una vez:"
@@ -3191,13 +3587,36 @@ msgid_plural "{n} lines described"
 msgstr[0] "{n} línea descrita"
 msgstr[1] "{n} líneas descritas"
 
+#: src/scripts.rs src/text.rs
+msgid "No response observed"
+msgstr "No se observó respuesta"
+
+#: src/scripts.rs
+#, rust-format
+msgid "{value}, which may be a thermometer that did not measure"
+msgstr "{value}, que puede ser un termómetro que no midió"
+
+#: src/scripts.rs
+#, rust-format
+msgid "It would make {signal}"
+msgstr "Haría {signal}"
+
 #: src/scripts.rs
 msgid "Declared"
 msgstr "Declarado"
 
 #: src/scripts.rs
-msgid "Every output is an input again"
-msgstr "Todas las salidas vuelven a ser entradas"
+#, rust-format
+msgid ""
+"Edges: {n} · lost by Linux: {lost} · times that the bridge lost some: "
+"{times}. If it lost the last ones, it did not say so."
+msgstr ""
+"Flancos: {n} · perdidos por Linux: {lost} · veces que el puente perdió "
+"algunos: {times}. Si perdió los últimos, no lo avisó."
+
+#: src/scripts.rs
+msgid "Every output was released"
+msgstr "Se liberaron todas las salidas"
 
 #: src/sensors.rs
 msgid "temperature"
@@ -3601,6 +4020,14 @@ msgid "the disk was too slow"
 msgstr "el disco fue demasiado lento"
 
 #: src/sessions.rs
+msgid "they arrived faster than the program read them"
+msgstr "llegaron más rápido de lo que el programa los leyó"
+
+#: src/sessions.rs
+msgid "the bridge had no room for some edges"
+msgstr "el puente no tuvo lugar para algunos flancos"
+
+#: src/sessions.rs
 msgid "Equipment and settings"
 msgstr "Equipos y ajustes"
 
@@ -3943,6 +4370,22 @@ msgstr "Ofrece I2C, SPI y GPIO con un CH347."
 #: src/settings.rs
 msgid "Medium. Its driver is experimental, and is not part of Linux."
 msgstr "Medio. Su controlador es experimental y no forma parte de Linux."
+
+#: src/settings.rs
+msgid "Raspberry Pi Pico"
+msgstr "Raspberry Pi Pico"
+
+#: src/settings.rs
+msgid "Gives I2C, SPI, GPIO, analog inputs and serial ports with one."
+msgstr "Ofrece I2C, SPI, GPIO, entradas analógicas y puertos serie con una."
+
+#: src/settings.rs
+msgid ""
+"Medium. It is experimental, its outputs stay on while the computer sleeps, "
+"and 5 V destroys it."
+msgstr ""
+"Medio. Es experimental, sus salidas siguen activas mientras la computadora "
+"está suspendida, y 5 V la destruyen."
 
 #: src/settings.rs
 msgid "Network access"
@@ -4712,10 +5155,6 @@ msgid "Nothing was sent. The details say what the limit is."
 msgstr "No se envió nada. Los detalles dicen cuál es el límite."
 
 #: src/text.rs
-msgid "No response observed"
-msgstr "No se observó respuesta"
-
-#: src/text.rs
 msgid ""
 "Check the address, the power and the wiring. The device is not necessarily "
 "faulty."
@@ -4849,6 +5288,14 @@ msgid "See the signals of a circuit and decode them"
 msgstr "Ver las señales de un circuito y decodificarlas"
 
 #: src/text.rs
+msgid "DS18B20 thermometers"
+msgstr "Termómetros DS18B20"
+
+#: src/text.rs
+msgid "Signals for servos, LEDs and motor drivers"
+msgstr "Señales para servos, LED y controladores de motores"
+
+#: src/text.rs
 msgid "Buttons of remote controls"
 msgstr "Botones de controles remotos"
 
@@ -4899,6 +5346,17 @@ msgstr ""
 "sigrok-cli."
 
 #: src/text.rs
+msgid "Connect a Raspberry Pi Pico with its firmware."
+msgstr "Conectar una Raspberry Pi Pico con su firmware."
+
+#: src/text.rs
+msgid ""
+"Connect a Raspberry Pi Pico with its firmware. It needs Linux 6.17 or newer."
+msgstr ""
+"Conectar una Raspberry Pi Pico con su firmware. Necesita Linux 6.17 o "
+"posterior."
+
+#: src/text.rs
 msgid "Connect an eHome infrared transceiver."
 msgstr "Conectar un transceptor infrarrojo eHome."
 
@@ -4933,6 +5391,11 @@ msgid ""
 msgstr ""
 "{declared} declarada, pero el puente mide {measured}. Revisar el circuito "
 "antes de escribir."
+
+#: src/text.rs
+#, rust-format
+msgid "{pulse} every {period} ({frequency}, {duty})"
+msgstr "{pulse} cada {period} ({frequency}, {duty})"
 
 #: src/uart.rs
 msgid "Find the speed"
@@ -4975,11 +5438,6 @@ msgstr ""
 #: src/uart.rs
 msgid "Show when each line started to arrive"
 msgstr "Mostrar cuándo empezó a llegar cada línea"
-
-#: src/uart.rs
-msgid "This bridge does not report reception errors, so there may be some."
-msgstr ""
-"Este puente no informa de errores de recepción, así que puede haberlos."
 
 #: src/uart.rs
 msgid "Reception ended"
@@ -5305,6 +5763,9 @@ msgstr "Elegir un bus de los equipos, o buscar uno por protocolo."
 #: src/ui/window.blp
 msgid "About Glossa"
 msgstr "Acerca de Glossa"
+
+#~ msgid "Every output is an input again"
+#~ msgstr "Todas las salidas vuelven a ser entradas"
 
 #~ msgid "Outside what the chip can measure"
 #~ msgstr "Fuera de lo que el chip puede medir"

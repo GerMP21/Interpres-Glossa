@@ -28,6 +28,8 @@ Commands:
   radio         Measure radio frequencies and read radio sensors, without any way to transmit
   gpio          Read and control GPIO lines
   adc           Measure voltages
+  onewire       Find 1-Wire devices and read DS18B20 thermometers
+  pwm           Make PWM signals, which stop when the command ends
   ir            Record codes of remote controls and send them
   uart          Listen and send on serial ports
   ble           Look for Bluetooth Low Energy devices and read them, without any way to write
@@ -483,6 +485,19 @@ Options:
       --samples <SAMPLES>
           How many samples of each channel
 
+      --trigger <TRIGGER>
+          Levels that start the capture, all at once, such as 4=low,5=high. They are not edges: if they are already there, it starts now. An FX2 cannot do it
+
+      --before <PERCENT>
+          How much of the capture is from before the trigger, in percent
+
+          [default: 0]
+
+      --wait <SECONDS>
+          How many seconds to wait for the trigger
+
+          [default: 30]
+
   -h, --help
           Print help
 ```
@@ -735,7 +750,7 @@ Commands:
   list   List the lines with their direction and use
   get    Read a line without changing it
   set    Make a line an output, after a confirmation, until this command ends
-  watch  Show the changes of a line
+  watch  Show every edge of some lines, or read one periodically
   help   Print this message or the help of the given subcommand(s)
 
 Options:
@@ -821,23 +836,32 @@ Options:
 ## interpres-cli gpio watch
 
 ```text
-Show the changes of a line
+Show every edge of some lines, or read one periodically
 
-Usage: interpres-cli gpio watch [OPTIONS] <BUS> <LINE>
+Usage: interpres-cli gpio watch [OPTIONS] <BUS> <LINES>...
 
 Arguments:
   <BUS>
-          Bus from `bridges`, such as `mcp2221-0001/gpio`
+          Bus from `bridges`, such as `pico-0001/gpio`
 
-  <LINE>
-          Number of the line, from 0
+  <LINES>...
+          Numbers of the lines, from 0. They are inputs meanwhile
 
 Options:
-      --every <MILLISECONDS>
-          Read it periodically, every this many milliseconds. Changes shorter than that are lost
+      --edge <EDGE>
+          Which edges
+
+          [default: both]
+          [possible values: rising, falling, both]
 
       --json
           Write the result as JSON
+
+      --seconds <SECONDS>
+          Stop after this many seconds. Without this, until Ctrl+C
+
+      --every <MILLISECONDS>
+          For bridges without edges: read one line every this many milliseconds. Changes shorter than that are lost
 
   -h, --help
           Print help
@@ -882,6 +906,210 @@ Options:
 
       --reference <VOLTS>
           Reference in volts that you measured, if the bridge does not report it
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli onewire
+
+```text
+Find 1-Wire devices and read DS18B20 thermometers
+
+Usage: interpres-cli onewire [OPTIONS] <COMMAND>
+
+Commands:
+  show    Say whether the bus is on, and how to turn it on. Nothing is sent
+  search  Look for devices once, after a confirmation
+  read    Measure once with a DS18B20, after a confirmation
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+      --json
+          Write the result as JSON
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli onewire show
+
+```text
+Say whether the bus is on, and how to turn it on. Nothing is sent
+
+Usage: interpres-cli onewire show [OPTIONS] <BUS>
+
+Arguments:
+  <BUS>
+          Bus from `bridges`, such as `pico-e660/onewire`
+
+Options:
+      --json
+          Write the result as JSON
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli onewire search
+
+```text
+Look for devices once, after a confirmation
+
+Usage: interpres-cli onewire search [OPTIONS] <BUS>
+
+Arguments:
+  <BUS>
+          Bus from `bridges`, such as `pico-e660/onewire`
+
+Options:
+      --json
+          Write the result as JSON
+
+      --voltage <VOLTAGE>
+          Voltage of the circuit: 3.3 or 5
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli onewire read
+
+```text
+Measure once with a DS18B20, after a confirmation
+
+Usage: interpres-cli onewire read [OPTIONS] <BUS> <NUMBER>
+
+Arguments:
+  <BUS>
+          Bus from `bridges`, such as `pico-e660/onewire`
+
+  <NUMBER>
+          Number from `onewire search`, such as `28-0403020164ff`
+
+Options:
+      --json
+          Write the result as JSON
+
+      --voltage <VOLTAGE>
+          Voltage of the circuit: 3.3 or 5
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli pwm
+
+```text
+Make PWM signals, which stop when the command ends
+
+Usage: interpres-cli pwm [OPTIONS] <COMMAND>
+
+Commands:
+  show   List the channels with their pins, and the signals of this program
+  round  Show the signal that the bridge would make, without making it
+  set    Make a signal, after a confirmation, until this command ends
+  help   Print this message or the help of the given subcommand(s)
+
+Options:
+      --json
+          Write the result as JSON
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli pwm show
+
+```text
+List the channels with their pins, and the signals of this program
+
+Usage: interpres-cli pwm show [OPTIONS] <BUS>
+
+Arguments:
+  <BUS>
+          Bus from `bridges`, such as `pico-e660/pwm`
+
+Options:
+      --json
+          Write the result as JSON
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli pwm round
+
+```text
+Show the signal that the bridge would make, without making it
+
+Usage: interpres-cli pwm round [OPTIONS] <--period <TIME>|--frequency <HERTZ>> <--pulse <TIME>|--duty <PERCENT>> <BUS> <CHANNEL>
+
+Arguments:
+  <BUS>
+          Bus from `bridges`, such as `pico-e660/pwm`
+
+  <CHANNEL>
+          Number of the channel, from 0
+
+Options:
+      --json
+          Write the result as JSON
+
+      --period <TIME>
+          Time between two pulses, such as `20ms`
+
+      --frequency <HERTZ>
+          Pulses in each second, such as `50`
+
+      --pulse <TIME>
+          Time that the pin is high in each period, such as `1.5ms`
+
+      --duty <PERCENT>
+          Part of the period that the pin is high, such as `7.5`
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli pwm set
+
+```text
+Make a signal, after a confirmation, until this command ends
+
+Usage: interpres-cli pwm set [OPTIONS] <--period <TIME>|--frequency <HERTZ>> <--pulse <TIME>|--duty <PERCENT>> <BUS> <CHANNEL>
+
+Arguments:
+  <BUS>
+          Bus from `bridges`, such as `pico-e660/pwm`
+
+  <CHANNEL>
+          Number of the channel, from 0
+
+Options:
+      --json
+          Write the result as JSON
+
+      --period <TIME>
+          Time between two pulses, such as `20ms`
+
+      --frequency <HERTZ>
+          Pulses in each second, such as `50`
+
+      --pulse <TIME>
+          Time that the pin is high in each period, such as `1.5ms`
+
+      --duty <PERCENT>
+          Part of the period that the pin is high, such as `7.5`
+
+      --voltage <VOLTAGE>
+          Voltage of the circuit: 3.3 or 5
+
+      --hold <SECONDS>
+          Seconds to keep it. Without this, until Ctrl+C
+
+      --yes
+          Accept the values that the bridge can make without asking
 
   -h, --help
           Print help

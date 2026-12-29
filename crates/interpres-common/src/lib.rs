@@ -12,8 +12,11 @@ pub mod command;
 pub mod commands;
 mod current_loop;
 pub mod decode;
+pub mod edges;
 pub mod infrared;
+pub mod onewire;
 pub mod package;
+pub mod pwm;
 pub mod qr;
 pub mod report;
 mod run;
@@ -30,4 +33,4 @@ pub use current_loop::{
     LoopInput, certain_text, declare_loop, loop_certainty, loop_numbers, loop_source, loop_state,
     loop_warnings, read_loop_input, unfit_text,
 };
-pub use run::{Answer, SpiAnswer, run_command};
+pub use run::{Answer, SpiAnswer, Watched, edges_ended, run_command};

@@ -11,7 +11,7 @@ built=${CARGO_TARGET_DIR:-target}/debug
 # shellcheck disable=SC2206 # It is a list of options.
 flags=(--locked ${CARGO_FLAGS:-})
 
-nice -n 19 cargo build "${flags[@]}" -p interpres --features sim --example simulated-buses
+nice -n 19 cargo build "${flags[@]}" -p interpres --features sim --example simulated-buses --example pulses
 
 # The program with the tests of the window has another name after each change.
 rm -f "$built/glossa-ui-tests"
@@ -29,6 +29,12 @@ fi
 nice -n 19 cargo build "${flags[@]}" -p interpres -p interpres-cli -p interpres-ble-capture
 
 [ -d "${CARGO_TARGET_DIR:-target}/vm-tools" ] || command -v btvirt >/dev/null || tests/vm/build-tools
+
+# In CI, the image has it.
+pico=$(realpath -m "${CARGO_TARGET_DIR:-target}")/vm-pico
+[ -d "$pico" ] || [ -d /opt/pico ] || tests/vm/build-pico
+[ ! -d "$pico" ] || [ ! -e "/usr/lib/modules/${VM_KERNEL:-$(uname -r)}/build/include/config/auto.conf" ] ||
+    tests/docker/build-pico-module "$pico" "${VM_KERNEL:-$(uname -r)}"
 
 # The modules of the CH347, for the kernels whose headers are installed.
 for headers in /usr/lib/modules/*/build; do

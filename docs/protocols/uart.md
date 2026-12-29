@@ -43,7 +43,7 @@ This listens at the usual speeds, half a second each, until one stands out or 20
 Interpres orders the speeds by how much readable text, how many framing errors and how much repetition there was, and shows this evidence. **The result is a proposal, not a measurement:** check with `uart monitor` that what arrives makes sense. The confidence only orders the candidates; it is not a probability.
 
 - It also proposes 7E1 or 7O1 if every byte has that parity.
-- It says that it could not decide when the evidence is not enough. This is usual with binary protocols, above all with a bridge that is not known to count framing errors. **Only the ones of FTDI are.**
+- It says that it could not decide when the evidence is not enough. This is usual with binary protocols, above all with a bridge that is not known to count framing errors. **Only the ones of FTDI and the [Pico](../pico.md) are.**
 - An unusual speed is not found unless you add it: `--speeds 9600,31250`. To measure one, use a logic analyzer.
 
 The port is opened only once, because opening it can restart some [boards](#dtr-and-rts).
@@ -67,6 +67,8 @@ If the transmission does not finish in time, what remained is discarded and neve
 
 Interpres asks the driver which speed it applied. If it differs by more than 2 %, the port is not opened, and the error says which speed the driver would use. With a smaller difference, which any device accepts, it shows the real one.
 
+A [Pico](../pico.md#pins) has four ports, `uart1`, `uart3`, `uart5` and `uart7`, and its page says their pins. It would change a speed under 96 baud without any error, so Interpres refuses it.
+
 ## Reception errors
 
 | Error | Usual cause |
@@ -78,7 +80,7 @@ Interpres asks the driver which speed it applied. If it differs by more than 2 %
 
 The driver counts them, but does not say which bytes were wrong.
 
-**Only the FTDI cables are known to count them.** The drivers of the CP210x, the CH340 and MaxLinear always answer 0, and nothing confirms the MCP2221, the CH343 and the CH347. With all of these, Interpres says that the errors are unavailable and records it: no errors shown does not mean that there were none. If one of them counts an error anyway, it is shown. [What can be trusted](../bridges.md#what-can-be-trusted) has the list.
+**Only the FTDI cables and the [Raspberry Pi Pico](../pico.md) are known to count them.** The drivers of the CP210x, the CH340 and MaxLinear always answer 0, and nothing confirms the MCP2221, the CH343 and the CH347. With all of these, Interpres says that the errors are unavailable and records it: no errors shown does not mean that there were none. If one of them counts an error anyway, it is shown. [What can be trusted](../bridges.md#what-can-be-trusted) has the list.
 
 ## DTR and RTS
 

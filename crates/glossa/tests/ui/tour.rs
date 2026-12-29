@@ -18,7 +18,7 @@ use interpres::{
     hardware::Adapters,
     logic::Source,
     sessions::{Environment, Recorder},
-    sim::{AdcInput, CanBus, GpioChip, I2cBus, SerialLine, SpiBus, adapters},
+    sim::{AdcInput, CanBus, GpioChip, I2cBus, OneWireLine, PwmChip, SerialLine, SpiBus, adapters},
 };
 use interpres_common::{
     chip_words, loop_state,
@@ -35,6 +35,10 @@ use crate::{
 pub const CASES: &[Case] = &[
     ("tour_pictures_en", ENGLISH, || pictures(bridges)),
     ("tour_pictures_es", SPANISH, || pictures(bridges)),
+    ("tour_pictures_work_en", ENGLISH, || pictures(work)),
+    ("tour_pictures_work_es", SPANISH, || pictures(work)),
+    ("tour_pictures_memory_en", ENGLISH, || pictures(memory)),
+    ("tour_pictures_memory_es", SPANISH, || pictures(memory)),
     ("tour_pictures_i2c_en", ENGLISH, || pictures(i2c)),
     ("tour_pictures_i2c_es", SPANISH, || pictures(i2c)),
     ("tour_pictures_loop_en", ENGLISH, || pictures(current_loop)),
@@ -43,6 +47,12 @@ pub const CASES: &[Case] = &[
     ("tour_pictures_network_es", SPANISH, || pictures(network)),
     ("tour_pictures_radio_en", ENGLISH, || pictures(radio)),
     ("tour_pictures_radio_es", SPANISH, || pictures(radio)),
+    ("tour_pictures_pico_en", ENGLISH, || {
+        pictures_of(&pico_bench(), pico)
+    }),
+    ("tour_pictures_pico_es", SPANISH, || {
+        pictures_of(&pico_bench(), pico)
+    }),
     ("tour_large_text_en", ENGLISH, large),
     ("tour_large_text_es", SPANISH, large),
     ("tour_high_contrast", ENGLISH, contrast),
@@ -60,6 +70,7 @@ struct Bench {
     input: AdcInput,
     can: CanBus,
     line: SerialLine,
+    chip: GpioChip,
 }
 
 /// Everything connected, and some recorded sessions.
@@ -108,7 +119,7 @@ fn bench() -> Bench {
     let (i2c, can, line) = (I2cBus::new(), CanBus::new(), SerialLine::new());
     i2c.add(0x50, &[]);
     i2c.add(0x76, &[(0xd0, &[0x58])]);
-    let input = AdcInput::default();
+    let (input, chip) = (AdcInput::default(), GpioChip::new(4));
     input.set(0, 731, Some(2.0));
     equipment.sysfs.plug_spi("1-5", Some("0001"), 0, 1);
     equipment.sysfs.plug_analyzer("1-6", true);
@@ -131,9 +142,10 @@ fn bench() -> Bench {
             Ok(Source {
                 program: SIGROK.into(),
                 driver: driver.clone(),
+                board: None,
             })
         }),
-        ..adapters(&i2c, &GpioChip::new(4), &input)
+        ..adapters(&i2c, &chip, &input)
     };
     equipment.start(
         "can_listen = true\nmodbus_read = true\nnet_api = true\nir = true\n\
@@ -146,12 +158,15 @@ fn bench() -> Bench {
         input,
         can,
         line,
+        chip,
     }
 }
 
 /// Visits every screen, in the language of the process.
 fn tour(bench: &Bench, user: &User, look: Look<'_>) {
     bridges(bench, user, look);
+    work(bench, user, look);
+    memory(bench, user, look);
     i2c(bench, user, look);
     current_loop(bench, user, look);
     network(bench, user, look);
@@ -220,7 +235,7 @@ fn i2c(bench: &Bench, user: &User, look: Look<'_>) {
     user.back();
 }
 
-/// What a bridge does, the sessions and the settings.
+/// What a bridge does.
 fn bridges(bench: &Bench, user: &User, look: Look<'_>) {
     let press = |text: &str| user.press(&gettext(text));
     let expect = |text: &str| user.expect(&gettext(text));
@@ -254,8 +269,9 @@ fn bridges(bench: &Bench, user: &User, look: Look<'_>) {
     user.open_settings();
     look("uart-open-settings");
     user.close_settings();
+    // What is sent before the port is open would be lost.
+    bench.line.greet(b"U-Boot 2024.01\r\nHit any key\r\n");
     press("Listen");
-    bench.line.send(b"U-Boot 2024.01\r\nHit any key\r\n");
     user.until("it arrives", |user| {
         user.widgets()
             .iter()
@@ -278,6 +294,7 @@ fn bridges(bench: &Bench, user: &User, look: Look<'_>) {
     user.press("mcp2221-0001/uart0");
     look("modbus-settings");
     press("Listen");
+    expect("Listening: sends nothing");
     let frame = |content: &[u8]| [content, &crc(content)].concat();
     bench.line.send(&frame(&[1, 3, 0, 100, 0, 1]));
     bench.line.send(&frame(&[1, 3, 2, 0x08, 0xfc]));
@@ -290,10 +307,22 @@ fn bridges(bench: &Bench, user: &User, look: Look<'_>) {
     look("modbus-question");
     press("Cancel");
     user.back();
+}
 
+/// A machine, the scripts, the sessions and the settings. The parts are apart because
+/// together they take long.
+fn work(bench: &Bench, user: &User, look: Look<'_>) {
+    let press = |text: &str| user.press(&gettext(text));
+    let expect = |text: &str| user.expect(&gettext(text));
+    let look = |name: &str| {
+        println!("at {name}");
+        look(name);
+    };
     press("CAN, J1939, ISOBUS");
     look("can-settings");
     press("Listen");
+    let confirmed = gettext("Listen-only, confirmed · {speed} kbit/s");
+    user.expect(confirmed.split('{').next().expect("it has a start"));
     for frame in RECORDING.lines() {
         bench
             .can
@@ -339,7 +368,15 @@ fn bridges(bench: &Bench, user: &User, look: Look<'_>) {
     press("CAN, J1939 and ISOBUS");
     look("settings-flag");
     user.back();
+}
 
+/// The memory of a board and the logic analyzer.
+fn memory(_: &Bench, user: &User, look: Look<'_>) {
+    let press = |text: &str| user.press(&gettext(text));
+    let look = |name: &str| {
+        println!("at {name}");
+        look(name);
+    };
     user.press("SPI");
     look("spi");
     press("Identify the memory");
@@ -407,6 +444,7 @@ fn network(bench: &Bench, user: &User, look: Look<'_>) {
     };
     press("Bluetooth LE");
     press("Look for devices");
+    user.expect(&gettext("Looking for devices…"));
     bench
         .equipment
         .announce("C4:11:22:33:44:55", Some("Station"), -48);
@@ -453,13 +491,120 @@ fn hide_scrollbars() {
 }
 
 fn pictures(visit: fn(&Bench, &User, Look<'_>)) {
-    let bench = bench();
+    pictures_of(&bench(), visit);
+}
+
+/// Only a Raspberry Pi Pico, since its names would hide the ones of the others.
+fn pico_bench() -> Bench {
+    let mut equipment = Equipment::new();
+    equipment.sysfs.plug_pico("1-2", "0015", 0);
+    let drivers = ["pico-i2c", "dln2-spi", "pico-gpio", "pico-adc"];
+    equipment.sysfs.load_pico("1-2", drivers, 9);
+    equipment.sysfs.pico_i2c("1-2", "pico-i2c2-1-2", 10);
+    equipment.sysfs.pico_edges("1-2", 0);
+    equipment.sysfs.pico_onewire("1-2", Some(1));
+    equipment.sysfs.pico_pwm("1-2", true);
+    let pwm = PwmChip::default();
+    let line = OneWireLine::default();
+    line.thermometer([0x28, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x9e], 344);
+    let input = AdcInput::default();
+    for channel in 0..4 {
+        input.set(channel, 1000 * i64::from(channel), Some(0.805_664_062));
+    }
+    let (i2c, chip) = (I2cBus::new(), GpioChip::new(29));
+    let adapters = Adapters {
+        logic: crate::logic::board(&equipment, "board"),
+        onewire: Arc::new(move |_| Box::new(line.clone())),
+        pwm: Arc::new(move |_| Box::new(pwm.adapter())),
+        ..adapters(&i2c, &chip, &input)
+    };
+    equipment.start("pico = true", adapters);
+    Bench {
+        equipment,
+        i2c,
+        input,
+        can: CanBus::new(),
+        line: SerialLine::new(),
+        chip,
+    }
+}
+
+/// Its notice, its pins and what it keeps for itself.
+fn pico(bench: &Bench, user: &User, look: Look<'_>) {
+    let press = |text: &str| user.press(&gettext(text));
+    let in_use = |by: &str| gettext("In use by {program}").replace("{program}", &gettext(by));
+    user.expect("Pico USB I/O Board");
+    look("pico");
+    press("Details and limits");
+    user.expect("i2c second bus");
+    look("pico-limits");
+    press("Details and limits");
+    user.press("GPIO");
+    for by in ["the I2C bus", "the SPI bus", "the serial ports"] {
+        user.expect(&in_use(by));
+    }
+    look("pico-gpio");
+    user.press_nth(&gettext("Input, low"), 0);
+    press("Watch its edges");
+    press("Watch the edges");
+    user.until("it watches", |_| bench.chip.is_watched());
+    bench.chip.drive(2, true);
+    bench.chip.drop_edges(2, 20);
+    bench.chip.drive(2, false);
+    let lost = gettext("lost by Linux: {n}").replace("{n}", "20");
+    user.expect(&lost);
+    bench.equipment.sysfs.pico_edges("1-2", 3);
+    let lost = gettext("times that the bridge lost some: {n}").replace("{n}", "3");
+    user.expect(&lost);
+    look("pico-edges");
+    press("Stop watching");
+    user.until("it stops", |_| !bench.chip.is_watched());
+    user.back();
+    press("Analog inputs");
+    let pin = gettext("Channel {channel} is {pin}.");
+    user.expect(&pin.replace("{channel}", "2").replace("{pin}", "GP28"));
+    look("pico-adc");
+    user.back();
+    press("Logic analyzer");
+    press("Prepare the analyzer");
+    user.expect(&gettext("Wait for some levels"));
+    crate::logic::wait_for_levels(user);
+    look("pico-trigger");
+    user.back();
+    user.press("1-Wire");
+    let search = gettext("Look for devices");
+    user.until("the bus is known", |user| {
+        user.button(&search).is_sensitive()
+    });
+    user.press(&search);
+    user.press("3.3 V");
+    user.expect("28-060504030201");
+    press("Measure");
+    user.expect("21.5000 °C");
+    look("pico-onewire");
+    user.back();
+    user.press("PWM");
+    let shared = gettext("same period as channel {channel}").replace("{channel}", "1");
+    let channel = gettext("Channel {channel} · {pin}");
+    let channel = channel.replace("{channel}", "0").replace("{pin}", "GP2");
+    user.press(&format!("{channel} · {shared}"));
+    press("Apply");
+    user.press("3.3 V");
+    press("Turn on");
+    user.expect(&gettext("On: {signal}").replace("{signal}", "1.5 ms"));
+    look("pico-pwm");
+    press("Turn off");
+    user.expect(&gettext("Off"));
+    user.back();
+}
+
+fn pictures_of(bench: &Bench, visit: fn(&Bench, &User, Look<'_>)) {
     let user = User::start(&bench.equipment, 360);
     hide_scrollbars();
     let language = gettext("Sessions").to_lowercase();
     let differences = RefCell::new(Vec::new());
     let compares = same_environment();
-    visit(&bench, &user, &|name| {
+    visit(bench, &user, &|name| {
         for width in [360, 1200] {
             user.resize(width);
             user.expect_usable();

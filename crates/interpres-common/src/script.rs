@@ -15,7 +15,7 @@ use crate::{
 };
 
 /// Protocols that scripts can use.
-pub const PROTOCOLS: [&str; 4] = ["i2c", "gpio", "adc", "spi"];
+pub const PROTOCOLS: [&str; 6] = ["i2c", "gpio", "adc", "spi", "onewire", "pwm"];
 /// Longest pause.
 const LONGEST_WAIT: Duration = Duration::from_secs(3600);
 
@@ -52,6 +52,8 @@ pub enum Expected {
     Level(bool),
     /// Volts, both ends included.
     Volts(f64, f64),
+    /// Degrees Celsius, both ends included.
+    Degrees(f64, f64),
 }
 
 /// What is wrong in a script, and where.
@@ -76,6 +78,7 @@ enum Answer {
     Bytes(u32),
     Level,
     Volts,
+    Degrees,
 }
 
 /// What the lines before say.
@@ -230,20 +233,7 @@ fn parse_bus(
 }
 
 fn parse_wait(position: usize, text: &str) -> Result<Duration, SyntaxError> {
-    let (digits, unit) = match (text.strip_suffix("ms"), text.strip_suffix('s')) {
-        (Some(digits), _) => (digits, 1),
-        (None, Some(digits)) => (digits, 1000),
-        _ => {
-            let message = format!("`{text}` needs a unit, such as `100ms` or `2s`");
-            return Err(SyntaxError::new(position, message));
-        }
-    };
-    let number = Some(digits).filter(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
-    let Some(number) = number.and_then(|digits| digits.parse::<u64>().ok()) else {
-        let message = format!("`{text}` is not a time such as `100ms` or `2s`");
-        return Err(SyntaxError::new(position, message));
-    };
-    let time = Duration::from_millis(number.saturating_mul(unit));
+    let time = commands::parse_time(position, text)?;
     if time > LONGEST_WAIT {
         return Err(SyntaxError::new(position, "The longest wait is `3600s`"));
     }
@@ -285,20 +275,33 @@ fn parse_expected(
             (position, _) => Err(SyntaxError::new(position, "Use `high` or `low`")),
         },
         Answer::Volts => {
-            let (position, text) = only_argument(line, words, "The range, such as `3.2..3.4`,")?;
-            let volts = |text: &str| text.parse::<f64>().ok().filter(|volts| volts.is_finite());
-            let range = text
-                .split_once("..")
-                .and_then(|(low, high)| Some((volts(low)?, volts(high)?)));
-            match range {
-                Some((low, high)) if low <= high => Ok(Expected::Volts(low, high)),
-                _ => {
-                    let message = format!("`{text}` is not a range of volts such as `3.2..3.4`");
-                    Err(SyntaxError::new(position, message))
-                }
-            }
+            let (low, high) = parse_range(line, words, "volts", "3.2..3.4")?;
+            Ok(Expected::Volts(low, high))
+        }
+        Answer::Degrees => {
+            let (low, high) = parse_range(line, words, "degrees", "-5..8.5")?;
+            Ok(Expected::Degrees(low, high))
         }
     }
+}
+
+/// Two numbers in order, with both ends included.
+fn parse_range(
+    line: &str,
+    words: &[(usize, &str)],
+    unit: &str,
+    example: &str,
+) -> Result<(f64, f64), SyntaxError> {
+    let missing = format!("The range, such as `{example}`,");
+    let (position, text) = only_argument(line, words, &missing)?;
+    let number = |text: &str| text.parse::<f64>().ok().filter(|own| own.is_finite());
+    let range = text
+        .split_once("..")
+        .and_then(|(low, high)| Some((number(low)?, number(high)?)));
+    range.filter(|(low, high)| low <= high).ok_or_else(|| {
+        let message = format!("`{text}` is not a range of {unit} such as `{example}`");
+        SyntaxError::new(position, message)
+    })
 }
 
 fn parse_command(line: &str, start: usize, state: &mut State) -> Result<Command, SyntaxError> {
@@ -322,6 +325,7 @@ fn parse_command(line: &str, start: usize, state: &mut State) -> Result<Command,
             .map(Answer::Bytes),
         Command::Get(_) => Some(Answer::Level),
         Command::Read(..) => Some(Answer::Volts),
+        Command::Measure(_) => Some(Answer::Degrees),
         _ => None,
     };
     state.voltage |= matches!(command, Command::Voltage(_));
@@ -412,6 +416,26 @@ expect 3.2..3.4
             ),
             ("bus adc\nread 1\nexpect 3.3", 3, 7, "not a range"),
             ("bus adc\nread 1\nexpect 4..3", 3, 7, "not a range"),
+            (
+                "bus onewire\nvoltage 3.3\nmeasure 10-000000000001",
+                3,
+                8,
+                "Only a DS18B20",
+            ),
+            (
+                "bus onewire\nvoltage 3.3\nmeasure 28",
+                3,
+                8,
+                "such as `28-0403020164ff`",
+            ),
+            (
+                "bus onewire\nvoltage 3.3\nmeasure 28-0403020164ff\nexpect 8",
+                4,
+                7,
+                "of degrees",
+            ),
+            ("bus onewire\nsearch", 2, 0, "declare it before"),
+            ("bus onewire\nread 1", 2, 0, "needs an adc bus"),
             ("bus i2c\n[0x50 0 1]", 2, 0, "Measure the voltage"),
             ("bus gpio\nset 1 high", 2, 0, "Measure the voltage"),
             ("wait 1s # \u{1b}[2J", 1, 10, "invisible"),

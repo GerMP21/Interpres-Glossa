@@ -36,7 +36,7 @@ busctl --system call eco.interpres /eco/interpres eco.interpres.Daemon GetCapabi
 ```
 
 ```
-(qq)sa(sssssa(sss)a(sss))a(sssu)a(ss)a(ussuas) 1 0 "0.1.0-dev" 0 0 11 "usb_bridges" "on" "logic_analyzer" "on" "ble" "on" "ble_capture" "off" "ch347" "off" "net_api" "off" "can_listen" "off" "modbus_read" "off" "ir" "off" "radio_spectrum" "off" "radio_sensors" "off" 0
+(qq)sa(sssssa(sss)a(sss))a(sssu)a(ss)a(ussuas) 1 0 "0.1.0-dev" 0 0 12 "usb_bridges" "on" "logic_analyzer" "on" "ble" "on" "ble_capture" "off" "ch347" "off" "pico" "off" "net_api" "off" "can_listen" "off" "modbus_read" "off" "ir" "off" "radio_spectrum" "off" "radio_sensors" "off" 0
 ```
 
 In order: API version, program version, [bridges](#bridges) with their buses and limits, the [state of each bus](#using-a-bus), flags (name and state), and the last 20 [USB power problems](#usb-power). Here no bridge is connected.
@@ -137,12 +137,16 @@ The `eco.interpres.Logic` interface operates [logic analyzers](protocols/logic-a
 
 | Method | Arguments | Result |
 |---|---|---|
-| `Describe` | None | Model; names of its channels; rates in Hz, empty if it has a range; lowest rate, highest rate and step (0 with a list); and the program that uses it. The first time it takes some seconds, because the analyzer receives its firmware. |
-| `Capture` | Names of the channels (empty for all), rate in Hz and number of samples | When it ends: session, file, rate, channels, samples that were requested, samples in the file, SHA-256, and what went wrong and what to do, or empty |
+| `Describe` | None | Model; names of its channels; rates in Hz, empty if it has a range; lowest rate, highest rate and step (0 with a list); the program that uses it; bytes that fit in its memory, or 0 if it sends them during the capture; and whether it has triggers. The first time it takes some seconds, because the analyzer receives its firmware. |
+| `Capture` | Names of the channels (empty for all), rate in Hz, number of samples, trigger (list of channel and whether it is high, or empty), percentage from before it and seconds to wait, or 0 for 30 | When it ends: session, file, rate, channels, samples that were requested, samples in the file, SHA-256, and what went wrong and what to do, or empty |
 | `GetProgress` | None | Samples that were requested and that arrived. Both 0 if there is no capture. |
 | `Stop` | None | Nothing, once the capture is recorded |
 
-`Capture` needs a declared voltage, since a higher one destroys the analyzer. **An incomplete capture is a result, not an error:** compare both numbers of samples. It is an error only if nothing arrived. During a capture the session cannot be closed. Releasing the bus or leaving D-Bus stops it.
+`Capture` needs a declared voltage, since a higher one destroys the analyzer. **An incomplete capture is a result, not an error:** compare both numbers of samples. It is an error only if nothing arrived.
+
+An analyzer with a memory sends nothing until it ends, so `GetProgress` stays at 0. A sample takes a byte for each group of eight channels, so it fits fewer samples with channels of both groups. **A trigger is a level, not an edge:** if it is already there, the capture starts at once. If nothing arrives in time, the error is `no_response`, and nobody can know whether the levels did not happen or the capture failed.
+
+During a capture the session cannot be closed. Releasing the bus or leaving D-Bus stops it.
 
 ## Radio
 
@@ -174,9 +178,17 @@ The `eco.interpres.Gpio` interface operates [GPIO](protocols/gpio.md) buses that
 | `Lines` | None | Number, name, direction (`input` or `output`) and user of each line |
 | `Get` | Line | Whether it is high |
 | `Set` | Line and whether it must be high | Nothing. The line is an output until the caller releases the bus or leaves D-Bus. It is a write, so it needs a voltage and a confirmation. |
-| `WatchEdges` | Line | Always `unsupported`, with the reason: no known bridge can announce edges |
+| `CheckEdges` | None | Nothing if the bridge announces edges, or `unsupported` with the reason. It does not need the bus. |
+| `WatchEdges` | Lines, up to 64, and which edges: `rising`, `falling` or `both` | The session and the name of its file, and the [socket](stream.md) with every edge. The lines are inputs meanwhile. |
+| `StopEdges` | None | Nothing, once everything is recorded. The outputs of the caller stay. |
 
 A line that the bridge needs for something else appears as used, with who has it, and `Get`, `Set` and `WatchEdges` answer `unsupported`.
+
+- `WatchEdges` also answers `unsupported` for a line that is an output of the caller, since watching would release it, and for a bridge that cannot say that it lost some edges. Read a line periodically with `Get` instead, and never call those changes edges.
+- **There are three losses, and none is hidden:** the edges that Linux dropped, how many times the bridge had no room, without how many edges, and what a slow client did not receive.
+- **A bridge says that it lost some only with the next edge.** Say that the last ones may be missing.
+- The times are when each edge reached the computer. **Never calculate a frequency or the length of a pulse with them.**
+- Releasing the bus or leaving D-Bus also stops it. Meanwhile the session cannot be closed.
 
 If an output cannot be returned to input, `Release` fails with the reason, but the bus is released.
 
@@ -191,6 +203,27 @@ The `eco.interpres.Adc` interface has three methods. `Channels` lists the number
 - `Describe` says whether the device receives, sends or both.
 - `Record` takes the seconds to wait, from 1 to 30, and returns the first code: `times_us`, microseconds of light and of darkness in turn, `carrier_hz`, 0 if it was not measured, and `complete` with its `reason`. If nothing arrives, the error is `NoResponse`. It sends nothing.
 - `Send` takes a code like that one and sends it once, after a confirmation. It needs no voltage. It rejects an incomplete code, more than 1023 times or 1 s, and a carrier out of 20 to 60 kHz. With `carrier_hz` 0 it uses 38 kHz.
+
+## 1-Wire
+
+`eco.interpres.OneWire`, on the buses that end in `/onewire`.
+
+- `Describe` says whether the bus is `on`, the file `switch` where the administrator turns it on, and the `problem` that prevents its use, if any. It sends nothing to the bus.
+- `Search` returns the `devices` that answered, each with its `number`, its `family`, whether the CRC of its number is `valid`, and its `model` if it can be read. An empty list means that no response was observed. If the search cannot end, for example because a device leaves in the middle, it is an error and not a shorter list.
+- `Measure` takes the number of a DS18B20, such as `28-0403020164ff`, and returns its temperature in `celsius`, its `resolution_bits`, whether the value `may_be_initial`, and the 9 bytes of its `memory`. It takes almost a second. A doubtful answer is an error, never a temperature.
+
+`Search` and `Measure` send commands, so they need a declared voltage and a confirmation, and they are recorded before being sent. Nothing is tried again after a failure.
+
+## PWM
+
+`eco.interpres.Pwm`, on the buses that end in `/pwm`. Every time is in nanoseconds.
+
+- `Describe` returns the channels, each with its `pin`, the ones that it `shares_period_with`, and whether the caller has it `on`, with its `period_ns` and its `pulse_ns`.
+- `Round` takes a channel, a period and a pulse, and returns the signal that the bridge would make. The pin does not change. **Show it to the user before `Set`, with the warning that the signal goes on while the computer sleeps.**
+- `Set` takes the same, needs a declared voltage and a confirmation, and is recorded before it is sent. It starts or changes the signal and returns what the driver announces. If it fails, the channel is released.
+- `Release` stops the signal of a channel. Its pin is an input again. Releasing the bus or leaving stops all of them.
+
+Channels that share their period only accept the same one, and the error names the other channel. A bus appears only if Linux gives `/dev/pwmchipN`, because with it the kernel stops the signals if the service dies.
 
 ## UART
 
@@ -301,7 +334,7 @@ The `StateChanged` signal has the same state, and never a code. It ends when the
 
 ## Live data
 
-`Subscribe`, of the `eco.interpres.Stream` interface of serial and CAN buses, returns a socket with what some client captures there. [Live data](stream.md) describes its format.
+`Subscribe`, of the `eco.interpres.Stream` interface of serial, CAN, radio and GPIO buses, returns a socket with what some client captures there. [Live data](stream.md) describes its format.
 
 ## Sessions
 

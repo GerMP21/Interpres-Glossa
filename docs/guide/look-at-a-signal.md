@@ -7,11 +7,11 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 For questions that an adapter cannot answer: is there a clock, who answers late, which line does not move.
 
-**You need:** a logic analyzer with an FX2 chip, and `sigrok-cli` [installed](../installation-pc.md#optional-programs).
+**You need:** a logic analyzer with an FX2 chip, or a [Raspberry Pi Pico](../pico.md), and `sigrok-cli` [installed](../installation-pc.md#optional-programs).
 
 ## Connect
 
-1. **Measure first.** Its inputs take 3.3 V or 5 V. More destroys it, and maybe the computer. Never connect it to RS-232, RS-485 or CAN.
+1. **Measure first.** An FX2 takes 3.3 V or 5 V, and a Pico only 3.3 V. More destroys it, and maybe the computer. Never connect it to RS-232, RS-485 or CAN.
 2. Join GND first, and then one channel to each signal.
 
 ## With Glossa
@@ -43,6 +43,10 @@ $ interpres-cli logic decode tests/data/captures/uart.sr uart --line TX --baud 9
 0.010417 s  0x0a
 9 results in 11500 samples at 960 kHz.
 ```
+
+## When it happens rarely
+
+A Pico can wait for some levels before it captures, with **Wait for some levels** in Glossa or [`--trigger`](../protocols/logic-analyzer.md#wait-for-some-levels). An FX2 cannot: capture for longer.
 
 ## Which rate
 

@@ -6,6 +6,7 @@
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::Duration,
 };
 
 use zbus::{OwnedVariant, interface};
@@ -18,6 +19,8 @@ pub enum Answer {
     Decline,
     /// Somebody should be asked, but no agent is running.
     NoAgent,
+    /// Nobody answers until the test changes it.
+    Waits,
 }
 
 struct State {
@@ -34,7 +37,7 @@ type Reply = (bool, bool, HashMap<String, String>);
 
 #[interface(name = "org.freedesktop.PolicyKit1.Authority")]
 impl Polkit {
-    fn check_authorization(
+    async fn check_authorization(
         &self,
         _subject: (String, HashMap<String, OwnedVariant>),
         action: String,
@@ -42,6 +45,9 @@ impl Polkit {
         _flags: u32,
         _cancellation: String,
     ) -> (Reply,) {
+        while action != "eco.interpres.read" && self.state().write == Answer::Waits {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
         let mut state = self.state();
         let answer = if action == "eco.interpres.read" {
             Answer::Allow

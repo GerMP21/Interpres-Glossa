@@ -24,14 +24,15 @@ use format::{
     WRITES,
 };
 use interpres_client::{API_VERSION, ReceptionErrors, SessionInfo, SessionNotes, SessionState};
-use interpres_common::{btsnoop, capture, sensors, spectrum};
+use interpres_common::{btsnoop, capture, edges, sensors, spectrum};
 use interpres_decoders::can::{Frame, candump_line};
 use jiff::{Timestamp, ZonedDateTime, tz::TimeZone};
 use rustix::fs::OFlags;
 use serde_json::Value;
+use sha2::{Digest as _, Sha256};
 
 /// Space that must be free before a write, so that its result fits too.
-const MARGIN: u64 = 1024 * 1024;
+pub const MARGIN: u64 = 1024 * 1024;
 /// More than any line of a `candump` log.
 const LONGEST_LINE: u64 = 4096;
 /// An automatic session without activity for this long is not continued.
@@ -886,6 +887,27 @@ fn write_metadata(directory: &Path, metadata: &Metadata) -> io::Result<()> {
     sync_directory(directory)
 }
 
+/// Leaves only what was written whole in a file, and returns its hash.
+///
+/// # Errors
+///
+/// Fails if it does not reach the disk or cannot be read again.
+pub fn seal(file: &mut File, length: u64) -> io::Result<String> {
+    file.set_len(length)?;
+    file.sync_all()?;
+    file.rewind()?;
+    let mut content = Vec::new();
+    let mut hash = Sha256::new();
+    loop {
+        content.clear();
+        let piece = (&mut *file).take(64 * 1024).read_to_end(&mut content)?;
+        if piece == 0 {
+            return Ok(format::hex(&hash.finalize()));
+        }
+        hash.update(&content);
+    }
+}
+
 /// Creates the next `name-N.extension` of a session, if `size` bytes fit.
 fn new_file(
     directory: &Path,
@@ -925,18 +947,21 @@ fn repair_captures(directory: &Path, finished: &HashSet<String>) -> io::Result<V
         let is_signal = name.starts_with("captura-") && name.ends_with(".sr");
         let is_spectrum = name.starts_with("espectro-") && name.ends_with(".csv");
         let is_sensors = name.starts_with("sensores-radio-") && name.ends_with(".jsonl");
-        if !is_traffic && !is_signal && !is_spectrum && !is_sensors {
+        let is_edges = name.starts_with("flancos-") && name.ends_with(".csv");
+        if !is_traffic && !is_signal && !is_spectrum && !is_sensors && !is_edges {
             continue;
         }
         let path = directory.join(&name);
         let mut file = OpenOptions::new().read(true).write(true).open(path)?;
-        if is_traffic || is_spectrum || is_sensors {
+        if is_traffic || is_spectrum || is_sensors || is_edges {
             // The transactions say which ones ended well.
             if !finished.contains(&name) {
                 let whole = if is_traffic {
                     btsnoop::whole(&mut file)
                 } else if is_spectrum {
                     spectrum::read(io::BufReader::new(&mut file), |_, _| {})
+                } else if is_edges {
+                    edges::read(io::BufReader::new(&mut file), |_| {})
                 } else {
                     sensors::read(io::BufReader::new(&mut file), |_| {})
                 };
@@ -975,8 +1000,13 @@ fn recover(directory: &Path) -> io::Result<()> {
     metadata.discarded_bytes += repair_can_logs(directory)?;
     let finished = lines.iter().filter_map(|line| match &line.record {
         Record::Operation { request, .. }
-            if ["ble.capture", "radio.spectrum", "radio.sensors"]
-                .contains(&request.operation.as_str()) =>
+            if [
+                "ble.capture",
+                "radio.spectrum",
+                "radio.sensors",
+                "gpio.edges",
+            ]
+            .contains(&request.operation.as_str()) =>
         {
             request.parameters["file"].as_str().map(ToOwned::to_owned)
         }

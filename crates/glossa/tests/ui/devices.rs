@@ -13,6 +13,11 @@ use crate::{
 pub const CASES: &[Case] = &[
     ("bridges_come_and_go", ENGLISH, hotplug),
     ("protocols_say_what_is_missing", ENGLISH, protocols),
+    (
+        "experimental_bridges_say_what_is_missing",
+        ENGLISH,
+        experimental,
+    ),
     ("voltage_is_declared", ENGLISH, voltage),
     ("voltage_mismatch_is_shown", ENGLISH, mismatch),
 ];
@@ -68,6 +73,35 @@ fn protocols() {
     user.press("Choose by protocol");
     user.press("CAN, J1939, ISOBUS");
     user.expect("Connect a CAN adapter with candleLight or CANnectivity firmware.");
+}
+
+fn experimental() {
+    for (flags, loaded, text) in [
+        (
+            "",
+            true,
+            "Experimental, so it is off. To try it, turn on pico in",
+        ),
+        (
+            "pico = true",
+            false,
+            "so it only has serial ports and the logic analyzer.",
+        ),
+        ("pico = true", true, "do not trust its results"),
+    ] {
+        let mut equipment = Equipment::new();
+        equipment.sysfs.plug_pico("1-2", "0015", 0);
+        if loaded {
+            let drivers = ["pico-i2c", "dln2-spi", "pico-gpio", "pico-adc"];
+            equipment.sysfs.load_pico("1-2", drivers, 9);
+        }
+        equipment.start(flags, I2cBus::new().adapters());
+        let user = User::start(&equipment, 360);
+        user.expect("Pico USB I/O Board");
+        user.expect(text);
+        assert_eq!(user.sees("Serial port (uart1)"), !flags.is_empty());
+        user.window.close();
+    }
 }
 
 fn voltage() {

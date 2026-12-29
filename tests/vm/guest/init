@@ -38,7 +38,7 @@ fi
 # The computer's own configuration would start its services and mount its disks.
 for directory in /etc/systemd/system /etc/systemd/network /etc/udev/rules.d /etc/modules-load.d \
     /etc/tmpfiles.d /etc/sysctl.d /etc/polkit-1 /etc/dbus-1/system.d /var/log /var/lib/systemd \
-    /var/lib/bluetooth; do
+    /var/lib/bluetooth /var/lib/interpres; do
     [ ! -e "$directory" ] || mount -t tmpfs tmpfs "$directory"
 done
 : >/run/empty

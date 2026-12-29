@@ -5,8 +5,9 @@
 
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
-    fs,
+    fs, io,
     path::PathBuf,
+    sync::Arc,
 };
 
 use interpres_client::{Bridge, BridgeChange, Bus, ChangeKind, Limit};
@@ -14,6 +15,7 @@ use interpres_client::{Bridge, BridgeChange, Bus, ChangeKind, Limit};
 use crate::{
     bridges::{self, Protocol},
     devices::{self, Node},
+    gpio,
 };
 
 /// A connection of a USB device. The number changes every time it is plugged in,
@@ -22,6 +24,15 @@ use crate::{
 struct Connection {
     usb: PathBuf,
     number: String,
+}
+
+/// Reads the label of a GPIO chip, which only its node says.
+pub type Label = Arc<dyn Fn(&Node) -> io::Result<String> + Send + Sync>;
+
+/// A connected bridge, with the nodes that can be used. There can be none.
+struct Found {
+    any: Node,
+    nodes: Vec<Node>,
 }
 
 struct Entry {
@@ -38,6 +49,7 @@ pub struct Registry {
     experiments: Vec<&'static str>,
     /// Buses that stay although their device is not there.
     held: HashSet<String>,
+    label: Label,
 }
 
 impl Registry {
@@ -49,7 +61,24 @@ impl Registry {
             entries: Vec::new(),
             experiments: Vec::new(),
             held: HashSet::new(),
+            label: Arc::new(gpio::label),
         }
+    }
+
+    /// Reads the labels of the GPIO chips in another way.
+    #[must_use]
+    pub fn with_labels(self, label: Label) -> Self {
+        Self { label, ..self }
+    }
+
+    /// Whether a GPIO chip has the lines of its bridge. The kernel can show others, and one
+    /// that cannot be read yet is left for the next time.
+    fn has_lines(&self, node: &Node) -> bool {
+        node.protocol() != Protocol::Gpio
+            || node
+                .bridge()
+                .gpio_label
+                .is_none_or(|own| (self.label)(node).is_ok_and(|label| label == own))
     }
 
     /// Keeps the bridge of a bus, although its device leaves and another one takes its
@@ -68,13 +97,35 @@ impl Registry {
     }
 
     /// The limits of a model, with the notice of the experimental ones first.
-    fn limits(&self, nodes: &[Node]) -> Vec<Limit> {
-        let model = nodes[0].bridge();
+    fn limits(&self, found: &Found) -> Vec<Limit> {
+        let Found { any, nodes } = found;
+        let model = any.bridge();
         let enabled = self.is_enabled(model);
-        let driven = nodes.iter().any(|node| node.protocol() != Protocol::Uart);
+        let needs_module = |node: &Node| {
+            // The analyzer of a board is one of its serial ports.
+            !matches!(node.protocol(), Protocol::Uart | Protocol::Logic) || node.is_usb_analyzer()
+        };
+        let driven = nodes.iter().any(needs_module);
         let notice = model.experimental_limit(enabled, driven);
         let mut limits: Vec<_> = notice.into_iter().chain(model.limits()).collect();
-        if let Err(problem) = model.check_firmware(nodes[0].firmware()) {
+        if let Some((end, control)) = model.rs485_firmware
+            && any.product().is_some_and(|name| name.ends_with(end))
+        {
+            let mut limits = limits.iter_mut();
+            if let Some(limit) = limits.find(|limit| limit.name == "rs485 direction") {
+                limit.value = control.into();
+            }
+        }
+        let has_signals = nodes.iter().any(|node| node.protocol() == Protocol::Pwm);
+        if enabled && driven && !has_signals {
+            for limit in limits
+                .iter_mut()
+                .filter(|own| own.name == bridges::PWM_LIMIT)
+            {
+                limit.value = bridges::PWM_MISSING.into();
+            }
+        }
+        if let Err(problem) = model.check_firmware(any.firmware()) {
             for limit in limits.iter_mut().filter(|limit| limit.name == "firmware") {
                 limit.value = format!("{problem}. Its buses cannot be used");
             }
@@ -118,13 +169,9 @@ impl Registry {
 
     /// Looks at everything again and returns what changed since the last time.
     pub fn refresh(&mut self) -> Vec<BridgeChange> {
-        let mut found: BTreeMap<Connection, Vec<Node>> = BTreeMap::new();
+        let mut found: BTreeMap<Connection, Found> = BTreeMap::new();
         for node in devices::scan(&self.sysfs) {
             if node.protocol() == Protocol::Logic && !self.experiments.contains(&"logic_analyzer") {
-                continue;
-            }
-            // The serial port has a driver of the kernel.
-            if node.protocol() != Protocol::Uart && !self.is_enabled(node.bridge()) {
                 continue;
             }
             // Missing if it was disconnected during the scan.
@@ -135,12 +182,21 @@ impl Registry {
                 usb: node.usb().into(),
                 // The number of an analyzer changes with its firmware, and it is the
                 // same device.
-                number: match node.protocol() {
-                    Protocol::Logic => String::new(),
-                    _ => number,
+                number: if node.is_usb_analyzer() {
+                    String::new()
+                } else {
+                    number
                 },
             };
-            found.entry(connection).or_default().push(node);
+            let bridge = found.entry(connection).or_insert_with(|| Found {
+                any: node.clone(),
+                nodes: Vec::new(),
+            });
+            let model = node.bridge();
+            let on = model.works_without_flag(node.protocol()) || self.is_enabled(model);
+            if on && self.has_lines(&node) {
+                bridge.nodes.push(node);
+            }
         }
 
         let mut changes = Vec::new();
@@ -159,11 +215,11 @@ impl Registry {
 
         let mut entries = std::mem::take(&mut self.entries);
         for entry in &mut entries {
-            let Some(nodes) = found.remove(&entry.connection) else {
+            let Some(bridge) = found.remove(&entry.connection) else {
                 continue;
             };
-            let limits = self.limits(&nodes);
-            let (buses, nodes) = buses(&entry.bridge.id, nodes);
+            let limits = self.limits(&bridge);
+            let (buses, nodes) = buses(&entry.bridge.id, bridge.nodes);
             if buses != entry.bridge.buses {
                 entry.bridge.buses = buses;
                 entry.bridge.limits = limits;
@@ -178,13 +234,14 @@ impl Registry {
         self.entries = entries;
 
         let ids = self.new_ids(&found);
-        for ((connection, nodes), id) in found.into_iter().zip(ids) {
-            let model = nodes[0].bridge();
-            let limits = self.limits(&nodes);
-            let port = port(&nodes[0]);
-            let serial = attribute(&nodes[0], "serial").unwrap_or_default();
+        for ((connection, bridge), id) in found.into_iter().zip(ids) {
+            let limits = self.limits(&bridge);
+            let Found { any, nodes } = bridge;
+            let model = any.bridge();
+            let port = port(&any);
+            let serial = attribute(&any, "serial").unwrap_or_default();
             let usb_id = ["idVendor", "idProduct"]
-                .map(|name| attribute(&nodes[0], name).unwrap_or_default())
+                .map(|name| attribute(&any, name).unwrap_or_default())
                 .join(":");
             let (buses, nodes) = buses(&id, nodes);
             let bridge = Bridge {
@@ -211,18 +268,18 @@ impl Registry {
 
     /// Serial number if there is one, and the port if not. Some factories repeat
     /// serial numbers, so a repeated one is combined with the port.
-    fn new_ids(&self, found: &BTreeMap<Connection, Vec<Node>>) -> Vec<String> {
+    fn new_ids(&self, found: &BTreeMap<Connection, Found>) -> Vec<String> {
         let names: Vec<(String, String)> = found
             .values()
-            .map(|nodes| {
-                let slug = nodes[0].bridge().slug;
-                let port = format!("usb{}", port(&nodes[0]));
+            .map(|Found { any, .. }| {
+                let slug = any.bridge().slug;
+                let port = format!("usb{}", port(any));
                 // Only some of the identifiers of an analyzer have one.
-                let is_logic = nodes[0].protocol() == Protocol::Logic;
+                let is_logic = any.is_usb_analyzer();
                 let serial = if is_logic {
                     None
                 } else {
-                    attribute(&nodes[0], "serial")
+                    attribute(any, "serial")
                 };
                 let serial = simplify(&serial.unwrap_or_default());
                 if serial.is_empty() {
@@ -272,7 +329,9 @@ fn simplify(text: &str) -> String {
     text.trim_matches('-').into()
 }
 
-fn buses(bridge: &str, nodes: Vec<Node>) -> (Vec<Bus>, HashMap<String, Node>) {
+fn buses(bridge: &str, mut nodes: Vec<Node>) -> (Vec<Bus>, HashMap<String, Node>) {
+    // The names of the kernel change, and these do not.
+    nodes.sort_by_cached_key(|node| (node.protocol(), channel(node), node.name().to_owned()));
     let mut used = HashSet::new();
     let mut buses = Vec::new();
     let mut by_id = HashMap::new();
@@ -297,14 +356,7 @@ fn buses(bridge: &str, nodes: Vec<Node>) -> (Vec<Bus>, HashMap<String, Node>) {
 /// from the hardware, so it does not depend on the order of appearance.
 fn channel(node: &Node) -> String {
     match node.protocol() {
-        // The USB interface, from a component such as `1-2:1.0`.
-        Protocol::Uart => node
-            .sysfs()
-            .components()
-            .filter_map(|part| part.as_os_str().to_str())
-            .find_map(|part| part.split_once(':')?.1.strip_prefix("1."))
-            .unwrap_or_default()
-            .into(),
+        Protocol::Uart => node.interface().unwrap_or_default().into(),
         Protocol::Can => fs::read_to_string(node.sysfs().join("dev_port"))
             .map_or_else(|_| "0".into(), |port| port.trim().into()),
         // The chip select, from a name such as `spidev0.1`. Most bridges have one.
@@ -312,12 +364,20 @@ fn channel(node: &Node) -> String {
             Some((_, select)) if select != "0" => format!("-cs{select}"),
             _ => String::new(),
         },
-        Protocol::I2c
-        | Protocol::Gpio
+        Protocol::I2c => {
+            let name = node.adapter_name().unwrap_or_default();
+            let mut known = node.bridge().i2c_buses.iter();
+            known
+                .find(|(start, _)| name.starts_with(start))
+                .map_or_else(String::new, |(_, end)| (*end).into())
+        }
+        Protocol::Gpio
         | Protocol::Adc
         | Protocol::Logic
         | Protocol::Infrared
-        | Protocol::Radio => String::new(),
+        | Protocol::Radio
+        | Protocol::OneWire
+        | Protocol::Pwm => String::new(),
     }
 }
 
@@ -516,6 +576,142 @@ mod tests {
             [(ChangeKind::Changed, "ch347-usb1-4", 5)]
         );
         assert!(notice(&registry).1.contains("never tested"));
+    }
+
+    const MODULE: [&str; 4] = ["pico-i2c", "dln2-spi", "pico-gpio", "pico-adc"];
+
+    /// A registry that reads the labels from the files of the fake sysfs.
+    fn labelled(sysfs: &Sysfs, enabled: bool) -> Registry {
+        let label = |node: &Node| fs::read_to_string(node.sysfs().join("label"));
+        let mut registry = Registry::new(sysfs.path()).with_labels(Arc::new(label));
+        if enabled {
+            registry.enable("pico");
+        }
+        registry
+    }
+
+    /// The ends of the identifiers of the buses of the only bridge, and its limits.
+    fn pico(registry: &Registry) -> (Vec<String>, Vec<Limit>) {
+        let mut bridges = registry.bridges();
+        assert_eq!(bridges.len(), 1);
+        let bridge = bridges.remove(0);
+        assert_eq!(bridge.id, "pico-e660");
+        let end = |bus: &Bus| bus.id["pico-e660/".len()..].to_owned();
+        (bridge.buses.iter().map(end).collect(), bridge.limits)
+    }
+
+    fn value<'a>(limits: &'a [Limit], name: &str) -> &'a str {
+        let limit = limits.iter().find(|limit| limit.name == name);
+        &limit.expect("it has that limit").value
+    }
+
+    const PORTS: [&str; 4] = ["uart1", "uart3", "uart5", "uart7"];
+
+    #[test]
+    fn a_pico_is_one_bridge_with_every_bus() {
+        let sysfs = Sysfs::new();
+        sysfs.plug_pico("1-2", "0015", 0);
+        sysfs.load_pico("1-2", MODULE, 9);
+        sysfs.pico_spi("1-2", 9, 1);
+        sysfs.pico_spi("1-2", 9, 2);
+        // The kernel can give the first number to the second bus.
+        sysfs.pico_i2c("1-2", "pico-i2c2-1-2", 8);
+        let mut registry = labelled(&sysfs, true);
+        registry.refresh();
+        let (buses, limits) = pico(&registry);
+        let functions = ["i2c", "i2c2", "gpio", "adc"];
+        let chips = ["spi", "spi-cs1", "spi-cs2"];
+        assert_eq!(buses, [&functions[..], &PORTS, &chips].concat());
+        let node = |bus: &str| registry.node(&format!("pico-e660/{bus}")).map(Node::name);
+        assert_eq!([node("i2c"), node("i2c2")], [Some("i2c-9"), Some("i2c-8")]);
+        assert_eq!(limits[0].name, "experimental");
+        assert!(limits[0].value.contains("never tested"));
+        assert!(value(&limits, "i2c second bus").contains("administrator"));
+        assert!(value(&limits, "rs485 direction").starts_with("only with its firmware"));
+
+        // The same names, although the numbers are the other way round.
+        sysfs.unplug("1-2");
+        sysfs.plug_pico("1-2", "0015", 0);
+        sysfs.load_pico("1-2", MODULE, 7);
+        sysfs.pico_i2c("1-2", "pico-i2c2-1-2", 8);
+        registry.refresh();
+        let node = |bus: &str| registry.node(&format!("pico-e660/{bus}")).map(Node::name);
+        assert_eq!([node("i2c"), node("i2c2")], [Some("i2c-7"), Some("i2c-8")]);
+    }
+
+    #[test]
+    fn a_pico_says_what_is_missing() {
+        // Its flag is off, so not even its serial ports work.
+        let sysfs = Sysfs::new();
+        sysfs.plug_pico("1-2", "0015", 0);
+        sysfs.load_pico("1-2", MODULE, 9);
+        let mut registry = labelled(&sysfs, false);
+        assert_eq!(registry.refresh().len(), 1);
+        let (buses, limits) = pico(&registry);
+        assert_eq!(buses, [""; 0]);
+        assert!(limits[0].value.contains("pico = true"));
+        assert_eq!(registry.refresh(), []);
+
+        // With the drivers of Linux, and without the module.
+        for drivers in [
+            None,
+            Some(["dln2-i2c", "dln2-other", "gpio-dln2", "dln2-adc"]),
+        ] {
+            let sysfs = Sysfs::new();
+            sysfs.plug_pico("1-2", "0015", 0);
+            if let Some(drivers) = drivers {
+                sysfs.load_pico("1-2", drivers, 9);
+            }
+            let mut registry = labelled(&sysfs, true);
+            registry.refresh();
+            let (buses, limits) = pico(&registry);
+            assert_eq!(buses, PORTS);
+            assert!(limits[0].value.contains("module is not loaded"));
+            assert!(value(&limits, "kernel driver").contains("pico-i2c"));
+        }
+
+        let sysfs = Sysfs::new();
+        let usb = sysfs.plug_pico("1-2", "0014", 0);
+        sysfs.write(&usb, "product", "Pico USB I/O Board RS-485");
+        let mut registry = labelled(&sysfs, true);
+        registry.refresh();
+        let limits = pico(&registry).1;
+        let firmware = value(&limits, "firmware");
+        assert!(firmware.contains("0.14") && firmware.contains("0.15"));
+        assert!(value(&limits, "rs485 direction").contains("GP2"));
+    }
+
+    #[test]
+    fn only_the_chip_with_the_lines_is_gpio() {
+        for lines_first in [true, false] {
+            let sysfs = Sysfs::new();
+            sysfs.plug_pico("1-2", "0015", 0);
+            sysfs.load_pico("1-2", MODULE, 5);
+            let other = if lines_first { 6 } else { 4 };
+            sysfs.pico_gpio("1-2", "dln2-gpio.1.auto", other);
+            let mut registry = labelled(&sysfs, true);
+            registry.refresh();
+            let gpio: Vec<_> = registry
+                .buses()
+                .filter(|(_, protocol)| *protocol == Protocol::Gpio)
+                .map(|(bus, _)| bus.to_owned())
+                .collect();
+            assert_eq!(gpio, ["pico-e660/gpio"]);
+            assert_eq!(registry.node(&gpio[0]).map(Node::name), Some("gpiochip5"));
+        }
+
+        // Its permissions arrive after it.
+        let sysfs = Sysfs::new();
+        let usb = sysfs.plug_pico("1-2", "0015", 0);
+        sysfs.load_pico("1-2", MODULE, 5);
+        let chip = format!("{usb}/1-2:1.0/dln2-gpio.1.auto/gpiochip5");
+        fs::remove_file(sysfs.path().join(&chip).join("label")).expect("it existed");
+        let mut registry = labelled(&sysfs, true);
+        registry.refresh();
+        assert!(!pico(&registry).0.contains(&"gpio".to_owned()));
+        sysfs.label_gpio(&chip, "pico-gpio");
+        assert_eq!(registry.refresh()[0].kind, ChangeKind::Changed);
+        assert!(pico(&registry).0.contains(&"gpio".to_owned()));
     }
 
     #[test]

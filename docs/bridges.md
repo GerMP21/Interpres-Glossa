@@ -27,12 +27,13 @@ Interpres only uses the USB bridges, [logic analyzers](protocols/logic-analyzer.
 | FX2 logic analyzer | 1d50:608c, 1d50:608d | logic |
 | eHome infrared | 0471:0815 | ir |
 | RTL-SDR | 0bda:2832, 0bda:2838 | radio |
+| Pico USB I/O Board | 1d50:6170 | i2c, spi, gpio, adc, uart, logic, onewire, pwm |
 
 Being listed only means that the bridge is recognized. Each protocol works once its own change is implemented.
 
 ## I2C limits
 
-Read in the kernel drivers `hid-mcp2221` and `hid-cp2112`, and in our module (`kernel/ch347`) for the CH347T. The last column applies to a write followed by a read without releasing the bus. Sizes are in bytes.
+Read in the kernel drivers `hid-mcp2221` and `hid-cp2112`, in our module (`kernel/ch347`) for the CH347T, and in the [document of the Pico board](https://github.com/GerMP21/pico-io-bridge/blob/main/INTEGRATION.md). The last column applies to a write followed by a read without releasing the bus. Sizes are in bytes.
 
 | Model | Clock | Longest write | Longest read | Longest write before a read |
 |---|---|---|---|---|
@@ -40,19 +41,21 @@ Read in the kernel drivers `hid-mcp2221` and `hid-cp2112`, and in our module (`k
 | CP2112 | 100 kHz, fixed | 61 | 512 | 16 |
 | CH347T mode 1 | 100 kHz, fixed | 62 | 63 | 62 |
 | CH347T mode 3 | 100 kHz, fixed | 62 | 63 | 62 |
+| Pico USB I/O Board | from 50 to 1000 kHz, chosen by the administrator | 256 | 256 | 256 |
 
-- The kernel offers no way to change these clocks. **An MCP2221 cannot talk to a device that only supports 100 kHz.**
+- The kernel offers no way to change the fixed clocks. **An MCP2221 cannot talk to a device that only supports 100 kHz.**
 - A first-revision CP2112 cannot write and then read without releasing the bus.
 - The MCP2221 may give its pins to the ADC. In that case they cannot be used as GPIO.
 
 ## SPI limits
 
-Read in the kernel driver `spi-ch341` and in our module (`kernel/ch347`). Sizes are in bytes.
+Read in the kernel driver `spi-ch341`, in our module (`kernel/ch347`) and in the document of the Pico board. Sizes are in bytes.
 
 | Model | Modes | Clock | Longest transfer without releasing CS |
 |---|---|---|---|
 | CH341A | only mode 0 | not adjustable | 960 |
 | CH347T mode 1 | modes 0, 1, 2, 3 | from 0.46875 MHz to 60 MHz | 4096 |
+| Pico USB I/O Board | modes 0, 1, 2, 3 | from 0.02 MHz to 50 MHz | 4096 |
 
 - **Some CH341A programmers drive 5 V.** [Measure the signals](protocols/spi.md#ch341a) before you connect a chip.
 - A CH341A with its jumper for the serial port is another device, and appears as a CH340.
@@ -83,6 +86,16 @@ Read in the kernel driver `spi-ch341` and in our module (`kernel/ch347`). Sizes 
 | eHome infrared | ir code | up to 1023 times and 1 s; nobody confirms that a device obeyed |
 | RTL-SDR | radio | only receives; its levels are relative and not calibrated |
 | RTL-SDR | radio driver | none of the kernel; `rtl_power` or `rtl_433` uses its USB directly |
+| Pico USB I/O Board | i2c transfer | one message, or a write followed by a read |
+| Pico USB I/O Board | rs485 direction | only with its firmware for RS-485; with this one, use an adapter that changes it by itself |
+| Pico USB I/O Board | logic inputs | GP0 to GP15, also while other buses use them; more than 3.3 V destroys the board |
+| Pico USB I/O Board | logic driver | the one of its serial port, which sigrok uses |
+| Pico USB I/O Board | 1-wire | off until the administrator of the computer turns it on, since its pin is GPIO; the devices need their supply wire |
+| Pico USB I/O Board | i2c second bus | only if the administrator turns it on; it takes GP6 and GP7 from GPIO |
+| Pico USB I/O Board | spi more chips | only if the administrator turns them on; they take GP20, GP21 and GP22 from GPIO |
+| Pico USB I/O Board | gpio inputs | have a pull-down of about 50 kΩ, which loads the circuit |
+| Pico USB I/O Board | gpio outputs | stay on while the computer sleeps, if the USB port keeps its power |
+| Pico USB I/O Board | pwm signals | only with a kernel and a module that stop the signals when the program ends; they go on while the computer sleeps |
 
 ## What can be trusted
 
@@ -112,10 +125,31 @@ These facts decide what Interpres accepts and how it shows a result. They are pa
 | CH347T mode 3 | serial errors | not known if they are counted |
 | MaxLinear serial | circuit voltage | not known |
 | MaxLinear serial | serial errors | not counted by its driver |
+| Pico USB I/O Board | circuit voltage | 3.3 V |
+| Pico USB I/O Board | adc raw values | from 0 to 4095 |
+| Pico USB I/O Board | adc channels | 0 is GP26, 1 is GP27, 2 is GP28 |
+| Pico USB I/O Board | gpio edges | announced, in order, and the bridge says when it lost some with the next one that arrives |
+| Pico USB I/O Board | gpio kept lines | 4, 5, by the I2C bus |
+| Pico USB I/O Board | gpio kept lines | 16, 17, 18, 19, by the SPI bus |
+| Pico USB I/O Board | gpio kept lines | 0, 1, 8, 9, 12, 13, 14, 15, by the serial ports |
+| Pico USB I/O Board | gpio kept lines | 23, 24, by the Pico itself |
+| Pico USB I/O Board | gpio only outputs | 25 |
+| Pico USB I/O Board | pwm channels | 0 is GP2, 1 is GP3, 2 is GP10 |
+| Pico USB I/O Board | pwm period of the channels | 0 and 1 can only have the same one |
+| Pico USB I/O Board | pwm period | from 20 ns to 167114250 ns |
+| Pico USB I/O Board | serial errors | counted |
+| Pico USB I/O Board | serial slowest speed | 96 baud |
+| Pico USB I/O Board | firmware | 0.15 or newer |
+| Pico USB I/O Board | kernel driver | i2c only with `pico-i2c` |
+| Pico USB I/O Board | kernel driver | spi only with `dln2-spi` |
+| Pico USB I/O Board | kernel driver | gpio only with `pico-gpio` |
+| Pico USB I/O Board | kernel driver | adc only with `pico-adc` |
+| Pico USB I/O Board | kernel driver | onewire only with `pico-gpio` |
+| Pico USB I/O Board | kernel driver | pwm only with `pico-gpio` |
 
 - **Circuit voltage.** A voltage that is not in the list is refused. Where it is not known, Interpres accepts 3.3 V and 5 V with a warning, because it depends on the board: check it. The MCP2221 works with the voltage that its board gives it, so measure that too.
 - **Serial errors.** Many drivers answer that there were 0 errors without counting them. Interpres only says that there were none with a bridge that counts them. The CH340 with the identifier `1a86:55d3` is a CH343, which uses another driver.
-- A bridge can also need a certain driver of the kernel, a minimum version of its firmware, or some GPIO lines for itself. None of this table does yet.
+- A bridge can also need certain drivers of the kernel, a minimum version of its firmware, or some GPIO lines for itself. Of this table, only the [Pico](pico.md) does.
 
 ## CH347
 
@@ -130,6 +164,10 @@ These facts decide what Interpres accepts and how it shows a result. They are pa
 - The CH347F is not recognized yet. Its identifier has to be confirmed with one.
 - Without another request, SPI uses the lowest clock. The highest reliable one is unmeasured, and depends on the wires.
 - The clock of I2C is the one of the module, 100 kHz unless somebody changed its parameter `speed`.
+
+## Raspberry Pi Pico
+
+**It is experimental, and off until you turn it on.** It needs a firmware and a module of the kernel that are not part of Interpres. [Its page](pico.md) says how to prepare it, its pins and its limits.
 
 ## USB power
 

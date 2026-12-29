@@ -19,14 +19,15 @@ use zbus::{
 use crate::{
     API_VERSION, AdcReading, ApiError, BUS_NAME, BleRadio, BleScan, BleService, BleTraffic,
     BleTrafficState, Bridge, BridgeChange, BusStatus, CanPort, CanStatistics, Capabilities,
-    ErrorCode, ExportedSession, FlashDump, FlashDumpRequest, FlashIdentity, FlashProgress,
-    FlashSettings, GpioLine, I2cData, I2cReadRequest, I2cScan, I2cTransferRequest, IrCode,
-    IrDevice, LiveStream, LogicCapture, LogicCaptureRequest, LogicDevice, LogicProgress,
-    ModbusData, ModbusDevice, ModbusRequest, NetworkPort, PowerWarning, RadioReceiver,
-    RecordFilter, SensorKey, SensorsCapture, SensorsRequest, SensorsStarted, SessionFilter,
-    SessionInfo, SessionNotes, SessionSummary, SharingPlace, SharingState, SpectrumCapture,
-    SpectrumRequest, SpectrumStarted, SpiData, SpiTransferRequest, UartDetection, UartPort,
-    UartSettings, Version, VoltageCheck, WifiNetwork, WifiScan, WifiStatus, bus_path,
+    EdgesStarted, ErrorCode, ExportedSession, FlashDump, FlashDumpRequest, FlashIdentity,
+    FlashProgress, FlashSettings, GpioEdge, GpioLine, I2cData, I2cReadRequest, I2cScan,
+    I2cTransferRequest, IrCode, IrDevice, LiveStream, LogicCapture, LogicCaptureRequest,
+    LogicDevice, LogicProgress, ModbusData, ModbusDevice, ModbusRequest, NetworkPort,
+    OneWireSearch, OneWireStatus, OneWireTemperature, PowerWarning, PwmChannel, PwmSignal,
+    RadioReceiver, RecordFilter, SensorKey, SensorsCapture, SensorsRequest, SensorsStarted,
+    SessionFilter, SessionInfo, SessionNotes, SessionSummary, SharingPlace, SharingState,
+    SpectrumCapture, SpectrumRequest, SpectrumStarted, SpiData, SpiTransferRequest, UartDetection,
+    UartPort, UartSettings, Version, VoltageCheck, WifiNetwork, WifiScan, WifiStatus, bus_path,
 };
 
 /// Longer than any operation, whose limits the daemon enforces.
@@ -133,7 +134,13 @@ trait Gpio {
     fn lines(&self) -> zbus::Result<Vec<GpioLine>>;
     fn get(&self, line: u32) -> zbus::Result<bool>;
     fn set(&self, line: u32, high: bool) -> zbus::Result<()>;
-    fn watch_edges(&self, line: u32) -> zbus::Result<()>;
+    fn watch_edges(
+        &self,
+        lines: Vec<u32>,
+        edge: GpioEdge,
+    ) -> zbus::Result<(EdgesStarted, zbus::OwnedFd)>;
+    fn check_edges(&self) -> zbus::Result<()>;
+    fn stop_edges(&self) -> zbus::Result<()>;
 }
 
 #[proxy(interface = "eco.interpres.Adc", default_service = "eco.interpres")]
@@ -156,6 +163,21 @@ trait Infrared {
     fn describe(&self) -> zbus::Result<IrDevice>;
     fn record(&self, seconds: u32) -> zbus::Result<IrCode>;
     fn send(&self, code: &IrCode) -> zbus::Result<()>;
+}
+
+#[proxy(interface = "eco.interpres.OneWire", default_service = "eco.interpres")]
+trait OneWire {
+    fn describe(&self) -> zbus::Result<OneWireStatus>;
+    fn search(&self) -> zbus::Result<OneWireSearch>;
+    fn measure(&self, number: &str) -> zbus::Result<OneWireTemperature>;
+}
+
+#[proxy(interface = "eco.interpres.Pwm", default_service = "eco.interpres")]
+trait Pwm {
+    fn describe(&self) -> zbus::Result<Vec<PwmChannel>>;
+    fn round(&self, channel: u32, period_ns: u64, pulse_ns: u64) -> zbus::Result<PwmSignal>;
+    fn set(&self, channel: u32, period_ns: u64, pulse_ns: u64) -> zbus::Result<PwmSignal>;
+    fn release(&self, channel: u32) -> zbus::Result<()>;
 }
 
 #[proxy(interface = "eco.interpres.Uart", default_service = "eco.interpres")]
@@ -1219,15 +1241,49 @@ impl Client {
         .await
     }
 
-    /// Asks for the edges of a line.
+    /// Watches the edges of some lines, which are inputs meanwhile. The stream gives an
+    /// [`crate::EdgeRecord`] for each one, until this client stops it, releases the bus
+    /// or leaves.
     ///
     /// # Errors
     ///
-    /// Fails if the bridge cannot announce them, which is the case of all the
-    /// known ones.
-    pub async fn gpio_watch_edges(&self, bus: &str, line: u32) -> Result<(), ApiError> {
+    /// Fails if the bridge cannot announce them or say that it lost some, or if a line
+    /// is an output or belongs to something else.
+    pub async fn gpio_watch_edges(
+        &self,
+        bus: &str,
+        lines: &[u32],
+        edge: GpioEdge,
+    ) -> Result<(EdgesStarted, LiveStream), ApiError> {
+        let lines = lines.to_vec();
+        let (started, socket) = self
+            .on(bus, TIMEOUT, |device: GpioProxy<'static>| async move {
+                device.watch_edges(lines, edge).await
+            })
+            .await?;
+        Ok((started, LiveStream::open(socket.into()).await?))
+    }
+
+    /// Whether the edges of a bus can be watched. It does not need the bus.
+    ///
+    /// # Errors
+    ///
+    /// Fails with the reason if they cannot.
+    pub async fn gpio_check_edges(&self, bus: &str) -> Result<(), ApiError> {
         self.on(bus, TIMEOUT, |device: GpioProxy<'static>| async move {
-            device.watch_edges(line).await
+            device.check_edges().await
+        })
+        .await
+    }
+
+    /// Stops watching, once everything is recorded. The outputs of this client stay.
+    ///
+    /// # Errors
+    ///
+    /// Fails if this client does not have the bus.
+    pub async fn gpio_stop_edges(&self, bus: &str) -> Result<(), ApiError> {
+        self.on(bus, TIMEOUT, |device: GpioProxy<'static>| async move {
+            device.stop_edges().await
         })
         .await
     }
@@ -1318,6 +1374,121 @@ impl Client {
             CONFIRMATION_TIMEOUT,
             |device: InfraredProxy<'static>| async move { device.send(code).await },
         )
+        .await
+    }
+
+    /// Whether an acquired 1-Wire bus is on. Nothing is sent.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the bridge is not there.
+    pub async fn onewire_describe(&self, bus: &str) -> Result<OneWireStatus, ApiError> {
+        self.on(bus, TIMEOUT, |device: OneWireProxy<'static>| async move {
+            device.describe().await
+        })
+        .await
+    }
+
+    /// Asks every device of an acquired 1-Wire bus for its number, which sends commands.
+    /// The user may have to confirm it.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it is not allowed, the voltage was not declared or the bus is off.
+    pub async fn onewire_search(&self, bus: &str) -> Result<OneWireSearch, ApiError> {
+        self.on(
+            bus,
+            CONFIRMATION_TIMEOUT,
+            |device: OneWireProxy<'static>| async move { device.search().await },
+        )
+        .await
+    }
+
+    /// Measures once with a DS18B20, which sends commands and takes almost a second. The
+    /// user may have to confirm it.
+    ///
+    /// # Errors
+    ///
+    /// Fails like a search, and also if the thermometer does not answer or its answer is
+    /// doubtful.
+    pub async fn onewire_measure(
+        &self,
+        bus: &str,
+        number: &str,
+    ) -> Result<OneWireTemperature, ApiError> {
+        self.on(
+            bus,
+            CONFIRMATION_TIMEOUT,
+            |device: OneWireProxy<'static>| async move { device.measure(number).await },
+        )
+        .await
+    }
+
+    /// The channels of an acquired PWM bus, with the signals of this client.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the bridge is not there.
+    pub async fn pwm_describe(&self, bus: &str) -> Result<Vec<PwmChannel>, ApiError> {
+        self.on(bus, TIMEOUT, |device: PwmProxy<'static>| async move {
+            device.describe().await
+        })
+        .await
+    }
+
+    /// The signal that the bridge would make if this one is asked, in nanoseconds. Nothing
+    /// changes. Show it to the user before asking for it.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the bridge cannot make it, says which other channel prevents it, or that
+    /// something else has the pin.
+    pub async fn pwm_round(
+        &self,
+        bus: &str,
+        channel: u32,
+        period_ns: u64,
+        pulse_ns: u64,
+    ) -> Result<PwmSignal, ApiError> {
+        self.on(bus, TIMEOUT, |device: PwmProxy<'static>| async move {
+            device.round(channel, period_ns, pulse_ns).await
+        })
+        .await
+    }
+
+    /// Starts or changes a signal, until the channel or the bus is released, or the client
+    /// ends. It goes on while the computer sleeps. The user may have to confirm it.
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`Client::pwm_round`], and also if it is not allowed or the voltage was
+    /// not declared. After a failure the channel is off.
+    pub async fn pwm_set(
+        &self,
+        bus: &str,
+        channel: u32,
+        period_ns: u64,
+        pulse_ns: u64,
+    ) -> Result<PwmSignal, ApiError> {
+        self.on(
+            bus,
+            CONFIRMATION_TIMEOUT,
+            |device: PwmProxy<'static>| async move {
+                device.set(channel, period_ns, pulse_ns).await
+            },
+        )
+        .await
+    }
+
+    /// Stops a signal. Its pin is an input again.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the bridge does not answer. The signal may still be on.
+    pub async fn pwm_release(&self, bus: &str, channel: u32) -> Result<(), ApiError> {
+        self.on(bus, TIMEOUT, |device: PwmProxy<'static>| async move {
+            device.release(channel).await
+        })
         .await
     }
 

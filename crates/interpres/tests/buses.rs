@@ -75,7 +75,7 @@ async fn each_bus_has_an_object_with_the_interfaces_of_its_protocol() {
     }
     for (bus, expected) in [
         (I2C, &["Bus", "I2c"][..]),
-        ("mcp2221-0001/gpio", &["Bus", "Gpio"]),
+        ("mcp2221-0001/gpio", &["Bus", "Gpio", "Stream"]),
         ("mcp2221-0001/adc", &["Adc", "Bus"]),
         ("mcp2221-0001/uart0", &["Bus", "Modbus", "Stream", "Uart"]),
         (CAN, &["Bus", "Can", "Stream"]),

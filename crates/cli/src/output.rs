@@ -9,19 +9,20 @@ use std::{
     path::Path,
 };
 
-use crate::{flash, logic, radio, sensors};
+use crate::{flash, logic, onewire, pwm, radio, sensors};
 use interpres_client::{
     AdcReading, ApiError, Bridge, BridgeChange, BusState, BusStatus, Capabilities, ChangeKind,
-    ErrorCode, FlagState, GpioDirection, GpioLine, I2cData, I2cMethod, I2cScan, IrCode, IrDevice,
-    LimitSource, PowerWarning, RS232_MV, RS485_MV, SessionInfo, SessionState, Version,
+    EdgesStarted, ErrorCode, FlagState, GpioDirection, GpioLine, I2cData, I2cMethod, I2cScan,
+    IrCode, IrDevice, LimitSource, PowerWarning, RS232_MV, RS485_MV, SessionInfo, SessionState,
+    Version,
 };
 use interpres_client::{
-    FlashDump, FlashIdentity, LogicCapture, LogicDevice, RadioReceiver, SensorsCapture,
-    SpectrumCapture,
+    FlashDump, FlashIdentity, LogicCapture, LogicDevice, OneWireSearch, OneWireStatus,
+    OneWireTemperature, PwmChannel, PwmSignal, RadioReceiver, SensorsCapture, SpectrumCapture,
 };
 use interpres_common::{
-    Answer, ChipValues, SpiAnswer, chip_notices, clock_difference, quantity_note, report::Language,
-    runner::Outcome,
+    Answer, ChipValues, SpiAnswer, Watched, chip_notices, clock_difference, quantity_note,
+    report::Language, runner::Outcome,
 };
 use interpres_common::{
     script::{ScriptError, Step},
@@ -102,15 +103,31 @@ pub enum Report {
         line: u32,
         high: bool,
     },
+    /// The edges of some lines, once they are not watched any more.
+    Edges(Watched),
+    /// A signal that lasts until its bus is released.
+    PwmSignal(PwmSignal),
     /// An output that lasts as long as the command.
     GpioHeld {
         line: u32,
         high: bool,
+        only_output: bool,
     },
     GpioReleased {
         line: u32,
+        only_output: bool,
     },
     Adc(AdcReading),
+    OneWire(OneWireStatus),
+    OneWireSearch(OneWireSearch),
+    Temperature(OneWireTemperature),
+    PwmChannels(Vec<PwmChannel>),
+    PwmRounded(PwmSignal),
+    /// A signal that lasts as long as the command.
+    PwmHeld(PwmSignal),
+    PwmReleased {
+        channel: u32,
+    },
     IrDevice(IrDevice),
     IrCode {
         code: IrCode,
@@ -224,10 +241,35 @@ impl Report {
             Self::I2cScan(result) => success(result),
             Self::GpioLines(result) => success(result),
             Self::GpioLevel { line, high } => success(&json!({ "line": line, "high": high })),
-            Self::GpioHeld { line, high } => {
+            Self::Edges(watched) => success(&edges_json(watched)),
+            Self::GpioHeld { line, high, .. } => {
                 success(&json!({ "line": line, "high": high, "state": "output" }))
             }
-            Self::GpioReleased { line } => success(&json!({ "line": line, "state": "input" })),
+            Self::PwmSignal(signal) => success(signal),
+            Self::GpioReleased { line, only_output } => {
+                let state = if *only_output { "low" } else { "input" };
+                success(&json!({ "line": line, "state": state }))
+            }
+            Self::OneWire(status) => success(status),
+            Self::PwmChannels(channels) => success(channels),
+            Self::PwmRounded(signal) => success(signal),
+            Self::PwmHeld(signal) => success(&json!({
+                "channel": signal.channel,
+                "period_ns": signal.period_ns,
+                "pulse_ns": signal.pulse_ns,
+                "state": "on",
+            })),
+            Self::PwmReleased { channel } => {
+                success(&json!({ "channel": channel, "state": "off" }))
+            }
+            Self::OneWireSearch(search) => success(search),
+            Self::Temperature(temperature) => success(&json!({
+                "number": temperature.number,
+                "celsius": temperature.celsius,
+                "resolution_bits": temperature.resolution_bits,
+                "may_be_initial": temperature.may_be_initial,
+                "memory": hex(&temperature.memory),
+            })),
             Self::IrDevice(device) => success(device),
             Self::IrCode { code, file } => success(&json!({ "code": code, "file": file })),
             Self::IrSent => success(&json!({ "state": "sent" })),
@@ -330,17 +372,40 @@ impl Report {
             Self::I2cScan(scan) => scan_text(scan),
             Self::GpioLines(lines) => lines_text(lines),
             Self::GpioLevel { line, high } => format!("Line {line} is {}.\n", level(*high)),
-            Self::GpioHeld { line, high } => format!(
-                "Line {line} is {}. It becomes an input when this command ends.\n",
-                level(*high)
+            Self::Edges(watched) => edges_text(watched),
+            Self::GpioHeld {
+                line,
+                high,
+                only_output,
+            } => format!(
+                "Line {line} is {}. It {} when this command ends.\n",
+                level(*high),
+                if *only_output {
+                    "goes low"
+                } else {
+                    "becomes an input"
+                }
             ),
-            Self::GpioReleased { line } => format!("Line {line} is an input again.\n"),
+            Self::PwmSignal(signal) => pwm::signal_line(signal),
+            Self::GpioReleased { line, only_output } if *only_output => {
+                format!("Line {line} is low. It can only be an output.\n")
+            }
+            Self::GpioReleased { line, .. } => format!("Line {line} is an input again.\n"),
             Self::IrDevice(device) => ir_device_text(*device),
             Self::IrCode { code, file } => ir_code_text(code, file),
             Self::IrSent => {
                 "Sent once. Nobody can know from here whether a device obeyed.\n".into()
             }
             Self::Adc(reading) => adc_text(reading),
+            Self::OneWire(status) => onewire::status_text(status),
+            Self::PwmChannels(channels) => pwm::channels_text(channels),
+            Self::PwmRounded(signal) => pwm::rounded_text(signal),
+            Self::PwmHeld(signal) => pwm::held_text(signal),
+            Self::PwmReleased { channel } => {
+                format!("Channel {channel} is off, and its pin is an input again.\n")
+            }
+            Self::OneWireSearch(search) => onewire::search_text(search),
+            Self::Temperature(temperature) => onewire::temperature_text(temperature),
             Self::I2cData(result) => bytes_text(&result.data),
             Self::I2cWrite {
                 address,
@@ -394,15 +459,83 @@ impl From<Answer> for Report {
             Answer::Lines(lines) => Self::GpioLines(lines),
             Answer::Level { line, high } => Self::GpioLevel { line, high },
             Answer::Adc(reading) => Self::Adc(reading),
+            Answer::OneWire(search) => Self::OneWireSearch(search),
+            Answer::Temperature(temperature) => Self::Temperature(temperature),
             Answer::Voltage(check) => {
                 if !check.warning.is_empty() {
                     eprintln!("warning: {}", check.warning);
                 }
                 Self::Nothing
             }
+            Answer::Edges(watched) => Self::Edges(watched),
             Answer::Released => Self::Nothing,
+            Answer::Rounded(signal) => Self::PwmRounded(signal),
+            Answer::Signal(signal) => Self::PwmSignal(signal),
         }
     }
+}
+
+/// The notice that a result without losses cannot do without.
+const LAST_EDGES: &str = "If the board lost the last edges, it did not say so.";
+
+fn edges_json(watched: &Watched) -> serde_json::Value {
+    let lines: Vec<_> = watched
+        .totals
+        .lines
+        .iter()
+        .map(|(line, own)| {
+            json!({
+                "line": line, "rising": own.rising, "falling": own.falling, "lost": own.lost,
+            })
+        })
+        .collect();
+    json!({
+        "session": watched.started.session,
+        "file": watched.started.file,
+        "lines": lines,
+        "times_that_the_bridge_lost_some": watched.totals.bridge_lost,
+        "not_received": watched.not_received,
+        "last_unknown": true,
+    })
+}
+
+fn edges_text(watched: &Watched) -> String {
+    let mut text = String::new();
+    for (line, own) in &watched.totals.lines {
+        let _ = write!(
+            text,
+            "Line {line}: {} rising, {} falling",
+            own.rising, own.falling
+        );
+        if own.lost > 0 {
+            let _ = write!(text, ", {} lost by Linux", own.lost);
+        }
+        text += ".\n";
+    }
+    let times = watched.totals.bridge_lost;
+    if times > 0 {
+        let _ = writeln!(
+            text,
+            "The bridge lost some {times} times. How many is not known."
+        );
+    }
+    if watched.not_received > 0 {
+        let count = watched.not_received;
+        let _ = writeln!(
+            text,
+            "This program did not receive {count}, which are in the session."
+        );
+    }
+    if watched.totals.edges() == 0 {
+        return text + "No edge was seen. " + LAST_EDGES + "\n";
+    }
+    let _ = writeln!(text, "{LAST_EDGES}");
+    let EdgesStarted { session, file } = &watched.started;
+    // The one of another computer is there.
+    if !file.is_empty() {
+        let _ = writeln!(text, "They are in {file} of the session {session}.");
+    }
+    text
 }
 
 fn step_text(step: &Step, outcome: &Outcome) -> String {

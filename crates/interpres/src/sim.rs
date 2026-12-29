@@ -9,13 +9,14 @@ use std::{
     io::{self, Read as _, Write as _},
     os::{fd::OwnedFd, unix::fs::OpenOptionsExt},
     path::PathBuf,
-    sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
+    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak},
     thread,
     time::{Duration, Instant},
 };
 
 use interpres_client::{
-    GpioDirection, GpioLine, IrCode, IrDevice, ReceptionErrors, TimeSource, UartPort, UartSettings,
+    GpioDirection, GpioEdge, GpioLine, IrCode, IrDevice, OneWireStatus, ReceptionErrors,
+    TimeSource, UartPort, UartSettings,
 };
 use interpres_decoders::can::parse_candump;
 use rustix::{
@@ -30,12 +31,17 @@ use crate::{
     adc::{self, Sample},
     authorization::WritePermit,
     bridges::Bridge,
-    can, gpio,
+    can,
+    edges::{self, Edge},
+    gpio,
     hardware::Adapters,
     i2c::{Adapter, Functions, Probe},
     infrared,
     jobs::lock,
-    spi, uart,
+    onewire,
+    pwm::{self, Waveform},
+    spi,
+    uart::{self, now_ns},
 };
 
 #[derive(Default)]
@@ -209,9 +215,12 @@ pub fn adapters(i2c: &I2cBus, chip: &GpioChip, input: &AdcInput) -> Adapters {
         traffic: Arc::new(|| Err(Errno::NOENT.into())),
         i2c: Arc::new(move |node| i2c.adapter(node.bridge())),
         gpio: Arc::new(move |_| chip.adapter()),
+        gpio_label: Arc::new(|node| std::fs::read_to_string(node.sysfs().join("label"))),
         adc: Arc::new(move |_| Box::new(input.clone())),
         uart: Arc::new(|_| Box::new(NoSerial)),
         spi: Arc::new(|_| SpiBus::default().adapter()),
+        onewire: Arc::new(|_| Box::new(OneWireLine::default())),
+        pwm: Arc::new(|_| Box::new(PwmChip::default().adapter())),
         can: Arc::new(|_| Box::new(CanBus::new())),
         wifi: Arc::new(|_| Vec::new()),
         target_voltage: Arc::new(|_| None),
@@ -551,17 +560,58 @@ struct Line {
     driven: bool,
     other_function: bool,
     release_fails: bool,
+    only_output: bool,
 }
 
 /// A chip with GPIO lines. Like the real ones, a line stays as it was left.
 #[derive(Clone)]
-pub struct GpioChip(Arc<Mutex<Vec<Line>>>);
+pub struct GpioChip(Arc<Mutex<Vec<Line>>>, Arc<Queue>);
+
+/// What Linux keeps for whoever watches some lines.
+#[derive(Default)]
+struct Queue {
+    watched: Mutex<Watched>,
+    changed: Condvar,
+}
+
+#[derive(Default)]
+struct Watched {
+    /// Nobody watches without any line. Each one has the number of its last edge.
+    lines: BTreeMap<u32, u32>,
+    edge: Option<GpioEdge>,
+    waiting: VecDeque<Edge>,
+    gone: bool,
+}
+
+struct GpioSource(Arc<Queue>);
+
+impl edges::Source for GpioSource {
+    fn read(&mut self, limit: Duration) -> io::Result<Vec<Edge>> {
+        let watched = lock(&self.0.watched);
+        let empty = |own: &mut Watched| own.waiting.is_empty() && !own.gone;
+        let waited = self.0.changed.wait_timeout_while(watched, limit, empty);
+        let (mut watched, _) = waited.unwrap_or_else(PoisonError::into_inner);
+        if watched.gone {
+            return Err(Errno::NODEV.into());
+        }
+        Ok(watched.waiting.drain(..).collect())
+    }
+}
+
+impl Drop for GpioSource {
+    fn drop(&mut self) {
+        *lock(&self.0.watched) = Watched::default();
+    }
+}
 
 impl GpioChip {
     /// A chip whose lines are low inputs.
     #[must_use]
     pub fn new(lines: usize) -> Self {
-        Self(Arc::new(Mutex::new(vec![Line::default(); lines])))
+        Self(
+            Arc::new(Mutex::new(vec![Line::default(); lines])),
+            Arc::default(),
+        )
     }
 
     fn lines(&self) -> MutexGuard<'_, Vec<Line>> {
@@ -570,7 +620,52 @@ impl GpioChip {
 
     /// Gives a level to an input.
     pub fn drive(&self, line: usize, high: bool) {
-        self.lines()[line].outside = high;
+        let before = std::mem::replace(&mut self.lines()[line].outside, high);
+        let mut watched = lock(&self.1.watched);
+        let wanted = match watched.edge {
+            Some(GpioEdge::Rising) => high,
+            Some(GpioEdge::Falling) => !high,
+            _ => true,
+        };
+        let line = line as u32;
+        let Some(last) = watched.lines.get_mut(&line) else {
+            return;
+        };
+        if before == high || !wanted {
+            return;
+        }
+        *last += 1;
+        let edge = Edge {
+            line,
+            rising: high,
+            time_ns: now_ns(),
+            number: *last,
+        };
+        // Like Linux, which forgets the oldest one.
+        if watched.waiting.len() == edges::BUFFER as usize {
+            watched.waiting.pop_front();
+        }
+        watched.waiting.push_back(edge);
+        self.1.changed.notify_all();
+    }
+
+    /// Drops some edges of a line that is watched, as Linux does without room.
+    pub fn drop_edges(&self, line: u32, count: u32) {
+        if let Some(last) = lock(&self.1.watched).lines.get_mut(&line) {
+            *last += count;
+        }
+    }
+
+    /// Takes the chip away from whoever watches it.
+    pub fn unplug(&self) {
+        lock(&self.1.watched).gone = true;
+        self.1.changed.notify_all();
+    }
+
+    /// Whether somebody watches some lines.
+    #[must_use]
+    pub fn is_watched(&self) -> bool {
+        !lock(&self.1.watched).lines.is_empty()
     }
 
     /// Forces a level even against an output.
@@ -580,6 +675,10 @@ impl GpioChip {
 
     pub fn set_other_function(&self, line: usize) {
         self.lines()[line].other_function = true;
+    }
+
+    pub fn only_output(&self, line: usize) {
+        self.lines()[line].only_output = true;
     }
 
     pub fn fail_release(&self, line: usize) {
@@ -659,16 +758,46 @@ impl gpio::Adapter for GpioAdapter {
         self.outputs.iter().copied().collect()
     }
 
-    fn release(&mut self, line: u32) -> io::Result<()> {
-        self.line(line, |line| {
+    fn release(&mut self, line: u32) -> io::Result<gpio::Left> {
+        let left = self.line(line, |line| {
             if line.release_fails {
                 return Err(io::Error::from(Errno::IO));
             }
+            if line.only_output {
+                line.driven = false;
+                return Ok(gpio::Left::Low);
+            }
             line.output = false;
-            Ok(())
+            Ok(gpio::Left::Input)
         })??;
         self.outputs.remove(&line);
-        Ok(())
+        Ok(left)
+    }
+
+    fn watch(&mut self, lines: &[u32], edge: GpioEdge) -> io::Result<Box<dyn edges::Source>> {
+        for line in lines {
+            self.line(*line, |line| {
+                if line.output {
+                    Err(Errno::BUSY)
+                } else {
+                    Ok(())
+                }
+            })??;
+        }
+        let mut watched = lock(&self.chip.1.watched);
+        if !watched.lines.is_empty() {
+            return Err(Errno::BUSY.into());
+        }
+        *watched = Watched {
+            lines: lines.iter().map(|line| (*line, 0)).collect(),
+            edge: Some(edge),
+            ..Watched::default()
+        };
+        Ok(Box::new(GpioSource(Arc::clone(&self.chip.1))))
+    }
+
+    fn watched(&self) -> Vec<u32> {
+        lock(&self.chip.1.watched).lines.keys().copied().collect()
     }
 }
 
@@ -693,6 +822,236 @@ impl adc::Adapter for AdcInput {
     fn sample(&mut self, channel: u32) -> io::Result<Sample> {
         let channels = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         Ok(*channels.get(&channel).ok_or(Errno::NOENT)?)
+    }
+}
+
+/// A 1-Wire line with DS18B20 thermometers and other devices.
+#[derive(Clone, Default)]
+pub struct OneWireLine(Arc<Mutex<OneWireState>>);
+
+#[derive(Default)]
+struct OneWireState {
+    off: bool,
+    problem: String,
+    /// The answer of each device, by its number.
+    devices: BTreeMap<[u8; 8], [u8; 9]>,
+    /// Exchanges until every device leaves.
+    left: Option<usize>,
+    log: Vec<String>,
+}
+
+impl OneWireLine {
+    /// Connects a device that answers these bytes.
+    pub fn add(&self, number: [u8; 8], memory: [u8; 9]) {
+        lock(&self.0).devices.insert(number, memory);
+    }
+
+    /// Connects a DS18B20 of 12 bits with this temperature, in sixteenths of a degree.
+    pub fn thermometer(&self, number: [u8; 8], sixteenths: i16) {
+        let [low, high] = sixteenths.to_le_bytes();
+        let mut memory = [low, high, 0x4b, 0x46, 0x7f, 0xff, 0x0c, 0x10, 0];
+        memory[8] = interpres_decoders::onewire::crc(&memory[..8]);
+        self.add(number, memory);
+    }
+
+    /// Everybody leaves after this many exchanges.
+    pub fn leave_after(&self, exchanges: usize) {
+        lock(&self.0).left = Some(exchanges);
+    }
+
+    pub fn turn(&self, on: bool) {
+        lock(&self.0).off = !on;
+    }
+
+    /// The kernel does not let programs use it.
+    pub fn refuse(&self, problem: &str) {
+        lock(&self.0).problem = problem.into();
+    }
+
+    /// Everything that was sent.
+    #[must_use]
+    pub fn log(&self) -> Vec<String> {
+        lock(&self.0).log.clone()
+    }
+}
+
+impl onewire::Adapter for OneWireLine {
+    fn status(&mut self) -> io::Result<OneWireStatus> {
+        let state = lock(&self.0);
+        Ok(OneWireStatus {
+            on: !state.off,
+            switch: "/sys/simulated/onewire".into(),
+            problem: state.problem.clone(),
+        })
+    }
+
+    fn search(&mut self, _: &WritePermit) -> io::Result<Vec<[u8; 8]>> {
+        let mut state = lock(&self.0);
+        state.log.push("search".into());
+        Ok(state.devices.keys().copied().collect())
+    }
+
+    fn exchange(&mut self, written: &[u8], length: usize, _: &WritePermit) -> io::Result<Vec<u8>> {
+        let mut state = lock(&self.0);
+        let bytes: Vec<_> = written.iter().map(|byte| format!("{byte:02x}")).collect();
+        state
+            .log
+            .push(format!("reset {} r:{length}", bytes.concat()));
+        if let Some(left) = &mut state.left {
+            if *left == 0 {
+                state.devices.clear();
+            } else {
+                *left -= 1;
+            }
+        }
+        if state.devices.is_empty() {
+            return Err(onewire::no_answer());
+        }
+        // Without the one that was called, the line stays high.
+        let called = state
+            .devices
+            .iter()
+            .find(|(own, _)| written[1..9] == own[..]);
+        let memory = called.map_or([0xff; 9], |(_, memory)| *memory);
+        Ok(memory[..length].into())
+    }
+}
+
+/// The signals of a bridge, which rounds down to steps of 20 ns.
+#[derive(Clone, Default)]
+pub struct PwmChip(Arc<Mutex<PwmState>>);
+
+#[derive(Default)]
+struct PwmState {
+    on: BTreeMap<u32, Waveform>,
+    /// Pins that something else has.
+    taken: BTreeSet<u32>,
+    /// What the next signal fails with, and whether it is on anyway.
+    failure: Option<(Errno, bool)>,
+    /// The driver says that it makes something else.
+    wrong: bool,
+    release_fails: BTreeSet<u32>,
+    delay: Duration,
+    log: Vec<String>,
+}
+
+impl PwmChip {
+    /// Signals that are on at this moment.
+    #[must_use]
+    pub fn on(&self) -> Vec<(u32, Waveform)> {
+        let state = lock(&self.0);
+        state.on.iter().map(|(own, wave)| (*own, *wave)).collect()
+    }
+
+    /// Everything that changed a pin.
+    #[must_use]
+    pub fn log(&self) -> Vec<String> {
+        lock(&self.0).log.clone()
+    }
+
+    /// Another program takes the pin of a channel.
+    pub fn take(&self, channel: u32) {
+        lock(&self.0).taken.insert(channel);
+    }
+
+    /// The next signal fails, although it can be on.
+    pub fn fail(&self, errno: Errno, on: bool) {
+        lock(&self.0).failure = Some((errno, on));
+    }
+
+    /// From now on, the driver announces another pulse.
+    pub fn lie(&self) {
+        lock(&self.0).wrong = true;
+    }
+
+    /// The release of a channel fails once.
+    pub fn fail_release(&self, channel: u32) {
+        lock(&self.0).release_fails.insert(channel);
+    }
+
+    /// Starting a signal takes this long.
+    pub fn delay(&self, time: Duration) {
+        lock(&self.0).delay = time;
+    }
+
+    /// A program that opens it.
+    #[must_use]
+    pub fn adapter(&self) -> impl pwm::Adapter + use<> {
+        PwmAdapter {
+            chip: self.clone(),
+            kept: BTreeSet::new(),
+        }
+    }
+}
+
+struct PwmAdapter {
+    chip: PwmChip,
+    kept: BTreeSet<u32>,
+}
+
+impl pwm::Adapter for PwmAdapter {
+    fn round(&mut self, channel: u32, wanted: Waveform) -> io::Result<Waveform> {
+        if lock(&self.chip.0).taken.contains(&channel) {
+            return Err(Errno::BUSY.into());
+        }
+        Ok(Waveform {
+            period_ns: wanted.period_ns / 20 * 20,
+            pulse_ns: wanted.pulse_ns / 20 * 20,
+        })
+    }
+
+    fn set(&mut self, channel: u32, wanted: Waveform, _: &WritePermit) -> io::Result<()> {
+        let real = self.round(channel, wanted)?;
+        let mut state = lock(&self.chip.0);
+        let (pulse, period) = (real.pulse_ns, real.period_ns);
+        state.log.push(format!("set {channel} {pulse}/{period}"));
+        let delay = state.delay;
+        let failure = state.failure.take();
+        if failure.is_none_or(|(_, on)| on) {
+            state.on.insert(channel, real);
+            self.kept.insert(channel);
+        }
+        drop(state);
+        std::thread::sleep(delay);
+        failure.map_or(Ok(()), |(errno, _)| Err(errno.into()))
+    }
+
+    fn get(&mut self, channel: u32) -> io::Result<Waveform> {
+        let state = lock(&self.chip.0);
+        let mut real = *state.on.get(&channel).ok_or(Errno::INVAL)?;
+        if state.wrong {
+            real.pulse_ns += 20;
+        }
+        Ok(real)
+    }
+
+    fn kept(&self) -> Vec<u32> {
+        self.kept.iter().copied().collect()
+    }
+
+    fn release(&mut self, channel: u32) -> io::Result<()> {
+        let mut state = lock(&self.chip.0);
+        if !self.kept.contains(&channel) {
+            return Ok(());
+        }
+        if state.release_fails.remove(&channel) {
+            return Err(Errno::IO.into());
+        }
+        state.log.push(format!("release {channel}"));
+        state.on.remove(&channel);
+        self.kept.remove(&channel);
+        Ok(())
+    }
+}
+
+/// Like Linux, which frees every channel of a node that is closed.
+impl Drop for PwmAdapter {
+    fn drop(&mut self) {
+        let mut state = lock(&self.chip.0);
+        for channel in &self.kept {
+            state.log.push(format!("close {channel}"));
+            state.on.remove(channel);
+        }
     }
 }
 

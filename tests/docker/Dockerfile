@@ -36,6 +36,38 @@ RUN tar -xf bluez.tar.xz && cd bluez-* \
         --disable-obex --disable-client --disable-tools --disable-monitor --disable-manpages \
     && make -j2 emulator/btvirt && install -D emulator/btvirt /tools/btvirt
 
+# The Raspberry Pi Pico of ADR 0017 made of software: its firmware with the real TinyUSB,
+# in the USB of a kernel. Its module and its rule come from the same commit. They are of
+# another project, only the VM uses them, and no package of ours has them. Its emulator
+# forgets a header that newer compilers require. GitHub puts the name of the repository in
+# the archive, so a new name changes its sum, although the commit is the same.
+FROM archlinux:base@sha256:ff915a70e9b20e35d4bd0b596df4d5955ad252c3df03b9fcc8f71890ea5ae334 AS pico-tools
+RUN echo 'Server=https://archive.archlinux.org/repos/2026/12/22/$repo/os/$arch' \
+        > /etc/pacman.d/mirrorlist \
+    && pacman -Syu --noconfirm --needed gcc make \
+    && pacman -Scc --noconfirm
+ADD --checksum=sha256:2694ba2d643f287ea2fff3c4641ab04346aa3967016b95979a18c81af9ad3cfb \
+    https://github.com/GerMP21/pico-io-bridge/archive/a2878925a3aa1f0d99f5c15fb074c17ea2941654.tar.gz /build/pico.tar.gz
+ADD --checksum=sha256:d72b0b941eb5eeb3a43d2fd1061df75018d246c47b2a4de2e312f96f66121179 \
+    https://github.com/hathach/tinyusb/archive/4bfab30c02279a0530e1a56f4a7c539f2d35a293.tar.gz /build/tinyusb.tar.gz
+WORKDIR /build
+RUN tar -xf pico.tar.gz && tar -xf tinyusb.tar.gz && mv pico-io-bridge-* board \
+    && mkdir -p board/pico-sdk/lib && mv tinyusb-* board/pico-sdk/lib/tinyusb \
+    && make -C board/tests/host CC='gcc -include unistd.h' emulator \
+    && install -D board/tests/host/emulator /pico/emulator \
+    && cp -r board/linux/pico-io /pico/source && cp board/linux/*.rules /pico
+
+# The program that uses its logic analyzer, with its libraries, for a computer without it.
+RUN pacman -S --noconfirm --needed sigrok-cli && pacman -Scc --noconfirm \
+    && mkdir -p /pico/sigrok/bin /pico/sigrok/lib && cp /usr/bin/sigrok-cli /pico/sigrok/bin \
+    && ldd /usr/bin/sigrok-cli | grep -oE '/[^ ]+' | xargs -I{} cp -L {} /pico/sigrok/lib
+
+# Its module, for the kernel of the VM in CI.
+FROM pico-tools AS pico-module
+COPY build-pico-module /usr/local/bin/
+RUN pacman -S --noconfirm --needed linux-headers && pacman -Scc --noconfirm \
+    && build-pico-module /pico
+
 # For `tests/vm` in CI, with a kernel of its own. Without GTK, so the window of Glossa is
 # only checked where it is compiled.
 FROM test AS vm
@@ -43,6 +75,7 @@ RUN pacman -S --noconfirm --needed --assume-installed initramfs bluez bluez-util
         openssh python-gobject qemu-system-x86 \
     && pacman -Scc --noconfirm
 COPY --from=vm-tools /tools /usr/local/bin
+COPY --from=pico-module /pico /opt/pico
 
 # Everything `just check` needs, Glossa included.
 FROM test AS check

@@ -141,7 +141,8 @@ impl Bus {
 
 /// Whether clients can look at what arrives on a bus.
 fn has_stream(protocol: Protocol) -> bool {
-    matches!(protocol, Protocol::Uart | Protocol::Can | Protocol::Radio)
+    use Protocol::{Can, Gpio, Radio, Uart};
+    matches!(protocol, Can | Gpio | Radio | Uart)
 }
 
 /// What the configuration turns on. A build can lack some of them.
@@ -266,6 +267,17 @@ impl Objects {
                     server.at(path.as_str(), device).await?;
                 }
             }
+            Protocol::OneWire => {
+                let (context, bus) = (context.clone(), bus.clone());
+                let onewire = super::onewire::OneWire { context, bus };
+                server.at(path.as_str(), onewire).await?;
+            }
+            Protocol::Pwm => {
+                let (context, bus) = (context.clone(), bus.clone());
+                server
+                    .at(path.as_str(), super::pwm::Pwm { context, bus })
+                    .await?;
+            }
             Protocol::Radio => {
                 #[cfg(feature = "radio-spectrum")]
                 {
@@ -339,6 +351,12 @@ impl Objects {
             }
             #[cfg(not(feature = "radio-spectrum"))]
             Protocol::Radio => false,
+            Protocol::OneWire => {
+                server
+                    .remove::<super::onewire::OneWire, _>(path.as_str())
+                    .await?
+            }
+            Protocol::Pwm => server.remove::<super::pwm::Pwm, _>(path.as_str()).await?,
             #[cfg(feature = "can-listen")]
             Protocol::Can => server.remove::<super::can::Can, _>(path.as_str()).await?,
             #[cfg(not(feature = "can-listen"))]

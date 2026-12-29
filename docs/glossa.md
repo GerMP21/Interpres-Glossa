@@ -75,9 +75,10 @@ It sends the bytes that you write and shows what arrives. With **Then read** it 
 
 It records when each line of a circuit is high or low, shows the signals, decodes them and measures times. The [guide of the analyzer](protocols/logic-analyzer.md) says which ones work and how to choose the rate.
 
-1. Connect the GND of the analyzer first, and then its channels. Its inputs are for 3.3 V or 5 V.
-2. Press **Prepare the analyzer**. The first time after connecting it, it receives its firmware, which takes some seconds.
+1. Connect the GND of the analyzer first, and then its channels. Its inputs are for 3.3 V or 5 V, and only for 3.3 V in a Raspberry Pi Pico.
+2. Press **Prepare the analyzer**. The first time after connecting it, an FX2 receives its firmware, which takes some seconds.
 3. Choose the samples per second, the time and the channels, and press **Capture**. Glossa asks for the voltage of the circuit. You can stop the capture, and what arrived stays.
+   With a Raspberry Pi Pico, **Wait for some levels** starts it only when the chosen channels have the [chosen levels](protocols/logic-analyzer.md#wait-for-some-levels). Nothing arrives until it ends, so Glossa shows the time and not a percentage.
 4. The signals appear when the capture ends. A filled part means that the signal changes more often than what fits there, even once: zoom in to see it.
 
 | To | By touch | Mouse | Keyboard, on the signals |
@@ -140,7 +141,8 @@ Remote controls, keys and alarms are only counted, without their code. The list 
 Each line shows its direction and its level, as the daemon read them. Press a line to see its options; that changes nothing by itself.
 
 - **Use as an output**, **Low** or **High**: the line becomes an output with that level. The text changes only after the daemon confirms it.
-- **Watch**: reads the line every 50 ms and lists the changes. Shorter changes are lost, because no known bridge can announce them.
+- **Watch**, with an adapter that does not announce edges: reads the line every 50 ms and lists the changes. Shorter changes are lost.
+- **Watch its edges**, with a [Raspberry Pi Pico](pico.md): chooses the line. Below the lines, **Watch the edges** starts with all the chosen ones, and lists [every change](protocols/gpio.md#watch-every-edge) in order. Where something was lost there is a mark, and the total of each kind of loss stays over the list. Meanwhile the lines cannot be changed.
 
 While a line is an output, a notice stays at the bottom of the window with **Release all**, even if you open something else. Releasing, or closing Glossa, turns the lines into inputs. If the daemon or the bridge disappears, the notice says that the outputs may still be active.
 
@@ -161,6 +163,29 @@ The page reads each channel once per second while you look at it. Below the volt
 The first line of the result is the [state](protocols/current-loop.md#what-the-state-means), with a different icon for each one. If the resistor was wrong, write the right one, turn on **Correct the readings before it too** and measure again.
 
 ![A normal loop in a narrow window, with its state, its current, its value and where they come from](images/sessions-loop-normal-360.png)
+
+## 1-Wire
+
+With a [Raspberry Pi Pico](pico.md) whose bus is on. If it is off, the page says how the administrator turns it on.
+
+1. Press **Look for devices**. It sends commands, so it asks for the voltage and for your password.
+2. Press **Measure** next to a DS18B20.
+
+The value has the time when it was measured. If the next measurement fails, the old one stays with its time, and the failure is below it. A value of exactly 85 °C has a warning, because [it may not be the temperature](protocols/one-wire.md#when-there-is-no-temperature).
+
+![The 1-Wire page, with a thermometer and when it was measured](images/sessions-pico-onewire-360.png)
+
+## PWM
+
+With a [Raspberry Pi Pico](pico.md) and Linux 6.17 or later. Each channel has its period, its pulse and a slider for the part of the period that is high.
+
+1. Open a channel and write its period and its pulse, such as `20ms` and `1.5ms`, or move the slider. **Nothing changes in the circuit yet.**
+2. Press **Apply**. Glossa shows the values that the board can really make, and the warning that [the signal goes on while the computer sleeps](protocols/pwm.md#when-it-stops).
+3. Press **Turn on**.
+
+If you change something later, the page says that it is not applied until you press **Apply** again. While a signal is on, there is a notice on every page, with a button that turns off all of them.
+
+![The PWM page, with the signal of a servo in channel 0](images/sessions-pico-pwm-360.png)
 
 ## Infrared
 

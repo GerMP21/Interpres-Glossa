@@ -12,11 +12,13 @@ use std::{
 
 use crate::{
     commands::Command,
+    onewire::celsius,
+    pwm::Wanted,
     script::{Action, Expected, PROTOCOLS, Script, Step},
 };
 
 use crate::{Answer, run_command};
-use interpres_client::{ApiError, Bridge, Client, ErrorCode};
+use interpres_client::{ApiError, Bridge, Client, ErrorCode, PwmSignal};
 
 /// How often a pause looks whether the user stopped it.
 const PAUSE: Duration = Duration::from_millis(50);
@@ -37,6 +39,10 @@ pub struct Write {
     pub bus: String,
     /// What the script declares about the circuit.
     pub voltage_mv: u32,
+    /// A signal that is asked for, with its channel.
+    pub signal: Option<(u32, Wanted)>,
+    /// What the bridge makes of it, once it was asked.
+    pub real: Option<PwmSignal>,
 }
 
 /// Every write of a script, in order.
@@ -53,6 +59,11 @@ pub fn writes(script: &Script) -> Vec<Write> {
                 text: step.text.clone(),
                 bus: bus.clone(),
                 voltage_mv,
+                signal: match command {
+                    Command::Signal(channel, wanted) => Some((*channel, *wanted)),
+                    _ => None,
+                },
+                real: None,
             }),
             _ => {}
         }
@@ -153,6 +164,27 @@ impl Plan {
             }
         }
         writes
+    }
+
+    /// Every write, with the signals that the bridges would really make. It takes their
+    /// buses for a moment, and nothing changes in the circuit.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a bus is in use or its bridge cannot make a signal.
+    pub async fn look(&self, client: &Client) -> Result<Vec<Write>, ApiError> {
+        let mut writes = self.writes();
+        for write in &mut writes {
+            let Some((channel, wanted)) = write.signal else {
+                continue;
+            };
+            let (period, pulse) = (wanted.period_ns, wanted.pulse_ns);
+            client.acquire(&write.bus).await?;
+            let real = client.pwm_round(&write.bus, channel, period, pulse).await;
+            client.release(&write.bus).await?;
+            write.real = Some(real?);
+        }
+        Ok(writes)
     }
 
     /// Runs every step until one fails. `each` receives how each one ended, and
@@ -338,6 +370,20 @@ fn compare(expected: &Expected, answer: &Answer) -> Result<(), ApiError> {
                 (false, _) => "a reading without a known reference".into(),
             };
             (known && (*low..=*high).contains(&volts), expected, received)
+        }
+        (Expected::Degrees(low, high), Answer::Temperature(own)) => {
+            let received = celsius(own.celsius, own.resolution_bits);
+            let (known, received) = if own.may_be_initial {
+                let text = format!("{received}, which may be a thermometer that did not measure");
+                (false, text)
+            } else {
+                (true, received)
+            };
+            (
+                known && (*low..=*high).contains(&own.celsius),
+                format!("{low} °C to {high} °C"),
+                received,
+            )
         }
         _ => (false, "another kind of answer".into(), "this one".into()),
     };

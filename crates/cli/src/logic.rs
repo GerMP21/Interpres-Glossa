@@ -6,12 +6,14 @@
 use std::{
     fmt::Write as _,
     io::{self, IsTerminal as _},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use clap::{Args, Subcommand};
-use interpres_client::{ApiError, Client, LogicCapture, LogicCaptureRequest, LogicDevice};
-use interpres_common::capture::rate_text;
+use interpres_client::{
+    ApiError, Client, LogicCapture, LogicCaptureRequest, LogicDevice, LogicLevel,
+};
+use interpres_common::capture::{rate_text, rates_text};
 
 use crate::{
     decode,
@@ -42,6 +44,18 @@ pub enum Logic {
         channels: Vec<String>,
         #[command(flatten)]
         length: Length,
+        /// Levels that start the capture, all at once, such as 4=low,5=high. They are not
+        /// edges: if they are already there, it starts now. An FX2 cannot do it.
+        #[arg(long, value_delimiter = ',', value_parser = level)]
+        trigger: Vec<LogicLevel>,
+        /// How much of the capture is from before the trigger, in percent.
+        #[arg(long, value_name = "PERCENT", requires = "trigger", default_value_t = 0,
+              value_parser = clap::value_parser!(u8).range(..=99))]
+        before: u8,
+        /// How many seconds to wait for the trigger.
+        #[arg(long, value_name = "SECONDS", requires = "trigger", default_value_t = 30,
+              value_parser = clap::value_parser!(u32).range(1..=3600))]
+        wait: u32,
     },
     /// Decode I2C, SPI or UART in a `.sr` file. It needs neither an analyzer nor sigrok.
     Decode(decode::Arguments),
@@ -78,6 +92,19 @@ fn rate(text: &str) -> Result<u64, String> {
     )
 }
 
+fn level(text: &str) -> Result<LogicLevel, String> {
+    let (channel, level) = text.split_once('=').unwrap_or_default();
+    let high = match level {
+        "low" | "0" => false,
+        "high" | "1" => true,
+        _ => return Err("write a channel and its level, such as 4=low".into()),
+    };
+    Ok(LogicLevel {
+        channel: channel.into(),
+        high,
+    })
+}
+
 fn micros(text: &str) -> Result<u64, String> {
     let units = [("s", 1_000_000), ("ms", 1000), ("us", 1)];
     with_unit(
@@ -100,6 +127,9 @@ pub async fn execute(client: &Client, command: &Logic, json: bool) -> Result<Rep
             rate,
             channels,
             length,
+            trigger,
+            before,
+            wait,
         } => {
             let time = length.time.unwrap_or_default();
             let samples = u128::from(time) * u128::from(*rate) / 1_000_000;
@@ -109,6 +139,9 @@ pub async fn execute(client: &Client, command: &Logic, json: bool) -> Result<Rep
                 channels: channels.clone(),
                 rate_hz: *rate,
                 samples: length.samples.unwrap_or(samples),
+                trigger: trigger.clone(),
+                before_percent: *before,
+                wait_seconds: if trigger.is_empty() { 0 } else { *wait },
             };
             (bus, voltage, request)
         }
@@ -132,7 +165,7 @@ async fn capture(
     let capture = client.logic_capture(bus, request);
     tokio::pin!(capture);
     let mut ticks = tokio::time::interval(Duration::from_millis(500));
-    let mut started = false;
+    let mut started = None;
     let result = loop {
         tokio::select! {
             result = &mut capture => break result,
@@ -140,35 +173,36 @@ async fn capture(
             _ = ticks.tick(), if shown => {
                 let progress = client.logic_progress(bus).await?;
                 if let Some(percent) = (progress.captured * 100).checked_div(progress.requested) {
-                    started = true;
+                    let start = *started.get_or_insert_with(Instant::now);
                     let (captured, requested) = (progress.captured, progress.requested);
-                    eprint!("\rCapturing {percent:>3} %  {captured} of {requested} samples");
+                    if captured > 0 {
+                        eprint!("\rCapturing {percent:>3} %  {captured} of {requested} samples");
+                    } else {
+                        eprint!("\rNothing arrived yet, after {} s", start.elapsed().as_secs());
+                    }
                 }
             }
         }
     };
-    if started {
+    if started.is_some() {
         eprintln!();
     }
     result
 }
 
 pub fn device_text(device: &LogicDevice) -> String {
-    let rates = if device.rates_hz.is_empty() {
-        format!(
-            "from {} to {}, in steps of {}",
-            rate_text(device.lowest_hz),
-            rate_text(device.highest_hz),
-            rate_text(device.step_hz)
-        )
-    } else {
-        let rates: Vec<_> = device.rates_hz.iter().map(|hz| rate_text(*hz)).collect();
-        rates.join(", ")
+    let memory = match (device.memory, device.most_samples(&[])) {
+        (0, _) | (_, None) => String::new(),
+        (one, Some(all)) => {
+            format!("Memory    {one} samples, or {all} with more than one group of 8 channels\n")
+        }
     };
     format!(
-        "Analyzer  {}\nChannels  {}\nRates     {rates}\nProgram   {}\n",
+        "Analyzer  {}\nChannels  {}\nRates     {}\n{memory}Triggers  {}\nProgram   {}\n",
         device.model,
         device.channels.join(", "),
+        rates_text(device),
+        if device.triggers { "by level" } else { "none" },
         device.program
     )
 }
@@ -209,7 +243,7 @@ pub fn capture_text(capture: &LogicCapture) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{micros, rate};
+    use super::{level, micros, rate};
 
     #[test]
     fn rates_and_times_have_units() {
@@ -220,6 +254,12 @@ mod tests {
         assert_eq!(micros("50us"), Ok(50));
         for text in ["", "0", "1.5M", "-1", "1m", "99999999999999M", "é"] {
             assert!(rate(text).is_err(), "{text}");
+        }
+        let own = level("4=low").expect("it is valid");
+        assert_eq!((own.channel.as_str(), own.high), ("4", false));
+        assert!(level("15=1").expect("it is valid").high);
+        for text in ["", "4", "4=", "4=rising", "4:0"] {
+            assert!(level(text).is_err(), "{text}");
         }
         for text in ["", "5", "0s", "1h", "s"] {
             assert!(micros(text).is_err(), "{text}");

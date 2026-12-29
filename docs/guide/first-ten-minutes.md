@@ -65,7 +65,7 @@ Neither one changes your connection. [With nothing connected](with-nothing-conne
 
 ## 5. Connect an adapter
 
-With an [MCP2221 or a similar one](what-to-buy.md), and a sensor of the same voltage:
+With a [Raspberry Pi Pico H](with-a-raspberry-pi-pico.md), which has its own first steps, or [another one](what-to-buy.md), and a sensor of the same voltage:
 
 1. Connect the adapter to the computer. `interpres-cli bridges` lists it with its buses.
 2. Follow [Find an I2C sensor](find-an-i2c-sensor.md).

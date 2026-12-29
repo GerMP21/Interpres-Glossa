@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Compiles the module of the Raspberry Pi Pico board, which is of another project, from
+# DIRECTORY/source to DIRECTORY/KERNEL. Only the test VM loads it. Without a KERNEL, it
+# does it for every one that has headers.
+#
+#   tests/docker/build-pico-module DIRECTORY [KERNEL...]
+
+set -euo pipefail
+pico=$1
+shift
+[ $# -gt 0 ] || set -- $(ls /usr/lib/modules)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+for kernel; do
+    [ -e "/usr/lib/modules/$kernel/build/include/config/auto.conf" ] || continue
+    [ ! -e "$pico/$kernel/pico-io.ko" ] || continue
+    rm -rf "$work/source"
+    cp -R "$pico/source" "$work/source"
+    nice -n 19 make -C "$work/source" KERNEL="$kernel" >"$work/log" 2>&1 || { cat "$work/log"; exit 1; }
+    install -Dm 644 "$work/source/pico-io.ko" "$pico/$kernel/pico-io.ko"
+    echo "pico-io for $kernel"
+done

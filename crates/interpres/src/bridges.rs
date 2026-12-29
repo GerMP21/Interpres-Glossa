@@ -5,7 +5,7 @@
 
 use std::fmt::Write as _;
 
-use interpres_client::{Limit, LimitSource, SpiTransferRequest};
+use interpres_client::{Limit, LimitSource, ONLY_OUTPUTS, SpiTransferRequest};
 use rustix::io::Errno;
 
 /// A kind of bus, with the kernel interface that carries it.
@@ -17,12 +17,18 @@ pub enum Protocol {
     Uart,
     Can,
     Spi,
-    /// A logic analyzer, which has no driver in the kernel.
+    /// A logic analyzer. Most of them have no driver in the kernel, so their node is the
+    /// USB device. The one of a board is a serial port of it.
     Logic,
     /// A receiver or an emitter of infrared codes.
     Infrared,
     /// A radio receiver, whose driver of the kernel is only for television.
     Radio,
+    /// A 1-Wire bus of a board, whose node is its GPIO device. The bus itself is not below
+    /// the board in sysfs.
+    OneWire,
+    /// Signals that repeat. Only with a node, whose signals end with the program.
+    Pwm,
 }
 
 impl Protocol {
@@ -30,10 +36,13 @@ impl Protocol {
     /// analyzer only listens, and `other_limits` says what its inputs accept.
     #[must_use]
     pub const fn drives(self) -> bool {
-        matches!(self, Self::I2c | Self::Gpio | Self::Spi | Self::Uart)
+        matches!(
+            self,
+            Self::I2c | Self::Gpio | Self::Spi | Self::Uart | Self::OneWire | Self::Pwm
+        )
     }
 
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 11] = [
         Self::I2c,
         Self::Gpio,
         Self::Adc,
@@ -43,6 +52,8 @@ impl Protocol {
         Self::Logic,
         Self::Infrared,
         Self::Radio,
+        Self::OneWire,
+        Self::Pwm,
     ];
 
     /// Name used in the API.
@@ -58,6 +69,8 @@ impl Protocol {
             Self::Logic => "logic",
             Self::Infrared => "ir",
             Self::Radio => "radio",
+            Self::OneWire => "onewire",
+            Self::Pwm => "pwm",
         }
     }
 
@@ -66,12 +79,14 @@ impl Protocol {
     pub fn sysfs(self) -> (&'static str, &'static [&'static str]) {
         match self {
             Self::I2c => ("class/i2c-dev", &["i2c-"]),
-            Self::Gpio => ("bus/gpio/devices", &["gpiochip"]),
+            // Its chips are inside the device that has the switch of 1-Wire.
+            Self::Gpio | Self::OneWire => ("bus/gpio/devices", &["gpiochip"]),
             Self::Adc => ("bus/iio/devices", &["iio:device"]),
             Self::Uart => ("class/tty", &["ttyUSB", "ttyACM"]),
             Self::Can => ("class/net", &["can"]),
             Self::Spi => ("class/spidev", &["spidev"]),
             Self::Infrared => ("class/lirc", &["lirc"]),
+            Self::Pwm => ("class/pwm", &["pwmchip"]),
             // The USB device itself, whose name starts with the number of its bus.
             Self::Logic | Self::Radio => (
                 "bus/usb/devices",
@@ -86,7 +101,7 @@ impl Protocol {
         matches!(self, Self::Logic | Self::Radio)
     }
 
-    /// Udev subsystem of the device node. CAN interfaces have none.
+    /// Udev subsystem of the device node. CAN interfaces and 1-Wire buses have none.
     fn udev_subsystem(self) -> Option<&'static str> {
         match self {
             Self::I2c => Some("i2c-dev"),
@@ -96,7 +111,9 @@ impl Protocol {
             Self::Spi => Some("spidev"),
             Self::Logic | Self::Radio => Some("usb"),
             Self::Infrared => Some("lirc"),
-            Self::Can => None,
+            Self::Pwm => Some("pwm"),
+            // The kernel gives it through a socket, and not a node.
+            Self::Can | Self::OneWire => None,
         }
     }
 }
@@ -122,14 +139,132 @@ pub struct Bridge {
     /// Whether somebody counts its serial errors, with our settings. A driver can give
     /// counters that always stay at zero.
     pub serial_errors: Option<bool>,
-    /// Why it does not announce the edges of its GPIO lines.
-    pub no_edges: &'static str,
+    pub edges: Edges,
+    pub analyzer: Option<Analyzer>,
+    pub pwm: Option<PwmFacts>,
     /// GPIO lines that nobody may use.
-    pub kept_lines: &'static [KeptLine],
+    pub kept_lines: &'static [KeptLines],
+    /// GPIO lines that can never be inputs. Releasing one leaves it low.
+    pub only_outputs: &'static [u32],
     /// Oldest version of its firmware that works, as in `bcdDevice`.
     pub min_firmware: Option<u16>,
     /// Drivers of the kernel without which a protocol is not offered.
     pub drivers: &'static [(Protocol, &'static str)],
+    /// Missing if its bench acceptance is not needed to use it.
+    pub experiment: Option<Experiment>,
+    /// Start of the name of each of its I2C adapters, with the end of the identifier of
+    /// its bus. Empty if it only has one.
+    pub i2c_buses: &'static [(&'static str, &'static str)],
+    /// What its I2C driver means with some errors: what happened, and what to do.
+    pub i2c_errors: &'static [(Errno, &'static str, &'static str)],
+    /// The label of the chip with its GPIO lines, if the kernel can show others.
+    pub gpio_label: Option<&'static str>,
+    /// USB interfaces of its serial ports, if it has others that are not for the circuit.
+    pub serial_ports: Option<&'static [&'static str]>,
+    /// The slowest speed of its serial ports, if it changes a slower one in silence.
+    pub slowest_baud: Option<u32>,
+    /// End of the name of the firmware that controls the direction of RS-485, and how.
+    pub rs485_firmware: Option<(&'static str, &'static str)>,
+    /// Whether an SPI answer that arrives late can be taken as the next one.
+    pub late_spi_answers: bool,
+    /// Other things that a user must know, with their names.
+    pub notes: &'static [(&'static str, &'static str)],
+}
+
+/// Whether a bridge announces the edges of its GPIO lines. One that does it must say
+/// where it counts the ones that it loses.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Edges {
+    /// It does not, and why.
+    Missing(&'static str),
+    /// The file, next to its GPIO chip, with how many times it had no room for some.
+    Counted(&'static str),
+}
+
+impl Edges {
+    #[must_use]
+    pub fn counter(self) -> Option<&'static str> {
+        match self {
+            Self::Missing(_) => None,
+            Self::Counted(file) => Some(file),
+        }
+    }
+}
+
+/// The channels of a bridge that make signals.
+#[derive(Debug, Eq, PartialEq)]
+pub struct PwmFacts {
+    /// Their numbers, with their pins.
+    pub channels: &'static [(u32, &'static str)],
+    /// Channels with one counter, which can only have the same period.
+    pub same_period: &'static [&'static [u32]],
+    /// The shortest and the longest period, in nanoseconds.
+    pub period_ns: (u64, u64),
+}
+
+impl PwmFacts {
+    /// Its pin, if the bridge has it.
+    #[must_use]
+    pub fn pin(&self, channel: u32) -> Option<&'static str> {
+        let mut channels = self.channels.iter();
+        channels.find(|(own, _)| *own == channel).map(|own| own.1)
+    }
+
+    /// Other channels that can only have the same period.
+    pub fn shares(&self, channel: u32) -> impl Iterator<Item = u32> {
+        let groups = self.same_period.iter();
+        let own = groups.filter(move |group| group.contains(&channel));
+        own.flat_map(|group| group.iter().copied())
+            .filter(move |other| *other != channel)
+    }
+}
+
+/// How `sigrok-cli` reaches a logic analyzer.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Analyzer {
+    /// Directly through USB, with a firmware that it gives to it.
+    Fx2,
+    /// Through a serial port that is not for the circuit.
+    Board(&'static BoardAnalyzer),
+}
+
+/// An analyzer that captures to its own memory, and sends it at the end. Its driver says
+/// that it can do more, and then waits forever.
+#[derive(Debug, Eq, PartialEq)]
+pub struct BoardAnalyzer {
+    /// USB interface of its port.
+    pub interface: &'static str,
+    /// Its channels, as `sigrok-cli` calls them, are the numbers from 0.
+    pub channels: usize,
+    /// Its rates are this one divided by an integer.
+    pub clock_hz: u64,
+    pub lowest_hz: u64,
+    /// Bytes that fit. A sample takes one for each group of eight channels.
+    pub memory: u64,
+    /// The highest rate with a trigger, divided by the groups of channels.
+    pub trigger_hz: u64,
+}
+
+impl BoardAnalyzer {
+    /// The rates that it makes exactly.
+    #[must_use]
+    pub fn rates(&self) -> Vec<u64> {
+        let dividers = 1..=self.clock_hz / self.lowest_hz;
+        let exact = dividers.filter(|divider| self.clock_hz.is_multiple_of(*divider));
+        let mut rates: Vec<_> = exact.map(|divider| self.clock_hz / divider).collect();
+        rates.reverse();
+        rates
+    }
+}
+
+/// A bridge that is off until somebody turns on its flag.
+#[derive(Debug, Eq, PartialEq)]
+pub struct Experiment {
+    pub flag: &'static str,
+    /// Whether its serial ports work without the flag.
+    pub keeps_serial: bool,
+    /// Where its kernel module is explained.
+    pub module: &'static str,
 }
 
 /// A bridge with nothing known about it, which is not the same as knowing that it lacks
@@ -147,20 +282,40 @@ const UNKNOWN: Bridge = Bridge {
     adc: None,
     voltages_mv: None,
     serial_errors: None,
-    no_edges: "This bridge's driver has no interrupts, so it cannot announce edges",
+    edges: Edges::Missing("This bridge's driver has no interrupts, so it cannot announce edges"),
+    analyzer: None,
+    pwm: None,
     kept_lines: &[],
+    only_outputs: &[],
     min_firmware: None,
     drivers: &[],
+    experiment: None,
+    i2c_buses: &[],
+    i2c_errors: &[],
+    gpio_label: None,
+    serial_ports: None,
+    slowest_baud: None,
+    rs485_firmware: None,
+    late_spi_answers: false,
+    notes: &[],
 };
+
+/// The limit that says whether a bridge offers its signals.
+pub const PWM_LIMIT: &str = "pwm signals";
+
+/// What is missing if the kernel gives no node for them.
+pub const PWM_MISSING: &str = "not offered: it needs Linux 6.17 or newer, and the module `pico-io` \
+                               of 2026-12-28 or newer. Without them, a signal would go on after the \
+                               program ends";
 
 /// The voltages that a circuit can usually have.
 pub const USUAL_MV: &[u32] = &[3300, 5000];
 
-/// A GPIO line that the bridge needs for something else.
+/// GPIO lines that the bridge needs for something else.
 #[derive(Debug, Eq, PartialEq)]
-pub struct KeptLine {
-    pub line: u32,
-    /// Who uses it, for people.
+pub struct KeptLines {
+    pub lines: &'static [u32],
+    /// Who uses them, for people.
     pub used_by: &'static str,
 }
 
@@ -177,6 +332,8 @@ pub struct AdcFacts {
     /// The first pin that can be analog, if the channels only follow the order of the
     /// configured ones.
     pub first_pin: Option<&'static str>,
+    /// The channels that reach the circuit, with their pins, if it has others.
+    pub channels: Option<&'static [(u32, &'static str)]>,
 }
 
 // The only value that is not an integer is one that the driver gives exactly.
@@ -197,6 +354,20 @@ impl AdcFacts {
     #[must_use]
     pub fn steps(&self) -> f64 {
         f64::from(self.raw.1) + 1.0
+    }
+
+    /// Whether a channel measures the circuit and not the bridge itself.
+    #[must_use]
+    pub fn has_channel(&self, channel: u32) -> bool {
+        self.channels
+            .is_none_or(|known| known.iter().any(|(own, _)| *own == channel))
+    }
+
+    /// The pin of a channel, if it is always the same one.
+    #[must_use]
+    pub fn pin(&self, channel: u32) -> Option<&'static str> {
+        let (_, pin) = self.channels?.iter().find(|(own, _)| *own == channel)?;
+        Some(pin)
     }
 
     /// Checks a reference that the user declares.
@@ -449,7 +620,8 @@ impl Bridge {
     /// Who keeps a GPIO line, if the user cannot have it.
     #[must_use]
     pub fn keeper(&self, line: u32) -> Option<&'static str> {
-        let kept = self.kept_lines.iter().find(|kept| kept.line == line)?;
+        let mut kept = self.kept_lines.iter();
+        let kept = kept.find(|kept| kept.lines.contains(&line))?;
         Some(kept.used_by)
     }
 
@@ -474,15 +646,43 @@ impl Bridge {
         }
         if let Some(adc) = &self.adc {
             facts.push(("adc raw values", adc.resolution()));
+            if let Some(channels) = adc.channels {
+                let pins: Vec<_> = channels
+                    .iter()
+                    .map(|(channel, pin)| format!("{channel} is {pin}"))
+                    .collect();
+                facts.push(("adc channels", pins.join(", ")));
+            }
         }
         if has(Protocol::Gpio) {
-            facts.push(("gpio edges", format!("not announced. {}", self.no_edges)));
+            let edges = match self.edges {
+                Edges::Missing(reason) => format!("not announced. {reason}"),
+                Edges::Counted(_) => "announced, in order, and the bridge says when it lost \
+                                      some with the next one that arrives"
+                    .into(),
+            };
+            facts.push(("gpio edges", edges));
+        }
+        if let Some(pwm) = &self.pwm {
+            let pins = pwm.channels.iter();
+            let pins: Vec<_> = pins.map(|(own, pin)| format!("{own} is {pin}")).collect();
+            facts.push(("pwm channels", pins.join(", ")));
+            for group in pwm.same_period {
+                let group: Vec<_> = group.iter().map(u32::to_string).collect();
+                let text = format!("{} can only have the same one", group.join(" and "));
+                facts.push(("pwm period of the channels", text));
+            }
+            let (lowest, highest) = pwm.period_ns;
+            facts.push(("pwm period", format!("from {lowest} ns to {highest} ns")));
         }
         for kept in self.kept_lines {
-            facts.push((
-                "gpio kept line",
-                format!("{}, by {}", kept.line, kept.used_by),
-            ));
+            let lines: Vec<_> = kept.lines.iter().map(u32::to_string).collect();
+            let text = format!("{}, by {}", lines.join(", "), kept.used_by);
+            facts.push(("gpio kept lines", text));
+        }
+        if !self.only_outputs.is_empty() {
+            let lines: Vec<_> = self.only_outputs.iter().map(u32::to_string).collect();
+            facts.push((ONLY_OUTPUTS, lines.join(", ")));
         }
         if has(Protocol::Uart) {
             let counted = match self.serial_errors {
@@ -491,6 +691,9 @@ impl Bridge {
                 None => "not known if they are counted",
             };
             facts.push(("serial errors", counted.into()));
+        }
+        if let Some(baud) = self.slowest_baud {
+            facts.push(("serial slowest speed", format!("{baud} baud")));
         }
         if let Some(needed) = self.min_firmware {
             facts.push(("firmware", format!("{} or newer", version(needed))));
@@ -530,7 +733,10 @@ impl Bridge {
         if self.protocols.contains(&Protocol::Uart) {
             limits.push((
                 "rs485 direction",
-                if self.slug == "maxlinear" {
+                if self.rs485_firmware.is_some() {
+                    "only with its firmware for RS-485; with this one, use an adapter that \
+                     changes it by itself"
+                } else if self.slug == "maxlinear" {
                     "the driver can control it, but Interpres does not; use an adapter that \
                      changes it by itself"
                 } else {
@@ -545,14 +751,19 @@ impl Bridge {
             ));
         }
         if self.protocols.contains(&Protocol::Logic) {
-            limits.push((
-                "logic inputs",
-                "a circuit of 3.3 V or 5 V; more than that destroys the analyzer",
-            ));
-            limits.push((
-                "logic driver",
-                "none in the kernel; sigrok uses its USB directly",
-            ));
+            let (inputs, driver) = match self.analyzer {
+                Some(Analyzer::Board(_)) => (
+                    "GP0 to GP15, also while other buses use them; more than 3.3 V destroys the \
+                     board",
+                    "the one of its serial port, which sigrok uses",
+                ),
+                _ => (
+                    "a circuit of 3.3 V or 5 V; more than that destroys the analyzer",
+                    "none in the kernel; sigrok uses its USB directly",
+                ),
+            };
+            limits.push(("logic inputs", inputs));
+            limits.push(("logic driver", driver));
         }
         if self.protocols.contains(&Protocol::Radio) {
             limits.push((
@@ -570,36 +781,70 @@ impl Bridge {
                 "listen-only, and only if the firmware announces it",
             ));
         }
+        if self.protocols.contains(&Protocol::OneWire) {
+            limits.push((
+                "1-wire",
+                "off until the administrator of the computer turns it on, since its pin is GPIO; \
+                 the devices need their supply wire",
+            ));
+        }
+        if self.protocols.contains(&Protocol::Pwm) {
+            limits.push((
+                PWM_LIMIT,
+                "only with a kernel and a module that stop the signals when the program ends; \
+                 they go on while the computer sleeps",
+            ));
+        }
         if self.protocols.contains(&Protocol::Infrared) {
             limits.push((
                 "ir code",
                 "up to 1023 times and 1 s; nobody confirms that a device obeyed",
             ));
         }
+        limits.extend(self.notes);
         limits
     }
 
-    /// The flag that enables everything but the serial port, if it is experimental.
+    /// The flag that it needs, if it is experimental.
     #[must_use]
     pub fn experimental_flag(&self) -> Option<&'static str> {
-        (self.slug == "ch347").then_some("ch347")
+        self.experiment.as_ref().map(|experiment| experiment.flag)
+    }
+
+    /// Whether a bus of this kind works without the flag of the bridge.
+    #[must_use]
+    pub fn works_without_flag(&self, protocol: Protocol) -> bool {
+        let experiment = self.experiment.as_ref();
+        experiment.is_none_or(|own| own.keeps_serial && protocol == Protocol::Uart)
     }
 
     /// What the user must know about an experimental bridge before using it.
     #[must_use]
     pub fn experimental_limit(&self, enabled: bool, driven: bool) -> Option<Limit> {
-        let flag = self.experimental_flag()?;
+        let experiment = self.experiment.as_ref()?;
+        let flag = experiment.flag;
         let value = if !enabled {
+            let state = if experiment.keeps_serial {
+                "only its serial port is on; to try the rest"
+            } else {
+                "it is off; to try it"
+            };
             format!(
-                "only its serial port is on; to try the rest, write `{flag} = true` in \
-                 /etc/interpres/flags.toml and restart the service"
+                "{state}, write `{flag} = true` in /etc/interpres/flags.toml and restart the \
+                 service"
             )
         } else if driven {
             "never tested on our bench; do not trust its results without another tool".into()
         } else {
-            "its kernel module is not loaded, so it only has its serial port; see \
-             kernel/ch347/README.md"
-                .into()
+            let serial = if experiment.keeps_serial {
+                "its serial port"
+            } else {
+                "its serial ports and its logic analyzer"
+            };
+            format!(
+                "its kernel module is not loaded, so it only has {serial}; see {}",
+                experiment.module
+            )
         };
         Some(Limit {
             name: "experimental".into(),
@@ -683,8 +928,14 @@ const CH347_SPI: SpiLimits = SpiLimits {
     max_segment: 4096,
 };
 
+const CH347: Experiment = Experiment {
+    flag: "ch347",
+    keeps_serial: true,
+    module: "kernel/ch347/README.md",
+};
+
 /// Identifiers, whose sources are in `crates/SOURCES.md`.
-pub const BRIDGES: [Bridge; 18] = [
+pub const BRIDGES: [Bridge; 19] = [
     Bridge {
         name: "MCP2221",
         slug: "mcp2221",
@@ -709,6 +960,7 @@ pub const BRIDGES: [Bridge; 18] = [
             ),
             reference: "internal and nominal",
             first_pin: Some("GP1"),
+            channels: None,
         }),
         voltages_mv: Some(USUAL_MV),
         ..UNKNOWN
@@ -728,8 +980,10 @@ pub const BRIDGES: [Bridge; 18] = [
         no_answer: Some(Errno::TIMEDOUT),
         no_answer_is_ambiguous: true,
         voltages_mv: Some(USUAL_MV),
-        no_edges: "The CP2112 has no interrupts: its driver reads the lines every few \
-                   milliseconds, so short pulses would be lost and the times would be wrong",
+        edges: Edges::Missing(
+            "The CP2112 has no interrupts: its driver reads the lines every few milliseconds, so \
+             short pulses would be lost and the times would be wrong",
+        ),
         ..UNKNOWN
     },
     Bridge {
@@ -798,6 +1052,7 @@ pub const BRIDGES: [Bridge; 18] = [
         i2c: Some(CH347_I2C),
         spi: Some(CH347_SPI),
         no_answer: Some(Errno::NXIO),
+        experiment: Some(CH347),
         ..UNKNOWN
     },
     Bridge {
@@ -808,6 +1063,7 @@ pub const BRIDGES: [Bridge; 18] = [
         protocols: &[Protocol::I2c, Protocol::Gpio, Protocol::Uart],
         i2c: Some(CH347_I2C),
         no_answer: Some(Errno::NXIO),
+        experiment: Some(CH347),
         ..UNKNOWN
     },
     Bridge {
@@ -854,6 +1110,7 @@ pub const BRIDGES: [Bridge; 18] = [
         vendor: 0x0925,
         products: &[0x3881],
         protocols: &[Protocol::Logic],
+        analyzer: Some(Analyzer::Fx2),
         ..UNKNOWN
     },
     Bridge {
@@ -862,6 +1119,7 @@ pub const BRIDGES: [Bridge; 18] = [
         vendor: 0x08a9,
         products: &[0x0014],
         protocols: &[Protocol::Logic],
+        analyzer: Some(Analyzer::Fx2),
         ..UNKNOWN
     },
     Bridge {
@@ -870,6 +1128,7 @@ pub const BRIDGES: [Bridge; 18] = [
         vendor: 0x1d50,
         products: &[0x608c, 0x608d],
         protocols: &[Protocol::Logic],
+        analyzer: Some(Analyzer::Fx2),
         ..UNKNOWN
     },
     // Provisional. `op6-407` says which one is bought, and nobody has tried it.
@@ -888,6 +1147,146 @@ pub const BRIDGES: [Bridge; 18] = [
         vendor: 0x0bda,
         products: &[0x2832, 0x2838],
         protocols: &[Protocol::Radio],
+        ..UNKNOWN
+    },
+    // A Raspberry Pi Pico with the firmware of ADR 0017. Nobody has tried one here.
+    Bridge {
+        name: "Pico USB I/O Board",
+        slug: "pico",
+        vendor: 0x1d50,
+        products: &[0x6170],
+        protocols: &[
+            Protocol::I2c,
+            Protocol::Spi,
+            Protocol::Gpio,
+            Protocol::Adc,
+            Protocol::Uart,
+            Protocol::Logic,
+            Protocol::OneWire,
+            Protocol::Pwm,
+        ],
+        i2c: Some(I2cLimits {
+            clock: I2cClock::Range {
+                lowest: 50_000,
+                highest: 1_000_000,
+            },
+            max_write: 256,
+            max_read: 256,
+            max_write_before_read: 256,
+        }),
+        spi: Some(SpiLimits {
+            modes: &[0, 1, 2, 3],
+            clock_hz: Some((20_000, 50_000_000)),
+            cs_high: false,
+            // What `spidev` accepts. The driver divides it without releasing CS.
+            max_transfer: 4096,
+            max_segment: 4096,
+        }),
+        no_answer: Some(Errno::NXIO),
+        adc: Some(AdcFacts {
+            raw: (0, 4095),
+            references_mv: (3300, 3300),
+            scale: AdcScale::Kernel,
+            reference: "the nominal supply of the board",
+            first_pin: None,
+            channels: Some(&[(0, "GP26"), (1, "GP27"), (2, "GP28")]),
+        }),
+        voltages_mv: Some(&[3300]),
+        serial_errors: Some(true),
+        edges: Edges::Counted("edges_lost"),
+        analyzer: Some(Analyzer::Board(&BoardAnalyzer {
+            interface: "9",
+            channels: 16,
+            clock_hz: 100_000_000,
+            lowest_hz: 50,
+            memory: 221_760,
+            trigger_hz: 20_000_000,
+        })),
+        pwm: Some(PwmFacts {
+            channels: &[(0, "GP2"), (1, "GP3"), (2, "GP10")],
+            same_period: &[&[0, 1]],
+            period_ns: (20, 167_114_250),
+        }),
+        kept_lines: &[
+            KeptLines {
+                lines: &[4, 5],
+                used_by: "the I2C bus",
+            },
+            KeptLines {
+                lines: &[16, 17, 18, 19],
+                used_by: "the SPI bus",
+            },
+            // A port whose pin is GPIO opens, and moves nothing without any error.
+            KeptLines {
+                lines: &[0, 1, 8, 9, 12, 13, 14, 15],
+                used_by: "the serial ports",
+            },
+            KeptLines {
+                lines: &[23, 24],
+                used_by: "the Pico itself",
+            },
+        ],
+        // Its LED.
+        only_outputs: &[25],
+        min_firmware: Some(0x0015),
+        drivers: &[
+            (Protocol::I2c, "pico-i2c"),
+            (Protocol::Spi, "dln2-spi"),
+            (Protocol::Gpio, "pico-gpio"),
+            (Protocol::Adc, "pico-adc"),
+            (Protocol::OneWire, "pico-gpio"),
+            (Protocol::Pwm, "pico-gpio"),
+        ],
+        experiment: Some(Experiment {
+            flag: "pico",
+            keeps_serial: false,
+            module: "https://github.com/GerMP21/pico-io-bridge",
+        }),
+        i2c_buses: &[("pico-i2c-", ""), ("pico-i2c2-", "2")],
+        i2c_errors: &[
+            (
+                Errno::IO,
+                "The device answered at its address, but refused a byte",
+                "Check the register and the length. A memory also refuses them while it writes.",
+            ),
+            (
+                Errno::TIMEDOUT,
+                "Something holds the bus, so the outcome is unknown",
+                "Check that no device holds the lines low, and the pull-up resistors.",
+            ),
+            (
+                Errno::AGAIN,
+                "Another master used the bus at the same time, and won it",
+                "Leave only one master on the bus. Interpres did not repeat the operation.",
+            ),
+        ],
+        gpio_label: Some("pico-gpio"),
+        // The last one, 9, is its logic analyzer.
+        serial_ports: Some(&["1", "3", "5", "7"]),
+        slowest_baud: Some(96),
+        rs485_firmware: Some((
+            "RS-485",
+            "controlled by the board in uart1 with GP2, and in uart3 with GP10",
+        )),
+        late_spi_answers: true,
+        notes: &[
+            (
+                "i2c second bus",
+                "only if the administrator turns it on; it takes GP6 and GP7 from GPIO",
+            ),
+            (
+                "spi more chips",
+                "only if the administrator turns them on; they take GP20, GP21 and GP22 from GPIO",
+            ),
+            (
+                "gpio inputs",
+                "have a pull-down of about 50 kΩ, which loads the circuit",
+            ),
+            (
+                "gpio outputs",
+                "stay on while the computer sleeps, if the USB port keeps its power",
+            ),
+        ],
         ..UNKNOWN
     },
 ];
@@ -934,11 +1333,12 @@ const SIMULATED: &[Bridge] = &[
             scale: AdcScale::Kernel,
             reference: "of the board",
             first_pin: None,
+            channels: None,
         }),
         voltages_mv: Some(&[3300]),
         serial_errors: Some(true),
-        kept_lines: &[KeptLine {
-            line: 1,
+        kept_lines: &[KeptLines {
+            lines: &[1],
             used_by: "the SPI bus of the bridge",
         }],
         min_firmware: Some(0x0014),
@@ -973,7 +1373,7 @@ pub fn udev_rules() -> String {
 # ModemManager must not probe serial ports, since that sends bytes to the circuit.
 
 ACTION==\"remove\", GOTO=\"interpres_end\"
-SUBSYSTEM!=\"i2c-dev|gpio|iio|lirc|tty|spi|spidev|usb\", GOTO=\"interpres_end\"
+SUBSYSTEM!=\"i2c-dev|gpio|iio|lirc|pwm|tty|spi|spidev|usb\", GOTO=\"interpres_end\"
 ",
     );
     for bridge in &BRIDGES {
@@ -981,6 +1381,10 @@ SUBSYSTEM!=\"i2c-dev|gpio|iio|lirc|tty|spi|spidev|usb\", GOTO=\"interpres_end\"
             let Some(subsystem) = protocol.udev_subsystem() else {
                 continue;
             };
+            // It is one more of its serial ports, which have a rule.
+            if *protocol == Protocol::Logic && matches!(bridge.analyzer, Some(Analyzer::Board(_))) {
+                continue;
+            }
             let (_, prefixes) = protocol.sysfs();
             let kernel: Vec<_> = prefixes.iter().map(|name| format!("{name}*")).collect();
             let kernel = match protocol {
@@ -1149,12 +1553,13 @@ mod tests {
     #[test]
     fn the_document_matches_the_table() {
         let document = include_str!("../../../docs/bridges.md");
-        for row in documented() {
-            assert!(
-                document.contains(&row),
-                "missing from docs/bridges.md: {row}"
-            );
-        }
+        let mut rows = documented();
+        rows.retain(|row| !document.contains(row));
+        let missing = rows.join("\n");
+        assert!(
+            missing.is_empty(),
+            "missing from docs/bridges.md:\n{missing}"
+        );
     }
 
     #[test]
@@ -1238,8 +1643,11 @@ mod tests {
         let error = board.check_firmware(Some(0x0012)).expect_err("it is old");
         assert_eq!(error, "It needs firmware 0.14 or newer, and it has 0.12");
         assert!(board.check_firmware(None).is_err());
-        // The rest have no known minimum.
-        assert!(BRIDGES.iter().all(|b| b.check_firmware(None).is_ok()));
+        // Of the real ones, only the Pico has a known minimum.
+        for bridge in &BRIDGES {
+            let refused = bridge.check_firmware(None).is_err();
+            assert_eq!(refused, bridge.slug == "pico", "{}", bridge.name);
+        }
     }
 
     #[test]
@@ -1261,6 +1669,23 @@ mod tests {
         for (reference, valid) in [(999, false), (1000, true), (5500, true), (5501, false)] {
             assert_eq!(mcp2221.check_reference(reference).is_ok(), valid);
         }
+    }
+
+    #[test]
+    fn the_pico_only_offers_free_pins_of_3v3() {
+        let pico = find(0x1d50, 0x6170).expect("it is in the table");
+        let free: Vec<_> = (0..29)
+            .filter(|line| pico.keeper(*line).is_none())
+            .collect();
+        assert_eq!(free, [2, 3, 6, 7, 10, 11, 20, 21, 22, 25, 26, 27, 28]);
+        assert!(pico.check_voltage(5000).is_err() && pico.check_voltage(3300).is_ok());
+        assert!(pico.check_firmware(Some(0x0014)).is_err());
+        let i2c = pico.i2c.as_ref().expect("it has I2C");
+        assert!(i2c.check_transfer(256, 256).is_ok());
+        assert!(i2c.check_transfer(257, 0).is_err() && i2c.check_transfer(0, 257).is_err());
+        let adc = pico.adc.as_ref().expect("it has an ADC");
+        assert!(adc.has_channel(2) && !adc.has_channel(3));
+        assert_eq!(adc.pin(0), Some("GP26"));
     }
 
     #[test]

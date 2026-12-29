@@ -16,6 +16,7 @@ pub mod bridges;
 pub mod can;
 pub mod devices;
 pub mod discovery;
+pub mod edges;
 pub mod equipment;
 pub mod failures;
 pub mod flags;
@@ -35,11 +36,13 @@ pub mod modbus;
 #[cfg(feature = "modbus")]
 pub mod modbus_tcp;
 pub mod network;
+pub mod onewire;
 pub mod operations;
 pub mod power;
 #[cfg(any(feature = "logic-analyzer", feature = "radio-spectrum"))]
 mod program;
 mod properties;
+pub mod pwm;
 #[cfg(feature = "radio-spectrum")]
 pub mod radio;
 #[cfg(feature = "net-api")]
