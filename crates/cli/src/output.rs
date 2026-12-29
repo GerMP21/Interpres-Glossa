@@ -111,9 +111,11 @@ pub enum Report {
     GpioHeld {
         line: u32,
         high: bool,
+        only_output: bool,
     },
     GpioReleased {
         line: u32,
+        only_output: bool,
     },
     Adc(AdcReading),
     OneWire(OneWireStatus),
@@ -240,11 +242,14 @@ impl Report {
             Self::GpioLines(result) => success(result),
             Self::GpioLevel { line, high } => success(&json!({ "line": line, "high": high })),
             Self::Edges(watched) => success(&edges_json(watched)),
-            Self::GpioHeld { line, high } => {
+            Self::GpioHeld { line, high, .. } => {
                 success(&json!({ "line": line, "high": high, "state": "output" }))
             }
             Self::PwmSignal(signal) => success(signal),
-            Self::GpioReleased { line } => success(&json!({ "line": line, "state": "input" })),
+            Self::GpioReleased { line, only_output } => {
+                let state = if *only_output { "low" } else { "input" };
+                success(&json!({ "line": line, "state": state }))
+            }
             Self::OneWire(status) => success(status),
             Self::PwmChannels(channels) => success(channels),
             Self::PwmRounded(signal) => success(signal),
@@ -368,12 +373,24 @@ impl Report {
             Self::GpioLines(lines) => lines_text(lines),
             Self::GpioLevel { line, high } => format!("Line {line} is {}.\n", level(*high)),
             Self::Edges(watched) => edges_text(watched),
-            Self::GpioHeld { line, high } => format!(
-                "Line {line} is {}. It becomes an input when this command ends.\n",
-                level(*high)
+            Self::GpioHeld {
+                line,
+                high,
+                only_output,
+            } => format!(
+                "Line {line} is {}. It {} when this command ends.\n",
+                level(*high),
+                if *only_output {
+                    "goes low"
+                } else {
+                    "becomes an input"
+                }
             ),
             Self::PwmSignal(signal) => pwm::signal_line(signal),
-            Self::GpioReleased { line } => format!("Line {line} is an input again.\n"),
+            Self::GpioReleased { line, only_output } if *only_output => {
+                format!("Line {line} is low. It can only be an output.\n")
+            }
+            Self::GpioReleased { line, .. } => format!("Line {line} is an input again.\n"),
             Self::IrDevice(device) => ir_device_text(*device),
             Self::IrCode { code, file } => ir_code_text(code, file),
             Self::IrSent => {

@@ -114,10 +114,23 @@ pub async fn execute(client: &Client, command: &Gpio, json: bool) -> Result<Repo
             let changes = client.watch().await?;
             client.gpio_set(bus, *line, high).await?;
             drop(agent);
-            let report = Report::GpioHeld { line: *line, high };
+            let bridges = client.bridges().await?;
+            let mut buses = bridges.iter().filter(|own| {
+                let mut buses = own.buses.iter();
+                buses.any(|own| own.id == *bus)
+            });
+            let only_output = buses.any(|own| own.is_only_output(*line));
+            let report = Report::GpioHeld {
+                line: *line,
+                high,
+                only_output,
+            };
             output::print_now(&report, json);
             keep(client, bus, changes, *hold).await?;
-            Ok(Report::GpioReleased { line: *line })
+            Ok(Report::GpioReleased {
+                line: *line,
+                only_output,
+            })
         }
         Gpio::Watch {
             bus,

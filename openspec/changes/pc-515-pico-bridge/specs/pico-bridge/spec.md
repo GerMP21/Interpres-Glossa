@@ -79,6 +79,16 @@ The daemon MUST NOT offer as GPIO the pins of the I2C, SPI and serial ports that
 - **WHEN** a client asks for line 8
 - **THEN** it is rejected, because the serial port would open and move nothing without any error
 
+### Requirement: Pin that is only an output
+
+The daemon SHALL say which GPIO lines of the board can never be inputs. When one is released it MUST go low, and the session SHALL record it as low and not as an input.
+
+#### Scenario: LED of the board
+
+- **WHEN** a client turns on line 25 and then leaves
+- **THEN** the line is low
+- **AND** the session does not say that it is an input
+
 ### Requirement: Nothing with a false name
 
 The daemon MUST NOT offer the port of the logic analyzer as a serial port, nor the GPIO chip that Linux makes from the PWM channels as GPIO.

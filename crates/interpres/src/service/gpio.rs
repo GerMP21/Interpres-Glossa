@@ -190,6 +190,11 @@ impl Gpio {
         let outputs =
             outputs.map_err(|failure| failures::explain(bus, bridge, gpio::LIMIT, &failure))?;
         check_lines(bus, &lines, &outputs)?;
+        let only_outputs = bridge.only_outputs;
+        if let Some(line) = lines.iter().find(|own| only_outputs.contains(own)) {
+            let reason = format!("Line {line} can only be an output, so it has nothing to watch");
+            return Err(failures::unsupported(bus, reason));
+        }
         request.parameters = json!({ "lines": lines, "edge": edge });
         let file = Request {
             operation: "gpio.edges".into(),

@@ -100,10 +100,14 @@ never grep "bridge lost" "$seen"
 chip=$(basename /sys/bus/usb/devices/*/*/dln2-gpio.*/gpiochip*)
 counter=$(echo /sys/bus/usb/devices/*/*/dln2-gpio.*/edges_lost)
 before=$(cat "$counter")
-cli gpio watch "$board/gpio" 21 --seconds 3 >"$seen" 2>&1 &
+cli gpio watch "$board/gpio" 21 --seconds 10 >"$seen" 2>&1 &
 watcher=$!
-sleep 1
+# A busy computer takes a while to start and to count. Only a loss while Interpres watches
+# must be in what it says.
+until_true grep "line 21" "$seen"
 "$simulated/gpio-burst.py" "/dev/$chip" 12 13
+until_true eval '[ "$(cat "$counter")" -gt "$before" ]'
+kill -0 "$watcher"
 wait "$watcher"
 after=$(cat "$counter")
 echo "edges_lost: $before, and then $after"

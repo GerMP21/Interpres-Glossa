@@ -94,6 +94,18 @@ pub struct Bridge {
     pub limits: Vec<Limit>,
 }
 
+/// The limit with the GPIO lines that can never be inputs, such as `25, 26`.
+pub const ONLY_OUTPUTS: &str = "gpio only outputs";
+
+impl Bridge {
+    /// Whether a GPIO line can never be an input. Its release leaves it low.
+    #[must_use]
+    pub fn is_only_output(&self, line: u32) -> bool {
+        let mut limits = self.limits.iter().filter(|own| own.name == ONLY_OUTPUTS);
+        limits.any(|own| own.value.split(", ").any(|own| own == line.to_string()))
+    }
+}
+
 /// Something a bridge can or cannot do, and how we know.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, Type)]
 pub struct Limit {

@@ -5,7 +5,7 @@
 
 use std::fmt::Write as _;
 
-use interpres_client::{Limit, LimitSource, SpiTransferRequest};
+use interpres_client::{Limit, LimitSource, ONLY_OUTPUTS, SpiTransferRequest};
 use rustix::io::Errno;
 
 /// A kind of bus, with the kernel interface that carries it.
@@ -144,6 +144,8 @@ pub struct Bridge {
     pub pwm: Option<PwmFacts>,
     /// GPIO lines that nobody may use.
     pub kept_lines: &'static [KeptLines],
+    /// GPIO lines that can never be inputs. Releasing one leaves it low.
+    pub only_outputs: &'static [u32],
     /// Oldest version of its firmware that works, as in `bcdDevice`.
     pub min_firmware: Option<u16>,
     /// Drivers of the kernel without which a protocol is not offered.
@@ -284,6 +286,7 @@ const UNKNOWN: Bridge = Bridge {
     analyzer: None,
     pwm: None,
     kept_lines: &[],
+    only_outputs: &[],
     min_firmware: None,
     drivers: &[],
     experiment: None,
@@ -676,6 +679,10 @@ impl Bridge {
             let lines: Vec<_> = kept.lines.iter().map(u32::to_string).collect();
             let text = format!("{}, by {}", lines.join(", "), kept.used_by);
             facts.push(("gpio kept lines", text));
+        }
+        if !self.only_outputs.is_empty() {
+            let lines: Vec<_> = self.only_outputs.iter().map(u32::to_string).collect();
+            facts.push((ONLY_OUTPUTS, lines.join(", ")));
         }
         if has(Protocol::Uart) {
             let counted = match self.serial_errors {
@@ -1219,6 +1226,8 @@ pub const BRIDGES: [Bridge; 19] = [
                 used_by: "the Pico itself",
             },
         ],
+        // Its LED.
+        only_outputs: &[25],
         min_firmware: Some(0x0015),
         drivers: &[
             (Protocol::I2c, "pico-i2c"),

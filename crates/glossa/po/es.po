@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: glossa\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-28 13:21-0300\n"
+"POT-Creation-Date: 2026-12-28 20:27-0300\n"
 "Language: es\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -3615,8 +3615,8 @@ msgstr ""
 "algunos: {times}. Si perdió los últimos, no lo avisó."
 
 #: src/scripts.rs
-msgid "Every output is an input again"
-msgstr "Todas las salidas vuelven a ser entradas"
+msgid "Every output was released"
+msgstr "Se liberaron todas las salidas"
 
 #: src/sensors.rs
 msgid "temperature"
@@ -5763,6 +5763,9 @@ msgstr "Elegir un bus de los equipos, o buscar uno por protocolo."
 #: src/ui/window.blp
 msgid "About Glossa"
 msgstr "Acerca de Glossa"
+
+#~ msgid "Every output is an input again"
+#~ msgstr "Todas las salidas vuelven a ser entradas"
 
 #~ msgid "Outside what the chip can measure"
 #~ msgstr "Fuera de lo que el chip puede medir"

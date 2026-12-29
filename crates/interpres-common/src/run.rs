@@ -38,7 +38,7 @@ pub enum Answer {
     /// The signal that a channel makes, as its driver says.
     Signal(PwmSignal),
     Edges(Watched),
-    /// Every output is an input again, and every signal stopped.
+    /// Every output is an input again, or low if it can only be an output, and every signal stopped.
     Released,
 }
 

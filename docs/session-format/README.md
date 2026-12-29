@@ -180,7 +180,7 @@ Something that was done. It has the fields of a request and these:
 | `gpio.lines` | | |
 | `gpio.get` | `line`: number | `line`, `high`: whether its level is high |
 | `gpio.set` | `line`, `high` | `line`, `high`: the level that was set |
-| `gpio.release` | | `inputs`: lines that are inputs again |
+| `gpio.release` | | `inputs`: lines that are inputs again, and `low`: the ones that can only be outputs, if there were any |
 | `gpio.watch` | `lines`: numbers, `edge`: `rising`, `falling` or `both` | |
 | `gpio.edges` | `lines`, `edge`: as in `gpio.watch`, `file`: where they are | `lines`: list with `line`, `rising` and `falling`: how many arrived, and `lost`: how many the kernel threw away, `bridge_lost`: how many times the bridge lost some, `not_stored`: how many the disk had no time for, `last_unknown`: always `true`, since the bridge may have lost the last ones without saying so, `sha256`: hash of the file |
 | `adc.channels` | | `channels`: list of the numbers of the channels that the bridge has |

@@ -560,6 +560,7 @@ struct Line {
     driven: bool,
     other_function: bool,
     release_fails: bool,
+    only_output: bool,
 }
 
 /// A chip with GPIO lines. Like the real ones, a line stays as it was left.
@@ -676,6 +677,10 @@ impl GpioChip {
         self.lines()[line].other_function = true;
     }
 
+    pub fn only_output(&self, line: usize) {
+        self.lines()[line].only_output = true;
+    }
+
     pub fn fail_release(&self, line: usize) {
         self.lines()[line].release_fails = true;
     }
@@ -753,16 +758,20 @@ impl gpio::Adapter for GpioAdapter {
         self.outputs.iter().copied().collect()
     }
 
-    fn release(&mut self, line: u32) -> io::Result<()> {
-        self.line(line, |line| {
+    fn release(&mut self, line: u32) -> io::Result<gpio::Left> {
+        let left = self.line(line, |line| {
             if line.release_fails {
                 return Err(io::Error::from(Errno::IO));
             }
+            if line.only_output {
+                line.driven = false;
+                return Ok(gpio::Left::Low);
+            }
             line.output = false;
-            Ok(())
+            Ok(gpio::Left::Input)
         })??;
         self.outputs.remove(&line);
-        Ok(())
+        Ok(left)
     }
 
     fn watch(&mut self, lines: &[u32], edge: GpioEdge) -> io::Result<Box<dyn edges::Source>> {

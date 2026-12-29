@@ -84,6 +84,8 @@ async fn its_pins_and_channels_are_only_the_ones_of_the_circuit() {
     }
     assert_eq!(setup.chip.outputs(), [0_usize; 0]);
     client.gpio_set(gpio, 7, true).await.expect("it is free");
+    let bridges = client.bridges().await.expect("it lists them");
+    assert!(bridges[0].is_only_output(25) && !bridges[0].is_only_output(2));
     assert_eq!(setup.chip.outputs(), [7]);
     let error = client.declare_voltage(gpio, 5000).await;
     assert!(error.expect_err("5 V").message.contains("only 3.3 V"));
@@ -372,6 +374,7 @@ async fn what_cannot_be_watched_is_refused() {
         (&[2, 7][..], "your output"),
         (&[2, 18], "the SPI bus"),
         (&[2, 3, 2], "twice"),
+        (&[25], "only be an output"),
         (&[], "From 1"),
     ] {
         let text = refused(lines).await;

@@ -693,7 +693,7 @@ fn describe_answer(answer: &Answer) -> String {
                     .map(|(name, value)| (*name, value.as_str())),
             )
         }
-        Answer::Released => gettext("Every output is an input again"),
+        Answer::Released => gettext("Every output was released"),
     }
 }
 

@@ -133,6 +133,7 @@ These facts decide what Interpres accepts and how it shows a result. They are pa
 | Pico USB I/O Board | gpio kept lines | 16, 17, 18, 19, by the SPI bus |
 | Pico USB I/O Board | gpio kept lines | 0, 1, 8, 9, 12, 13, 14, 15, by the serial ports |
 | Pico USB I/O Board | gpio kept lines | 23, 24, by the Pico itself |
+| Pico USB I/O Board | gpio only outputs | 25 |
 | Pico USB I/O Board | pwm channels | 0 is GP2, 1 is GP3, 2 is GP10 |
 | Pico USB I/O Board | pwm period of the channels | 0 and 1 can only have the same one |
 | Pico USB I/O Board | pwm period | from 20 ns to 167114250 ns |

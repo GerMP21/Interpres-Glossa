@@ -48,6 +48,7 @@ Line 0 is an input again.
 
 - **If the Interpres daemon itself is killed, the line stays as it was.** The same happens if the computer hangs.
 - If the bridge is disconnected, the state is unknown, and the session records it.
+- A line that can only be an output, such as the LED of a [Raspberry Pi Pico](../pico.md), goes low instead.
 
 So do not use this for anything that is dangerous if it stays on.
 
