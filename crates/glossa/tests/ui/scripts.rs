@@ -36,12 +36,7 @@ fn file(name: &str) -> PathBuf {
 
 /// Answers the question for a name.
 pub fn name(user: &User, name: &str, accept: &str) {
-    let widgets = user.widgets();
-    let mut entries = widgets
-        .iter()
-        .filter_map(|w| w.downcast_ref::<gtk::Entry>());
-    let entry = entries.next_back().expect("it asks for a name");
-    entry.set_text(name);
+    user.answer_name(name);
     user.press(accept);
 }
 

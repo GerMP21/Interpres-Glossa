@@ -294,6 +294,7 @@ fn bridges(bench: &Bench, user: &User, look: Look<'_>) {
     user.press("mcp2221-0001/uart0");
     look("modbus-settings");
     press("Listen");
+    expect("Listening: sends nothing");
     let frame = |content: &[u8]| [content, &crc(content)].concat();
     bench.line.send(&frame(&[1, 3, 0, 100, 0, 1]));
     bench.line.send(&frame(&[1, 3, 2, 0x08, 0xfc]));
@@ -320,6 +321,8 @@ fn work(bench: &Bench, user: &User, look: Look<'_>) {
     press("CAN, J1939, ISOBUS");
     look("can-settings");
     press("Listen");
+    let confirmed = gettext("Listen-only, confirmed · {speed} kbit/s");
+    user.expect(confirmed.split('{').next().expect("it has a start"));
     for frame in RECORDING.lines() {
         bench
             .can
@@ -441,6 +444,7 @@ fn network(bench: &Bench, user: &User, look: Look<'_>) {
     };
     press("Bluetooth LE");
     press("Look for devices");
+    user.expect(&gettext("Looking for devices…"));
     bench
         .equipment
         .announce("C4:11:22:33:44:55", Some("Station"), -48);

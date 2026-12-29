@@ -262,7 +262,7 @@ Something that should be in the session and is not.
 | Reason | Meaning |
 |---|---|
 | `bridge_disconnected` | The bridge was unplugged |
-| `output_state_unknown` | A GPIO bus was unplugged while in use, and it is not known how its outputs were left |
+| `output_state_unknown` | A GPIO or PWM bus was unplugged while in use, and it is not known how its outputs were left |
 | `overrun` | The computer did not read a port in time |
 | `kernel_queue_full` | UDP messages or edges of GPIO lines arrived faster than the program read them, and the kernel threw them away |
 | `bridge_queue_full` | The bridge had no room for some edges of its GPIO lines. `amount` is always `null`, since it does not say how many. |

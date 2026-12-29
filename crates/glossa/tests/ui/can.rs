@@ -141,6 +141,7 @@ fn machine() {
 fn faults() {
     let (_equipment, can, user) = open("CAN, J1939, ISOBUS");
     user.press("Listen");
+    user.expect("Listen-only, confirmed");
     user.press("Faults");
     user.expect("No device has reported whether it has faults");
     can.send("18FECA00#00FF00000000FFFF");

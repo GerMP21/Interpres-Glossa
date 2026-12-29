@@ -319,6 +319,17 @@ impl Stand {
         row.unwrap_or_else(|| panic!("no field {title}")).clone()
     }
 
+    /// Writes in the question for a name, once it is asked.
+    pub fn answer_name(&self, name: &str) {
+        let entries = |user: &Self| {
+            let widgets = user.widgets().into_iter();
+            let mut entries = widgets.filter_map(|w| w.downcast::<gtk::Entry>().ok());
+            entries.next_back()
+        };
+        self.until("it asks for a name", |user| entries(user).is_some());
+        entries(self).expect("it is there").set_text(name);
+    }
+
     /// A button, even if it is off.
     pub fn button(&self, text: &str) -> gtk::Button {
         // A title can have the same text.

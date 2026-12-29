@@ -3,7 +3,11 @@
 
 //! CU-11: the technician shares, and another person looks and operates nothing.
 
-use std::{sync::Arc, time::Duration};
+use std::{
+    cell::Cell,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use adw::prelude::*;
 use interpres::sim::{CanBus, I2cBus, SerialLine};
@@ -218,10 +222,16 @@ fn look() {
         }
     });
     user.press(&uart);
-    user.rest();
-    user.wait(Duration::from_millis(300));
-    technician.line.send(b"U-Boot 2024.01\r\n");
+    // What comes before the page listens is not in it, so it is repeated like a console.
+    let sent = Cell::new(None::<Instant>);
     user.until("it arrives", |user| {
+        if sent
+            .get()
+            .is_none_or(|own| own.elapsed() > Duration::from_secs(1))
+        {
+            technician.line.send(b"U-Boot 2024.01\r\n");
+            sent.set(Some(Instant::now()));
+        }
         let views = user.widgets().into_iter();
         let mut views = views.filter_map(|w| w.downcast::<gtk::TextView>().ok());
         views.any(|view| {

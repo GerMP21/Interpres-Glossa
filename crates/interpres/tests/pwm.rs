@@ -289,6 +289,15 @@ async fn a_board_that_leaves_with_a_signal_is_recorded() {
     setup.sysfs.unplug("1-2");
     setup._service.send(()).await.expect("it listens");
     until_off(&chip).await;
-    let records = setup.file("transacciones.jsonl");
-    assert!(records.contains("output_state_unknown"), "{records}");
+    // It stops the signal first, and then writes it.
+    let written = async {
+        while !setup
+            .file("transacciones.jsonl")
+            .contains("output_state_unknown")
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    let written = tokio::time::timeout(Duration::from_secs(5), written).await;
+    written.unwrap_or_else(|_| panic!("{}", setup.file("transacciones.jsonl")));
 }

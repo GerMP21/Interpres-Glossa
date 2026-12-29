@@ -305,13 +305,7 @@ fn export() {
     let user = User::start(&equipment, 360);
     user.press("Sessions");
     user.press("Start a session…");
-    let widgets = user.widgets();
-    let mut name = widgets
-        .iter()
-        .filter_map(|w| w.downcast_ref::<gtk::Entry>());
-    name.next_back()
-        .expect("it asks for a name")
-        .set_text("Tractor");
+    user.answer_name("Tractor");
     user.press("Start");
     user.expect("Recording: Tractor");
     user.expect("6 sessions");
