@@ -34,6 +34,6 @@
 
 ## 6. Together
 
-- [ ] 6.1 Run `just check`, and leave the containers and the VM to GitHub; verify that they pass there.
+- [x] 6.1 Run `just check`, and leave the containers and the VM to GitHub; verify that they pass there.
 - [ ] 6.2 On the bench, with nothing connected: that the board appears with its module, and the levels of GP2 with a multimeter; verify with a session.
 - [ ] 6.3 On the bench: a BME280 in each I2C bus, MISO joined to MOSI, TX joined to RX in each serial port and at a wrong speed, a known voltage in each ADC channel, and an LED while the computer sleeps, restarts and loses the cable; verify with a session of each one, and write the results in `what-was-tested.md`.

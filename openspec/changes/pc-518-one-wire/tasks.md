@@ -27,5 +27,5 @@
 
 ## 6. Together
 
-- [ ] 6.1 Run `just check`, and leave the containers and the VM to GitHub; verify that they pass there.
+- [x] 6.1 Run `just check`, and leave the containers and the VM to GitHub; verify that they pass there.
 - [ ] 6.2 On the bench, two DS18B20 against another thermometer, and then without the resistor, with a cut wire and with the line shorted; verify with a session of each one, and write the results in `what-was-tested.md`.

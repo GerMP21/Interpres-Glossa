@@ -22,5 +22,5 @@
 
 ## 5. Together
 
-- [ ] 5.1 Run `just check`, and leave the containers and the VM to GitHub; verify that they pass there.
+- [x] 5.1 Run `just check`, and leave the containers and the VM to GitHub; verify that they pass there.
 - [ ] 5.2 On the bench, capture the same known signal with the board and with the FX2, and an I2C message with a trigger; verify that both decode the same, and write the differences in `what-was-tested.md`.

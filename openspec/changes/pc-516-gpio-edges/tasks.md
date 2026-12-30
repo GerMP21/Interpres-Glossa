@@ -27,5 +27,5 @@
 
 ## 6. Together
 
-- [ ] 6.1 Run `just check`, and leave the containers and the VM to GitHub; verify that they pass there.
+- [x] 6.1 Run `just check`, and leave the containers and the VM to GitHub; verify that they pass there.
 - [ ] 6.2 On the bench, compare the number of edges of a known signal with the FX2 analyzer, at growing speeds until some are lost; verify with a session of each speed, and write the highest one without losses.

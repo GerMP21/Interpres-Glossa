@@ -24,6 +24,6 @@
 
 ## 5. Together
 
-- [ ] 5.1 Run `just check`, and leave the containers and the VM to GitHub; verify that they pass there.
+- [x] 5.1 Run `just check`, and leave the containers and the VM to GitHub; verify that they pass there.
 - [ ] 5.2 On the bench, with nothing that moves: compare the period and the pulse of an LED signal with the FX2 analyzer, kill the client and the daemon, and put the computer to sleep; verify with a session of each one, and write the results in `what-was-tested.md`.
 - [ ] 5.3 On the bench, a servo with its own supply; verify that it reaches both ends and stops when the client leaves.
