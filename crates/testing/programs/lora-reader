@@ -1,0 +1,67 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Answers like `interpres-lora-reader`, whose input is the port of a board. The file
+# `behavior` next to it chooses how it fails, and `descriptors`, `environment`, `status`
+# and `starts` keep how it was started. Its nodes are made up: one on a roof, another one
+# whose messages are repeated, and the board itself, with other traffic in between.
+
+directory=${0%/*}
+behavior=$(cat "$directory/behavior")
+echo start >>"$directory/starts"
+for descriptor in /proc/$$/fd/*; do
+    readlink "$descriptor" >>"$directory/descriptors"
+done
+tr '\0' '\n' </proc/$$/environ >"$directory/environment"
+cat /proc/$$/status >"$directory/status"
+
+end() {
+    printf '{"event":"end","reason":"%s"}\n' "$1"
+    echo "$1" >&2
+    exit 1
+}
+
+# Without replacing this program, whose name is what the tests look for.
+wait_forever() {
+    while :; do
+        sleep 0.1
+    done
+}
+
+# What the real one sends is only tested with it. This proves that the port can be used.
+printf 'state' >&0
+
+case $behavior in
+silent) wait_forever ;;
+refused) end blocked ;;
+crash)
+    echo 'something broke' >&2
+    exit 101
+    ;;
+esac
+
+transmits=true
+[ "$behavior" = quiet ] && transmits=false
+echo '{"event":"board","node":"!11111111","firmware":"2.7.15","role":"CLIENT_MUTE","region":"ANZ","preset":"LONG_FAST","bandwidth_khz":null,"spread_factor":null,"coding_rate":null,"slot":20,"frequency_mhz":null,"transmits":'$transmits'}'
+if [ "$behavior" = alone ]; then
+    wait_forever
+fi
+
+turn=0
+while :; do
+    turn=$((turn + 1))
+    echo '{"event":"telemetry","node":"!a1b2c3d4","name":"Roof","own":false,"values":[{"name":"temperature","value":2'$((turn % 10))'.5,"unit":"°C"},{"name":"humidity","value":40.0,"unit":"%"}],"level_dbm":-97,"over_noise_db":6.25,"hops":0,"through_internet":false,"board_time":1798327458}'
+    echo '{"event":"telemetry","node":"!5ec7e700","name":"Neighbor","own":false,"values":[{"name":"voltage","value":12.987654,"unit":"V"}],"level_dbm":-110,"over_noise_db":-7.5,"hops":2,"through_internet":true,"board_time":null}'
+    echo '{"event":"other"}'
+    echo '{"event":"damaged"}'
+    # So that a picture has always the same.
+    [ "$behavior" = once ] && wait_forever
+    if [ "$turn" = 3 ]; then
+        case $behavior in
+        restarts) end restarted ;;
+        leaves) end disconnected ;;
+        esac
+    fi
+    sleep 0.05
+done

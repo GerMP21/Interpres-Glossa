@@ -6,9 +6,12 @@
 use std::{cell::RefCell, fs, rc::Rc};
 
 use adw::prelude::*;
-use glossa::sensors::{List, MOST_SENSORS};
+use glossa::{
+    heard::{Heard, List, MOST},
+    sensors::words,
+};
 use interpres::{hardware::Adapters, sim::I2cBus};
-use interpres_client::{RadioMessage, SensorKey, SensorReading, SensorValue};
+use interpres_client::{SensorKey, SensorReading, SensorValue};
 
 use crate::{
     Case, ENGLISH, SPANISH,
@@ -135,40 +138,40 @@ fn errors() {
     user.expect_no_overflow();
 }
 
-fn message(number: usize) -> RadioMessage {
-    RadioMessage {
-        level_db: Some(-3.5),
-        sensor: Some(SensorReading {
-            key: SensorKey {
-                model: "Example".into(),
-                id: number.to_string(),
-                channel: String::new(),
-            },
-            values: vec![SensorValue {
-                name: "temperature".into(),
-                value: 21.0,
-                unit: "°C".into(),
-            }],
-            battery: None,
-            check: Some("CRC".into()),
-            saved: number == 0,
-        }),
-    }
+fn message(number: usize) -> Heard<SensorReading> {
+    Heard::Reading(SensorReading {
+        key: SensorKey {
+            model: "Example".into(),
+            id: number.to_string(),
+            channel: String::new(),
+        },
+        values: vec![SensorValue {
+            name: "temperature".into(),
+            value: 21.0,
+            unit: "°C".into(),
+        }],
+        battery: None,
+        check: Some("CRC".into()),
+        saved: number == 0,
+    })
 }
 
 fn bounded() {
     crate::stage::prepare();
     let asked = Rc::new(RefCell::new(Vec::new()));
     let own = Rc::clone(&asked);
-    let list = List::new(Some(Rc::new(move |key: SensorKey, saved| {
-        own.borrow_mut().push((key.id, saved));
-    })));
+    let list = List::new(
+        words(true),
+        Some(Rc::new(move |key: SensorKey, saved| {
+            own.borrow_mut().push((key.id, saved));
+        })),
+    );
     let user = Stand::new(&list.root, 360);
     for number in 0..1000 {
         list.add(message(number));
     }
     user.rest();
-    assert_eq!(list.len(), MOST_SENSORS);
+    assert_eq!(list.len(), MOST);
     // The saved one stays although it is the oldest.
     for text in ["Example/0", "Example/999", "left the list: 900."] {
         user.expect(text);

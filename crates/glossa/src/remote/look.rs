@@ -23,7 +23,7 @@ use crate::{
     edges,
     error_view::ErrorView,
     log::{LogView, Marks, Reception},
-    network, sensors,
+    lora, network, sensors,
     sessions::{PART, heading, record_row},
     spectrum,
     terminal::Terminal,
@@ -285,6 +285,7 @@ impl Look {
             StreamKind::Network => gettext("Network messages"),
             StreamKind::Spectrum => gettext("Radio spectrum"),
             StreamKind::RadioSensors => gettext("Radio sensors"),
+            StreamKind::LoraSensors => gettext("LoRa sensors"),
             StreamKind::Edges => gettext("Edges"),
         };
         let row = adw::ActionRow::builder()
@@ -337,6 +338,7 @@ impl Look {
             }
             StreamKind::Spectrum => spectrum::of_another(&self.daemon, stream),
             StreamKind::RadioSensors => sensors::of_another(&self.daemon, stream),
+            StreamKind::LoraSensors => lora::of_another(&self.daemon, stream),
             StreamKind::Edges => edges::of_another(&self.daemon, stream),
             kind @ (StreamKind::Messages | StreamKind::Network) => {
                 let log = LogView::default();

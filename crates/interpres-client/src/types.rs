@@ -613,6 +613,124 @@ pub struct SensorsCapture {
     pub action: String,
 }
 
+/// Whether a LoRa board can transmit by itself, as its settings say.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+#[zbus(signature = "s")]
+pub enum LoraTransmission {
+    /// It takes part in the mesh.
+    On,
+    /// Its transmission is off, or it has no region yet.
+    Off,
+    /// It did not say it.
+    #[default]
+    Unknown,
+}
+
+/// What a LoRa board with the Meshtastic firmware says about itself. A text is empty,
+/// and a number is 0, if it did not say it.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize, Type)]
+pub struct LoraBoard {
+    /// Its identifier in the mesh, such as `!a1b2c3d4`.
+    pub node: String,
+    /// Version of its firmware.
+    pub firmware: String,
+    /// What it does for the mesh, such as `CLIENT_MUTE`.
+    pub role: String,
+    /// Region whose rules it follows. Without one it does not transmit.
+    pub region: String,
+    /// Usual settings of the radio, such as `LONG_FAST`, or empty if the next three were
+    /// chosen by hand.
+    pub preset: String,
+    /// Width of the signal.
+    pub bandwidth_khz: u32,
+    /// From 5 to 12.
+    pub spread_factor: u32,
+    /// The second number of 4/5 to 4/8.
+    pub coding_rate: u32,
+    /// Which of the frequencies of the region, or 0 if it depends on its channel.
+    pub slot: u32,
+    /// Frequency chosen by hand instead.
+    pub frequency_mhz: f64,
+    /// Whether it can transmit by itself.
+    pub transmission: LoraTransmission,
+}
+
+/// How long to receive what LoRa nodes measure, and which ones to save.
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+pub struct LoraRequest {
+    /// How long to listen.
+    pub seconds: u32,
+    /// Identifiers of the nodes that are saved from the start. No other one is, until it
+    /// is chosen.
+    pub saved: Vec<String>,
+}
+
+/// A reception of LoRa nodes that started.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize, Type)]
+pub struct LoraStarted {
+    /// Where the chosen ones are saved.
+    pub session: String,
+    /// Name of the file in the session. It disappears if nothing is saved.
+    pub file: String,
+    /// What receives them.
+    pub board: LoraBoard,
+}
+
+/// The messages of one chosen node in a reception.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize, Type)]
+pub struct LoraSummary {
+    /// Its identifier.
+    pub node: String,
+    /// The last name that it gave, or empty.
+    pub name: String,
+    /// How many of its messages were saved.
+    pub messages: u32,
+    /// How many of them came through another node.
+    pub repeated: u32,
+    /// The first value of each measurement.
+    pub first: Vec<SensorValue>,
+    /// The last ones.
+    pub last: Vec<SensorValue>,
+    /// The lowest ones.
+    pub lowest: Vec<SensorValue>,
+    /// The highest ones.
+    pub highest: Vec<SensorValue>,
+}
+
+/// How a reception of LoRa nodes ended, complete or not.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize, Type)]
+pub struct LoraCapture {
+    /// Where it is.
+    pub session: String,
+    /// Its name in the session, or empty if nothing was saved.
+    pub file: String,
+    /// What received it, as it was at the end.
+    pub board: LoraBoard,
+    /// What was asked for, with the nodes that were being saved at the end.
+    pub request: LoraRequest,
+    /// Each node that has something in the file.
+    pub nodes: Vec<LoraSummary>,
+    /// Messages in the file.
+    pub saved: u32,
+    /// Telemetry of nodes that nobody chose. Nothing else is kept of it.
+    pub not_chosen: u32,
+    /// Other messages of the mesh, such as those between people.
+    pub others: u32,
+    /// Messages that were not whole and were discarded.
+    pub damaged: u32,
+    /// Messages of chosen nodes that could not wait for the disk.
+    pub not_stored: u32,
+    /// Whether it lasted as long as requested.
+    pub complete: bool,
+    /// SHA-256 of the file, in hexadecimal, or empty.
+    pub sha256: String,
+    /// Why it ended early, or empty.
+    pub problem: String,
+    /// What to do about it, or empty.
+    pub action: String,
+}
+
 /// Whether a radio of this computer can be used. Interpres never turns it on.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
 #[serde(rename_all = "snake_case")]

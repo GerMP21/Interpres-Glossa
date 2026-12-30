@@ -25,6 +25,7 @@ use serde_json::Value;
 
 use crate::{
     chip_notices, chip_words,
+    lora::{node_text, radio_text},
     onewire::celsius,
     package::{self, Contents},
     pwm::signal_text,
@@ -33,7 +34,10 @@ use crate::{
     session::{Line, Metadata, Outcome, Record, Request, Status, UsedBridge, is_request},
     spectrum::megahertz,
 };
-use interpres_client::{AdcReading, RS232_MV, RS485_MV, SensorKey, SensorValue, SessionState};
+use interpres_client::{
+    AdcReading, LoraBoard, LoraTransmission, RS232_MV, RS485_MV, SensorKey, SensorValue,
+    SessionState,
+};
 
 /// Most rows of each table. The package has everything.
 const ROWS: usize = 300;
@@ -203,6 +207,8 @@ struct Collected {
     spectra: Rows<(u64, Value, Value)>,
     /// The same, of radio sensors.
     sensors: Rows<(u64, Value, Value)>,
+    /// The same, of LoRa nodes.
+    nodes: Rows<(u64, Value, Value)>,
     /// The same, of the edges of some lines.
     edges: Rows<(u64, Value, Value)>,
     /// Requests that only read, but were transmitted.
@@ -294,6 +300,10 @@ impl Collected {
                 if request.operation == "radio.sensors" {
                     let entry = (seq, request.parameters.clone(), outcome.details.clone());
                     shown |= self.sensors.push(entry);
+                }
+                if request.operation == "lora.sensors" {
+                    let entry = (seq, request.parameters.clone(), outcome.details.clone());
+                    shown |= self.nodes.push(entry);
                 }
                 if request.operation == "gpio.edges" {
                     let entry = (seq, request.parameters.clone(), outcome.details.clone());
@@ -945,6 +955,32 @@ impl Writer<'_> {
                 .into(),
             ));
         }
+        for (_, asked, found) in &data.nodes.kept {
+            facts.push((self.t("LoRa nodes", "Nodos LoRa"), self.lora(asked, found)));
+            facts.push((
+                self.t("LoRa board", "Placa LoRa"),
+                self.board(&found["board"]),
+            ));
+            for node in found["nodes"].as_array().into_iter().flatten() {
+                facts.push((self.t("Node", "Nodo"), self.node(node)));
+            }
+        }
+        if data.nodes.total > 0 {
+            facts.push((
+                self.t("Limits of LoRa nodes", "Límites de los nodos LoRa"),
+                self.t(
+                    "A node says who it is, and nothing proves it. A node that was not heard can \
+                     be working: it may be far, use other settings or transmit only every some \
+                     minutes. If others repeated a message, its signal is the one of the last of \
+                     them. The values were not compared with an instrument.",
+                    "Un nodo dice quién es, y nada lo prueba. Un nodo que no se escuchó puede \
+                     estar funcionando: puede estar lejos, usar otros ajustes o transmitir solo \
+                     cada algunos minutos. Si otros repitieron un mensaje, su señal es la del \
+                     último de ellos. Los valores no se compararon con un instrumento.",
+                )
+                .into(),
+            ));
+        }
         for (_, asked, found) in &data.edges.kept {
             facts.push((
                 self.t("Edges of GPIO lines", "Flancos de líneas GPIO"),
@@ -1068,7 +1104,24 @@ impl Writer<'_> {
             self.t("messages", "mensajes"),
             plain(&sensor["messages"])
         );
-        for value in sensor["values"].as_array().into_iter().flatten() {
+        text += &self.limits(&sensor["values"]);
+        let unverified = sensor["unverified"].as_u64().unwrap_or_default();
+        if unverified > 0 {
+            text += &format!(
+                " · {}: {unverified}",
+                self.t(
+                    "UNVERIFIED, since its messages have no check",
+                    "SIN VERIFICAR, porque sus mensajes no tienen comprobación"
+                )
+            );
+        }
+        text
+    }
+
+    /// The first, last, lowest and highest value of each measurement.
+    fn limits(&self, values: &Value) -> String {
+        let mut text = String::new();
+        for value in values.as_array().into_iter().flatten() {
             let show = |name: &str| {
                 value_text(&SensorValue {
                     name: String::new(),
@@ -1089,15 +1142,98 @@ impl Writer<'_> {
                 show("highest"),
             );
         }
-        let unverified = sensor["unverified"].as_u64().unwrap_or_default();
-        if unverified > 0 {
-            text += &format!(
-                " · {}: {unverified}",
-                self.t(
-                    "UNVERIFIED, since its messages have no check",
-                    "SIN VERIFICAR, porque sus mensajes no tienen comprobación"
-                )
-            );
+        text
+    }
+
+    /// How long it listened to LoRa nodes, and what it did not save.
+    fn lora(&self, asked: &Value, found: &Value) -> String {
+        let state = match found["complete"].as_bool() {
+            Some(true) => self.t("complete", "completo"),
+            _ => self.t("INCOMPLETE", "INCOMPLETO"),
+        };
+        let mut text = format!(
+            "{} s · {state} · {}: {}",
+            plain(&asked["seconds"]),
+            self.t("messages saved", "mensajes guardados"),
+            plain(&found["saved"]),
+        );
+        for (name, what) in [
+            (
+                "not_chosen",
+                self.t("of nodes that nobody chose", "de nodos que nadie eligió"),
+            ),
+            (
+                "others",
+                self.t("other traffic of the mesh", "otro tráfico de la malla"),
+            ),
+            ("damaged", self.t("discarded", "descartados")),
+            (
+                "not_stored",
+                self.t("lost by the disk", "perdidos por el disco"),
+            ),
+        ] {
+            if found[name].as_u64().unwrap_or_default() > 0 {
+                text += &format!(" · {what}: {}", plain(&found[name]));
+            }
+        }
+        if found["saved"].as_u64().unwrap_or_default() > 0 {
+            let (file, hash) = (plain(&asked["file"]), plain(&found["sha256"]));
+            text += &format!(" · {file} · SHA-256 {hash}");
+        }
+        text
+    }
+
+    /// The settings of a LoRa board, and whether it transmitted by itself.
+    fn board(&self, board: &Value) -> String {
+        let board: LoraBoard = serde_json::from_value(board.clone()).unwrap_or_default();
+        let unknown = self.t("not known", "no se sabe");
+        let known = |text: String| {
+            if text.is_empty() {
+                unknown.to_owned()
+            } else {
+                text
+            }
+        };
+        let transmission = match board.transmission {
+            LoraTransmission::On => self.t(
+                "THE BOARD TRANSMITS BY ITSELF, as part of its mesh. Interpres did not ask it to",
+                "LA PLACA TRANSMITE POR SU CUENTA, como parte de su malla. Interpres no se lo \
+                 pidió",
+            ),
+            LoraTransmission::Off => self.t(
+                "the board had its transmission off, by its settings",
+                "la placa tenía la transmisión apagada, según sus ajustes",
+            ),
+            LoraTransmission::Unknown => self.t(
+                "the board did not say whether it transmits",
+                "la placa no dijo si transmite",
+            ),
+        };
+        format!(
+            "{} · {} {} · {}: {} · {} · {transmission}",
+            known(board.node.clone()),
+            self.t("firmware", "firmware"),
+            known(board.firmware.clone()),
+            self.t("region", "región"),
+            known(board.region.clone()),
+            known(radio_text(&board)),
+        )
+    }
+
+    /// A chosen node, with the limits of what it measured.
+    fn node(&self, node: &Value) -> String {
+        let part = |name: &str| node[name].as_str().unwrap_or_default();
+        let mut text = format!(
+            "{} · {}: {}",
+            node_text(part("node"), part("name")),
+            self.t("messages", "mensajes"),
+            plain(&node["messages"])
+        );
+        text += &self.limits(&node["values"]);
+        let repeated = node["repeated"].as_u64().unwrap_or_default();
+        if repeated > 0 {
+            let what = self.t("repeated by other nodes", "repetidos por otros nodos");
+            text += &format!(" · {what}: {repeated}");
         }
         text
     }
@@ -1123,6 +1259,14 @@ impl Writer<'_> {
             "energy" => "energía",
             "current" => "corriente",
             "voltage" => "tensión",
+            "supply voltage" => "tensión de alimentación",
+            "battery" => "batería",
+            "voltage 1" => "tensión 1",
+            "voltage 2" => "tensión 2",
+            "voltage 3" => "tensión 3",
+            "current 1" => "corriente 1",
+            "current 2" => "corriente 2",
+            "current 3" => "corriente 3",
             _ => name,
         };
         match self.options.language {

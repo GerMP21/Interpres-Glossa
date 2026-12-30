@@ -15,6 +15,7 @@ mod infrared;
 mod kernel;
 mod log;
 mod logic;
+mod lora;
 mod modbus;
 mod modbus_tcp;
 mod network;
@@ -73,6 +74,7 @@ fn cases() -> Vec<Case> {
         i2c::CASES,
         spi::CASES,
         logic::CASES,
+        lora::CASES,
         sensors::CASES,
         spectrum::CASES,
         radio::CASES,

@@ -59,7 +59,7 @@ python3 -I - <<'PYTHON'
 import json
 flags = {flag["name"]: flag for flag in json.load(open("/tmp/capabilities"))["result"]["flags"]}
 for name in ("can_listen", "modbus_read", "ch347", "net_api", "ble_capture", "ir", "radio_spectrum",
-             "radio_sensors"):
+             "radio_sensors", "lora_sensors"):
     assert flags[name]["state"] == "off", flags[name]
 PYTHON
 same "$(stat -c '%U %G %a' /var/lib/interpres)" "interpres interpres 750"
@@ -130,6 +130,16 @@ connects interpres
 rc-service interpres-ble-capture stop
 never reader
 never test -e /run/interpres-ble-capture.sock
+
+step "the reader of LoRa boards, which is apart"
+never test -e /usr/bin/interpres-lora-reader
+apk add interpres-lora-reader
+[ -s /usr/share/licenses/interpres-lora-reader/GPL-3.0-only.txt ]
+# Without a board, it says so and ends.
+never interpres-lora-reader <>/dev/null >/tmp/reader
+grep -Fx '{"event":"end","reason":"disconnected"}' /tmp/reader
+apk del interpres-lora-reader
+until_true cli status
 
 step "an upgrade keeps the settings and the sessions"
 echo '# changed by hand' >>/etc/interpres/flags.toml

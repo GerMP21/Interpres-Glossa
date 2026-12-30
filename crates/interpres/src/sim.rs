@@ -212,6 +212,11 @@ pub fn adapters(i2c: &I2cBus, chip: &GpioChip, input: &AdcInput) -> Adapters {
         infrared: Arc::new(|_| Box::new(InfraredDevice::default())),
         logic: Arc::new(|_| Err(Errno::NODEV.into())),
         radio: Arc::new(crate::radio::Source::usb),
+        // No test uses the program of this computer, if it has one.
+        lora: crate::lora::Reader {
+            program: "/nonexistent/interpres-lora-reader".into(),
+            ..crate::lora::Reader::default()
+        },
         traffic: Arc::new(|| Err(Errno::NOENT.into())),
         i2c: Arc::new(move |node| i2c.adapter(node.bridge())),
         gpio: Arc::new(move |_| chip.adapter()),
@@ -1288,6 +1293,10 @@ impl SerialAdapter {
 }
 
 impl uart::Adapter for SerialAdapter {
+    fn open_to_lend(&mut self, settings: &UartSettings) -> io::Result<uart::Lent> {
+        uart::open_to_lend(self.file(settings, true)?, settings)
+    }
+
     fn open_to_listen(&mut self, settings: &UartSettings) -> io::Result<uart::Started> {
         let mut started = uart::open_to_listen(self.file(settings, false)?, settings)?;
         started.receiver = self.opened(settings, &mut started.port, started.receiver);
@@ -1371,6 +1380,10 @@ impl uart::Transmitter for SerialTransmitter {
 struct NoSerial;
 
 impl uart::Adapter for NoSerial {
+    fn open_to_lend(&mut self, _: &UartSettings) -> io::Result<uart::Lent> {
+        Err(Errno::NODEV.into())
+    }
+
     fn open(&mut self, _: &UartSettings) -> io::Result<uart::Opened> {
         Err(Errno::NODEV.into())
     }

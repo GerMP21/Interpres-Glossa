@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-only
+
+# This program can only use what the GPL-3.0 accepts.
+[graph]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-musl"]
+
+[licenses]
+allow = ["Apache-2.0", "Apache-2.0 WITH LLVM-exception", "GPL-3.0-only", "MIT", "Unicode-3.0"]
+unused-allowed-license = "allow"
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

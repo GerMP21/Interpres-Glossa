@@ -120,7 +120,7 @@ async fn the_reference_is_what_the_daemon_has() {
         }
     }
     // One for each `#[interface]` of the service.
-    assert_eq!(found.len(), 19, "{:?}", found.keys());
+    assert_eq!(found.len(), 20, "{:?}", found.keys());
 
     let mut text = String::from(START);
     for (name, (shown, table)) in found {

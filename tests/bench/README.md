@@ -178,6 +178,16 @@ This records what a radio in use carries, so agree on it first. It needs the uni
 2. `btmon -r trafico-1.btsnoop` must show the connection of the sensor. The address of the headphones must not be there.
 3. Repeat it while the sensor pairs. The command must say how many packets it left out, and `btmon` must not show any key.
 
+### LoRa sensors
+
+For tasks 1.2 and 8.2 of `pc-513`. It needs two boards with the firmware of Meshtastic, both with their antennas and the region that URSEC allows, a BME280, and `lora_sensors = true`. **Never give power to a board without its antenna.**
+
+1. Connect one and use `interpres-cli lora show`. Write down how long it takes, the version of its firmware, and whether its screen shows that it restarted when the port was opened.
+2. Receive with `interpres-cli lora sensors` while the other one sends. Then turn off the transmission of the connected board, with the application of Meshtastic, and repeat it: it must be known whether it still receives.
+3. Save the other node, and read its BME280 by I2C just before or after. The values must agree.
+4. Disconnect the board during a reception. It must end as `INCOMPLETE`, with what arrived before.
+5. Look for the identifiers of other nodes in the files of the session and in its report. None can be there.
+
 ### Remote access
 
 Give the other person `docs/remote-access.md` and nothing else. They must see the same values as you, and you must be able to cut them off. Write down where they hesitated.

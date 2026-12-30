@@ -55,6 +55,7 @@ The phone gives no 5 V. Use a USB-C hub **with its own supply** and connect the 
 |---|---|
 | `interpres-logic-analyzer` | The [logic analyzer](protocols/logic-analyzer.md). It installs sigrok, which is only in the testing repository of Alpine |
 | `interpres-radio` | The [radio receiver](protocols/radio.md). It installs `rtl-sdr` and `rtl_433` |
+| `interpres-lora-reader` | The [LoRa sensors](protocols/lora.md). It is ours, but under the GPL |
 | `bluez` | [Bluetooth](protocols/ble.md) |
 | `networkmanager` | [WiFi](protocols/wifi.md) networks |
 

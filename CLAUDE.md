@@ -22,8 +22,8 @@ The first user is Germán, who will use it for paid diagnostic work. Results mus
 
 ## Current state
 
-- Stages 0 (`pc-001` to `pc-016`), 1 (`pc-101` to `pc-111`), 2 (`pc-201` to `pc-217`), 3 (`pc-301` to `pc-309`), 5 (`pc-501` to `pc-507`) and 9 (`pc-900` to `pc-907`) are implemented as far as possible without hardware, and match the PDFs of 2026-12-23. So is `pc-508` (radio spectrum), which was also measured with one real receiver, and `pc-509` (radio sensors), `pc-510` (Modbus TCP), `pc-511` (more chips) and `pc-512` (loops of 4 to 20 mA), which have only seen simulated devices, and `pc-514`, whose facts of each bridge have not been checked with a real one, and `pc-515` (Raspberry Pi Pico), `pc-516` (edges of GPIO lines), `pc-517` (analyzer of the Pico), `pc-518` (1-Wire) and `pc-519` (PWM), which were tested in the VM with an emulator of the board and never with a real one. **Next: the bench**, and stage 4 when the phone arrives. Of stage 4, what needs no phone is done: the guide of the first day, the kernel options, the Alpine packages and infrared, which was only tried against the kernel's loopback. Of stage 6, the lists and templates in `docs/field/`. `docs/requirements.md` has the evidence for each P0 and P1 requirement. `openspec/changes/pc-905-pc-release-candidate/status.md` says what is missing for the candidate.
-- **Nothing has been accepted on real hardware.** Tests use fake buses and pseudoterminals. Unticked tasks in `pc-010`, `pc-012`, `pc-016`, `pc-111`, `pc-212`, `pc-216`, `pc-302` to `pc-306`, `pc-308`, `pc-501`, `pc-505`, `pc-506`, `pc-507`, `pc-508`, `pc-509`, `pc-510`, `pc-511`, `pc-512`, `pc-514`, `pc-515`, `pc-516`, `pc-517`, `pc-518`, `pc-519`, `pc-217`, `pc-900`, `pc-901` and `pc-903` to `pc-906` need the bench or Germán; see `tests/bench/README.md`.
+- Stages 0 (`pc-001` to `pc-016`), 1 (`pc-101` to `pc-111`), 2 (`pc-201` to `pc-217`), 3 (`pc-301` to `pc-309`), 5 (`pc-501` to `pc-507`) and 9 (`pc-900` to `pc-907`) are implemented as far as possible without hardware, and match the PDFs of 2026-12-23. So is `pc-508` (radio spectrum), which was also measured with one real receiver, and `pc-509` (radio sensors), `pc-510` (Modbus TCP), `pc-511` (more chips) and `pc-512` (loops of 4 to 20 mA), which have only seen simulated devices, `pc-513` (LoRa sensors), which was built with a simulated board by Germán's decision and has never seen a real one, and `pc-514`, whose facts of each bridge have not been checked with a real one, and `pc-515` (Raspberry Pi Pico), `pc-516` (edges of GPIO lines), `pc-517` (analyzer of the Pico), `pc-518` (1-Wire) and `pc-519` (PWM), which were tested in the VM with an emulator of the board and never with a real one. **Next: the bench**, and stage 4 when the phone arrives. Of stage 4, what needs no phone is done: the guide of the first day, the kernel options, the Alpine packages and infrared, which was only tried against the kernel's loopback. Of stage 6, the lists and templates in `docs/field/`. `docs/requirements.md` has the evidence for each P0 and P1 requirement. `openspec/changes/pc-905-pc-release-candidate/status.md` says what is missing for the candidate.
+- **Nothing has been accepted on real hardware.** Tests use fake buses and pseudoterminals. Unticked tasks in `pc-010`, `pc-012`, `pc-016`, `pc-111`, `pc-212`, `pc-216`, `pc-302` to `pc-306`, `pc-308`, `pc-501`, `pc-505`, `pc-506`, `pc-507`, `pc-508`, `pc-509`, `pc-510`, `pc-511`, `pc-512`, `pc-513`, `pc-514`, `pc-515`, `pc-516`, `pc-517`, `pc-518`, `pc-519`, `pc-217`, `pc-900`, `pc-901` and `pc-903` to `pc-906` need the bench or Germán; see `tests/bench/README.md`.
 - The facts of each bridge (ADC, voltages, serial errors, clock, needed driver and firmware) go in the table of `crates/interpres/src/bridges.rs`, with their source in `crates/SOURCES.md`. Without a source they are "not known", never a guess.
 - New flags add a Cargo feature in `crates/interpres/src/flags.rs`. The D-Bus API is in `docs/api.md`.
 - Commands and paths marked *(planned)* do not exist until their change is implemented. Check before relying on them.
@@ -74,7 +74,7 @@ network ---+    (sole owner)
 - One thread per open bus. Every operation has a timeout, and a stuck bus becomes `degraded` without blocking the others.
 - Protocol logic is pure and lives in `interpres-decoders`, so live traffic and recordings use the same code.
 - Session files are the source of truth. Indexes must be rebuildable from them.
-- Flags in `/etc/interpres/flags.toml`. Off by default at release: `can_listen`, `modbus_read`, `ch347`, `pico`, `net_api`, `ble_capture`, `ir`, `radio_spectrum`, `radio_sensors`.
+- Flags in `/etc/interpres/flags.toml`. Off by default at release: `can_listen`, `modbus_read`, `ch347`, `pico`, `net_api`, `ble_capture`, `ir`, `radio_spectrum`, `radio_sensors`, `lora_sensors`.
 
 ### Layout
 
@@ -89,6 +89,7 @@ network ---+    (sole owner)
 | `crates/cli` | CLI | MIT OR Apache-2.0 |
 | `crates/testing` | Fakes for the tests: D-Bus, polkit, sysfs | MIT OR Apache-2.0 |
 | `kernel/` | CH347 module and patches. Its scripts state their own license. | GPL-2.0-only |
+| `helpers/lora-reader` | Reader of the Meshtastic boards: another program, outside the workspace, with its own `Cargo.lock` | GPL-3.0-only |
 | `packaging/` | systemd, OpenRC, udev, polkit, D-Bus, PKGBUILD, APKBUILD | MIT OR Apache-2.0, or that of the target repository |
 | `docs/session-format/` | Published format of the sessions. A test fails if the program writes a field that it does not define. | CC-BY-4.0 |
 | `tests/data` | Samples: sessions and traffic with known results | CC0-1.0 |
@@ -110,7 +111,7 @@ Decided by Germán on 2026-12-24 ([ADR 0012](docs/adr/0012-our-code-is-permissiv
 |---|---|
 | Everything that we wrote, except the rows below | MIT OR Apache-2.0 |
 | `kernel/`, everything loaded into the kernel | GPL-2.0-only; new drivers of our own can add OR MIT |
-| `helpers/lora-reader` *(planned)*, a separate program (ADR [0016](docs/adr/0016-the-lora-reader-is-a-separate-gpl-program.md)) | GPL-3.0-only |
+| `helpers/lora-reader`, a separate program (ADR [0016](docs/adr/0016-the-lora-reader-is-a-separate-gpl-program.md)) | GPL-3.0-only |
 | `docs/session-format/` | CC-BY-4.0 |
 | `tests/data/` | CC0-1.0 |
 
@@ -119,7 +120,7 @@ Decided by Germán on 2026-12-24 ([ADR 0012](docs/adr/0012-our-code-is-permissiv
 - No dependency can be only under the GPL, the LGPL or the AGPL. `just deny` checks it.
 - sigrok (`sigrok-cli`), rtl-sdr (`rtl_test`, `rtl_power`) and `rtl_433` only run as separate programs, through arguments and pipes. Never link them, include them or run the decoders of sigrok inside our processes. `just separation` checks it.
 - `interpres-decoders` and `interpres-client` depend on no other crate of the workspace. `just separation` checks it.
-- `helpers/lora-reader` will be outside the workspace, and the daemon only speaks to it through pipes. Never copy from `helpers/` to the rest, not even to the tests.
+- `helpers/lora-reader` is outside the workspace, and the daemon only speaks to it through pipes. Never copy from `helpers/` to the rest, not even to the tests.
 - What the kernel and user space both need is written outside `kernel/`. Never copy from `kernel/` to the rest.
 - Every file starts with an SPDX header, and `reuse lint` must pass.
 - Contributions use the DCO (`Signed-off-by`), without a CLA.
@@ -145,6 +146,7 @@ just check                 # fmt, reuse, docs, session format, deny, audit, clip
 cargo build                # daemon, CLI and libraries, without GTK
 cargo build -p glossa      # graphical app
 just screenshots           # compare every screen of Glossa with its reference picture
+just lora-reader           # format, licenses, clippy and tests of helpers/lora-reader; part of just check
 just docker-test           # daemon, CLI and library tests in an isolated container
 just manual                # the manual in target/manual
 just wiki                  # the GitHub wiki in target/wiki, made from docs/; sends nothing
@@ -315,4 +317,4 @@ The prefix says where the work is done: `pc-` this computer, `op6-` the phone, `
 
 ## Not in the MVP
 
-Writing to machinery, internal phone buses, FT232H for I2C or SPI, Android, iPhone, Droidian, I2S, Profibus DP, Sub-GHz, LoRa, microcontroller boards other than the Pico of ADR 0017, cloud, accounts and payments. QSPI, JTAG/SWD, CAN FD, OBD-II, LIN, DMX512 and SDI-12 come later.
+Writing to machinery, internal phone buses, FT232H for I2C or SPI, Android, iPhone, Droidian, I2S, Profibus DP, Sub-GHz, LoRa other than Meshtastic nodes, microcontroller boards other than the Pico of ADR 0017, cloud, accounts and payments. QSPI, JTAG/SWD, CAN FD, OBD-II, LIN, DMX512 and SDI-12 come later.

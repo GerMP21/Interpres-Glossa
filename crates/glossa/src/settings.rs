@@ -98,6 +98,17 @@ fn flag(name: &str) -> Flag {
                  choose.",
             ),
         ),
+        "lora_sensors" => (
+            gettext("LoRa sensors"),
+            gettext(
+                "Reads the sensors of a Meshtastic mesh through a board. Interpres never asks it \
+                 to transmit.",
+            ),
+            gettext(
+                "Low for the circuit. The board can transmit by itself, so it needs its antenna \
+                 and the region of your country.",
+            ),
+        ),
         "modbus_read" => (
             "Modbus".into(),
             gettext(

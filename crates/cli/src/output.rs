@@ -9,7 +9,7 @@ use std::{
     path::Path,
 };
 
-use crate::{flash, logic, onewire, pwm, radio, sensors};
+use crate::{flash, logic, lora, onewire, pwm, radio, sensors};
 use interpres_client::{
     AdcReading, ApiError, Bridge, BridgeChange, BusState, BusStatus, Capabilities, ChangeKind,
     EdgesStarted, ErrorCode, FlagState, GpioDirection, GpioLine, I2cData, I2cMethod, I2cScan,
@@ -17,8 +17,9 @@ use interpres_client::{
     Version,
 };
 use interpres_client::{
-    FlashDump, FlashIdentity, LogicCapture, LogicDevice, OneWireSearch, OneWireStatus,
-    OneWireTemperature, PwmChannel, PwmSignal, RadioReceiver, SensorsCapture, SpectrumCapture,
+    FlashDump, FlashIdentity, LogicCapture, LogicDevice, LoraBoard, LoraCapture, OneWireSearch,
+    OneWireStatus, OneWireTemperature, PwmChannel, PwmSignal, RadioReceiver, SensorsCapture,
+    SpectrumCapture,
 };
 use interpres_common::{
     Answer, ChipValues, SpiAnswer, Watched, chip_notices, clock_difference, quantity_note,
@@ -149,6 +150,8 @@ pub enum Report {
     Radio(RadioReceiver),
     Spectrum(SpectrumCapture),
     Sensors(SensorsCapture),
+    LoraBoard(LoraBoard),
+    LoraNodes(LoraCapture),
     /// Sessions, and what to say if there are none.
     Sessions(Vec<SessionInfo>, &'static str),
     /// The values of a known chip.
@@ -308,6 +311,8 @@ impl Report {
             Self::Radio(receiver) => success(&radio::receiver_json(receiver)),
             Self::Spectrum(capture) => success(&radio::capture_json(capture)),
             Self::Sensors(capture) => success(&sensors::capture_json(capture)),
+            Self::LoraBoard(board) => success(&lora::board_json(board)),
+            Self::LoraNodes(capture) => success(&lora::capture_json(capture)),
             Self::Sessions(result, _) => success(result),
             Self::Chip(chip) => success(&chip_json(chip)),
             Self::Live { json, .. } => success(json),
@@ -433,6 +438,8 @@ impl Report {
             Self::Radio(receiver) => radio::receiver_text(receiver),
             Self::Spectrum(capture) => radio::capture_text(capture),
             Self::Sensors(capture) => sensors::capture_text(capture),
+            Self::LoraBoard(board) => lora::board_text(board),
+            Self::LoraNodes(capture) => lora::capture_text(capture),
             Self::Sessions(sessions, none) if sessions.is_empty() => format!("{none}\n"),
             Self::Sessions(sessions, _) => sessions.iter().map(session_text).collect(),
             Self::Chip(chip) => chip_text(chip),

@@ -22,12 +22,13 @@ use crate::{
     EdgesStarted, ErrorCode, ExportedSession, FlashDump, FlashDumpRequest, FlashIdentity,
     FlashProgress, FlashSettings, GpioEdge, GpioLine, I2cData, I2cReadRequest, I2cScan,
     I2cTransferRequest, IrCode, IrDevice, LiveStream, LogicCapture, LogicCaptureRequest,
-    LogicDevice, LogicProgress, ModbusData, ModbusDevice, ModbusRequest, NetworkPort,
-    OneWireSearch, OneWireStatus, OneWireTemperature, PowerWarning, PwmChannel, PwmSignal,
-    RadioReceiver, RecordFilter, SensorKey, SensorsCapture, SensorsRequest, SensorsStarted,
-    SessionFilter, SessionInfo, SessionNotes, SessionSummary, SharingPlace, SharingState,
-    SpectrumCapture, SpectrumRequest, SpectrumStarted, SpiData, SpiTransferRequest, UartDetection,
-    UartPort, UartSettings, Version, VoltageCheck, WifiNetwork, WifiScan, WifiStatus, bus_path,
+    LogicDevice, LogicProgress, LoraBoard, LoraCapture, LoraRequest, LoraStarted, ModbusData,
+    ModbusDevice, ModbusRequest, NetworkPort, OneWireSearch, OneWireStatus, OneWireTemperature,
+    PowerWarning, PwmChannel, PwmSignal, RadioReceiver, RecordFilter, SensorKey, SensorsCapture,
+    SensorsRequest, SensorsStarted, SessionFilter, SessionInfo, SessionNotes, SessionSummary,
+    SharingPlace, SharingState, SpectrumCapture, SpectrumRequest, SpectrumStarted, SpiData,
+    SpiTransferRequest, UartDetection, UartPort, UartSettings, Version, VoltageCheck, WifiNetwork,
+    WifiScan, WifiStatus, bus_path,
 };
 
 /// Longer than any operation, whose limits the daemon enforces.
@@ -126,6 +127,15 @@ trait Radio {
     fn receive(&self, request: SensorsRequest) -> zbus::Result<(SensorsStarted, zbus::OwnedFd)>;
     fn choose(&self, sensor: SensorKey, saved: bool) -> zbus::Result<()>;
     fn get_sensors(&self) -> zbus::Result<SensorsCapture>;
+    fn stop(&self) -> zbus::Result<()>;
+}
+
+#[proxy(interface = "eco.interpres.Lora", default_service = "eco.interpres")]
+trait Lora {
+    fn describe(&self) -> zbus::Result<LoraBoard>;
+    fn receive(&self, request: LoraRequest) -> zbus::Result<(LoraStarted, zbus::OwnedFd)>;
+    fn choose(&self, node: &str, saved: bool) -> zbus::Result<()>;
+    fn get_result(&self) -> zbus::Result<LoraCapture>;
     fn stop(&self) -> zbus::Result<()>;
 }
 
@@ -1197,6 +1207,82 @@ impl Client {
     /// Fails if this client does not have the bus.
     pub async fn radio_stop(&self, bus: &str) -> Result<(), ApiError> {
         self.on(bus, TIMEOUT, |device: RadioProxy<'static>| async move {
+            device.stop().await
+        })
+        .await
+    }
+
+    /// Asks the LoRa board in a serial port of this client for its state. This sends bytes
+    /// through the port, so it must be the one of the board.
+    ///
+    /// # Errors
+    ///
+    /// Fails if LoRa is disabled, the program that reads the board is not installed, or
+    /// what is connected does not answer as one.
+    pub async fn lora_describe(&self, bus: &str) -> Result<LoraBoard, ApiError> {
+        self.on(
+            bus,
+            CONFIRMATION_TIMEOUT,
+            |device: LoraProxy<'static>| async move { device.describe().await },
+        )
+        .await
+    }
+
+    /// Starts to receive what LoRa nodes measure. The stream gives a
+    /// [`crate::LoraMessage`] for each message, and only those of the chosen nodes are
+    /// saved. The board is only asked for its state.
+    ///
+    /// # Errors
+    ///
+    /// The same as [`Client::lora_describe`].
+    pub async fn lora_receive(
+        &self,
+        bus: &str,
+        request: LoraRequest,
+    ) -> Result<(LoraStarted, LiveStream), ApiError> {
+        let (started, socket) = self
+            .on(
+                bus,
+                CONFIRMATION_TIMEOUT,
+                |device: LoraProxy<'static>| async move { device.receive(request).await },
+            )
+            .await?;
+        Ok((started, LiveStream::open(socket.into()).await?))
+    }
+
+    /// Starts or stops saving a node in the reception that is in progress. What it sent
+    /// before is not saved.
+    ///
+    /// # Errors
+    ///
+    /// Fails if this client is not receiving nodes on the bus.
+    pub async fn lora_choose(&self, bus: &str, node: &str, saved: bool) -> Result<(), ApiError> {
+        let node = node.to_owned();
+        self.on(bus, TIMEOUT, |device: LoraProxy<'static>| async move {
+            device.choose(&node, saved).await
+        })
+        .await
+    }
+
+    /// How the last reception of a bus of this client ended.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there is none or it has not ended.
+    pub async fn lora_result(&self, bus: &str) -> Result<LoraCapture, ApiError> {
+        self.on(bus, TIMEOUT, |device: LoraProxy<'static>| async move {
+            device.get_result().await
+        })
+        .await
+    }
+
+    /// Ends the reception of a bus of this client. What was saved stays in the session.
+    ///
+    /// # Errors
+    ///
+    /// Fails if this client does not have the bus.
+    pub async fn lora_stop(&self, bus: &str) -> Result<(), ApiError> {
+        self.on(bus, TIMEOUT, |device: LoraProxy<'static>| async move {
             device.stop().await
         })
         .await

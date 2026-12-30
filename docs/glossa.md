@@ -136,6 +136,19 @@ Each sensor has one row, with its last values, how long ago they arrived, its ba
 
 Remote controls, keys and alarms are only counted, without their code. The list has up to 100 sensors: when there are more, the ones heard the longest ago leave it, but never the ones that you save. The next reception starts without any chosen sensor, because an identifier can change with the battery.
 
+## LoRa sensors
+
+It shows what the nodes of a Meshtastic mesh measure, through a board connected to a serial port. It is in **Choose by protocol**, since any serial port could have a board. Read [its page](protocols/lora.md) first, above all what it says about the antenna and the region.
+
+1. Check that the port is the one of the board, and press **Look at the board**. It can take up to 20 seconds. If something else is there, Glossa says that it did not answer and releases the port.
+2. Read the notice. It says whether the board **transmits by itself**, and stays there while you receive. Glossa cannot turn that off, but says how to.
+3. Choose the time and press **Start**. The nodes usually send every 30 minutes, so the list can be empty for long, and says for how long it has listened.
+4. Turn on **Save** in the row of each node of yours. **Nothing is saved until you do it.**
+
+Each node has one row, with its last values, how long ago they arrived and how: directly, or repeated by other nodes. In that case the signal is only the one of the last node. The rest of the traffic of the mesh is only counted, and its content is never shown.
+
+If the board restarts or is disconnected, the reception ends as **INCOMPLETE**, and nothing starts again by itself.
+
 ## GPIO
 
 Each line shows its direction and its level, as the daemon read them. Press a line to see its options; that changes nothing by itself.

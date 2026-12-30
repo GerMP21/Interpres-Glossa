@@ -14,7 +14,7 @@ from pathlib import Path
 
 NEWEST = 2
 # They need an intent, and only read.
-REQUESTS = ("modbus.read", "flash.identify", "flash.dump", "ble.subscribe")
+REQUESTS = ("modbus.read", "flash.identify", "flash.dump", "ble.subscribe", "lora.open", "onewire.search", "onewire.measure")
 
 
 def read(directory):
@@ -64,6 +64,9 @@ def read(directory):
     received = {path.name: sensors(path) for path in directory.glob("sensores-radio-*.jsonl")}
     if received:
         found["sensors"] = received
+    received = {path.name: nodes(path) for path in directory.glob("sensores-lora-*.jsonl")}
+    if received:
+        found["nodes"] = received
     watched = {path.name: edges(path) for path in directory.glob("flancos-*.csv")}
     if watched:
         found["edges"] = watched
@@ -134,6 +137,19 @@ def sensors(path):
         "sensors": sorted(keys),
         "highest": highest,
     }
+
+
+def nodes(path):
+    """Counts the messages of each LoRa node, and those that did not arrive directly."""
+    messages = [json.loads(line) for line in path.read_text().split("\n")[:-1]]
+    found = {}
+    for message in messages:
+        own = found.setdefault(message["node"], {"messages": 0, "repeated": 0, "last": {}})
+        own["messages"] += 1
+        own["repeated"] += bool(message["hops"])
+        for value in message["values"]:
+            own["last"][f"{value['name']} {value['unit']}"] = value["value"]
+    return found
 
 
 def edges(path):

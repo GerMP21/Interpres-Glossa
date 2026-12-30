@@ -53,7 +53,8 @@ These are outside the first version:
 - Sensors of 0 to 20 mA or 0 to 10 V, HART, and giving the current of a [loop of 4 to 20 mA](../protocols/current-loop.md), which it only measures.
 - Count reception errors with a serial cable that is not FTDI, nor a Raspberry Pi Pico. It says that they are unavailable.
 - I2C or SPI with an FT232H. Only its serial port works.
-- LoRa, voice and other radio. The [spectrum](../protocols/radio.md) only shows that something transmits. It also [reads known sensors](read-radio-sensors.md) of 433 and 915 MHz, but never the code of a remote control, a key or an alarm.
+- LoRaWAN and other LoRa devices that are not [Meshtastic nodes](receive-lora-sensors.md), whose texts and positions it does not show either.
+- Voice and other radio. The [spectrum](../protocols/radio.md) only shows that something transmits. It also [reads known sensors](read-radio-sensors.md) of 433 and 915 MHz, but never the code of a remote control, a key or an alarm.
 - Windows, macOS, Android and iPhone.
 - Packages to download. For now you [compile them](../installation-pc.md).
 

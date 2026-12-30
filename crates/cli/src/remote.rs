@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 
 use crate::{
     can::{self, ended, spaced},
-    gpio, j1939, network,
+    gpio, j1939, lora, network,
     output::{self, Report, hex},
     radio, sensors, traffic,
     uart::{self, seconds, until},
@@ -333,6 +333,7 @@ async fn follow(
         }
         StreamKind::Spectrum => radio::follow(bus, stream, time, json).await,
         StreamKind::RadioSensors => sensors::follow(bus, stream, time, json).await,
+        StreamKind::LoraSensors => lora::follow(bus, stream, time, json).await,
         StreamKind::Edges => gpio::follow(bus, stream, time, json).await,
         StreamKind::Messages => {
             until(time, async || {

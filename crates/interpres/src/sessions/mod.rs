@@ -24,7 +24,7 @@ use format::{
     WRITES,
 };
 use interpres_client::{API_VERSION, ReceptionErrors, SessionInfo, SessionNotes, SessionState};
-use interpres_common::{btsnoop, capture, edges, sensors, spectrum};
+use interpres_common::{btsnoop, capture, edges, lora, sensors, spectrum};
 use interpres_decoders::can::{Frame, candump_line};
 use jiff::{Timestamp, ZonedDateTime, tz::TimeZone};
 use rustix::fs::OFlags;
@@ -947,19 +947,22 @@ fn repair_captures(directory: &Path, finished: &HashSet<String>) -> io::Result<V
         let is_signal = name.starts_with("captura-") && name.ends_with(".sr");
         let is_spectrum = name.starts_with("espectro-") && name.ends_with(".csv");
         let is_sensors = name.starts_with("sensores-radio-") && name.ends_with(".jsonl");
+        let is_lora = name.starts_with("sensores-lora-") && name.ends_with(".jsonl");
         let is_edges = name.starts_with("flancos-") && name.ends_with(".csv");
-        if !is_traffic && !is_signal && !is_spectrum && !is_sensors && !is_edges {
+        if !is_traffic && !is_signal && !is_spectrum && !is_sensors && !is_lora && !is_edges {
             continue;
         }
         let path = directory.join(&name);
         let mut file = OpenOptions::new().read(true).write(true).open(path)?;
-        if is_traffic || is_spectrum || is_sensors || is_edges {
+        if is_traffic || is_spectrum || is_sensors || is_lora || is_edges {
             // The transactions say which ones ended well.
             if !finished.contains(&name) {
                 let whole = if is_traffic {
                     btsnoop::whole(&mut file)
                 } else if is_spectrum {
                     spectrum::read(io::BufReader::new(&mut file), |_, _| {})
+                } else if is_lora {
+                    lora::read(io::BufReader::new(&mut file), |_| {})
                 } else if is_edges {
                     edges::read(io::BufReader::new(&mut file), |_| {})
                 } else {
@@ -1004,6 +1007,7 @@ fn recover(directory: &Path) -> io::Result<()> {
                 "ble.capture",
                 "radio.spectrum",
                 "radio.sensors",
+                "lora.sensors",
                 "gpio.edges",
             ]
             .contains(&request.operation.as_str()) =>

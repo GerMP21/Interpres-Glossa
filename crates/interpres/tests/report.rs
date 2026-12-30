@@ -462,6 +462,46 @@ fn radio_sensors_are_shown_with_their_limits() {
 }
 
 #[test]
+fn lora_nodes_are_shown_with_the_transmission_of_the_board() {
+    let (_root, package) = sample("lora");
+    for (language, expected) in [
+        (
+            Language::English,
+            [
+                "300 s · complete · messages saved: 4 · of nodes that nobody chose: 3 · other \
+                 traffic of the mesh: 9 · sensores-lora-1.jsonl",
+                "!11111111 · firmware 2.7.15 · region: ANZ · LONG_FAST, slot 20 · THE BOARD \
+                 TRANSMITS BY ITSELF",
+                "Roof (!a1b2c3d4) · messages: 3 · temperature: first 21.2 °C, last 20.9 °C, \
+                 lowest 20.9 °C, highest 21.6 °C",
+                "highest 350 mA · repeated by other nodes: 1",
+                "A node that was not heard can be working",
+            ],
+        ),
+        (
+            Language::Spanish,
+            [
+                "300 s · completo · mensajes guardados: 4 · de nodos que nadie eligió: 3",
+                "LA PLACA TRANSMITE POR SU CUENTA, como parte de su malla. Interpres no se lo \
+                 pidió",
+                "Roof (!a1b2c3d4) · mensajes: 3 · temperatura: primero 21.2 °C",
+                "repetidos por otros nodos: 1",
+                "Un nodo que no se escuchó puede estar funcionando",
+            ],
+        ),
+    ] {
+        let options = Options {
+            language,
+            ..Options::default()
+        };
+        let html = generate(&package, &options).expect("it is made");
+        for text in expected {
+            assert!(html.contains(text), "missing: {text}");
+        }
+    }
+}
+
+#[test]
 fn a_spectrum_is_shown_with_its_limits() {
     let samples = concat!(
         env!("CARGO_MANIFEST_DIR"),

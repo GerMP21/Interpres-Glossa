@@ -9,7 +9,7 @@ use std::os::{fd::OwnedFd, unix::net};
 use serde::{Deserialize, Serialize};
 use tokio::net::UnixDatagram;
 
-use crate::{ApiError, ErrorCode, SensorKey, SensorValue, Version};
+use crate::{ApiError, ErrorCode, LoraBoard, SensorKey, SensorValue, Version};
 
 /// Version of the format.
 pub const STREAM_VERSION: Version = Version { major: 1, minor: 0 };
@@ -47,6 +47,8 @@ pub enum StreamKind {
     RadioSensors,
     /// One [`EdgeRecord`] per record.
     Edges,
+    /// One [`LoraMessage`] per record.
+    LoraSensors,
 }
 
 impl StreamKind {
@@ -59,6 +61,7 @@ impl StreamKind {
             Self::Spectrum => 5,
             Self::RadioSensors => 6,
             Self::Edges => 7,
+            Self::LoraSensors => 8,
         }
     }
 }
@@ -321,6 +324,67 @@ impl RadioMessage {
     }
 }
 
+/// What a LoRa node measured in one message.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+pub struct LoraReading {
+    /// Its identifier, such as `!a1b2c3d4`. Nothing proves that it is the one that says.
+    pub node: String,
+    /// The name that it gives itself, or empty.
+    pub name: String,
+    /// Whether it is the connected board, which nobody had to hear.
+    pub own: bool,
+    /// What it measured, and never empty.
+    pub values: Vec<SensorValue>,
+    /// Level of the last hop, in dBm.
+    pub level_dbm: Option<i32>,
+    /// The same, over the noise.
+    pub over_noise_db: Option<f64>,
+    /// Nodes that repeated it: with any, the signal is that of the last one. Nothing if
+    /// it does not say it.
+    pub hops: Option<u32>,
+    /// Whether some part of its way was the Internet.
+    pub through_internet: bool,
+    /// Seconds since 1970 when the board received it, if it has a clock. It keeps some
+    /// messages until somebody connects.
+    pub board_time: Option<u32>,
+    /// Whether it goes to the file of the session.
+    pub saved: bool,
+}
+
+/// Something that a LoRa board gave.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+pub struct LoraMessage {
+    /// Its settings, when they change.
+    pub board: Option<LoraBoard>,
+    /// What a node measured. Without this nor the settings, it is other traffic of the
+    /// mesh, and nothing else is said of it.
+    pub reading: Option<LoraReading>,
+}
+
+impl LoraMessage {
+    /// Whether everybody that may read can see it: the settings of the board, and the
+    /// nodes that are being saved.
+    #[must_use]
+    pub fn is_shared(&self) -> bool {
+        self.board.is_some() || self.reading.as_ref().is_some_and(|own| own.saved)
+    }
+
+    /// As the data of a stream.
+    #[must_use]
+    pub fn encode(&self) -> Vec<u8> {
+        serde_json::to_vec(self).unwrap_or_default()
+    }
+
+    /// Reads the data of a stream.
+    ///
+    /// # Errors
+    ///
+    /// Fails if it is not valid.
+    pub fn decode(data: &[u8]) -> Result<Self, String> {
+        serde_json::from_slice(data).map_err(|error| error.to_string())
+    }
+}
+
 /// Totals since the client subscribed.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Losses {
@@ -498,6 +562,7 @@ pub fn decode_packet(mut packet: &[u8]) -> Result<Vec<StreamRecord>, String> {
                     5 => StreamKind::Spectrum,
                     6 => StreamKind::RadioSensors,
                     7 => StreamKind::Edges,
+                    8 => StreamKind::LoraSensors,
                     other => return Err(format!("the kind of data {other} is unknown")),
                 };
                 let bus = content.text();

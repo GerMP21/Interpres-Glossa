@@ -126,6 +126,7 @@ fn bench() -> Bench {
     equipment.sysfs.plug_infrared("1-7", Some("0001"), 0);
     equipment.sysfs.plug_receiver("1-8", "00000001", None);
     let radio = crate::spectrum::receiver(&equipment, "presses");
+    let lora = crate::lora::reader(&equipment, "once");
     let spi = SpiBus::memory(crate::spi::memory(64 * 1024));
     let samples = equipment.bus.directory().join("samples");
     let mut signals = crate::logic::traffic();
@@ -137,6 +138,7 @@ fn bench() -> Bench {
         can: Arc::new(move |_| Box::new(bus.clone())),
         uart: Arc::new(move |_| port.adapter()),
         radio,
+        lora,
         spi: Arc::new(move |_| spi.adapter()),
         logic: Arc::new(move |_| {
             Ok(Source {
@@ -149,7 +151,7 @@ fn bench() -> Bench {
     };
     equipment.start(
         "can_listen = true\nmodbus_read = true\nnet_api = true\nir = true\n\
-         radio_spectrum = true\nradio_sensors = true",
+         radio_spectrum = true\nradio_sensors = true\nlora_sensors = true",
         adapters,
     );
     Bench {
@@ -431,6 +433,21 @@ fn radio(_: &Bench, user: &User, look: Look<'_>) {
     press("Stop");
     // How many arrived until now depends on the moment.
     let others = gettext("Messages of sensors that you did not choose: {n}.");
+    user.expect(others.split("{n}").next().expect("it has a start"));
+    user.back();
+    press("Choose by protocol");
+    press("LoRa sensors");
+    user.press("mcp2221-0001/uart0");
+    press("Look at the board");
+    user.expect("LONG_FAST, slot 20");
+    look("lora");
+    press("Start");
+    user.expect("21.5 °C");
+    user.press("Roof (!a1b2c3d4)");
+    user.expect(&gettext("Chosen to be saved"));
+    look("lora-heard");
+    press("Stop");
+    let others = gettext("Messages of nodes that you did not choose: {n}.");
     user.expect(others.split("{n}").next().expect("it has a start"));
     user.back();
 }

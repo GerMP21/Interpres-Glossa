@@ -4,7 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: glossa\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-28 20:27-0300\n"
+"POT-Creation-Date: 2026-12-30 07:53-0300\n"
 "Language: es\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -1215,6 +1215,135 @@ msgstr "Cambiar el nivel"
 msgid "Use as an output"
 msgstr "Usar como salida"
 
+#: src/heard.rs
+msgid "Chosen to be saved"
+msgstr "Elegido para guardar"
+
+#: src/heard.rs
+msgid "Not chosen, so it is not saved"
+msgstr "No elegido, así que no se guarda"
+
+#: src/heard.rs
+msgid "temperature"
+msgstr "temperatura"
+
+#: src/heard.rs
+msgid "set temperature"
+msgstr "temperatura fijada"
+
+#: src/heard.rs
+msgid "humidity"
+msgstr "humedad"
+
+#: src/heard.rs
+msgid "soil moisture"
+msgstr "humedad del suelo"
+
+#: src/heard.rs
+msgid "pressure"
+msgstr "presión"
+
+#: src/heard.rs
+msgid "wind"
+msgstr "viento"
+
+#: src/heard.rs
+msgid "wind gust"
+msgstr "ráfaga"
+
+#: src/heard.rs
+msgid "wind direction"
+msgstr "dirección del viento"
+
+#: src/heard.rs
+msgid "rain"
+msgstr "lluvia"
+
+#: src/heard.rs
+msgid "rain rate"
+msgstr "intensidad de lluvia"
+
+#: src/heard.rs
+msgid "light"
+msgstr "luz"
+
+#: src/heard.rs
+msgid "depth"
+msgstr "profundidad"
+
+#: src/heard.rs
+msgid "volume"
+msgstr "volumen"
+
+#: src/heard.rs
+msgid "power"
+msgstr "potencia"
+
+#: src/heard.rs
+msgid "energy"
+msgstr "energía"
+
+#: src/heard.rs
+msgid "current"
+msgstr "corriente"
+
+#: src/heard.rs
+msgid "voltage"
+msgstr "tensión"
+
+#: src/heard.rs
+msgid "battery"
+msgstr "batería"
+
+#: src/heard.rs
+msgid "supply voltage"
+msgstr "tensión de alimentación"
+
+#: src/heard.rs
+msgid "Less than a minute ago"
+msgstr "Hace menos de un minuto"
+
+#: src/heard.rs
+#, rust-format
+msgid "{n} minute ago"
+msgid_plural "{n} minutes ago"
+msgstr[0] "Hace {n} minuto"
+msgstr[1] "Hace {n} minutos"
+
+#: src/heard.rs
+#, rust-format
+msgid "{n} hour ago"
+msgid_plural "{n} hours ago"
+msgstr[0] "Hace {n} hora"
+msgstr[1] "Hace {n} horas"
+
+#: src/heard.rs
+#, rust-format
+msgid "Save {sensor}"
+msgstr "Guardar {sensor}"
+
+#: src/heard.rs
+#, rust-format
+msgid ""
+"There are too many, so the ones heard the longest ago left the list: {n}."
+msgstr ""
+"Hay demasiados, así que salieron de la lista los que se escucharon hace más "
+"tiempo: {n}."
+
+#: src/heard.rs
+msgid "Save"
+msgstr "Guardar"
+
+#: src/heard.rs
+#, rust-format
+msgid "Messages that are not in this list: {n}."
+msgstr "Mensajes que no están en esta lista: {n}."
+
+#: src/heard.rs src/log/feed.rs src/modbus.rs src/spectrum/mod.rs
+#, rust-format
+msgid "Reception ended: {reason}"
+msgstr "Terminó la recepción: {reason}"
+
 #: src/i2c.rs
 msgid "present"
 msgstr "presente"
@@ -1464,11 +1593,6 @@ msgstr "¿Borrar este código?"
 msgid "The session where it was recorded still has it."
 msgstr "La sesión en la que se grabó todavía lo tiene."
 
-#: src/log/feed.rs src/modbus.rs src/sensors.rs src/spectrum/mod.rs
-#, rust-format
-msgid "Reception ended: {reason}"
-msgstr "Terminó la recepción: {reason}"
-
 #: src/log/feed.rs
 #, rust-format
 msgid ""
@@ -1639,7 +1763,7 @@ msgstr "Muestras por segundo"
 msgid "At least four times the clock of the signal, and ten times is better"
 msgstr "Al menos cuatro veces el reloj de la señal, y mejor diez"
 
-#: src/logic.rs src/sensors.rs src/spectrum/mod.rs
+#: src/logic.rs src/lora.rs src/sensors.rs src/spectrum/mod.rs
 msgid "Time"
 msgstr "Tiempo"
 
@@ -1773,7 +1897,7 @@ msgstr "Todavía no llegó nada, después de {n} s"
 msgid "Captured: {done} of {all} samples"
 msgstr "Capturadas: {done} de {all} muestras"
 
-#: src/logic.rs src/sensors.rs src/spectrum/mod.rs src/spi.rs
+#: src/logic.rs src/lora.rs src/sensors.rs src/spectrum/mod.rs src/spi.rs
 #, rust-format
 msgid "{file} of the session {session}. Export it in Sessions."
 msgstr "{file} de la sesión {session}. Se exporta en Sesiones."
@@ -1843,6 +1967,199 @@ msgid ""
 "message."
 msgstr ""
 "Los que llevan ? son dudosos: la captura pudo empezar en mitad de un mensaje."
+
+#: src/lora.rs
+msgid "Measured by the connected board"
+msgstr "Medido por la placa conectada"
+
+#: src/lora.rs
+msgid "Heard directly"
+msgstr "Escuchado directamente"
+
+#: src/lora.rs
+#, rust-format
+msgid "Repeated by {n} node"
+msgid_plural "Repeated by {n} nodes"
+msgstr[0] "Repetido por {n} nodo"
+msgstr[1] "Repetido por {n} nodos"
+
+#: src/lora.rs
+msgid "It is not known whether it was repeated"
+msgstr "No se sabe si fue repetido"
+
+#: src/lora.rs
+#, rust-format
+msgid "signal of the last one: {level}"
+msgstr "señal del último: {level}"
+
+#: src/lora.rs
+msgid "came through the Internet"
+msgstr "pasó por Internet"
+
+#: src/lora.rs
+msgid "Listening for less than a minute."
+msgstr "Escuchando desde hace menos de un minuto."
+
+#: src/lora.rs
+#, rust-format
+msgid "Listening for {n} minute."
+msgid_plural "Listening for {n} minutes."
+msgstr[0] "Escuchando desde hace {n} minuto."
+msgstr[1] "Escuchando desde hace {n} minutos."
+
+#: src/lora.rs
+msgid ""
+"No node said what it measures yet. They do it every 30 minutes, unless they "
+"are configured otherwise."
+msgstr ""
+"Todavía ningún nodo dijo lo que mide. Lo hacen cada 30 minutos, salvo que "
+"estén configurados de otra forma."
+
+#: src/lora.rs
+msgid ""
+"Some can be of other people. Only the ones that you choose go to the "
+"session. Neither the identifier nor the name proves which node it is."
+msgstr ""
+"Algunos pueden ser de otras personas. A la sesión solo van los que elijas. "
+"Ni el identificador ni el nombre prueban qué nodo es."
+
+#: src/lora.rs src/sensors.rs
+msgid "Only the ones that the other computer saves are shown."
+msgstr "Solo se muestran los que guarda la otra computadora."
+
+#: src/lora.rs
+msgid "Nodes that were heard"
+msgstr "Nodos que se escucharon"
+
+#: src/lora.rs
+#, rust-format
+msgid "Other traffic of the mesh, whose content is not shown: {n}."
+msgstr "Otro tráfico de la malla, cuyo contenido no se muestra: {n}."
+
+#: src/lora.rs
+msgid ""
+"The board has no region, so it does not transmit. Choose the one of your "
+"country with the application of Meshtastic. Interpres changes nothing in the "
+"board."
+msgstr ""
+"La placa no tiene región, así que no transmite. Elige la de tu país con la "
+"aplicación de Meshtastic. Interpres no cambia nada en la placa."
+
+#: src/lora.rs
+msgid ""
+"THIS BOARD TRANSMITS BY ITSELF, as part of its mesh. Interpres does not ask "
+"it to. Never leave it without its antenna. To turn it off, use the LoRa "
+"settings of the application of Meshtastic."
+msgstr ""
+"ESTA PLACA TRANSMITE POR SU CUENTA, como parte de su malla. Interpres no se "
+"lo pide. Nunca la dejes sin su antena. Para apagar la transmisión, usa los "
+"ajustes de LoRa de la aplicación de Meshtastic."
+
+#: src/lora.rs
+msgid "The board does not transmit, by its settings."
+msgstr "La placa no transmite, según sus ajustes."
+
+#: src/lora.rs
+msgid "The board did not say whether it transmits by itself."
+msgstr "La placa no dijo si transmite por su cuenta."
+
+#: src/lora.rs src/sensors.rs
+#, rust-format
+msgid "{n} message saved"
+msgid_plural "{n} messages saved"
+msgstr[0] "{n} mensaje guardado"
+msgstr[1] "{n} mensajes guardados"
+
+#: src/lora.rs src/sensors.rs
+#, rust-format
+msgid "Complete: {saved}."
+msgstr "Completo: {saved}."
+
+#: src/lora.rs src/sensors.rs
+#, rust-format
+msgid "INCOMPLETE: {saved}."
+msgstr "INCOMPLETO: {saved}."
+
+#: src/lora.rs
+msgid ""
+"A node that was not heard can be working: they usually send every 30 minutes."
+msgstr ""
+"Un nodo que no se escuchó puede estar funcionando: suelen enviar cada 30 "
+"minutos."
+
+#: src/lora.rs
+#, rust-format
+msgid "{node} was not heard since you chose it."
+msgstr "{node} no se escuchó desde que lo elegiste."
+
+#: src/lora.rs
+#, rust-format
+msgid "Messages of nodes that you did not choose: {n}."
+msgstr "Mensajes de nodos que no elegiste: {n}."
+
+#: src/lora.rs
+#, rust-format
+msgid "Messages that were damaged and were discarded: {n}."
+msgstr "Mensajes dañados que se descartaron: {n}."
+
+#: src/lora.rs src/sensors.rs
+#, rust-format
+msgid "Messages that did not reach the disk: {n}."
+msgstr "Mensajes que no llegaron al disco: {n}."
+
+#: src/lora.rs
+msgid "Board"
+msgstr "Placa"
+
+#: src/lora.rs
+msgid ""
+"Connect its antenna before its USB cable: transmitting without it can damage "
+"the board. Looking at the board sends a few bytes through this port, so "
+"check that the port is the one of the board."
+msgstr ""
+"Conecta su antena antes que su cable USB: transmitir sin ella puede dañar la "
+"placa. Mirar la placa envía unos pocos bytes por este puerto, así que "
+"comprueba que el puerto sea el de la placa."
+
+#: src/lora.rs
+msgid "Look at the board"
+msgstr "Mirar la placa"
+
+#: src/lora.rs
+msgid "Firmware"
+msgstr "Firmware"
+
+#: src/lora.rs
+msgid "Region"
+msgstr "Región"
+
+#: src/lora.rs
+msgid "Radio settings"
+msgstr "Ajustes de radio"
+
+#: src/lora.rs
+msgid "Role in the mesh"
+msgstr "Función en la malla"
+
+#: src/lora.rs src/sensors.rs src/sessions.rs src/spectrum/mod.rs
+msgid "Start"
+msgstr "Iniciar"
+
+#: src/lora.rs src/scripts.rs src/sensors.rs src/spectrum/mod.rs
+msgid "Stop"
+msgstr "Detener"
+
+#: src/lora.rs
+msgid "Waiting for the board, up to 20 seconds…"
+msgstr "Esperando a la placa, hasta 20 segundos…"
+
+#: src/lora.rs src/spi.rs
+msgid "Not known"
+msgstr "Desconocido"
+
+#: src/lora.rs
+msgid "Not chosen"
+msgstr "Sin elegir"
 
 #: src/main.rs
 msgid "Glossa changed how it draws"
@@ -3284,6 +3601,10 @@ msgstr "Espectro de radio"
 msgid "Radio sensors"
 msgstr "Sensores de radio"
 
+#: src/remote/look.rs src/settings.rs src/text.rs
+msgid "LoRa sensors"
+msgstr "Sensores LoRa"
+
 #: src/remote/look.rs src/sessions.rs
 msgid "All"
 msgstr "Todos"
@@ -3447,10 +3768,6 @@ msgstr "Secuencia"
 #: src/scripts.rs
 msgid "Run"
 msgstr "Ejecutar"
-
-#: src/scripts.rs src/sensors.rs src/spectrum/mod.rs
-msgid "Stop"
-msgstr "Detener"
 
 #: src/scripts.rs
 msgid "Delete the script…"
@@ -3619,92 +3936,6 @@ msgid "Every output was released"
 msgstr "Se liberaron todas las salidas"
 
 #: src/sensors.rs
-msgid "temperature"
-msgstr "temperatura"
-
-#: src/sensors.rs
-msgid "set temperature"
-msgstr "temperatura fijada"
-
-#: src/sensors.rs
-msgid "humidity"
-msgstr "humedad"
-
-#: src/sensors.rs
-msgid "soil moisture"
-msgstr "humedad del suelo"
-
-#: src/sensors.rs
-msgid "pressure"
-msgstr "presión"
-
-#: src/sensors.rs
-msgid "wind"
-msgstr "viento"
-
-#: src/sensors.rs
-msgid "wind gust"
-msgstr "ráfaga"
-
-#: src/sensors.rs
-msgid "wind direction"
-msgstr "dirección del viento"
-
-#: src/sensors.rs
-msgid "rain"
-msgstr "lluvia"
-
-#: src/sensors.rs
-msgid "rain rate"
-msgstr "intensidad de lluvia"
-
-#: src/sensors.rs
-msgid "light"
-msgstr "luz"
-
-#: src/sensors.rs
-msgid "depth"
-msgstr "profundidad"
-
-#: src/sensors.rs
-msgid "volume"
-msgstr "volumen"
-
-#: src/sensors.rs
-msgid "power"
-msgstr "potencia"
-
-#: src/sensors.rs
-msgid "energy"
-msgstr "energía"
-
-#: src/sensors.rs
-msgid "current"
-msgstr "corriente"
-
-#: src/sensors.rs
-msgid "voltage"
-msgstr "tensión"
-
-#: src/sensors.rs
-msgid "Less than a minute ago"
-msgstr "Hace menos de un minuto"
-
-#: src/sensors.rs
-#, rust-format
-msgid "{n} minute ago"
-msgid_plural "{n} minutes ago"
-msgstr[0] "Hace {n} minuto"
-msgstr[1] "Hace {n} minutos"
-
-#: src/sensors.rs
-#, rust-format
-msgid "{n} hour ago"
-msgid_plural "{n} hours ago"
-msgstr[0] "Hace {n} hora"
-msgstr[1] "Hace {n} horas"
-
-#: src/sensors.rs
 msgid "Battery: not reported"
 msgstr "Batería: no informada"
 
@@ -3731,19 +3962,6 @@ msgid "Unverified: nothing proves that its values arrived well"
 msgstr "Sin verificar: nada prueba que sus valores hayan llegado bien"
 
 #: src/sensors.rs
-msgid "Chosen to be saved"
-msgstr "Elegido para guardar"
-
-#: src/sensors.rs
-msgid "Not chosen, so it is not saved"
-msgstr "No elegido, así que no se guarda"
-
-#: src/sensors.rs
-#, rust-format
-msgid "Save {sensor}"
-msgstr "Guardar {sensor}"
-
-#: src/sensors.rs
 msgid ""
 "Some can be of your neighbors. Only the ones that you choose go to the "
 "session. The identifier does not prove which sensor it is: another one can "
@@ -3752,10 +3970,6 @@ msgstr ""
 "Algunos pueden ser de tus vecinos. A la sesión solo van los que elijas. El "
 "identificador no prueba qué sensor es: otro puede tener el mismo, y puede "
 "cambiar con la batería."
-
-#: src/sensors.rs
-msgid "Only the ones that the other computer saves are shown."
-msgstr "Solo se muestran los que guarda la otra computadora."
 
 #: src/sensors.rs
 msgid "Sensors that were heard"
@@ -3778,46 +3992,12 @@ msgstr ""
 "Se escuchó, pero no es un sensor, como un control remoto: {n}. El último a "
 "las {time}, con un nivel relativo de {level}."
 
-#: src/sensors.rs
-#, rust-format
-msgid ""
-"There are too many, so the ones heard the longest ago left the list: {n}."
-msgstr ""
-"Hay demasiados, así que salieron de la lista los que se escucharon hace más "
-"tiempo: {n}."
-
-#: src/sensors.rs
-msgid "Save"
-msgstr "Guardar"
-
-#: src/sensors.rs
-#, rust-format
-msgid "Messages that are not in this list: {n}."
-msgstr "Mensajes que no están en esta lista: {n}."
-
 #: src/sensors.rs src/spectrum/mod.rs
 #, rust-format
 msgid "{n} minute"
 msgid_plural "{n} minutes"
 msgstr[0] "{n} minuto"
 msgstr[1] "{n} minutos"
-
-#: src/sensors.rs
-#, rust-format
-msgid "{n} message saved"
-msgid_plural "{n} messages saved"
-msgstr[0] "{n} mensaje guardado"
-msgstr[1] "{n} mensajes guardados"
-
-#: src/sensors.rs
-#, rust-format
-msgid "Complete: {saved}."
-msgstr "Completo: {saved}."
-
-#: src/sensors.rs
-#, rust-format
-msgid "INCOMPLETE: {saved}."
-msgstr "INCOMPLETO: {saved}."
 
 #: src/sensors.rs
 #, rust-format
@@ -3837,11 +4017,6 @@ msgstr "Mensajes de sensores que no elegiste: {n}."
 #, rust-format
 msgid "Messages that were not understood and were discarded: {n}."
 msgstr "Mensajes que no se entendieron y se descartaron: {n}."
-
-#: src/sensors.rs
-#, rust-format
-msgid "Messages that did not reach the disk: {n}."
-msgstr "Mensajes que no llegaron al disco: {n}."
 
 #: src/sensors.rs
 msgid "It is not known whether this tuner reaches this frequency."
@@ -3882,10 +4057,6 @@ msgstr "Frecuencia, en MHz"
 #: src/sensors.rs src/spectrum/mod.rs
 msgid "Gain"
 msgstr "Ganancia"
-
-#: src/sensors.rs src/sessions.rs src/spectrum/mod.rs
-msgid "Start"
-msgstr "Iniciar"
 
 #: src/sensors.rs src/spectrum/mod.rs
 msgid "It is not known which frequencies this tuner reaches."
@@ -4450,6 +4621,22 @@ msgstr ""
 
 #: src/settings.rs
 msgid ""
+"Reads the sensors of a Meshtastic mesh through a board. Interpres never asks "
+"it to transmit."
+msgstr ""
+"Lee los sensores de una malla Meshtastic a través de una placa. Interpres "
+"nunca le pide que transmita."
+
+#: src/settings.rs
+msgid ""
+"Low for the circuit. The board can transmit by itself, so it needs its "
+"antenna and the region of your country."
+msgstr ""
+"Bajo para el circuito. La placa puede transmitir por su cuenta, así que "
+"necesita su antena y la región de tu país."
+
+#: src/settings.rs
+msgid ""
 "Listens to a serial line, and reads registers if you ask for it, also over "
 "the network."
 msgstr ""
@@ -4958,10 +5145,6 @@ msgstr ""
 "dañada."
 
 #: src/spi.rs
-msgid "Not known"
-msgstr "Desconocido"
-
-#: src/spi.rs
 msgid "Not known. Choose the one of its datasheet, below."
 msgstr "Desconocida. Elegir abajo la de su hoja de datos."
 
@@ -5308,6 +5491,10 @@ msgid "Wireless thermometers, weather stations and tires"
 msgstr "Termómetros inalámbricos, estaciones meteorológicas y neumáticos"
 
 #: src/text.rs
+msgid "Far sensors of a Meshtastic mesh"
+msgstr "Sensores lejanos de una malla Meshtastic"
+
+#: src/text.rs
 msgid "Connect an MCP2221 or a CP2112."
 msgstr "Conectar un MCP2221 o un CP2112."
 
@@ -5367,6 +5554,14 @@ msgstr "Conectá un receptor RTL-SDR. Necesita el paquete rtl-sdr."
 #: src/text.rs
 msgid "Connect an RTL-SDR receiver. It needs the packages rtl-sdr and rtl_433."
 msgstr "Conectá un receptor RTL-SDR. Necesita los paquetes rtl-sdr y rtl_433."
+
+#: src/text.rs
+msgid ""
+"Connect a LoRa board with the Meshtastic firmware and its antenna. It needs "
+"the package interpres-lora-reader."
+msgstr ""
+"Conecta una placa LoRa con el firmware Meshtastic y su antena. Necesita el "
+"paquete interpres-lora-reader."
 
 #: src/text.rs
 #, rust-format

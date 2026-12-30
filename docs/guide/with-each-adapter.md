@@ -25,6 +25,8 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 | eHome infrared | [Codes of remote controls](../protocols/infrared.md) | Off, and provisional: it may only receive |
 | RTL-SDR | [Radio spectrum and sensors](../protocols/radio.md), only receiving | Off. Needs `rtl-sdr`, and `rtl_433` for the sensors, and only one can be connected |
 
+A LoRa board with the Meshtastic firmware uses one of these serial chips. The Heltec WiFi LoRa 32 V3 appears as a CP210x, and gives [LoRa sensors](receive-lora-sensors.md). They are off, and the board can transmit by itself.
+
 The [page of bridges](../bridges.md) has the USB identifiers and every limit.
 
 ## Before you connect any of them

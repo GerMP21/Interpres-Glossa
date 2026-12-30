@@ -199,10 +199,11 @@ pub enum Protocol {
     Infrared,
     Radio,
     Sensors,
+    Lora,
 }
 
 impl Protocol {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::I2c,
         Self::Uart,
         Self::Can,
@@ -216,13 +217,14 @@ impl Protocol {
         Self::Infrared,
         Self::Radio,
         Self::Sensors,
+        Self::Lora,
     ];
 
-    /// The ones that a bus shows by itself, by its name in the API. Modbus has to be
-    /// looked for, since any serial port could have it.
+    /// The ones that a bus shows by itself, by its name in the API. Modbus and
+    /// LoRa have to be looked for, since any serial port could have them.
     pub fn all_of_bus(protocol: &str) -> impl Iterator<Item = Self> {
         let all = Self::ALL.into_iter();
-        all.filter(move |p| *p != Self::Modbus && p.bus() == Some(protocol))
+        all.filter(move |p| !matches!(p, Self::Modbus | Self::Lora) && p.bus() == Some(protocol))
     }
 
     /// The first one of a bus.
@@ -238,7 +240,7 @@ impl Protocol {
             Self::I2c => Some("i2c"),
             Self::Gpio => Some("gpio"),
             Self::Adc => Some("adc"),
-            Self::Uart | Self::Modbus => Some("uart"),
+            Self::Uart | Self::Modbus | Self::Lora => Some("uart"),
             Self::Can => Some("can"),
             Self::Spi => Some("spi"),
             Self::Logic => Some("logic"),
@@ -261,6 +263,7 @@ impl Protocol {
             Self::Infrared => "ir",
             Self::Radio => "radio_spectrum",
             Self::Sensors => "radio_sensors",
+            Self::Lora => "lora_sensors",
             _ => "usb_bridges",
         }
     }
@@ -281,6 +284,7 @@ impl Protocol {
             Self::Infrared => gettext("Infrared"),
             Self::Radio => gettext("Radio spectrum"),
             Self::Sensors => gettext("Radio sensors"),
+            Self::Lora => gettext("LoRa sensors"),
         }
     }
 
@@ -300,6 +304,7 @@ impl Protocol {
             Self::Infrared => gettext("Buttons of remote controls"),
             Self::Radio => gettext("Which frequencies are in use here, only receiving"),
             Self::Sensors => gettext("Wireless thermometers, weather stations and tires"),
+            Self::Lora => gettext("Far sensors of a Meshtastic mesh"),
         }
     }
 
@@ -333,6 +338,10 @@ impl Protocol {
             Self::Sensors => {
                 gettext("Connect an RTL-SDR receiver. It needs the packages rtl-sdr and rtl_433.")
             }
+            Self::Lora => gettext(
+                "Connect a LoRa board with the Meshtastic firmware and its antenna. It needs the \
+                 package interpres-lora-reader.",
+            ),
         }
     }
 
@@ -352,6 +361,7 @@ impl Protocol {
             Self::Infrared => "weather-clear-symbolic",
             Self::Radio => "network-cellular-signal-excellent-symbolic",
             Self::Sensors => "network-wireless-symbolic",
+            Self::Lora => "network-cellular-symbolic",
         }
     }
 }

@@ -44,3 +44,5 @@ A protocol tool for technicians. A Linux computer talks to I2C, SPI, UART, GPIO,
 This manual and the programs are under MIT or Apache-2.0, at your choice. The [session format](session-format/README.md) is under CC-BY-4.0, so that anybody can write a program that reads it, and the kernel modules for the CH347 are under GPL-2.0-only.
 
 To capture with a logic analyzer, Interpres runs `sigrok-cli`. **It is a separate program**, of another project and under the GPL. You install it yourself, and everything else works without it. The same is true of `rtl-sdr`, for the radio receiver, and `rtl_433`, for the radio sensors.
+
+The reader of the [LoRa boards](protocols/lora.md), `interpres-lora-reader`, is also a separate and optional program. It is ours, under GPL-3.0-only, because the definitions of the messages of Meshtastic are.

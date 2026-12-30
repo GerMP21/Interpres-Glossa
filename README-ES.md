@@ -179,6 +179,7 @@ Funciona con los chips CP210x, CH340, FTDI y algunos de MaxLinear. `interpres-cl
 | Modbus TCP (desactivado) | La red de la computadora | Simulado |
 | Espectro de radio (desactivado) | Un receptor RTL-SDR, y el paquete `rtl-sdr` | Simulado, y probado una vez con un receptor real |
 | Sensores de radio de 433 y 915 MHz (desactivado) | El mismo receptor, y también el paquete `rtl_433` | Simulado. Un receptor real todavía no escuchó ninguno |
+| Sensores de una malla Meshtastic, por LoRa (desactivado) | Una placa con ese firmware, como la Heltec WiFi LoRa 32 V3, su antena, y el paquete `interpres-lora-reader`. [La placa transmite por su cuenta](docs/protocols/lora.md#your-board-can-transmit) | Simulado |
 | Bluetooth LE | El Bluetooth de la computadora | Simulado y en máquina virtual |
 | WiFi, UDP y TCP | La red de la computadora | Simulado |
 
@@ -320,4 +321,6 @@ Los requisitos y los comandos están en el [README en inglés](README.md#develop
 
 Todo lo que escribimos para Interpres y Glossa está bajo una de estas licencias, a tu elección: [MIT](LICENSE-MIT) o [Apache 2.0](LICENSE-APACHE).
 
-`kernel/` es GPL-2.0-only, `docs/session-format/` es CC-BY-4.0 y `tests/data/` es CC0-1.0. Los detalles, y las condiciones de las contribuciones, están en el [README en inglés](README.md#licenses), que es el texto que vale.
+`kernel/` es GPL-2.0-only, `docs/session-format/` es CC-BY-4.0, `tests/data/` es CC0-1.0 y `helpers/lora-reader/`, el lector de las placas LoRa, es GPL-3.0-only: es un programa aparte y opcional. Los detalles, y las condiciones de las contribuciones, están en el [README en inglés](README.md#licenses), que es el texto que vale.
+
+Meshtastic® es una marca registrada de Meshtastic LLC. Este proyecto no está afiliado a ella ni tiene su respaldo.

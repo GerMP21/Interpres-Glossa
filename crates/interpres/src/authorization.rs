@@ -105,6 +105,21 @@ impl SubscriptionPermit {
     }
 }
 
+/// The user may ask the LoRa board in one port for its state. It cannot be used for
+/// anything else.
+#[cfg(feature = "lora-sensors")]
+#[derive(Debug)]
+pub struct BoardPermission(WritePermit);
+
+#[cfg(feature = "lora-sensors")]
+impl BoardPermission {
+    /// The permit to open the port.
+    #[must_use]
+    pub fn permit(self) -> WritePermit {
+        self.0
+    }
+}
+
 /// Asks polkit and remembers who may write.
 #[derive(Clone, Default)]
 pub struct Authorizer {
@@ -223,6 +238,30 @@ impl Authorizer {
             .await
             .map_err(|error| error.on_bus(bus))?;
         Ok(SubscriptionPermit(WritePermit {
+            bus: bus.into(),
+            session,
+            voltage_mv: None,
+        }))
+    }
+
+    /// Allows asking a LoRa board for its state. It changes nothing of the board and
+    /// drives no circuit, so it needs the same permission as a read.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the user may not read.
+    #[cfg(feature = "lora-sensors")]
+    pub async fn permit_board(
+        &self,
+        connection: &Connection,
+        header: &Header<'_>,
+        bus: &str,
+        session: String,
+    ) -> Result<BoardPermission, ApiError> {
+        self.check(connection, header, READ, &HashMap::new())
+            .await
+            .map_err(|error| error.on_bus(bus))?;
+        Ok(BoardPermission(WritePermit {
             bus: bus.into(),
             session,
             voltage_mv: None,

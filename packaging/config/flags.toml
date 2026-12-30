@@ -16,3 +16,4 @@
 #ir = false
 #radio_spectrum = false
 #radio_sensors = false
+#lora_sensors = false

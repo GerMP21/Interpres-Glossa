@@ -14,6 +14,7 @@ mod current_loop;
 pub mod decode;
 pub mod edges;
 pub mod infrared;
+pub mod lora;
 pub mod onewire;
 pub mod package;
 pub mod pwm;

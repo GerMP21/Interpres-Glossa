@@ -61,6 +61,31 @@ pub trait Adapter: Send {
     ///
     /// The same as [`Self::open`].
     fn open_to_listen(&mut self, settings: &UartSettings) -> io::Result<Started>;
+
+    /// The same as [`Self::open`], for another program.
+    ///
+    /// # Errors
+    ///
+    /// The same as [`Self::open`].
+    #[cfg(feature = "lora-sensors")]
+    fn open_to_lend(&mut self, settings: &UartSettings) -> io::Result<Lent>;
+}
+
+/// An open port that a program of ours uses instead of the daemon, which keeps it
+/// closed for everybody else.
+#[cfg(feature = "lora-sensors")]
+pub struct Lent(Arc<Exclusive>);
+
+#[cfg(feature = "lora-sensors")]
+impl Lent {
+    /// The port as the input of a program, which can also write to it.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the system has no descriptors left.
+    pub fn input(&self) -> io::Result<std::process::Stdio> {
+        Ok(self.0.0.try_clone()?.into())
+    }
 }
 
 /// The two halves of a port, which work at the same time.
@@ -184,6 +209,22 @@ impl Port {
         self.close();
         let opened = self.adapter.open_to_listen(settings)?;
         Ok(self.started(opened.port, opened.receiver))
+    }
+
+    /// Opens the port for another program.
+    ///
+    /// # Errors
+    ///
+    /// The same as [`Adapter::open`].
+    #[cfg(feature = "lora-sensors")]
+    pub fn open_to_lend(
+        &mut self,
+        settings: &UartSettings,
+        _permit: &WritePermit,
+    ) -> io::Result<Lent> {
+        self.check_speed(settings.baud)?;
+        self.close();
+        self.adapter.open_to_lend(settings)
     }
 
     /// Closes the port.
@@ -352,6 +393,11 @@ impl Adapter for KernelAdapter {
     fn open_to_listen(&mut self, settings: &UartSettings) -> io::Result<Started> {
         open_to_listen(self.node.open_to_read()?, settings)
     }
+
+    #[cfg(feature = "lora-sensors")]
+    fn open_to_lend(&mut self, settings: &UartSettings) -> io::Result<Lent> {
+        open_to_lend(self.node.open()?, settings)
+    }
 }
 
 /// Prepares a terminal that was opened without blocking.
@@ -379,6 +425,16 @@ pub fn open_to_listen(file: File, settings: &UartSettings) -> io::Result<Started
         port,
         receiver: Box::new(receiver),
     })
+}
+
+/// The same as [`open`], for another program.
+///
+/// # Errors
+///
+/// The same as [`open`].
+#[cfg(feature = "lora-sensors")]
+pub fn open_to_lend(file: File, settings: &UartSettings) -> io::Result<Lent> {
+    Ok(Lent(prepare(file, settings)?.1.file))
 }
 
 fn prepare(file: File, settings: &UartSettings) -> io::Result<(UartPort, KernelReceiver)> {

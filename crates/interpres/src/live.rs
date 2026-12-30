@@ -18,8 +18,8 @@ use std::{
 };
 
 use interpres_client::{
-    EdgeEvent, EdgeRecord, Losses, MAX_DATA, MAX_PACKET, RadioMessage, ReceptionErrors,
-    STREAM_VERSION, StreamKind, StreamRecord,
+    EdgeEvent, EdgeRecord, LoraMessage, Losses, MAX_DATA, MAX_PACKET, RadioMessage,
+    ReceptionErrors, STREAM_VERSION, StreamKind, StreamRecord,
 };
 use rustix::net::{AddressFamily, SocketFlags, SocketType, socketpair};
 use tokio::{net::UnixDatagram, sync::Notify};
@@ -235,8 +235,15 @@ impl Channel {
                 _ => MAX_DATA,
             };
             // Sensors of other people are only for who listens to them.
-            let shared = self.kind != StreamKind::RadioSensors
-                || RadioMessage::decode(&item.data).is_ok_and(|message| message.is_saved());
+            let shared = match self.kind {
+                StreamKind::RadioSensors => {
+                    RadioMessage::decode(&item.data).is_ok_and(|message| message.is_saved())
+                }
+                StreamKind::LoraSensors => {
+                    LoraMessage::decode(&item.data).is_ok_and(|message| message.is_shared())
+                }
+                _ => true,
+            };
             for data in item.data.chunks(largest).chain(empty) {
                 let record = |sequence| StreamRecord::Data {
                     sequence,
@@ -465,7 +472,7 @@ impl Captures {
     }
 
     /// Gives a client its own stream, or nothing if the bus is not captured. One that is
-    /// not `whole` lacks the radio sensors that are not being saved.
+    /// not `whole` lacks the radio sensors and LoRa nodes that are not being saved.
     ///
     /// # Errors
     ///
@@ -565,7 +572,8 @@ fn capture(
                     | StreamKind::Messages
                     | StreamKind::Network
                     | StreamKind::Spectrum
-                    | StreamKind::RadioSensors => 1,
+                    | StreamKind::RadioSensors
+                    | StreamKind::LoraSensors => 1,
                     // The totals of the bridge are kept apart.
                     StreamKind::Edges => {
                         let record = EdgeRecord::decode(&item.data);

@@ -55,9 +55,9 @@ pub use remote::{
     RemoteState, SubscribeRequest, Subscribed, rpc,
 };
 pub use stream::{
-    EdgeEvent, EdgeRecord, LiveStream, Losses, MAX_DATA, MAX_PACKET, NetworkEvent, NetworkRecord,
-    RadioMessage, ReceptionErrors, STREAM_VERSION, SensorReading, SpectrumPart, SpectrumSweep,
-    StreamKind, StreamRecord, decode_packet,
+    EdgeEvent, EdgeRecord, LiveStream, LoraMessage, LoraReading, Losses, MAX_DATA, MAX_PACKET,
+    NetworkEvent, NetworkRecord, RadioMessage, ReceptionErrors, STREAM_VERSION, SensorReading,
+    SpectrumPart, SpectrumSweep, StreamKind, StreamRecord, decode_packet,
 };
 pub use types::{
     AdcReading, BleCharacteristic, BleDevice, BleRadio, BleScan, BleService, BleTraffic,
@@ -67,11 +67,12 @@ pub use types::{
     FlashIdentity, FlashProgress, FlashSettings, GpioDirection, GpioEdge, GpioLine, I2cData,
     I2cMessage, I2cMethod, I2cProbeFailure, I2cReadRequest, I2cScan, I2cTransferRequest, IrCode,
     IrDevice, Limit, LimitSource, LogicCapture, LogicCaptureRequest, LogicDevice, LogicLevel,
-    LogicProgress, ModbusData, ModbusDevice, ModbusRequest, NetworkPort, ONLY_OUTPUTS,
-    OneWireDevice, OneWireSearch, OneWireStatus, OneWireTemperature, PowerWarning, PwmChannel,
-    PwmSignal, RS232_MV, RS485_MV, RadioReceiver, RadioState, RecordFilter, SensorKey,
-    SensorSummary, SensorValue, SensorsCapture, SensorsRequest, SensorsStarted, SessionFilter,
-    SessionInfo, SessionNotes, SessionState, SessionSummary, SfdpState, SharingGuest, SharingPlace,
+    LogicProgress, LoraBoard, LoraCapture, LoraRequest, LoraStarted, LoraSummary, LoraTransmission,
+    ModbusData, ModbusDevice, ModbusRequest, NetworkPort, ONLY_OUTPUTS, OneWireDevice,
+    OneWireSearch, OneWireStatus, OneWireTemperature, PowerWarning, PwmChannel, PwmSignal,
+    RS232_MV, RS485_MV, RadioReceiver, RadioState, RecordFilter, SensorKey, SensorSummary,
+    SensorValue, SensorsCapture, SensorsRequest, SensorsStarted, SessionFilter, SessionInfo,
+    SessionNotes, SessionState, SessionSummary, SfdpState, SharingGuest, SharingPlace,
     SharingState, SpectrumCapture, SpectrumPeak, SpectrumRequest, SpectrumStarted, SpiData,
     SpiTransferRequest, TimeSource, UartCandidate, UartDetection, UartParity, UartPort,
     UartSettings, Version, VoltageCheck, WifiNetwork, WifiScan, WifiStatus,

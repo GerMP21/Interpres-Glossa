@@ -26,8 +26,8 @@ use interpres::{
 use interpres_client::ReceptionErrors;
 use interpres_decoders::modbus;
 use interpres_testing::{
-    AccessPoint, Answer, Bluez, Bus, NetworkManager, Polkit, Process, RTL_SDR, SIGROK, Sysfs,
-    misread,
+    AccessPoint, Answer, Bluez, Bus, LORA_READER, NetworkManager, Polkit, Process, RTL_SDR, SIGROK,
+    Sysfs, misread,
 };
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{self, Sender};
@@ -1013,6 +1013,128 @@ async fn sensors_are_shown_as_in_the_guide_and_only_the_named_ones_saved() {
     let shown = stdout(&output);
     assert!(
         shown.contains("this does not mean that they are off"),
+        "{shown}"
+    );
+
+    // Ctrl+C stops it, and what it saved stays.
+    behave("good");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_interpres-cli"));
+    command.env("DBUS_SYSTEM_BUS_ADDRESS", bus.address());
+    command
+        .args(&quiet[..3])
+        .args(&quiet[5..])
+        .stdout(Stdio::piped());
+    let mut child = command.spawn().expect("it starts");
+    let mut output = BufReader::new(child.stdout.take().expect("it is a pipe"));
+    let ended = tokio::task::spawn_blocking(move || {
+        // It already receives when it says something.
+        let mut shown = String::new();
+        output.read_line(&mut shown).expect("it is text");
+        let mut interrupt = Command::new("kill");
+        let interrupt = interrupt.args(["-INT", &child.id().to_string()]).status();
+        assert!(interrupt.expect("it runs").success());
+        output.read_to_string(&mut shown).expect("it is text");
+        (child.wait().expect("it ends"), shown)
+    });
+    let (status, shown) = ended.await.expect("it does not panic");
+    assert_eq!(status.code(), Some(5));
+    assert!(
+        shown.contains("INCOMPLETE") && shown.contains("It was stopped"),
+        "{shown}"
+    );
+}
+
+/// A simulated LoRa board, with its reader in a directory.
+fn lora_board(programs: &std::path::Path) -> Adapters {
+    std::os::unix::fs::symlink(LORA_READER, programs.join("reader")).expect("it is linked");
+    let line = SerialLine::new();
+    let mut adapters = I2cBus::new().adapters();
+    adapters.uart = Arc::new(move |_| line.adapter());
+    adapters.lora.program = programs.join("reader");
+    // Half of the usual one. Less fails when the computer is busy with the other tests.
+    adapters.lora.limit = std::time::Duration::from_secs(10);
+    adapters
+}
+
+#[tokio::test]
+async fn lora_nodes_are_shown_as_in_the_guide_and_only_the_named_ones_saved() {
+    let bus = Bus::start_for_current_user();
+    let programs = bus.directory().join("programs");
+    std::fs::create_dir(&programs).expect("it is created");
+    let adapters = lora_board(&programs);
+    let behave = |how: &str| std::fs::write(programs.join("behavior"), how).expect("written");
+    behave("good");
+    let sysfs = Sysfs::new();
+    sysfs.plug_cable("1-4", "10c4", "ea60", 4);
+    let (_service, _polkit) = serve_flags(&bus, &sysfs, adapters, "lora_sensors = true").await;
+    let guide = include_str!("../../../docs/protocols/lora.md");
+    let example = |command: &str| {
+        let own = guide.split(command).nth(1).expect("it has one");
+        let own = own.split_once("```").expect("it ends").0;
+        own.split_once('\n').expect("it has an answer")
+    };
+
+    let (rest, expected) = example("$ interpres-cli lora show ");
+    let output = cli(bus.address(), &["lora", "show", rest]).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(stdout(&output), expected);
+
+    let (rest, expected) = example("$ interpres-cli lora sensors ");
+    let command = format!("lora sensors {}", rest.replace("2h", "1s"));
+    let command: Vec<_> = command.split(' ').collect();
+    let output = cli(bus.address(), &command).await;
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let shown = stdout(&output);
+    for line in expected.lines().filter(|line| *line != "...") {
+        // Without its time.
+        assert!(shown.contains(&line[8..]), "{line}\n{shown}");
+    }
+    for text in [
+        "messages saved.",
+        "of nodes that you did not choose.",
+        "of something else in the mesh.",
+        "damaged and discarded.",
+        "temperature      last ",
+        "sensores-lora-1.jsonl",
+    ] {
+        assert!(shown.contains(text), "{text}: {shown}");
+    }
+    assert!(stderr(&output).contains("this board transmits by itself"));
+
+    let bus_name = "cp210x-usb1-4/uart0";
+    let json = ["lora", "sensors", bus_name, "--time", "1s", "--json"];
+    let output = cli(bus.address(), &json).await;
+    let shown = stdout(&output);
+    let lines: Vec<Value> = shown
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("each line is JSON"))
+        .collect();
+    let first = &lines[0]["result"]["reading"];
+    assert_eq!(
+        (&first["node"], &first["saved"]),
+        (&"!a1b2c3d4".into(), &false.into())
+    );
+    let end = &lines[lines.len() - 1]["result"];
+    assert_eq!((&end["file"], &end["saved"]), (&Value::Null, &0.into()));
+    assert_eq!(end["board"]["transmission"], "on");
+    assert!(stderr(&output).contains("nothing is saved"));
+
+    // Silence is not a failure, but another device is.
+    behave("alone");
+    let quiet = [&json[..5], &["--save", "!a1b2c3d4"]].concat();
+    let output = cli(bus.address(), &quiet).await;
+    assert_eq!(output.status.code(), Some(0));
+    let shown = stdout(&output);
+    assert!(
+        shown.contains("this does not mean that they are off"),
+        "{shown}"
+    );
+    behave("silent");
+    let output = cli(bus.address(), &quiet).await;
+    assert_ne!(output.status.code(), Some(0));
+    let shown = stderr(&output);
+    assert!(
+        shown.contains("did not answer as a Meshtastic board"),
         "{shown}"
     );
 

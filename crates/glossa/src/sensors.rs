@@ -3,29 +3,20 @@
 
 //! What wireless sensors measure. Only the ones that the user chooses are saved.
 
-use std::{
-    cell::{Cell, RefCell},
-    collections::HashMap,
-    rc::Rc,
-    time::{Duration, Instant},
-};
+use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use adw::prelude::*;
 use gtk::glib;
 use interpres_client::{
     LiveStream, RadioMessage, RadioReceiver, SensorKey, SensorReading, SensorsCapture,
-    SensorsRequest, StreamRecord,
+    SensorsRequest,
 };
-use interpres_common::{
-    sensors::{key_text, value_text},
-    spectrum::megahertz,
-};
-use tokio::sync::mpsc;
+use interpres_common::{sensors::key_text, spectrum::megahertz};
 
 use crate::{
     bus_page::BusPage,
     daemon::Daemon,
-    log::Reception,
+    heard::{self, Choose, Heard, List, Reading, Words, age, saved_text, values_text},
     spectrum::hertz,
     text::{fill, gettext, ngettext},
     widgets::{action_button, announce_changes, column, focus_new, note, scrolled, when_pressed},
@@ -36,46 +27,6 @@ const FREQUENCIES: [u64; 2] = [433_920_000, 915_000_000];
 /// In seconds.
 const TIMES: [u32; 5] = [300, 600, 3600, 6 * 3600, 24 * 3600];
 const USUAL_TIME: u32 = 1;
-/// Sensors in the list. In a city, hundreds can pass by in a day.
-pub const MOST_SENSORS: usize = 100;
-/// Records that wait for the interface.
-const WAITING: usize = 256;
-/// How often the age of the values is written again.
-const REFRESH: Duration = Duration::from_secs(10);
-
-/// What a sensor calls its measurement, in the language of the interface. The rest are
-/// the names of gases, or have a number.
-fn measurement(name: &str) -> String {
-    match name {
-        "temperature" => gettext("temperature"),
-        "set temperature" => gettext("set temperature"),
-        "humidity" => gettext("humidity"),
-        "moisture" => gettext("soil moisture"),
-        "pressure" => gettext("pressure"),
-        "wind" => gettext("wind"),
-        "wind gust" => gettext("wind gust"),
-        "wind direction" => gettext("wind direction"),
-        "rain" => gettext("rain"),
-        "rain rate" => gettext("rain rate"),
-        "light" => gettext("light"),
-        "depth" => gettext("depth"),
-        "volume" => gettext("volume"),
-        "power" => gettext("power"),
-        "energy" => gettext("energy"),
-        "current" => gettext("current"),
-        "voltage" => gettext("voltage"),
-        _ => name.to_owned(),
-    }
-}
-
-fn age(since: Duration) -> String {
-    let minutes = usize::try_from(since.as_secs() / 60).unwrap_or(usize::MAX);
-    match minutes {
-        0 => gettext("Less than a minute ago"),
-        1..60 => ngettext("{n} minute ago", "{n} minutes ago", minutes),
-        _ => ngettext("{n} hour ago", "{n} hours ago", minutes / 60),
-    }
-}
 
 fn battery(level: Option<f64>) -> String {
     match level {
@@ -91,8 +42,6 @@ fn battery(level: Option<f64>) -> String {
 
 /// What the row of a sensor says.
 fn about(sensor: &SensorReading, since: Duration) -> String {
-    let values = sensor.values.iter();
-    let values = values.map(|own| format!("{} {}", measurement(&own.name), value_text(own)));
     let check = match &sensor.check {
         Some(check) => fill(
             &gettext("Its content was checked: {check}"),
@@ -100,356 +49,95 @@ fn about(sensor: &SensorReading, since: Duration) -> String {
         ),
         None => gettext("Unverified: nothing proves that its values arrived well"),
     };
-    let saved = if sensor.saved {
-        gettext("Chosen to be saved")
-    } else {
-        gettext("Not chosen, so it is not saved")
-    };
     [
-        values.collect::<Vec<_>>().join(" · "),
+        values_text(&sensor.values),
         format!("{} · {}", age(since), battery(sensor.battery)),
         check,
-        saved,
+        saved_text(sensor.saved),
     ]
     .join("\n")
 }
 
-/// Asks the daemon to save a sensor or not.
-type Choose = Rc<dyn Fn(SensorKey, bool)>;
+impl Reading for SensorReading {
+    type Key = SensorKey;
 
-struct Entry {
-    row: adw::ActionRow,
-    save: Option<gtk::Switch>,
-    /// So that writing the switch does not ask for anything.
-    quiet: Rc<Cell<bool>>,
-    last: SensorReading,
-    heard: Instant,
-}
+    fn key(&self) -> SensorKey {
+        self.key.clone()
+    }
 
-impl Entry {
-    fn show(&self) {
-        let text = about(&self.last, self.heard.elapsed());
-        if self.row.subtitle().as_deref() == Some(text.as_str()) {
-            return;
-        }
-        self.row.set_subtitle(&text);
-        if let Some(save) = &self.save {
-            // With everything, for who hears the screen.
-            let name = fill(
-                &gettext("Save {sensor}"),
-                &[("sensor", &key_text(&self.last.key))],
-            );
-            save.update_property(&[
-                gtk::accessible::Property::Label(&name),
-                gtk::accessible::Property::Description(&text),
-            ]);
-        }
+    fn title(&self) -> String {
+        key_text(&self.key)
+    }
+
+    fn about(&self, since: Duration) -> String {
+        about(self, since)
+    }
+
+    fn is_saved(&self) -> bool {
+        self.saved
     }
 
     fn set_saved(&mut self, saved: bool) {
-        self.last.saved = saved;
-        if let Some(save) = &self.save {
-            self.quiet.set(true);
-            save.set_active(saved);
-            self.quiet.set(false);
-        }
-        self.show();
+        self.saved = saved;
     }
 }
 
-/// The list of what was heard. It also shows what another computer saves.
-pub struct List {
-    pub root: gtk::Box,
-    rows: gtk::ListBox,
-    entries: RefCell<HashMap<SensorKey, Entry>>,
-    nothing: gtk::Label,
-    others: gtk::Label,
-    heard_others: Cell<u64>,
-    left: gtk::Label,
-    removed: Cell<u64>,
-    lost: gtk::Label,
-    choose: Option<Choose>,
-}
-
-impl List {
-    /// Without `choose`, nothing can be saved from here.
-    #[must_use]
-    pub fn new(choose: Option<Choose>) -> Rc<Self> {
-        let root = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(12)
-            .build();
-        let description = if choose.is_some() {
+/// What the list says. Another computer only gives the ones that it saves.
+#[must_use]
+pub fn words(is_own: bool) -> Words {
+    let description = if is_own {
+        gettext(
+            "Some can be of your neighbors. Only the ones that you choose go to the session. \
+             The identifier does not prove which sensor it is: another one can have the \
+             same, and it can change with the battery.",
+        )
+    } else {
+        gettext("Only the ones that the other computer saves are shown.")
+    };
+    Words {
+        name: "heard-sensors",
+        title: gettext("Sensors that were heard"),
+        description,
+        nothing: |_| {
             gettext(
-                "Some can be of your neighbors. Only the ones that you choose go to the session. \
-                 The identifier does not prove which sensor it is: another one can have the \
-                 same, and it can change with the battery.",
+                "No sensor was heard yet. Many transmit only every few minutes, so this does not \
+                 mean that they are off.",
             )
-        } else {
-            gettext("Only the ones that the other computer saves are shown.")
-        };
-        let title = adw::PreferencesGroup::builder()
-            .title(gettext("Sensors that were heard"))
-            .description(description)
-            .build();
-        let nothing = note(&gettext(
-            "No sensor was heard yet. Many transmit only every few minutes, so this does not \
-             mean that they are off.",
-        ));
-        let rows = gtk::ListBox::builder()
-            .selection_mode(gtk::SelectionMode::None)
-            .css_classes(["boxed-list"])
-            .name("heard-sensors")
-            .visible(false)
-            .build();
-        rows.update_property(&[gtk::accessible::Property::Label(&gettext(
-            "Sensors that were heard",
-        ))]);
-        let [others, left, lost] = [(); 3].map(|()| note(""));
-        lost.add_css_class("error");
-        for widget in [
-            title.upcast_ref::<gtk::Widget>(),
-            nothing.upcast_ref(),
-            rows.upcast_ref(),
-            others.upcast_ref(),
-            left.upcast_ref(),
-            lost.upcast_ref(),
-        ] {
-            root.append(widget);
-        }
-        let list = Rc::new(Self {
-            root,
-            rows,
-            entries: RefCell::default(),
-            nothing,
-            others,
-            heard_others: Cell::default(),
-            left,
-            removed: Cell::default(),
-            lost,
-            choose,
-        });
-        let weak = Rc::downgrade(&list);
-        glib::timeout_add_local(REFRESH, move || match weak.upgrade() {
-            Some(list) => {
-                list.entries.borrow().values().for_each(Entry::show);
-                glib::ControlFlow::Continue
-            }
-            None => glib::ControlFlow::Break,
-        });
-        list
-    }
-
-    fn clear(&self) {
-        for (_, entry) in self.entries.borrow_mut().drain() {
-            self.rows.remove(&entry.row);
-        }
-        self.rows.set_visible(false);
-        self.nothing.set_visible(true);
-        self.heard_others.set(0);
-        self.removed.set(0);
-        for label in [&self.others, &self.left, &self.lost] {
-            label.set_visible(false);
-        }
-    }
-
-    /// Whether the user can choose now.
-    fn set_open(&self, open: bool) {
-        for entry in self.entries.borrow().values() {
-            if let Some(save) = &entry.save {
-                save.set_sensitive(open);
-            }
-        }
-    }
-
-    #[must_use]
-    pub fn len(&self) -> usize {
-        self.entries.borrow().len()
-    }
-
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.len() == 0
-    }
-
-    /// Shows a message in the row of its sensor.
-    pub fn add(&self, message: RadioMessage) {
-        let Some(sensor) = message.sensor else {
-            self.heard_others.set(self.heard_others.get() + 1);
-            let level = message
-                .level_db
-                .map_or_else(|| "?".into(), |level| format!("{level:.1} dB"));
+        },
+        others: |count, level| {
+            let level = level.map_or_else(|| "?".into(), |level| format!("{level:.1} dB"));
             let now = glib::DateTime::now_local().and_then(|time| time.format("%H:%M:%S"));
-            let text = fill(
+            fill(
                 &gettext(
                     "Heard, but not a sensor, such as a remote control: {n}. The last one at \
                      {time}, with a relative level of {level}.",
                 ),
                 &[
-                    ("n", &self.heard_others.get().to_string()),
+                    ("n", &count.to_string()),
                     ("time", &now.map(String::from).unwrap_or_default()),
                     ("level", &level),
                 ],
-            );
-            self.others.set_label(&text);
-            self.others.set_visible(true);
-            return;
-        };
-        let mut entries = self.entries.borrow_mut();
-        if let Some(entry) = entries.get_mut(&sensor.key) {
-            // A message from before a choice does not undo it.
-            let saved = entry.last.saved;
-            entry.last = sensor;
-            entry.last.saved = saved;
-            entry.heard = Instant::now();
-            entry.show();
-            return;
-        }
-        if entries.len() >= MOST_SENSORS {
-            let old = entries.iter().filter(|(_, own)| !own.last.saved);
-            let old = old.min_by_key(|(_, own)| own.heard);
-            // The ones that are saved are fewer than the limit.
-            if let Some(key) = old.map(|(key, _)| key.clone())
-                && let Some(entry) = entries.remove(&key)
-            {
-                self.rows.remove(&entry.row);
-                self.removed.set(self.removed.get() + 1);
-                let text = fill(
-                    &gettext(
-                        "There are too many, so the ones heard the longest ago left the list: \
-                         {n}.",
-                    ),
-                    &[("n", &self.removed.get().to_string())],
-                );
-                self.left.set_label(&text);
-                self.left.set_visible(true);
-            }
-        }
-        let entry = self.entry(sensor);
-        self.rows.append(&entry.row);
-        self.rows.set_visible(true);
-        self.nothing.set_visible(false);
-        entries.insert(entry.last.key.clone(), entry);
+            )
+        },
     }
+}
 
-    fn entry(&self, sensor: SensorReading) -> Entry {
-        let row = adw::ActionRow::builder()
-            .use_markup(false)
-            .title(key_text(&sensor.key))
-            .build();
-        let quiet = Rc::new(Cell::new(false));
-        let save = self.choose.clone().map(|choose| {
-            let save = gtk::Switch::builder()
-                .valign(gtk::Align::Center)
-                .active(sensor.saved)
-                .build();
-            let (key, quiet) = (sensor.key.clone(), Rc::clone(&quiet));
-            save.connect_active_notify(move |save| {
-                if !quiet.get() {
-                    choose(key.clone(), save.is_active());
-                }
-            });
-            let title = gtk::Label::new(Some(&gettext("Save")));
-            row.add_suffix(&title);
-            row.add_suffix(&save);
-            row.set_activatable_widget(Some(&save));
-            save
-        });
-        let entry = Entry {
-            row,
-            save,
-            quiet,
-            last: sensor,
-            heard: Instant::now(),
-        };
-        entry.show();
-        entry
-    }
-
-    fn set_saved(&self, key: &SensorKey, saved: bool) {
-        if let Some(entry) = self.entries.borrow_mut().get_mut(key) {
-            entry.set_saved(saved);
-        }
-    }
-
-    fn show_lost(&self, lost: u64) {
-        let text = gettext("Messages that are not in this list: {n}.");
-        self.lost
-            .set_label(&fill(&text, &[("n", &lost.to_string())]));
-        self.lost.set_visible(true);
-    }
-
-    /// Shows everything that arrives, and returns why it ended.
-    async fn receive(self: &Rc<Self>, daemon: &Daemon, stream: LiveStream) -> String {
-        let (sender, mut records) = mpsc::channel(WAITING);
-        let (missed, mut news) = mpsc::unbounded_channel();
-        let _reception = Reception::start(daemon, stream, move |record| {
-            // Nothing waits for the interface.
-            if let Err(mpsc::error::TrySendError::Full(record)) = sender.try_send(record) {
-                let _ = missed.send(match record {
-                    StreamRecord::Data { .. } => None,
-                    other => Some(other),
-                });
-            }
-        });
-        let (mut late, mut before, mut shown) = (0, 0, 0);
-        let mut reason = String::new();
-        let list = Rc::downgrade(self);
-        loop {
-            let record = records.recv().await;
-            let Some(list) = list.upgrade() else {
-                return reason;
-            };
-            let ended = record.is_none();
-            let mut arrived: Vec<_> = record.into_iter().map(Some).collect();
-            while let Ok(record) = news.try_recv() {
-                arrived.push(record);
-            }
-            for record in arrived {
-                match record {
-                    Some(StreamRecord::Data { data, .. }) => match RadioMessage::decode(&data) {
-                        Ok(message) => list.add(message),
-                        Err(_) => late += 1,
-                    },
-                    None => late += 1,
-                    Some(StreamRecord::Loss(losses)) => before = losses.client,
-                    Some(StreamRecord::End { reason: own }) => reason = own,
-                    Some(StreamRecord::Hello { .. } | StreamRecord::Errors(_)) => {}
-                }
-            }
-            if late + before != shown {
-                shown = late + before;
-                list.show_lost(shown);
-            }
-            if ended {
-                return reason;
-            }
-        }
-    }
+/// What a message is for the list.
+///
+/// # Errors
+///
+/// Fails if it is not valid.
+pub fn read(data: &[u8]) -> Result<Heard<SensorReading>, String> {
+    let message = RadioMessage::decode(data)?;
+    Ok(message
+        .sensor
+        .map_or(Heard::Other(message.level_db), Heard::Reading))
 }
 
 /// The sensors that another computer saves.
 #[must_use]
 pub fn of_another(daemon: &Daemon, stream: LiveStream) -> gtk::Widget {
-    let list = List::new(None);
-    let content = column();
-    let ended = note("");
-    announce_changes(&ended);
-    content.append(&ended);
-    content.append(&list.root);
-    let root = scrolled(&content);
-    let daemon = daemon.clone();
-    let task = glib::spawn_future_local(async move {
-        let reason = list.receive(&daemon, stream).await;
-        let text = fill(
-            &gettext("Reception ended: {reason}"),
-            &[("reason", &reason)],
-        );
-        ended.set_label(&text);
-        ended.set_visible(true);
-    });
-    root.connect_destroy(move |_| task.abort());
-    root.upcast()
+    heard::of_another(daemon, stream, words(false), read)
 }
 
 struct View {
@@ -466,7 +154,7 @@ struct View {
     start: gtk::Button,
     stop: gtk::Button,
     result: gtk::Label,
-    list: Rc<List>,
+    list: Rc<List<SensorReading>>,
 }
 
 /// Fills the page of a bus.
@@ -475,19 +163,19 @@ pub fn view(page: &BusPage) -> gtk::Widget {
     let content = column();
     let view = Rc::new_cyclic(|weak: &std::rc::Weak<View>| {
         let weak = weak.clone();
-        let choose: Choose = Rc::new(move |key, saved| {
+        let choose: Choose<_> = Rc::new(move |key, saved| {
             if let Some(view) = weak.upgrade() {
                 glib::spawn_future_local(async move { view.choose(key, saved).await });
             }
         });
-        View::new(page, &content, List::new(Some(choose)))
+        View::new(page, &content, List::new(words(true), Some(choose)))
     });
     view.connect();
     page.keep(view);
     scrolled(&content).upcast()
 }
 
-fn time_name(seconds: u32) -> String {
+pub fn time_name(seconds: u32) -> String {
     match seconds {
         3600.. => ngettext("{n} hour", "{n} hours", seconds as usize / 3600),
         _ => ngettext("{n} minute", "{n} minutes", seconds as usize / 60),
@@ -545,7 +233,7 @@ fn ending(capture: &SensorsCapture) -> String {
 }
 
 impl View {
-    fn new(page: &BusPage, root: &gtk::Box, list: Rc<List>) -> Self {
+    fn new(page: &BusPage, root: &gtk::Box, list: Rc<List<SensorReading>>) -> Self {
         let group = adw::PreferencesGroup::builder()
             .title(gettext("Receiver"))
             .description(gettext(
@@ -780,7 +468,7 @@ impl View {
         self.list.root.set_visible(true);
         self.stop.set_visible(true);
         focus_new(&self.stop);
-        self.list.receive(&daemon, stream).await;
+        self.list.receive(&daemon, stream, read).await;
         self.stop.set_visible(false);
         let done = daemon
             .call(|client| async move { client.radio_sensors(&bus).await })

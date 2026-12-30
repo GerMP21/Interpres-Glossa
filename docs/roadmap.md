@@ -175,7 +175,7 @@ Nothing before waits for these changes.
 | 92 | [`pc-518-one-wire`](../openspec/changes/pc-518-one-wire/proposal.md) | DS18B20 thermometers through 1-Wire | pc-010, pc-015, pc-210, pc-214, pc-515 |
 | 93 | [`pc-519-pwm-output`](../openspec/changes/pc-519-pwm-output/proposal.md) | PWM signals that stop with their client | pc-010, pc-012, pc-205, pc-214, pc-515 |
 
-Asked for by Germán on 2026-12-26, who also decided two things that day: Modbus TCP is read without listening first, since a network has no shared line, but with a confirmation for each device; and the LoRa board uses the firmware of Meshtastic. The second one needs a small program of ours under GPL-3.0, apart from the rest, which Germán has not confirmed yet.
+Asked for by Germán on 2026-12-26, who also decided two things that day: Modbus TCP is read without listening first, since a network has no shared line, but with a confirmation for each device; and the LoRa board uses the firmware of Meshtastic. The second one needs a small program of ours under GPL-3.0, apart from the rest, which Germán accepted on 2026-12-27.
 
 ## Requirements by milestone
 
@@ -235,7 +235,7 @@ Decided by Germán on 2026-12-25: VMs may run on this PC, one at a time (`pc-900
 
 Decided by Germán on 2026-12-25, later: the repository is public, with its whole history, after they found no conflict for the names in Uruguay. Packages, libraries and releases are still not published.
 
-Decided by Germán on 2026-12-27: the reader of LoRa is a separate program under GPL-3.0-only, in `helpers/`, with its own package ([ADR 0016](adr/0016-the-lora-reader-is-a-separate-gpl-program.md)).
+Decided by Germán on 2026-12-27: the reader of LoRa is a separate program under GPL-3.0-only, in `helpers/`, with its own package ([ADR 0016](adr/0016-the-lora-reader-is-a-separate-gpl-program.md)). On 2026-12-30, that it is built with a simulated board before trying the real ones.
 
 Decided by Germán on 2026-12-28: a Raspberry Pi Pico with the firmware [Pico USB I/O Board](https://github.com/GerMP21/pico-io-bridge) is accepted as a bridge, as the only exception to not using a microcontroller board ([ADR 0017](adr/0017-one-microcontroller-board-is-a-bridge.md), `pc-515`). It is experimental and off by default until the bench. Recording its ADC without stopping is left out, because it needs to write in `/sys`.
 

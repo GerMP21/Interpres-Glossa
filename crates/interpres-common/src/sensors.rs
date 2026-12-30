@@ -11,7 +11,7 @@ use std::io::{self, BufRead, Write};
 
 use interpres_client::{RadioMessage, SensorKey, SensorReading, SensorSummary, SensorValue};
 use jiff::{Timestamp, tz::TimeZone};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
 /// Fields that are a measurement, with their name and their unit here. The source is in
@@ -188,7 +188,16 @@ pub fn write(output: &mut impl Write, time_ns: u64, message: &RadioMessage) -> i
 /// # Errors
 ///
 /// Fails if it cannot be read or a whole line is not valid.
-pub fn read(mut input: impl BufRead, mut each: impl FnMut(Stored)) -> io::Result<u64> {
+pub fn read(input: impl BufRead, each: impl FnMut(Stored)) -> io::Result<u64> {
+    read_lines(input, "sensors", each)
+}
+
+/// The same for the lines of any file, with what it is of for the errors.
+pub(crate) fn read_lines<T: DeserializeOwned>(
+    mut input: impl BufRead,
+    what: &str,
+    mut each: impl FnMut(T),
+) -> io::Result<u64> {
     // Longer than any line that this program writes.
     const LONGEST: u64 = 64 * 1024;
     let mut line = String::new();
@@ -200,7 +209,7 @@ pub fn read(mut input: impl BufRead, mut each: impl FnMut(Stored)) -> io::Result
             break;
         }
         let stored = serde_json::from_str(&line).map_err(|_| {
-            let message = format!("line {number} of the sensors is not valid");
+            let message = format!("line {number} of the {what} is not valid");
             io::Error::new(io::ErrorKind::InvalidData, message)
         })?;
         whole += line.len() as u64;
@@ -233,7 +242,11 @@ pub fn summarize(sensors: &mut Vec<SensorSummary>, reading: &SensorReading) {
 }
 
 /// Adds a value, or puts it in the place of the old one if that is what is wanted.
-fn keep(values: &mut Vec<SensorValue>, new: &SensorValue, replaces: impl Fn(f64) -> bool) {
+pub(crate) fn keep(
+    values: &mut Vec<SensorValue>,
+    new: &SensorValue,
+    replaces: impl Fn(f64) -> bool,
+) {
     let old = values
         .iter_mut()
         .find(|own| own.name == new.name && own.unit == new.unit);

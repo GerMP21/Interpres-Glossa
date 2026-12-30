@@ -9,7 +9,7 @@ default:
     @just --list
 
 # Run every check, fastest first.
-check: fmt reuse docs session-format deny audit clippy no-sim-release test separation
+check: fmt reuse docs session-format deny audit clippy no-sim-release test separation lora-reader
 
 # Check formatting.
 fmt:
@@ -71,6 +71,17 @@ screenshots:
 screenshots-update:
     UPDATE_SCREENSHOTS=1 nice -n 19 cargo test --locked -p glossa --test ui -- tour_pictures
     git status --short crates/glossa/tests/screenshots
+
+# Check the reader of LoRa boards, a separate program under the GPL with its own dependencies.
+# Nothing of the workspace may use it, and it may not use anything of the workspace.
+lora-reader:
+    ! grep -rn 'helpers/' --include=Cargo.toml --include='*.rs' Cargo.toml crates tests
+    ! grep -nE '^(interpres|glossa)|path *=' helpers/lora-reader/Cargo.toml
+    cd helpers/lora-reader && cargo fmt --check
+    cd helpers/lora-reader && cargo deny check bans licenses sources
+    cd helpers/lora-reader && cargo audit {{ audit_flags }}
+    cd helpers/lora-reader && nice -n 19 cargo clippy --all-targets --locked --target-dir ../../target/lora-reader -- -D warnings
+    cd helpers/lora-reader && nice -n 19 cargo test --locked --target-dir ../../target/lora-reader
 
 # Run the daemon, CLI and library tests in an unprivileged container.
 docker-test:

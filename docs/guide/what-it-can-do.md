@@ -28,12 +28,13 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 | See a signal in time | [Capture it and decode I2C, SPI or UART](../protocols/logic-analyzer.md) | An FX2 logic analyzer, or a [Raspberry Pi Pico](../pico.md), which can also wait for some levels |
 | Know whether a remote control transmits, or what interferes | [Measure the levels of a range of frequencies](../protocols/radio.md) | An RTL-SDR receiver |
 | Read a wireless thermometer, a weather station or a tire | [Show the sensors of 433 or 915 MHz, and keep the ones that you choose](read-radio-sensors.md) | An RTL-SDR receiver |
+| Know what a sensor measures some kilometers away | [Receive the nodes of a Meshtastic mesh, and keep the ones that you choose](receive-lora-sensors.md) | Two LoRa boards with that firmware and their antennas |
 | Read a Bluetooth sensor | [Find it, read it and receive notifications](../protocols/ble.md) | The Bluetooth of the computer |
 | Know which WiFi networks reach a place | [List them and follow a signal](../protocols/wifi.md) | The WiFi of the computer |
 | Talk with a board of the network | [Exchange UDP and TCP messages](../protocols/network.md) | The network |
 | Repeat the code of a remote control | [Record it and send it](../protocols/infrared.md) | An infrared transceiver |
 
-Of these, **CAN, Modbus, infrared, the radio receiver, and the CH347 and Raspberry Pi Pico adapters are off** in a new installation. [Turn on](../installation-pc.md#turn-on-what-is-off) the ones that you need.
+Of these, **CAN, Modbus, infrared, the radio receiver, the LoRa boards, and the CH347 and Raspberry Pi Pico adapters are off** in a new installation. [Turn on](../installation-pc.md#turn-on-what-is-off) the ones that you need.
 
 ## With what you obtained
 

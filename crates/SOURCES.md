@@ -23,6 +23,7 @@ The decoders have [their own list](interpres-decoders/SOURCES.md). This one cove
 | `interpres/src/wifi/kernel.rs` | Numbers of the public headers `linux/netlink.h`, `linux/genetlink.h` and `linux/nl80211.h`. |
 | `interpres/src/capture.rs` and the other users of `sigrok-cli` | What version 0.7.2 answers when it runs, also with its driver `ols` against the emulator of the Pico: how many bytes and samples arrive, and that it waits forever without them. |
 | `interpres/src/radio/sensors.rs`, `interpres-common/src/sensors.rs` | What `rtl_433` 25.12 answers when it runs: the names of its fields, from the first line of `-F csv` with `-C si`. What `mic` and `battery_ok` mean is in its [data format](https://triq.org/rtl_433/DATA_FORMAT.html). Its code was not read. |
+| `interpres/src/lora.rs`, `interpres-common/src/lora.rs` | Ours: the lines that `helpers/lora-reader` writes, as [`docs/api.md`](../docs/api.md) and the design of `pc-513` describe them. The definitions of Meshtastic and the code of the helper are GPL-3.0, and are not used here. |
 | `interpres/src/radio.rs` | What `rtl_test` and `rtl_power` 2.0.3 answer when they run. The ranges of the tuners are in the tables below. |
 
 ## Tuners of radio receivers

@@ -13,7 +13,7 @@ use std::{
 };
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
-#[cfg(feature = "radio-spectrum")]
+#[cfg(any(feature = "lora-sensors", feature = "radio-spectrum"))]
 use rustix::process::{Pid, Signal, kill_process};
 
 /// How long [`read_soon`] waits.
@@ -82,7 +82,7 @@ impl Process {
 
     /// Asks it to end, so that it leaves its hardware well. One that does not obey in
     /// 2 seconds is killed.
-    #[cfg(feature = "radio-spectrum")]
+    #[cfg(any(feature = "lora-sensors", feature = "radio-spectrum"))]
     pub fn end(mut self) {
         // It fails if the process already ended.
         let _ = kill_process(Pid::from_child(&self.0), Signal::TERM);

@@ -26,19 +26,22 @@ esac
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-mkdir -p "$work/interpres/interpres" target/alpine-key
-cp -a packaging/alpine/interpres/. "$work/interpres/interpres"
-version=$(sed -n 's/^pkgver=//p' packaging/alpine/interpres/APKBUILD)
+mkdir -p "$work/interpres" target/alpine-key
 SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
 export SOURCE_DATE_EPOCH
-# What Git knows, always with the same bytes for the same files.
-git ls-files -z --cached --others --exclude-standard . |
-    while IFS= read -r -d '' path; do [ ! -f "$path" ] || printf '%s\0' "$path"; done |
-    sort -z |
-    tar --create --no-recursion --transform "s|^|interpres-$version/|S" \
-        --mtime "@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX \
-        --null --files-from=- |
-    gzip --no-name >"$work/interpres/interpres/interpres-$version.tar.gz"
+# What Git knows, always with the same bytes for the same files. The program that reads
+# LoRa boards has its own recipe, since its license is another one.
+for recipe in interpres interpres-lora-reader; do
+    cp -a "packaging/alpine/$recipe" "$work/interpres/$recipe"
+    version=$(sed -n 's/^pkgver=//p' "packaging/alpine/$recipe/APKBUILD")
+    git ls-files -z --cached --others --exclude-standard . |
+        while IFS= read -r -d '' path; do [ ! -f "$path" ] || printf '%s\0' "$path"; done |
+        sort -z |
+        tar --create --no-recursion --transform "s|^|$recipe-$version/|S" \
+            --mtime "@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX \
+            --null --files-from=- |
+        gzip --no-name >"$work/interpres/$recipe/$recipe-$version.tar.gz"
+done
 
 stage=alpine-package
 [ -z "$without_glossa" ] || stage=alpine-package-tools
@@ -59,11 +62,13 @@ docker run --rm --init --user builder \
         fi
         cp /key/interpres-test.rsa.pub /etc/apk/keys
         export PACKAGER_PRIVKEY=/key/interpres-test.rsa REPODEST=/build/packages
-        cd /build/interpres/interpres
-        abuild checksum
-        apkbuild-lint APKBUILD
-        # The image already has what the recipe asks for. It fails if something is missing.
-        abuild -d
+        for recipe in interpres interpres-lora-reader; do
+            cd "/build/interpres/$recipe"
+            abuild checksum
+            apkbuild-lint APKBUILD
+            # The image already has what the recipe asks for. It fails if something is missing.
+            abuild -d
+        done
         abuild -d index
         chmod -R a+rwX /build /key
     '

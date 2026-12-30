@@ -77,7 +77,10 @@ async fn each_bus_has_an_object_with_the_interfaces_of_its_protocol() {
         (I2C, &["Bus", "I2c"][..]),
         ("mcp2221-0001/gpio", &["Bus", "Gpio", "Stream"]),
         ("mcp2221-0001/adc", &["Adc", "Bus"]),
-        ("mcp2221-0001/uart0", &["Bus", "Modbus", "Stream", "Uart"]),
+        (
+            "mcp2221-0001/uart0",
+            &["Bus", "Lora", "Modbus", "Stream", "Uart"],
+        ),
         (CAN, &["Bus", "Can", "Stream"]),
     ] {
         assert_eq!(interfaces(&connection, bus).await, expected, "{bus}");

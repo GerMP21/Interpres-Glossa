@@ -16,6 +16,7 @@ mod infrared;
 mod isobus;
 mod j1939;
 mod logic;
+mod lora;
 mod modbus;
 mod modbus_tcp;
 mod network;
@@ -83,6 +84,9 @@ enum Command {
     /// Measure radio frequencies and read radio sensors, without any way to transmit.
     #[command(subcommand)]
     Radio(radio::Radio),
+    /// Read what LoRa nodes measure, through a board with the Meshtastic firmware.
+    #[command(subcommand)]
+    Lora(lora::Lora),
     /// Read and control GPIO lines.
     #[command(subcommand)]
     Gpio(gpio::Gpio),
@@ -231,6 +235,7 @@ async fn execute(command: &Command, json: bool) -> Result<Report, ApiError> {
         Command::Flash(command) => return flash::execute(&client, command, json).await,
         Command::Logic(command) => return logic::execute(&client, command, json).await,
         Command::Radio(command) => return radio::execute(&client, command, json).await,
+        Command::Lora(command) => return lora::execute(&client, command, json).await,
         Command::Gpio(command) => return gpio::execute(&client, command, json).await,
         Command::Interactive { bus } => return shell::run(&client, bus.as_deref(), json).await,
         Command::Ir(command) => return infrared::execute(&client, command).await,

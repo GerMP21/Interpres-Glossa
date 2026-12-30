@@ -24,6 +24,7 @@ The [session format](session-format/README.md) defines every file and field, so 
 | `captura-1.sr` | What a [logic analyzer](protocols/logic-analyzer.md) captured. PulseView and `sigrok-cli` open it. |
 | `espectro-1.csv` | The levels of a [radio spectrum](protocols/radio.md), which are relative and not calibrated. A spreadsheet opens it. |
 | `sensores-radio-1.jsonl` | The messages of the [radio sensors](protocols/radio.md#sensors) that you chose. Those of others are never there. |
+| `sensores-lora-1.jsonl` | What the [LoRa nodes](protocols/lora.md) that you chose measured. Those of others are never there. |
 | `trafico-1.btsnoop` | The [traffic of a Bluetooth device](protocols/ble.md#record-the-traffic-of-a-device). `btmon` and Wireshark open it. **It can have personal data of whoever uses the device.** |
 | `can0.log` | The frames of a [CAN](protocols/can.md) interface, in the format of `candump`. It only exists if something arrived. |
 

@@ -16,7 +16,7 @@ See `proposal.md` for the reasons. Read in the documentation of Meshtastic, Helt
 | License | Firmware, definitions of the messages and Python library: GPL-3.0 |
 | Region for Uruguay | Not in its list. Argentina, Chile and Brazil use `ANZ`, from 915 to 928 MHz |
 
-**Not known yet:** whether a board with its transmission off still receives, and whether opening the port restarts it. Task 1.2 answers both, before anything is built on them.
+**Not known yet:** whether a board with its transmission off still receives, and whether opening the port restarts it. Task 1.2 answers both. On 2026-12-30 Germán decided not to wait for the boards: the code is built with a fake one, nothing in it assumes either answer, and the manual says that both are not known until 1.2 is done.
 
 The CP210x is already in the table of bridges as a serial port, so the board needs no new rule of udev.
 
@@ -52,13 +52,19 @@ Germán accepted it on 2026-12-27 (ADR 0016).
 
 ### The daemon keeps the port
 
-The daemon opens the serial port, as with any other, with DTR and RTS inactive, and gives it already open to the helper. The helper has no access to other files, no capability and no network. This keeps "Interpres is the sole owner of the hardware", and needs no third exception to the kernel only: the port uses the driver of the kernel.
+The daemon opens the serial port, as with any other, with DTR and RTS inactive, and gives it already open to the helper. The helper gets the port as its input and two pipes, without any other descriptor, environment or capability. This keeps "Interpres is the sole owner of the hardware", and needs no third exception to the kernel only: the port uses the driver of the kernel.
 
 ### What the helper can say to the board
 
-A closed type with two orders: ask for the state (`want_config_id`) and keep the connection. The type for sending a packet is not in the helper: the definitions are reduced to the messages that are used. A test goes through every order and checks the bytes.
+A closed type with two orders: ask for the state (`want_config_id`) and keep the connection. **The second one is always empty**: the firmware takes a heartbeat whose number is 1 as an order to announce itself by radio (read in its source on 2026-12-30), so the helper has no way to put a number in it. The type for sending a packet is not in the helper: the definitions are reduced to the messages that are used. A test goes through every order and checks the bytes.
 
-These bytes go to the board through USB, and not to a circuit, so they need neither a voltage nor a password. The user chooses the port, and the session records that it was opened for this.
+The state is asked for once. If the board says that it restarted before it answered, which opening the port could cause, it is asked again, since that board never got the first one. If it restarts later, the reception ends as incomplete.
+
+These bytes go to the board through USB, and not to a circuit, so they need neither a voltage nor a password. They still go through the single authorization point, with the permission to read, and the intent is recorded before the first byte. The user chooses the port, and the session records that it was opened for this.
+
+If the state does not arrive in 20 seconds, the daemon stops the helper, releases the port and says that nothing answered as a Meshtastic board. That limit is ours: task 1.2 says how long a real one takes.
+
+The helper always ends with a line that says why: the board was disconnected, restarted or stopped taking orders, or the error of the system. If that line is missing, the helper itself failed, and the reception is incomplete too.
 
 ### What the helper lets out
 
@@ -84,7 +90,7 @@ A fake board speaks through a pseudoterminal, with messages made by a program in
 
 ## Risks / Trade-offs
 
-- [The board stops receiving when its transmission is off] → Task 1.2 finds it out first. If so, the page recommends `CLIENT_MUTE` and says that it still transmits.
+- [The board stops receiving when its transmission is off] → Task 1.2 finds it out. If so, the page recommends `CLIENT_MUTE` and says that it still transmits.
 - [Meshtastic changes its messages] → Unknown fields are ignored, the version of the firmware is recorded, and the page says which one was tried.
 - [Only Meshtastic nodes are heard] → Said on the first line of the page and in the questions. The spectrum shows the others.
 - [The wrong region breaks the rules of the country] → Interpres does not suggest one for Uruguay. The user confirms it with the regulator, URSEC.

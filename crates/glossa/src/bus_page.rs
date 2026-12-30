@@ -21,7 +21,7 @@ use crate::{
     error_view::ErrorView,
     gpio, i2c, infrared,
     lease::Lease,
-    logic, modbus, onewire, pwm, sensors, spectrum, spi,
+    logic, lora, modbus, onewire, pwm, sensors, spectrum, spi,
     text::{self, Protocol, fill, gettext},
     uart,
 };
@@ -162,6 +162,7 @@ impl BusPage {
             Protocol::Infrared => infrared::view(&page),
             Protocol::Radio => spectrum::view(&page),
             Protocol::Sensors => sensors::view(&page),
+            Protocol::Lora => lora::view(&page),
         };
         own.body.set_child(Some(&body));
         let any = writes || !own.options.borrow().is_empty();

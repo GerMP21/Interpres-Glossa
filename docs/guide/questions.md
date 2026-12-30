@@ -25,7 +25,9 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 **Can it receive my 433 MHz sensors?** Many of them, with an RTL-SDR: [read radio sensors](read-radio-sensors.md). It also hears those of your neighbors, and never keeps them unless you choose them.
 
-**And LoRa?** Not what it says. The RTL-SDR [shows that something transmits](look-at-the-radio-spectrum.md), and at which frequency.
+**And LoRa?** What the sensors of a Meshtastic mesh measure, with [a board of that kind](receive-lora-sensors.md). Not LoRaWAN nor other devices: of those, the RTL-SDR only [shows that something transmits](look-at-the-radio-spectrum.md), and at which frequency.
+
+**Does Interpres transmit by LoRa?** It never asks the board to. But the board is part of a mesh and [can do it by itself](../protocols/lora.md#your-board-can-transmit).
 
 **Can I connect my handheld radio to it?** Never by cable: a transmitter destroys the receiver. Through the air, from some meters away, the spectrum shows it.
 

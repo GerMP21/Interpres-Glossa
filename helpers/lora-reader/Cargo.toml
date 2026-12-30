@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: GPL-3.0-only
+
+# Outside the workspace of Interpres on purpose, since its license is another one.
+[workspace]
+
+[package]
+name = "interpres-lora-reader"
+description = "Reads the telemetry that a Meshtastic board receives, without any way to transmit"
+version = "0.1.0-dev"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+rustix = { version = "1", features = ["event"] }
+serde_json = "1"
+
+[dev-dependencies]
+rustix = { version = "1", features = ["fs", "pty", "termios"] }
+
+[lints.rust]
+unsafe_code = "forbid"

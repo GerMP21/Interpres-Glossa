@@ -30,6 +30,8 @@ pub mod jobs;
 pub mod live;
 #[cfg(feature = "logic-analyzer")]
 pub mod logic;
+#[cfg(feature = "lora-sensors")]
+pub mod lora;
 mod losses;
 #[cfg(feature = "modbus")]
 pub mod modbus;

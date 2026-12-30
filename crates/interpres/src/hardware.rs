@@ -21,6 +21,8 @@ use crate::can;
 use crate::infrared;
 #[cfg(feature = "logic-analyzer")]
 use crate::logic;
+#[cfg(feature = "lora-sensors")]
+use crate::lora;
 #[cfg(feature = "radio-spectrum")]
 use crate::radio;
 use crate::{adc, devices::Node, discovery::Label, gpio, i2c, onewire, pwm, spi, uart, wifi};
@@ -57,6 +59,9 @@ pub struct Adapters {
     /// Which programs use a radio receiver.
     #[cfg(feature = "radio-spectrum")]
     pub radio: Arc<dyn Fn(&Node) -> radio::Source + Send + Sync>,
+    /// The program that reads a LoRa board.
+    #[cfg(feature = "lora-sensors")]
+    pub lora: lora::Reader,
     /// Reaches the program that reads the Bluetooth traffic.
     #[cfg(feature = "ble-capture")]
     pub traffic: crate::traffic::Connect,
@@ -87,6 +92,8 @@ impl Adapters {
             logic: Arc::new(logic::Source::of),
             #[cfg(feature = "radio-spectrum")]
             radio: Arc::new(radio::Source::usb),
+            #[cfg(feature = "lora-sensors")]
+            lora: lora::Reader::default(),
             #[cfg(feature = "ble-capture")]
             traffic: Arc::new(crate::traffic::helper),
             wifi: Arc::new(wifi::kernel_signals),

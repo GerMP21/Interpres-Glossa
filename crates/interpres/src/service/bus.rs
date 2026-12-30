@@ -154,6 +154,7 @@ pub struct Enabled {
     pub infrared: bool,
     pub spectrum: bool,
     pub sensors: bool,
+    pub lora: bool,
 }
 
 /// The published objects, and what was last announced about each one.
@@ -241,6 +242,12 @@ impl Objects {
             Protocol::Uart => {
                 let port = uart::Uart::new(context.clone(), bus.clone());
                 server.at(path.as_str(), port).await?;
+                #[cfg(feature = "lora-sensors")]
+                {
+                    let enabled = self.enabled.lora;
+                    let lora = super::lora::Lora::new(context.clone(), bus.clone(), enabled);
+                    server.at(path.as_str(), lora).await?;
+                }
                 #[cfg(feature = "modbus")]
                 {
                     let enabled = self.enabled.modbus;
@@ -321,6 +328,8 @@ impl Objects {
                 server.remove::<spi::Spi, _>(path.as_str()).await?
             }
             Protocol::Uart => {
+                #[cfg(feature = "lora-sensors")]
+                server.remove::<super::lora::Lora, _>(path.as_str()).await?;
                 #[cfg(feature = "modbus")]
                 server
                     .remove::<super::modbus::Modbus, _>(path.as_str())

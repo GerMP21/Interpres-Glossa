@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# shellcheck shell=bash disable=SC2034,SC2154,SC2164 # makepkg reads and defines them, and stops at any failure.
+#
+# Built by ../build, as the others. It is apart because this program has another license,
+# and nothing else of Interpres contains it.
+
+pkgname=interpres-lora-reader
+pkgver=0.1.0dev
+pkgrel=1
+pkgdesc='Reads what a Meshtastic board receives, for Interpres'
+arch=(x86_64 aarch64)
+license=(GPL-3.0-only)
+depends=(glibc libgcc)
+makedepends=(cargo cargo-auditable python)
+optdepends=('interpres: the program that uses it')
+options=(!debug !lto)
+source=("$pkgname-$pkgver.tar.gz")
+# ../build writes the real one in its copy.
+sha256sums=(SKIP)
+
+prepare() {
+    cd "$pkgname-$pkgver/helpers/lora-reader"
+    export CARGO_HOME=${CARGO_HOME:-$srcdir/cargo}
+    cargo fetch --locked --target "$CARCH-unknown-linux-gnu"
+}
+
+build() {
+    cd "$pkgname-$pkgver/helpers/lora-reader"
+    export CARGO_HOME=${CARGO_HOME:-$srcdir/cargo} CARGO_TARGET_DIR=target
+    # The path of this directory would make two builds different.
+    export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$srcdir=/src --remap-path-prefix=$CARGO_HOME=/cargo"
+    cargo auditable build --frozen --release
+    python3 -I ../../packaging/notices "$pkgname" "$CARCH-unknown-linux-gnu" >"$pkgname.notices"
+}
+
+package() {
+    cd "$pkgname-$pkgver/helpers/lora-reader"
+    install -Dm755 -t "$pkgdir/usr/bin" "target/release/$pkgname"
+    install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" ../../LICENSES/GPL-3.0-only.txt
+    install -Dm644 "$pkgname.notices" "$pkgdir/usr/share/licenses/$pkgname/THIRD-PARTY-$pkgname.txt"
+}

@@ -34,6 +34,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 - [Look at a signal](guide/look-at-a-signal.md)
 - [Look at the radio spectrum](guide/look-at-the-radio-spectrum.md)
 - [Read radio sensors](guide/read-radio-sensors.md)
+- [Receive LoRa sensors](guide/receive-lora-sensors.md)
 - [Deliver a report](guide/deliver-a-report.md)
 - [Guide somebody remotely](guide/guide-somebody-remotely.md)
 
@@ -82,6 +83,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 - [Modbus](protocols/modbus.md)
 - [Logic analyzer](protocols/logic-analyzer.md)
 - [Radio](protocols/radio.md)
+- [LoRa](protocols/lora.md)
 - [Bluetooth Low Energy](protocols/ble.md)
 - [WiFi](protocols/wifi.md)
 - [UDP and TCP](protocols/network.md)

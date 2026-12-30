@@ -16,8 +16,9 @@ pub struct Stream {
 #[interface(name = "eco.interpres.Stream")]
 impl Stream {
     /// Gives a socket with what arrives on a bus that some client captures. Any
-    /// number of clients can look at it, and none can alter it. Of radio sensors, only
-    /// the client that has the receiver sees the ones that nobody chose to save.
+    /// number of clients can look at it, and none can alter it. Of radio sensors
+    /// and LoRa nodes, only the client that has the bus sees the ones that nobody chose to
+    /// save.
     async fn subscribe(
         &self,
         #[zbus(header)] header: Header<'_>,

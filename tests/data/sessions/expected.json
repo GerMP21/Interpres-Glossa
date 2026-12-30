@@ -147,5 +147,35 @@
         "not_stored": 3
       }
     }
+  },
+  "lora": {
+    "format": 2,
+    "state": "closed",
+    "operations": 3,
+    "losses": 0,
+    "writes": 0,
+    "unknown": 0,
+    "problem": null,
+    "nodes": {
+      "sensores-lora-1.jsonl": {
+        "!a1b2c3d4": {
+          "messages": 3,
+          "repeated": 0,
+          "last": {
+            "temperature °C": 20.9,
+            "humidity %": 41.0,
+            "pressure hPa": 1013.4
+          }
+        },
+        "!0badcafe": {
+          "messages": 1,
+          "repeated": 1,
+          "last": {
+            "voltage V": 12.6,
+            "current mA": 350.0
+          }
+        }
+      }
+    }
   }
 }

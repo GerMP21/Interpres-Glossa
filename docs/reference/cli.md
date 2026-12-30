@@ -26,6 +26,7 @@ Commands:
   flash         Identify and copy flash memories, without any way to erase or program them
   logic         Capture signals with a logic analyzer
   radio         Measure radio frequencies and read radio sensors, without any way to transmit
+  lora          Read what LoRa nodes measure, through a board with the Meshtastic firmware
   gpio          Read and control GPIO lines
   adc           Measure voltages
   onewire       Find 1-Wire devices and read DS18B20 thermometers
@@ -737,6 +738,76 @@ Options:
 
   -h, --help
           Print help
+```
+
+## interpres-cli lora
+
+```text
+Read what LoRa nodes measure, through a board with the Meshtastic firmware
+
+Usage: interpres-cli lora [OPTIONS] <COMMAND>
+
+Commands:
+  show     Ask a board for its state: region, settings and whether it transmits by itself
+  sensors  Read what the nodes of the mesh measure. Only the ones that you name with `--save` go to the session
+  help     Print this message or the help of the given subcommand(s)
+
+Options:
+      --json
+          Write the result as JSON
+
+  -h, --help
+          Print help
+```
+
+## interpres-cli lora show
+
+```text
+Ask a board for its state: region, settings and whether it transmits by itself.
+
+This sends a few bytes through the port, so choose the one of the board.
+
+Usage: interpres-cli lora show [OPTIONS] <BUS>
+
+Arguments:
+  <BUS>
+          Serial port of the board from `bridges`, such as `cp210x-usb1-3/uart0`
+
+Options:
+      --json
+          Write the result as JSON
+
+  -h, --help
+          Print help (see a summary with '-h')
+```
+
+## interpres-cli lora sensors
+
+```text
+Read what the nodes of the mesh measure. Only the ones that you name with `--save` go to the session.
+
+This sends a few bytes through the port, so choose the one of the board.
+
+Usage: interpres-cli lora sensors [OPTIONS] <BUS>
+
+Arguments:
+  <BUS>
+          Serial port of the board from `bridges`, such as `cp210x-usb1-3/uart0`
+
+Options:
+      --json
+          Write the result as JSON
+
+      --save <SAVE>
+          Node to save, as it is shown, such as `!a1b2c3d4`. The `!` can be missing. It can be repeated
+
+      --time <TIME>
+          How long, such as 5m or 2h, up to 24h
+
+          [default: 30m]
+
+  -h, --help
+          Print help (see a summary with '-h')
 ```
 
 ## interpres-cli gpio

@@ -109,7 +109,7 @@ fn gain(text: &str) -> Result<Gain, String> {
     Ok(Gain::Tenths((gain * 10.0).round() as i32))
 }
 
-fn duration(text: &str) -> Result<u32, String> {
+pub fn duration(text: &str) -> Result<u32, String> {
     let units = [("s", 1), ("m", 60), ("h", 3600)];
     let seconds = with_unit(text, &units, "write a number with s, m or h, such as 30s")?;
     u32::try_from(seconds).map_err(|_| "it is out of range".into())

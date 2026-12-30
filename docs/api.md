@@ -36,7 +36,7 @@ busctl --system call eco.interpres /eco/interpres eco.interpres.Daemon GetCapabi
 ```
 
 ```
-(qq)sa(sssssa(sss)a(sss))a(sssu)a(ss)a(ussuas) 1 0 "0.1.0-dev" 0 0 12 "usb_bridges" "on" "logic_analyzer" "on" "ble" "on" "ble_capture" "off" "ch347" "off" "pico" "off" "net_api" "off" "can_listen" "off" "modbus_read" "off" "ir" "off" "radio_spectrum" "off" "radio_sensors" "off" 0
+(qq)sa(sssssa(sss)a(sss))a(sssu)a(ss)a(ussuas) 1 0 "0.1.0-dev" 0 0 13 "usb_bridges" "on" "logic_analyzer" "on" "ble" "on" "ble_capture" "off" "ch347" "off" "pico" "off" "net_api" "off" "can_listen" "off" "modbus_read" "off" "ir" "off" "radio_spectrum" "off" "radio_sensors" "off" "lora_sensors" "off" 0
 ```
 
 In order: API version, program version, [bridges](#bridges) with their buses and limits, the [state of each bus](#using-a-bus), flags (name and state), and the last 20 [USB power problems](#usb-power). Here no bridge is connected.
@@ -167,6 +167,25 @@ During a capture the session cannot be closed. Releasing the bus or leaving D-Bu
 - A reception of sensors lasts up to 24 hours, and saves up to 64 of them. **Only the caller sees the ones that nobody chose.** Whoever subscribes to the bus, also through the network, gets the messages of the chosen ones.
 - The socket ends with the capture. **An incomplete one is a result, not an error:** look at `GetResult` or `GetSensors`.
 - Say that the receiver can have produced a frequency if it is marked, and never that nothing transmits. A sensor that is not heard can be working.
+- Releasing the bus or leaving D-Bus stops it. Meanwhile the session cannot be closed.
+
+## LoRa
+
+`eco.interpres.Lora`, on the buses of serial ports, receives what the nodes of a Meshtastic mesh measure, through a [board](protocols/lora.md) that is connected to the port and that the caller acquired. It is disabled unless the flag `lora_sensors` is on, and it needs the program `interpres-lora-reader`.
+
+| Method | Arguments | Result |
+|---|---|---|
+| `Describe` | None | What the board says about itself: its identifier, firmware, role, region, preset, width in kilohertz, spread factor, coding rate, slot, frequency in megahertz, and whether it transmits: `on`, `off` or `unknown`. A text is empty and a number is 0 if it did not say it. The port is free afterwards. |
+| `Receive` | Seconds, and identifiers of the nodes to save from the start | Session, file, the board, and a socket with the [live data](stream.md) |
+| `Choose` | Identifier of a node, such as `!a1b2c3d4`, and whether to save it | Nothing. Its messages are saved or not from then on, and the choice is recorded. |
+| `GetResult` | None | How the last reception ended: session, file, board, request, the saved nodes with their first, last, lowest and highest values, messages that were saved, of nodes that nobody chose, of something else, damaged and not stored, whether it is complete, SHA-256, and the problem with what to do |
+| `Stop` | None | Nothing, once it is recorded |
+
+- **`Describe` and `Receive` send a few bytes through the port to ask for the state,** so tell the user to choose the port of the board. They need no voltage and no confirmation, because nothing in the board changes. They are recorded before being sent, and never repeated. If nothing answers as a board in 20 seconds, the error is `no_response`.
+- **Nothing makes the board transmit, and nothing prevents it.** If `transmission` is `on`, say that the board transmits by itself.
+- A reception lasts up to 24 hours, and saves up to 64 nodes. **Only the caller sees the ones that nobody chose.** Whoever subscribes to the bus, also through the network, gets the messages of the chosen ones.
+- It ends if the board restarts or is disconnected. **An incomplete one is a result, not an error:** look at `GetResult`.
+- Say that the signal is the one of the last node if `hops` is not 0, and that a node was not heard, never that it is off.
 - Releasing the bus or leaving D-Bus stops it. Meanwhile the session cannot be closed.
 
 ## GPIO

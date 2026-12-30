@@ -138,6 +138,18 @@ The object of each bus, such as `/eco/interpres/Bus/mcp2221_2d0001_2fi2c`
 | method | `GetProgress` |  | `(tt)` |
 | method | `Stop` |  |  |
 
+## eco.interpres.Lora
+
+The object of each bus, such as `/eco/interpres/Bus/mcp2221_2d0001_2fi2c`
+
+| | Name | Receives | Returns |
+|---|---|---|---|
+| method | `Describe` |  | `(sssssuuuuds)` |
+| method | `Receive` | request `(uas)` | `(ss(sssssuuuuds))`, `h` |
+| method | `Choose` | node `s`, saved `b` |  |
+| method | `GetResult` |  | `(ss(sssssuuuuds)(uas)a(ssuua(sds)a(sds)a(sds)a(sds))uuuuubsss)` |
+| method | `Stop` |  |  |
+
 ## eco.interpres.Modbus
 
 The object of each bus, such as `/eco/interpres/Bus/mcp2221_2d0001_2fi2c`

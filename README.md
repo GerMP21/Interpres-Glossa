@@ -179,6 +179,7 @@ It works with the chips CP210x, CH340, FTDI and some of MaxLinear. `interpres-cl
 | Modbus TCP (off) | The network of the computer | Simulated |
 | Radio spectrum (off) | An RTL-SDR receiver, and the package `rtl-sdr` | Simulated, and tried once with a real receiver |
 | Radio sensors of 433 and 915 MHz (off) | The same receiver, and also the package `rtl_433` | Simulated. A real receiver heard none yet |
+| Sensors of a Meshtastic mesh, through LoRa (off) | A board with that firmware, such as the Heltec WiFi LoRa 32 V3, its antenna, and the package `interpres-lora-reader`. [The board transmits by itself](docs/protocols/lora.md#your-board-can-transmit) | Simulated |
 | Bluetooth LE | The Bluetooth of the computer | Simulated and virtual machine |
 | WiFi, UDP and TCP | The network of the computer | Simulated |
 
@@ -338,10 +339,13 @@ These parts have their own license:
 | Directory | Content | License |
 |---|---|---|
 | `kernel/` | Kernel modules and patches. The CH347 driver is by Alexey Starikovskiy. | GPL-2.0-only; new drivers and device tree overlays, GPL-2.0-only OR MIT |
+| `helpers/lora-reader/` | Reader of the LoRa boards, a separate program | GPL-3.0-only |
 | `docs/session-format/` | Specification of the session format | CC-BY-4.0 |
 | `tests/data/` | Sample traffic and sessions | CC0-1.0 |
 
-To capture with a logic analyzer, Interpres runs `sigrok-cli`, and for the radio receiver, `rtl_test`, `rtl_power` and `rtl_433`. They are separate programs under the GPL that you install yourself. They are not part of this project, and everything else works without them.
+To capture with a logic analyzer, Interpres runs `sigrok-cli`, and for the radio receiver, `rtl_test`, `rtl_power` and `rtl_433`. They are separate programs under the GPL that you install yourself. They are not part of this project, and everything else works without them. The reader of the LoRa boards, `interpres-lora-reader`, is another separate and optional program. It is ours, and under GPL-3.0-only.
+
+Meshtastic® is a registered trademark of Meshtastic LLC. This project is not affiliated with it nor endorsed by it.
 
 Each file states its license in an SPDX header or in `REUSE.toml`. Full texts are in `LICENSES/`. [`crates/SOURCES.md`](crates/SOURCES.md) says where the data and formats that we did not invent come from.
 

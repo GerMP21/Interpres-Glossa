@@ -27,9 +27,12 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 | **JEDEC ID** | The numbers with which a flash memory says what it is |
 | **Listen-only** | A mode of the CAN controller in which it transmits nothing |
 | **Loop of 4 to 20 mA** | Two wires where a sensor says its value with a current. With 0 mA, something is disconnected |
+| **LoRa** | A way of sending little data by radio, very far and with little power |
 | **Master** | On Modbus or I2C, the one that asks. An RS-485 network must have only one |
+| **Meshtastic** | A free firmware with which LoRa boards form a network and repeat the messages of each other. It is a trademark of Meshtastic LLC, which has no relation to this project |
 | **Modbus TCP** | The same questions and answers, over a network cable or WiFi |
 | **Modbus RTU** | The language of many PLCs, inverters and meters, over RS-485 |
+| **Node** | Each board of a mesh |
 | **PGN** | In J1939, the number of a message |
 | **polkit** | The service of Linux that asks for your password for a certain action |
 | **Pull-up** | A resistor that keeps a line high when nobody uses it. I2C needs two |

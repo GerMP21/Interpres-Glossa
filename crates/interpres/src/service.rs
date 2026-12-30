@@ -17,6 +17,8 @@ mod i2c;
 mod infrared;
 #[cfg(feature = "logic-analyzer")]
 mod logic;
+#[cfg(feature = "lora-sensors")]
+mod lora;
 #[cfg(feature = "modbus")]
 mod modbus;
 #[cfg(feature = "modbus")]
@@ -108,8 +110,8 @@ struct Context {
     captures: Captures,
     copies: Jobs<FlashProgress>,
     signals: Jobs<LogicProgress>,
-    /// Radio receivers that are being asked something.
-    #[cfg(feature = "radio-spectrum")]
+    /// Radio receivers and boards that are being asked something.
+    #[cfg(any(feature = "lora-sensors", feature = "radio-spectrum"))]
     receivers: Jobs<()>,
     network: crate::network::Network,
     #[cfg(feature = "modbus")]
@@ -198,7 +200,7 @@ impl Context {
     /// Ends whatever takes a bus for a long time, once it is recorded.
     async fn stop_work(&self, bus: &str) {
         // First, since it can be about to start a capture.
-        #[cfg(feature = "radio-spectrum")]
+        #[cfg(any(feature = "lora-sensors", feature = "radio-spectrum"))]
         self.receivers.stop(bus).await;
         self.captures.stop(bus).await;
         self.copies.stop(bus).await;
@@ -303,6 +305,20 @@ impl Context {
         let session = self.operator.session(bus).await?;
         self.authorizer
             .permit(connection, header, &label, bus, Some(voltage), session)
+            .await
+    }
+
+    /// The only way to obtain permission to ask a LoRa board for its state.
+    #[cfg(feature = "lora-sensors")]
+    async fn permit_board(
+        &self,
+        connection: &Connection,
+        header: &Header<'_>,
+        bus: &str,
+    ) -> Result<crate::authorization::BoardPermission, ApiError> {
+        let session = self.operator.session(bus).await?;
+        self.authorizer
+            .permit_board(connection, header, bus, session)
             .await
     }
 
@@ -752,6 +768,7 @@ impl Service {
             infrared: is_on("ir"),
             spectrum: is_on("radio_spectrum"),
             sensors: is_on("radio_sensors"),
+            lora: is_on("lora_sensors"),
         };
         #[cfg(feature = "net-api")]
         #[cfg(feature = "modbus")]
@@ -806,7 +823,7 @@ impl Service {
             captures: Captures::default(),
             copies: Jobs::new("A memory is being copied on this bus. Nothing was sent"),
             signals: Jobs::new("The analyzer is already in use"),
-            #[cfg(feature = "radio-spectrum")]
+            #[cfg(any(feature = "lora-sensors", feature = "radio-spectrum"))]
             receivers: Jobs::new("The receiver is already in use"),
             #[cfg(feature = "ble")]
             radio,

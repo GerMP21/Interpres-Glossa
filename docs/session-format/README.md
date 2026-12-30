@@ -18,6 +18,7 @@ A session is one directory. Its name is the `id` of the session. All the text is
 | `trafico-N.btsnoop` | If the traffic of a Bluetooth device was captured | Its packets, in the format of `btmon`, which `btsnoop(7)` describes, with the type 2001 of Linux. N starts at 1. It never has packets of other devices nor of a pairing. The operation `ble.capture` says how many are not there. |
 | `espectro-N.csv` | If the levels of radio frequencies were measured | [Every sweep](#spectrum), as text. N starts at 1. The operation `radio.spectrum` says how it was measured and whether it is complete. |
 | `sensores-radio-N.jsonl` | If the messages of a radio sensor were saved | [One line for each message](#radio-sensors) of the sensors that the user chose. N starts at 1. The operation `radio.sensors` says how they were received and whether it is complete. |
+| `sensores-lora-N.jsonl` | If the messages of a LoRa node were saved | [One line for each message](#lora-nodes) of the nodes that the user chose. N starts at 1. The operation `lora.sensors` says how they were received and whether it is complete. |
 | `flancos-N.csv` | If the edges of GPIO lines were watched and there was one | [Every edge](#edges), as text. N starts at 1. The operation `gpio.edges` says how many there are and what was lost. |
 | `<interface>.log` | If a CAN interface received something | Its frames, in the format of `candump -L` |
 
@@ -56,7 +57,7 @@ The names are in Spanish and do not change with the language of the program. Oth
 | `operations` | integer | 1 | Number of `operation` records |
 | `losses` | integer | 1 | Number of `loss` records |
 | `writes` | integer | 2 | Number of writes: `operation` records that have `intent`, except the ones that `requests` counts |
-| `requests` | integer | 2 | Number of `operation` records of `modbus.read`, `flash.identify`, `flash.dump` and `ble.subscribe`. They only read, but something had to be sent to the circuit or the device. |
+| `requests` | integer | 2 | Number of `operation` records of `modbus.read`, `flash.identify`, `flash.dump`, `ble.subscribe`, `lora.open`, `onewire.search` and `onewire.measure`. They only read, but something had to be sent to the circuit or the device. |
 | `discarded_bytes` | integer | 1 | Bytes of the incomplete last lines that a crash left. They are not in the files any more. |
 | `computer` | table | 2 | Where it was recorded |
 | `flags` | table | 2 | State of each flag of the program, by its name: `on`, `off` or `not_compiled` |
@@ -177,6 +178,9 @@ Something that was done. It has the fields of a request and these:
 | `radio.spectrum` | `low_hz`, `high_hz`: range, `step_hz`: largest distance between two levels, `gain_db`: gain that was chosen, or `null` if the receiver chose it, and then its levels cannot be compared with those of another capture, `seconds`: how long to measure, `file`: where the levels are | `complete`: whether it lasted what was asked for and the file has every sweep that arrived, `stopped`: whether the user ended it, `sweeps`: how many the file has, `cut`: how many were discarded because a part was missing, `not_stored`: how many the disk had no time for, `sha256`: hash of the file, `tuner`: what the receiver says that it has, `range_checked`: whether it is known what that tuner reaches, `program`: the one that measured, `program_sha256`: its hash, since it does not say its version, `floor_db`: median of the highest level of each frequency, `peaks`: list, from the strongest, of the frequencies that were 6 dB or more over it, up to 10. Each one has `hz`, `level_db`: its highest level, and `doubtful`: whether the receiver itself can have produced it. The first sweep does not count for `floor_db` nor `peaks`. |
 | `radio.sensors` | `frequency_hz`: center of what was heard, `gain_db`: gain that was chosen, or `null` if the receiver chose it, `seconds`: how long to listen, `chosen`: list of the sensors that were saved from the start, each with `model`, `id` and `channel`, which are `null` if it sends none, `file`: where their messages are | `complete`: whether it lasted what was asked for and the file has every message of the chosen sensors, `stopped`: whether the user ended it, `saved`: how many messages the file has, `not_chosen`: how many were of sensors that nobody chose, `others`: how many were of something that is not a sensor, such as a remote control, `not_understood`: how many were discarded because they were cut or not valid, `not_stored`: how many the disk had no time for, `sha256`: hash of the file, `tuner`, `range_checked`, `program` and `program_sha256`: as in `radio.spectrum`, `sensors`: list of the ones in the file, each with `model`, `id`, `channel`, `messages`: how many, `unverified`: how many of them have no check of their content, and `values`: list with `name`, `unit`, `first`, `last`, `lowest` and `highest`. **Nothing says which other sensors were near.** |
 | `radio.choose` | `model`, `id`, `channel`: a sensor, `saved`: whether its messages are saved from then on | |
+| `lora.open` | `baud`, `format`: of the serial port of the board | `board`: what the board said: `node`: its identifier, `firmware`, `role`, `region`: empty if it has none, `preset`: empty if the next three were chosen by hand, `bandwidth_khz`, `spread_factor`, `coding_rate`, `slot` and `frequency_mhz`, which are 0 if it did not say them, and `transmission`: `on`, `off` or `unknown`. **With `on`, the board transmits by itself.** Its state was asked for, and nothing else. |
+| `lora.sensors` | `seconds`: how long to listen, `chosen`: list of the identifiers of the nodes that were saved from the start, `file`: where their messages are | `complete`: whether it lasted what was asked for and the file has every message of the chosen nodes that the board gave, `stopped`: whether the user ended it, `saved`: how many messages the file has, `not_chosen`: how many were telemetry of nodes that nobody chose, `others`: how many were of something else, such as texts between people, `damaged`: how many were discarded because they were not whole, `not_stored`: how many the disk had no time for, `sha256`: hash of the file, `board`: as in `lora.open`, at the end, `nodes`: list of the ones in the file, each with `node`, `name` or `null`, `messages`: how many, `repeated`: how many of them other nodes repeated, and `values`: as in `radio.sensors`. **Nothing says which other nodes were near.** |
+| `lora.choose` | `node`: its identifier, `saved`: whether its messages are saved from then on | |
 | `gpio.lines` | | |
 | `gpio.get` | `line`: number | `line`, `high`: whether its level is high |
 | `gpio.set` | `line`, `high` | `line`, `high`: the level that was set |
@@ -222,7 +226,7 @@ Something that was done. It has the fields of a request and these:
 | `ble.capture` | `device`: address, `seconds`: most time that was asked for, `file`: where the packets are | `packets`: how many the file has, with the state of the radio, `others`: how many were left out because they are of other devices or nobody can tell, `keys`: how many because they can carry keys, `lost`: how many the computer discarded, `sha256`: hash of the file, `was_connected`: whether the device was already connected, and then the packets of that connection are among `others`, `end`: `stopped` by the user, `time`, `size` or `failed` |
 | `ble.disconnect` | `device` | `closed`: whether the connection was ended. If not, another program had made it. |
 
-The `written` of `i2c.read` is the register that was asked for, and it is not a write. The `written` of `onewire.measure` is two messages of ten bytes, the second one after the measurement, and there is a reset of the bus before each one. The one of `onewire.search` is only the command: it is sent several times for each device, after a reset, and what follows it depends on the answers. `i2c.chip` sends nothing: it says how to understand the reads that follow at that address, and nobody checked it. `loop.declare` sends nothing either: it says that the voltages of that input are the ones over the resistor of a loop of 4 to 20 mA. **With `corrects`, it is also for the voltages that were read since the last one without it,** and the voltages themselves never change. `read` of `spi.transfer` is what arrived while `written` was sent, byte by byte, and it does not prove that a chip answered. If `samples` of the result of `logic.capture`, `packets` of `ble.capture`, `sweeps` of `radio.spectrum`, or `saved` of `radio.sensors`, is 0 there is no file. If `sha256` of `gpio.edges` is empty there is no file either. `read` of `flash.identify` is the JEDEC ID. `ble.subscribe` writes the descriptor of the device that starts its notifications, and nothing else. **A copy with `comparison` `different` is unreliable. One without `complete`, or whose intent has no result with `details`, is partial.** `read` of `modbus.read` is the whole answer, with its address and CRC on a serial line, or with its header over the network. There, `address` is the unit. `written` of `ir.send` has the microseconds of light and of darkness in turn, each one as 4 bytes with the lowest first.
+The `written` of `i2c.read` is the register that was asked for, and it is not a write. The `written` of `onewire.measure` is two messages of ten bytes, the second one after the measurement, and there is a reset of the bus before each one. The one of `onewire.search` is only the command: it is sent several times for each device, after a reset, and what follows it depends on the answers. `i2c.chip` sends nothing: it says how to understand the reads that follow at that address, and nobody checked it. `loop.declare` sends nothing either: it says that the voltages of that input are the ones over the resistor of a loop of 4 to 20 mA. **With `corrects`, it is also for the voltages that were read since the last one without it,** and the voltages themselves never change. `read` of `spi.transfer` is what arrived while `written` was sent, byte by byte, and it does not prove that a chip answered. If `samples` of the result of `logic.capture`, `packets` of `ble.capture`, `sweeps` of `radio.spectrum`, or `saved` of `radio.sensors` or `lora.sensors`, is 0 there is no file. If `sha256` of `gpio.edges` is empty there is no file either. `read` of `flash.identify` is the JEDEC ID. `ble.subscribe` writes the descriptor of the device that starts its notifications, and nothing else. **A copy with `comparison` `different` is unreliable. One without `complete`, or whose intent has no result with `details`, is partial.** `read` of `modbus.read` is the whole answer, with its address and CRC on a serial line, or with its header over the network. There, `address` is the unit. `written` of `ir.send` has the microseconds of light and of darkness in turn, each one as 4 bytes with the lowest first.
 
 ### Type `data`
 
@@ -268,7 +272,7 @@ Something that should be in the session and is not.
 | `bridge_queue_full` | The bridge had no room for some edges of its GPIO lines. `amount` is always `null`, since it does not say how many. |
 | `adapter_overrun` | The adapter received more than it could deliver |
 | `disk_too_slow` | The records did not reach the disk in time |
-| `capture_cut` | The program stopped suddenly during a capture. The file in `source` has only the samples, packets, sweeps, messages or edges that reached the disk, and there is no `logic.capture`, `ble.capture`, `radio.spectrum`, `radio.sensors` or `gpio.edges` for it. |
+| `capture_cut` | The program stopped suddenly during a capture. The file in `source` has only the samples, packets, sweeps, messages or edges that reached the disk, and there is no `logic.capture`, `ble.capture`, `radio.spectrum`, `radio.sensors`, `lora.sensors` or `gpio.edges` for it. |
 | `traffic_overrun` | Bluetooth packets were not read in time, or did not fit in the file in `source` |
 | `daemon_stopped` | The program stopped suddenly. It is the last record of an interrupted session. |
 
@@ -337,6 +341,29 @@ Each line of `sensores-radio-N.jsonl` is a JSON object with a message that a cho
 - The identifier does not prove which sensor it is. Another one can have the same, and in many models it changes with the battery.
 - A sensor that is not there was not heard, or was not chosen. It does not mean that it is off.
 
+## LoRa nodes
+
+Each line of `sensores-lora-N.jsonl` is a JSON object with what a chosen node measured, as a board with the Meshtastic firmware gave it.
+
+```jsonl
+{"time":"2026-12-30T10:00:03.000000-03:00","board_time":"2026-12-30T10:00:02-03:00","node":"!a1b2c3d4","name":"Roof","values":[{"name":"temperature","value":21.2,"unit":"°C"}],"level_dbm":-97,"over_noise_db":6.25,"hops":0,"through_internet":false}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `time` | text | When it reached the computer |
+| `board_time` | text or `null` | When the board received it, by its own clock, which can be wrong. `null` if it has none. **A board can keep messages and give them later,** so it can be long before `time`. |
+| `node` | text | Identifier of the node: `!` and 8 hexadecimal digits |
+| `name` | text or `null` | The name that the node gives itself |
+| `values` | list | What it measured: `name`, `value`: number, and `unit` |
+| `level_dbm` | integer or `null` | Level of the last hop, as the board says it. `null` if it did not say it, for example because the board itself measured it. |
+| `over_noise_db` | number or `null` | The same, over the noise |
+| `hops` | integer or `null` | How many nodes repeated it. **If it is not 0, the levels are those of the last one of them,** and not of the node. `null` if it is not known. |
+| `through_internet` | boolean | Whether some part of its way was the Internet and not the radio |
+
+- Neither the identifier nor the name proves which node it is.
+- A node that is not there was not heard, or was not chosen. It does not mean that it is off.
+
 ## Edges
 
 The first line of `flancos-N.csv` has the names of the columns. Each one of the others is an edge, or something that was lost at that point.
@@ -368,7 +395,7 @@ The hashes show that nothing was damaged. They do not show who made it.
 
 ## Data that can identify somebody
 
-`serial`, `name`, `notes` and `client`, the addresses and names of the Bluetooth devices and WiFi networks nearby, the identifiers of radio sensors, and everything that was read or written, which can be passwords, firmware or positions. Check a session before you publish it.
+`serial`, `name`, `notes` and `client`, the addresses and names of the Bluetooth devices and WiFi networks nearby, the identifiers of radio sensors, the identifiers and names of LoRa nodes, and everything that was read or written, which can be passwords, firmware or positions. Check a session before you publish it.
 
 ## Example
 

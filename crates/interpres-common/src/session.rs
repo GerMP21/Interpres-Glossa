@@ -223,6 +223,7 @@ pub fn is_request(operation: &str) -> bool {
         "modbus.read",
         "flash.identify",
         "flash.dump",
+        "lora.open",
         "ble.subscribe",
         "onewire.search",
         "onewire.measure",

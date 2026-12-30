@@ -39,6 +39,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 | PWM | Yes | Yes, with the real interface of the kernel, and what the simulated board said of its pins | No |
 | Radio spectrum | Yes | No | No. It was tried once with a generic receiver, see below |
 | Radio sensors | Yes | No | No. A real receiver heard none in our place, see below |
+| LoRa sensors | Yes, with a simulated board | No | No |
 | Bluetooth LE | Yes | Yes | No |
 | WiFi, UDP and TCP | Yes. UDP and TCP also between two containers | No | No |
 | Infrared | Yes | Yes | No |

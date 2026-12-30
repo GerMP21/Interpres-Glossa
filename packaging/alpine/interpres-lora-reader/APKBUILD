@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: 2026 German Martinez
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# shellcheck shell=ash disable=SC2034,SC2154,SC2164 # abuild reads and defines them, and stops at any failure.
+#
+# Built by ../build, as the others. It is apart because this program has another license,
+# and nothing else of Interpres contains it.
+#
+# Do not send it to Alpine or Nura. Nura forbids contributions made with generative AI.
+maintainer="Germán Martinez <packager@interpres.invalid>"
+pkgname=interpres-lora-reader
+pkgver=0.1.0_alpha
+pkgrel=0
+pkgdesc="Reads what a Meshtastic board receives, for Interpres"
+url="https://localhost"
+arch="x86_64 aarch64"
+license="GPL-3.0-only"
+makedepends="cargo cargo-auditable python3"
+source="$pkgname-$pkgver.tar.gz"
+# `just lora-reader` runs its tests.
+options="!check net"
+builddir="$srcdir/$pkgname-$pkgver/helpers/lora-reader"
+
+prepare() {
+	default_prepare
+	cargo fetch --target="$CTARGET" --locked
+}
+
+build() {
+	# The path of this directory would make two builds different.
+	export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$srcdir=/src --remap-path-prefix=$CARGO_HOME=/cargo"
+	cargo auditable build --frozen --release
+	python3 -I ../../packaging/notices "$pkgname" "$CTARGET" >"$pkgname.notices"
+}
+
+package() {
+	install -Dm755 -t "$pkgdir"/usr/bin target/release/$pkgname
+	install -Dm644 -t "$pkgdir"/usr/share/licenses/$pkgname ../../LICENSES/GPL-3.0-only.txt
+	install -Dm644 "$pkgname.notices" "$pkgdir"/usr/share/licenses/$pkgname/THIRD-PARTY-$pkgname.txt
+}
